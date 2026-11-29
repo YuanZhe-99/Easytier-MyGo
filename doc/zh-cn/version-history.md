@@ -2,6 +2,11 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.3.4（2026-11-28）
+
+- 修复 Linux 出口节点路由解析（`internal/exitroute`）：`parseNetlinkRoute` 现在为传给 `syscall.ParseNetlinkRouteAttr` 的消息补齐 `Header.Type = unix.RTM_NEWROUTE`，解决此前因 `EINVAL` 静默丢弃全部内核 IPv4/IPv6 路由、导致 Linux 无法下发出口分流与绕行路由的问题。新增 netlink 报文解析回归测试（`TestParseNetlinkRoute`），并加强 `TestDefaultBackendListSmoke` 在 Linux 上断言至少读到一条 IPv4 路由。
+- MyGo v0.10.0 / EasyTier v2.6.4（2026-11-28 已检查，无变化）；UPX v5.3.1。
+
 ## 0.3.3（2026-11-28）
 
 - 出口节点操作系统路由管理（`internal/exitroute`）：在启用虚拟网卡的网络配置了 `exit_nodes` 且开启自动接管（默认开启，可按网络关闭）时，特权助手会通过虚拟网卡托管双半段默认路由（`0.0.0.0/1` 与 `128.0.0.0/1`）以及底层对端节点的 `/32` 物理网关绕行路由，同时保留原有 `0.0.0.0/0` 路由与对端 `proxy_cidrs`。支持 8 秒离线 fail-open 宽限期、单网络互斥租约（`daemonExitLease`）与基于 `exitroute.json` 的启动残留路由清理，并提供 Windows（`iphlpapi.dll`）、Linux（`NETLINK_ROUTE`）与 macOS（`netstat`/`route`）纯 Go 后端。

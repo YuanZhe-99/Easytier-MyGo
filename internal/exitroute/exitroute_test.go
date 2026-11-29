@@ -434,4 +434,7 @@ func TestDefaultBackendListSmoke(t *testing.T) {
 		t.Fatalf("ListIPv4Routes: %v", err)
 	}
 	t.Logf("listed %d IPv4 routes on %s", len(routes), runtime.GOOS)
+	if runtime.GOOS == "linux" && len(routes) == 0 {
+		t.Fatal("expected at least one IPv4 route on Linux")
+	}
 }

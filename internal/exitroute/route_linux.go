@@ -149,7 +149,10 @@ func parseNetlinkRoute(data []byte, family uint8, ifNames map[int]string) (OSRou
 	var oif int
 	var metric uint32
 
-	attrs, err := syscall.ParseNetlinkRouteAttr(&syscall.NetlinkMessage{Data: data})
+	attrs, err := syscall.ParseNetlinkRouteAttr(&syscall.NetlinkMessage{
+		Header: syscall.NlMsghdr{Type: unix.RTM_NEWROUTE},
+		Data:   data,
+	})
 	if err != nil {
 		return OSRoute{}, false
 	}

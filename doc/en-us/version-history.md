@@ -3,6 +3,11 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.3.4 (2026-11-28)
+
+- Fix Linux exit-node route parsing (`internal/exitroute`): `parseNetlinkRoute` now passes `Header.Type = unix.RTM_NEWROUTE` to `syscall.ParseNetlinkRouteAttr`, preventing `EINVAL` from silently dropping all dumped IPv4/IPv6 routes and keeping exit-node split/bypass routes from being installed on Linux. Added a netlink message regression test (`TestParseNetlinkRoute`) and tightened `TestDefaultBackendListSmoke` to require at least one IPv4 route on Linux.
+- MyGo v0.10.0 / EasyTier v2.6.4 (checked 2026-11-28, unchanged); UPX v5.3.1.
+
 ## 0.3.3 (2026-11-28)
 
 - Exit-node OS route management (`internal/exitroute`): when `exit_nodes` is configured on a TUN
