@@ -3,6 +3,26 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.3.2 (2026-11-28)
+
+- Windows run-mode switching (#4): replaced the hidden PowerShell `Start-Process` elevation path
+  with direct Win32 `ShellExecuteExW` (`runas`) attached to the GUI window so the UAC prompt opens
+  in the foreground, cancellation is detected via `ERROR_CANCELLED` on every system language,
+  non-zero helper exit codes are never swallowed, and elevation respects a timeout instead of
+  spinning indefinitely.
+- User daemon shutdown & switch coordination: `userDaemon.stop` now sends `RequestShutdown` over
+  the local socket (fixing Windows, where `--parent-pid` does not use a lifeline pipe) with a
+  process-kill fallback; `connectLoop` pauses while a mode switch is in progress and reconnects
+  immediately once done.
+- Windows privileged helper installation & startup: `switchMode` installs/repairs the helper when
+  it is installed but stopped (`!Active`) and waits for `ctl.sock` to answer; `helper.Install`
+  handles `StopPending`, restores service configuration on reinstall, waits for the service socket
+  to become ready, hides console flashes on `icacls`/`version`, and writes service logs to
+  `%ProgramData%\EasyTier MyGo\state\helper.log`.
+- Settings › Run mode now displays switch/helper errors inline inside the sheet instead of letting
+  them hide behind the sheet scrim.
+- MyGo v0.10.0 / EasyTier v2.6.4 (checked 2026-11-28, unchanged); UPX v5.3.1.
+
 ## 0.3.1 (2026-11-27)
 
 - Bundled EasyTier core returned to the latest stable release `v2.6.4` after `v2.7.1` regressed

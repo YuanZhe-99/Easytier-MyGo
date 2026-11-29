@@ -1,12 +1,14 @@
 package helper
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -14,6 +16,7 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 )
 
 // ServiceName is the Windows service of the helper.
@@ -65,8 +68,10 @@ func Install(o InstallOptions) error {
 	}
 	// SYSTEM and Administrators only, except reading the directory that
 	// holds the socket; the daemon authorizes each caller by SID.
-	if out, err := exec.Command("icacls", root, "/inheritance:r", "/grant:r",
-		"*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:RX").CombinedOutput(); err != nil {
+	ic := exec.Command("icacls", root, "/inheritance:r", "/grant:r",
+		"*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:RX")
+	hideCmd(ic)
+	if out, err := ic.CombinedOutput(); err != nil {
 		return fmt.Errorf("icacls: %v: %s", err, out)
 	}
 	if err := fsutil.WriteJSON(filepath.Join(StateDir, "helper.json"), map[string]any{"operator_sid": o.OperatorSID}); err != nil {
@@ -87,14 +92,64 @@ func Install(o InstallOptions) error {
 		if err != nil {
 			return err
 		}
+	} else if cfg, cfgErr := s.Config(); cfgErr == nil {
+		// Reinstalls restore an altered binary path or disabled start type.
+		cfg.DisplayName = "EasyTier MyGo helper"
+		cfg.Description = "Runs EasyTier networks for EasyTier MyGo."
+		cfg.StartType = mgr.StartAutomatic
+		cfg.BinaryPathName = syscall.EscapeArg(svcPath()) + " run --host helper"
+		if err := s.UpdateConfig(cfg); err != nil {
+			s.Close()
+			return err
+		}
 	}
 	defer s.Close()
 	// Restart after a failure, and after a self-update (which exits).
 	_ = s.SetRecoveryActions([]mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: 2 * time.Second}}, 60)
-	return s.Start()
+	if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
+		return err
+	}
+	return waitHelperReady(s, 15*time.Second)
 }
 
-// stopService stops the helper service if it runs.
+// hideCmd keeps console windows from flashing when helper commands run.
+func hideCmd(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+}
+
+// waitHelperReady waits until the helper service accepts localapi requests,
+// or fails early if the service stops after starting.
+func waitHelperReady(s *mgr.Service, limit time.Duration) error {
+	c := localapi.NewClient(localapi.SystemSocketPath)
+	c.Timeout = 2 * time.Second
+	start := time.Now()
+	deadline := start.Add(limit)
+	sawActive := false
+	var lastErr error
+	for time.Now().Before(deadline) {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_, err := c.Do(ctx, localapi.Request{Type: localapi.RequestInfo})
+		cancel()
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if st, qErr := s.Query(); qErr == nil {
+			if st.State == svc.Running || st.State == svc.StartPending {
+				sawActive = true
+			} else if st.State == svc.Stopped && (sawActive || time.Since(start) > 3*time.Second) {
+				return errors.New("helper service stopped after starting")
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if lastErr != nil {
+		return fmt.Errorf("helper service did not answer: %w", lastErr)
+	}
+	return errors.New("helper service did not answer")
+}
+
+// stopService stops the helper service if it runs and waits for it to stop.
 func stopService() {
 	m, err := mgr.Connect()
 	if err != nil {
@@ -106,10 +161,19 @@ func stopService() {
 		return
 	}
 	defer s.Close()
-	if st, err := s.Control(svc.Stop); err == nil {
-		for i := 0; i < 50 && st.State != svc.Stopped; i++ {
-			time.Sleep(200 * time.Millisecond)
-			st, _ = s.Query()
+	st, err := s.Query()
+	if err != nil || st.State == svc.Stopped {
+		return
+	}
+	if st.State != svc.StopPending {
+		if next, err := s.Control(svc.Stop); err == nil {
+			st = next
+		}
+	}
+	for i := 0; i < 50 && st.State != svc.Stopped; i++ {
+		time.Sleep(200 * time.Millisecond)
+		if next, err := s.Query(); err == nil {
+			st = next
 		}
 	}
 }
@@ -161,7 +225,9 @@ func Inspect() Status {
 	if windows.QueryServiceStatus(h, &q) == nil {
 		st.Active = q.CurrentState == windows.SERVICE_RUNNING
 	}
-	if out, err := exec.Command(svcPath(), "version").Output(); err == nil {
+	vc := exec.Command(svcPath(), "version")
+	hideCmd(vc)
+	if out, err := vc.Output(); err == nil {
 		st.Version = strings.TrimSpace(string(out))
 	}
 	return st

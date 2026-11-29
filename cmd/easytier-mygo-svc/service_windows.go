@@ -2,15 +2,29 @@ package main
 
 import (
 	"context"
+	"log"
+	"os"
+	"path/filepath"
 
 	"golang.org/x/sys/windows/svc"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 )
 
 // runService runs the daemon under the Windows service manager when it
 // started us; ok is false when running from a console.
+// Side effects: redirects standard log output to <helper state>/helper.log
+// so startup and runtime errors in Session 0 are kept for diagnosis.
 func runService(run func(ctx context.Context) error) (ok bool, err error) {
 	if is, _ := svc.IsWindowsService(); !is {
 		return false, nil
+	}
+	if err := os.MkdirAll(helper.StateDir, 0o700); err == nil {
+		if f, err := os.OpenFile(filepath.Join(helper.StateDir, "helper.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+			defer f.Close()
+			log.SetOutput(f)
+			log.SetFlags(log.LstdFlags)
+		}
 	}
 	return true, svc.Run("EasyTierMyGoHelper", handler{run})
 }
@@ -31,6 +45,7 @@ func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<-
 		case err := <-done:
 			cancel()
 			if err != nil {
+				log.Printf("helper exited: %v", err)
 				return false, 1
 			}
 			return false, 0

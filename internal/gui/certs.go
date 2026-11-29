@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"os"
@@ -489,7 +490,7 @@ func (a *App) saveCertJob(d *certJobDialog, nets []localapi.NetworkStatus) {
 		resp, err := cl.Do(a.ctx, req)
 		msg := ""
 		if localapi.CodeOf(err) == localapi.CodeNeedsAdmin && certmanager.NeedsApproval(j) {
-			if perr := approveCertJob(j); perr != nil {
+			if perr := a.approveCertJob(j); perr != nil {
 				msg = perr.Error()
 			} else {
 				resp, err = cl.Do(a.ctx, req)
@@ -514,12 +515,14 @@ func (a *App) saveCertJob(d *certJobDialog, nets []localapi.NetworkStatus) {
 // approveCertJob asks for administrator rights to approve a job's folder
 // and command in the privileged helper (pkexec, the macOS password, UAC).
 // The job travels as base64url JSON, so no file is needed.
-func approveCertJob(j certmanager.Job) error {
+func (a *App) approveCertJob(j certmanager.Job) error {
 	data, err := json.Marshal(j)
 	if err != nil {
 		return err
 	}
-	return runPrivileged("approve-cert", "-job", base64.RawURLEncoding.EncodeToString(data))
+	ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
+	defer cancel()
+	return a.runPrivileged(ctx, "approve-cert", "-job", base64.RawURLEncoding.EncodeToString(data))
 }
 
 // jobFromDialog is the job the dialog describes: the edited job with the

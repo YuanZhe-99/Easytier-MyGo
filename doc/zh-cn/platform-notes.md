@@ -41,7 +41,7 @@
 ## macOS 与 Windows
 
 - **macOS：** 助手是 LaunchDaemon `com.yuanzhe.easytiermygo.helper`（`/Library/LaunchDaemons`，二进制在 `/Library/Application Support/EasyTier MyGo/bin`），始终加载（`RunAtLoad`/`KeepAlive`）：launchd 的 socket 激活需要 C API，因此“随界面”由 daemon 保证（除非开启后台方式，否则只有会话连接时才运行网络）。Socket 为 `/var/run/easytier-mygo/ctl.sock`；用 `LOCAL_PEERCRED` 识别调用者。由于 `osascript` 不带 `SUDO_UID`，operator 通过 `--operator` 传入。
-- **Windows：** 助手是自动启动的服务 `EasyTierMyGoHelper`（二进制在 `%ProgramFiles%\EasyTier MyGo\helper`，状态在 `%ProgramData%\EasyTier MyGo\state`，用 `icacls` 限制权限），失败时重启。本地 API 为 AF_UNIX socket；通过 `SIO_AF_UNIX_GETPEERPID` 与其令牌（用户 SID、Administrators 成员身份）识别调用者。用户态 daemon 监视 GUI 进程（`--parent-pid`），因为管道无法传给子进程；内核运行在关闭即终止的作业对象中。自更新会先把运行中的可执行文件改名移开，然后退出，由服务管理器重启。
+- **Windows：** 助手是自动启动的服务 `EasyTierMyGoHelper`（二进制在 `%ProgramFiles%\EasyTier MyGo\helper`，状态在 `%ProgramData%\EasyTier MyGo\state`，用 `icacls` 限制权限，服务日志在 `state\helper.log`），失败时重启。管理员提权直接调用绑定到 GUI 窗口的 Win32 `ShellExecuteExW`（`runas`）而非 PowerShell，且安装会等待助手 socket 响应。本地 API 为 AF_UNIX socket；通过 `SIO_AF_UNIX_GETPEERPID` 与其令牌（用户 SID、Administrators 成员身份）识别调用者。用户态 daemon 监视 GUI 进程（`--parent-pid`），因为管道无法传给子进程，切换运行方式时通过 `RequestShutdown` 停止；内核运行在关闭即终止的作业对象中。自更新会先把运行中的可执行文件改名移开，然后退出，由服务管理器重启。
 
 在真机验证之前，这些只是可编译并通过 vet 的设计，而不是结果。
 目前已在 Windows 11 ARM64（Go 1.27.2 / 1.27.3，无 C 编译器）上验证：本地检查全部通过；`scripts/smoke.sh user` 通过用户态 daemon 在附带的内核（v2.6.4，以及 2026-11-21 在 v2.7.1 上含两个互连的 `no_tun` 内核与 live adapter 测试）上运行 `no_tun` 网络，并通过 API 关闭。通过 UAC 安装和移除的特权助手，在会话连接时（`ctl watch`）为非管理员 operator 运行同一网络；卸载会移除服务、二进制、状态以及 `%ProgramFiles%` 与 `%ProgramData%` 下的 `EasyTier MyGo` 文件夹。

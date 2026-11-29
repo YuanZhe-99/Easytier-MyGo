@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"syscall"
 )
 
 // secureSocket lets local users connect to a socket whose mode allows
@@ -14,7 +15,9 @@ func secureSocket(path string, mode os.FileMode, _ int) error {
 		return nil
 	}
 	// *S-1-5-32-545 is BUILTIN\Users, named by SID so any language works.
-	if out, err := exec.Command("icacls", path, "/grant", "*S-1-5-32-545:(R,W)").CombinedOutput(); err != nil {
+	cmd := exec.Command("icacls", path, "/grant", "*S-1-5-32-545:(R,W)")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("icacls: %v: %s", err, out)
 	}
 	return nil

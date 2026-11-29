@@ -49,11 +49,14 @@ Verified on the development machine (2026-10-16, EasyTier v2.6.4, isolated ports
   operator is passed with `--operator` because `osascript` carries no `SUDO_UID`.
 - **Windows:** the helper is the automatic service `EasyTierMyGoHelper` (binaries in
   `%ProgramFiles%\EasyTier MyGo\helper`, state in `%ProgramData%\EasyTier MyGo\state`, restricted
-  with `icacls`), restarted on failure. The local API is an AF_UNIX socket; callers are identified
-  by `SIO_AF_UNIX_GETPEERPID` and their token (user SID, Administrators membership). The user daemon
-  watches the GUI's process (`--parent-pid`) because a pipe cannot be handed to a child; cores run
-  in a kill-on-close job object. A self-update renames the running executable aside and exits so
-  the service manager restarts it.
+  with `icacls`, service log in `state\helper.log`), restarted on failure. Administrator elevation
+  calls Win32 `ShellExecuteExW` (`runas`) owned by the GUI window rather than PowerShell, and
+  install waits for the helper socket to answer. The local API is an AF_UNIX socket; callers are
+  identified by `SIO_AF_UNIX_GETPEERPID` and their token (user SID, Administrators membership). The
+  user daemon watches the GUI's process (`--parent-pid`) because a pipe cannot be handed to a
+  child, and is stopped through `RequestShutdown` on mode switches; cores run in a kill-on-close
+  job object. A self-update renames the running executable aside and exits so the service manager
+  restarts it.
 
 Until verified on real machines, these are designs that compile and pass vet, not results.
 Verified so far on Windows 11 ARM64 (Go 1.27.2 / 1.27.3, no C compiler): the local gate passes, and

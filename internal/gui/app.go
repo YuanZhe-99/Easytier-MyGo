@@ -96,18 +96,22 @@ type App struct {
 	// helperOutdated: the helper is another version and could not update
 	// itself from a signed bundle; updating it needs approval.
 	helperOutdated bool
-	quitting       bool
-	visible        bool
-	fullScreen     bool // the window is in full screen: no title-bar strip
-	tray           *Tray
+	// modeErr is the latest run-mode switch or helper error, shown inline
+	// in Settings › Run mode (above the sheet scrim, where toasts hide).
+	modeErr    string
+	quitting   bool
+	visible    bool
+	fullScreen bool // the window is in full screen: no title-bar strip
+	tray       *Tray
 	// openAtLogin caches the login item (reading it needs the main thread).
 	openAtLogin bool
 
 	pendingNotes []func()
 
-	ctx    context.Context
-	cancel context.CancelFunc
-	wake   chan struct{}
+	ctx        context.Context
+	cancel     context.CancelFunc
+	sessCancel context.CancelFunc
+	wake       chan struct{}
 }
 
 // page is the pane's content.
@@ -175,12 +179,25 @@ func (a *App) update(fn func()) {
 	}
 }
 
-// reconnect makes the connection loop start over (after a mode change).
-func (a *App) reconnect() {
+// wakeConnect nudges connectLoop out of its wait without dropping an active
+// session.
+func (a *App) wakeConnect() {
 	select {
 	case a.wake <- struct{}{}:
 	default:
 	}
+}
+
+// reconnect drops the current session (if any) and makes connectLoop start
+// over immediately (after a mode change or helper reinstall).
+func (a *App) reconnect() {
+	a.mu.Lock()
+	cancel := a.sessCancel
+	a.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	a.wakeConnect()
 }
 
 // connectLoop keeps a session attached to the daemon of the chosen mode,
@@ -189,8 +206,18 @@ func (a *App) connectLoop() {
 	backoff := time.Second
 	for a.ctx.Err() == nil {
 		a.mu.Lock()
-		mode := a.prefs.Mode
+		mode, updating, switching := a.prefs.Mode, a.updating, a.busy["mode"]
 		a.mu.Unlock()
+		if switching {
+			select {
+			case <-a.ctx.Done():
+				return
+			case <-a.wake:
+				backoff = time.Second
+			case <-time.After(time.Second):
+			}
+			continue
+		}
 		var err error
 		switch mode {
 		case ModeUnset:
@@ -205,9 +232,6 @@ func (a *App) connectLoop() {
 				err = a.runSession(localapi.SystemSocketPath)
 			}
 		default:
-			a.mu.Lock()
-			updating := a.updating
-			a.mu.Unlock()
 			if updating {
 				err = errWaitForChoice // the update replaces the daemon's files
 				break
@@ -219,6 +243,11 @@ func (a *App) connectLoop() {
 		}
 		if a.ctx.Err() != nil {
 			return
+		}
+		if errors.Is(err, errReconnecting) {
+			a.update(func() { a.connected, a.connErr, a.session = false, "", "" })
+			backoff = time.Second
+			continue
 		}
 		msg := ""
 		if err != nil && !errors.Is(err, errWaitForChoice) {
@@ -239,16 +268,30 @@ func (a *App) connectLoop() {
 var (
 	errWaitForChoice = errors.New("no run mode chosen")
 	errHelperMissing = errors.New("the privileged helper is not installed")
+	errReconnecting  = errors.New("reconnecting")
 )
 
 // runSession attaches one session and applies its frames until it ends.
 func (a *App) runSession(socket string) error {
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.mu.Lock()
+	a.sessCancel = cancel
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.sessCancel = nil
+		a.mu.Unlock()
+		cancel()
+	}()
 	c := localapi.NewClient(socket)
-	info, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestInfo})
+	info, err := c.Do(ctx, localapi.Request{Type: localapi.RequestInfo})
 	if err != nil {
+		if ctx.Err() != nil && a.ctx.Err() == nil {
+			return errReconnecting
+		}
 		return err
 	}
-	settings, _ := c.Do(a.ctx, localapi.Request{Type: localapi.RequestSettingsGet})
+	settings, _ := c.Do(ctx, localapi.Request{Type: localapi.RequestSettingsGet})
 	a.update(func() {
 		a.socket, a.info, a.connected, a.connErr = socket, *info.Info, true, ""
 		if settings != nil && settings.Settings != nil {
@@ -258,22 +301,19 @@ func (a *App) runSession(socket string) error {
 	if socket == localapi.SystemSocketPath && info.Info.Version != version.Version {
 		go a.updateHelper(c)
 	}
-	ctx, cancel := context.WithCancel(a.ctx)
-	defer cancel()
 	go a.detailLoop(ctx, c)
 	a.maybeCheckCores(c)
-	return c.Attach(ctx, a.watchList(), func(p *localapi.Push) error {
+	err = c.Attach(ctx, a.watchList(), func(p *localapi.Push) error {
 		a.update(func() { a.applyPush(p) })
 		if p.Session != "" {
 			a.syncWatch()
 		}
-		select {
-		case <-a.wake:
-			return errors.New("reconnecting")
-		default:
-		}
 		return nil
 	})
+	if ctx.Err() != nil && a.ctx.Err() == nil {
+		return errReconnecting
+	}
+	return err
 }
 
 // applyPush merges one frame into the state (caller holds a.mu).

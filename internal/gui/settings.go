@@ -139,7 +139,7 @@ func (a *App) settingsSheet(c *ui.Context) {
 	}
 	if !open {
 		a.mu.Lock()
-		a.settingsOpen, a.settingsFocus = false, settingsFocus{}
+		a.settingsOpen, a.settingsFocus, a.modeErr = false, settingsFocus{}, ""
 		a.mu.Unlock()
 	}
 }
@@ -491,9 +491,10 @@ func runModes() []runMode {
 // others with Switch; then the privileged helper.
 func (a *App) runModePage(c *ui.Context) {
 	t := c.Theme()
+	k := tok(c)
 	r := a.settingsRows(c)
 	a.mu.Lock()
-	current, busy, st, outdated := a.currentChoice(), a.busy["mode"], a.helperSt, a.helperOutdated
+	current, busy, st, outdated, modeErr := a.currentChoice(), a.busy["mode"], a.helperSt, a.helperOutdated, a.modeErr
 	a.mu.Unlock()
 	pageColumn(c, "set-mode", pageColumnW, func() {
 		pageIntro(c, L.SettingsRunMode(), L.SettingsRunModeHint())
@@ -519,6 +520,10 @@ func (a *App) runModePage(c *ui.Context) {
 			if busy {
 				ui.Spinner(c)
 				ui.Text(c, L.ModeSwitching()).FontSize(sizeSmall).TextColor(t.TextMuted)
+				return
+			}
+			if modeErr != "" {
+				ui.Text(c, modeErr).FontSize(sizeSmall).TextColor(k.bad)
 				return
 			}
 			ui.Text(c, L.RunModeSwitchNote()).FontSize(sizeSmall).TextColor(t.TextMuted)

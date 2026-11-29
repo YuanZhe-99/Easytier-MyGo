@@ -2,6 +2,14 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.3.2（2026-11-28）
+
+- 修复 Windows 切换运行方式卡死与不生效问题（#4）：移除隐藏 PowerShell `Start-Process` 提权路径，改为直接调用绑定 GUI 窗口句柄的 Win32 `ShellExecuteExW`（`runas`），使 UAC 弹窗前台显示、通过 `ERROR_CANCELLED` 跨系统语言识别取消授权、严格上报非零退出码，并支持超时取消，不再无限转圈。
+- 用户态 daemon 停止与切换协调：`userDaemon.stop` 现在通过本地 socket 发送 `RequestShutdown`（修复 Windows 使用 `--parent-pid` 导致关闭管道无效的问题）并在超时后兜底结束进程；`connectLoop` 在模式切换期间暂停重连，切换完成后立即重连。
+- Windows 特权助手安装与启动完善：`switchMode` 在助手已安装但未运行（`!Active`）时触发安装/恢复，并等待 `ctl.sock` 实际就绪；`helper.Install` 兼容 `StopPending`、重装时恢复服务配置、等待服务 socket 就绪，消除 `icacls`/`version` 控制台闪窗，并将服务日志写入 `%ProgramData%\EasyTier MyGo\state\helper.log`。
+- “设置 › 运行方式”现在在面板内直接内联显示切换或助手报错，不再被设置页遮罩挡住。
+- MyGo v0.10.0 / EasyTier v2.6.4（2026-11-28 已检查，无变化）；UPX v5.3.1。
+
 ## 0.3.1（2026-11-27）
 
 - 内置 EasyTier 内核回退至最新稳定版 `v2.6.4`（因 `v2.7.1` 在 Windows 上出现 WinTun 创建超时回归）；测试仍保留覆盖 `v2.7.0` 与 `v2.7.1` 适配器夹具。

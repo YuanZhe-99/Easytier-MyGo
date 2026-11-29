@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -37,38 +36,56 @@ func (a *App) currentChoice() runChoice {
 	return choiceFollow
 }
 
-// chooseMode switches the run mode: installs the helper when needed
-// (one administrator prompt), moves the networks along, and reconnects.
+// chooseMode switches the run mode: installs or starts the helper when
+// needed (one administrator prompt), moves the networks along, and reconnects.
 func (a *App) chooseMode(to runChoice) {
 	a.mu.Lock()
+	if a.busy["mode"] {
+		a.mu.Unlock()
+		return
+	}
 	from := a.currentChoice()
 	unset := a.prefs.Mode == ModeUnset
 	a.mu.Unlock()
 	if to == from && !unset {
 		return
 	}
-	a.update(func() { a.busy["mode"], a.toast = true, "" })
+	a.update(func() { a.busy["mode"], a.modeErr, a.toast = true, "", "" })
 	go func() {
 		err := a.switchMode(from, to, unset)
+		st := helper.Inspect()
 		a.update(func() {
 			delete(a.busy, "mode")
+			a.helperSt = st
 			if err != nil {
+				a.modeErr = err.Error()
 				a.setToast(err.Error(), true)
 				return
 			}
+			a.modeErr = ""
 			if a.page == pageWelcome {
 				a.page, a.tour = pageNetwork, nil
 			}
 		})
+		a.wakeConnect()
 	}()
 }
 
+// switchMode performs one run-mode transition end to end: installs/starts
+// the helper when needed, waits for the target daemon, moves networks,
+// updates background mode, persists prefs and reconnects.
 func (a *App) switchMode(from, to runChoice, unset bool) error {
-	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
 	defer cancel()
 	userSock, helperSock := localapi.UserSocketPath(), localapi.SystemSocketPath
-	if to != choiceUser && !helper.Inspect().Installed {
-		if err := runPrivileged("install", "--from", bundleDir()); err != nil {
+	if to != choiceUser {
+		st := helper.Inspect()
+		if !st.Installed || !st.Active {
+			if err := a.runPrivileged(ctx, "install", "--from", bundleDir()); err != nil {
+				return err
+			}
+		}
+		if err := waitReady(ctx, helperSock, 15*time.Second); err != nil {
 			return err
 		}
 	}
@@ -136,16 +153,50 @@ func (a *App) switchMode(from, to runChoice, unset bool) error {
 	return nil
 }
 
+// waitReady polls sock with RequestInfo until the daemon answers, limit
+// expires, or ctx is cancelled.
+// Notes: Windows services report Running before the daemon finishes binding
+// and securing its AF_UNIX socket, so callers wait here instead of racing.
+func waitReady(ctx context.Context, sock string, limit time.Duration) error {
+	c := localapi.NewClient(sock)
+	c.Timeout = 2 * time.Second
+	deadline := time.Now().Add(limit)
+	var lastErr error
+	for {
+		if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestInfo}); err == nil {
+			return nil
+		} else {
+			lastErr = err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !time.Now().Before(deadline) {
+			return lastErr
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
 // waitGone waits until nothing answers on a socket (the user daemon
-// stopped its networks and exited).
+// stopped its networks and exited) or ctx ends.
 func waitGone(ctx context.Context, sock string) {
 	c := localapi.NewClient(sock)
+	c.Timeout = 2 * time.Second
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestInfo}); err != nil {
 			return
 		}
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 }
 
@@ -218,10 +269,22 @@ func bundleDir() string {
 	return ""
 }
 
+// windowHandle returns the native window handle for elevation prompts, or 0
+// when no window exists (headless tests).
+func (a *App) windowHandle() uintptr {
+	a.mu.Lock()
+	w := a.window
+	a.mu.Unlock()
+	if w == nil {
+		return 0
+	}
+	return w.NativeHandle()
+}
+
 // runPrivileged runs `easytier-mygo-svc helper <args>` with administrator
 // rights: the one prompt of a run-mode change (pkexec on Linux, the
 // administrator password on macOS, UAC on Windows).
-func runPrivileged(args ...string) error {
+func (a *App) runPrivileged(ctx context.Context, args ...string) error {
 	svc, err := svcBinary()
 	if err != nil {
 		return err
@@ -231,52 +294,14 @@ func runPrivileged(args ...string) error {
 		case "darwin":
 			args = append(args, "--operator", strconv.Itoa(os.Getuid()))
 		case "windows":
-			args = append(args, "--operator-sid", localapi.CurrentSID())
+			sid := localapi.CurrentSID()
+			if sid == "" {
+				return errors.New("could not read the current Windows user SID")
+			}
+			args = append(args, "--operator-sid", sid)
 		}
 	}
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		quoted := []string{shellQuote(svc), "helper"}
-		for _, a := range args {
-			quoted = append(quoted, shellQuote(a))
-		}
-		script := fmt.Sprintf("do shell script %q with administrator privileges", strings.Join(quoted, " "))
-		cmd = exec.Command("osascript", "-e", script)
-	case "windows":
-		// Start-Process joins an -ArgumentList array with bare spaces, which
-		// splits paths such as "…\EasyTier MyGo\bin": pass one string that
-		// is already quoted for the Windows command line.
-		line := []string{"helper"}
-		for _, a := range args {
-			line = append(line, windowsArg(a))
-		}
-		ps := fmt.Sprintf("$p = Start-Process -FilePath '%s' -ArgumentList '%s' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
-			strings.ReplaceAll(svc, "'", "''"), strings.ReplaceAll(strings.Join(line, " "), "'", "''"))
-		cmd = exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
-		hideWindow(cmd)
-	default:
-		pkexec, err := exec.LookPath("pkexec")
-		if err != nil {
-			return errors.New(L.ErrorNoPkexec())
-		}
-		cmd = exec.Command(pkexec, append([]string{svc, "helper"}, args...)...)
-	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		msg := strings.TrimSpace(string(out))
-		if ee, ok := err.(*exec.ExitError); ok && runtime.GOOS == "linux" && (ee.ExitCode() == 126 || ee.ExitCode() == 127) {
-			return errors.New(L.ErrorAuthCancelled())
-		}
-		if strings.Contains(msg, "User canceled") || strings.Contains(msg, "-128") || strings.Contains(msg, "canceled by the user") {
-			return errors.New(L.ErrorAuthCancelled())
-		}
-		if msg == "" {
-			msg = err.Error()
-		}
-		return errors.New(msg)
-	}
-	return nil
+	return runPrivilegedCmd(ctx, a.windowHandle(), svc, args)
 }
 
 // windowsArg quotes one argument for a Windows command line so that
@@ -313,9 +338,17 @@ func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''
 // uninstallHelper removes the helper after moving the networks to the
 // user daemon.
 func (a *App) uninstallHelper(purge bool) {
-	a.update(func() { a.busy["mode"] = true })
+	a.mu.Lock()
+	if a.busy["mode"] {
+		a.mu.Unlock()
+		return
+	}
+	a.mu.Unlock()
+	a.update(func() { a.busy["mode"], a.modeErr = true, "" })
 	go func() {
 		err := func() error {
+			ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
+			defer cancel()
 			a.mu.Lock()
 			choice := a.currentChoice()
 			a.mu.Unlock()
@@ -328,18 +361,21 @@ func (a *App) uninstallHelper(purge bool) {
 			if purge {
 				args = append(args, "--purge")
 			}
-			return runPrivileged(args...)
+			return a.runPrivileged(ctx, args...)
 		}()
 		st := helper.Inspect()
 		a.update(func() {
 			delete(a.busy, "mode")
 			a.helperSt = st
 			if err != nil {
+				a.modeErr = err.Error()
 				a.setToast(err.Error(), true)
 			} else {
+				a.modeErr = ""
 				a.setToast(L.ToastHelperRemoved(), false)
 			}
 		})
+		a.wakeConnect()
 	}()
 }
 
@@ -356,17 +392,32 @@ func (a *App) updateHelper(c *localapi.Client) {
 }
 
 // reinstallHelper installs the helper again with an administrator prompt:
-// it updates an outdated helper or starts one launchd no longer runs.
+// it updates an outdated helper or starts one launchd/SCM no longer runs.
 func (a *App) reinstallHelper() {
-	a.update(func() { a.busy["mode"] = true })
+	a.mu.Lock()
+	if a.busy["mode"] {
+		a.mu.Unlock()
+		return
+	}
+	a.mu.Unlock()
+	a.update(func() { a.busy["mode"], a.modeErr = true, "" })
 	go func() {
-		err := runPrivileged("install", "--from", bundleDir())
+		ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
+		defer cancel()
+		err := a.runPrivileged(ctx, "install", "--from", bundleDir())
+		if err == nil {
+			err = waitReady(ctx, localapi.SystemSocketPath, 15*time.Second)
+		}
+		st := helper.Inspect()
 		a.update(func() {
 			delete(a.busy, "mode")
+			a.helperSt = st
 			if err != nil {
+				a.modeErr = err.Error()
 				a.setToast(err.Error(), true)
 				return
 			}
+			a.modeErr = ""
 			a.helperOutdated = false
 			a.setToast(L.ToastHelperUpdated(), false)
 		})
