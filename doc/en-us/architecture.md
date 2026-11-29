@@ -30,6 +30,7 @@ paths and lifetime differ.
 | `internal/bundlesig` | Signing and verifying the app bundle the helper updates itself from (Linux, Windows; macOS checks the code signature); verified files are returned as bytes, never re-read. |
 | `internal/sdnotify` | systemd notifications and socket activation. |
 | `internal/certmanager` | Private CA, TLS certificates for network names, renewal, hooks, system trust store ([certificates.md](certificates.md)). |
+| `internal/exitroute` | OS default-route inspection, managed split default routes (`0.0.0.0/1`, `128.0.0.0/1`), underlay `/32` bypass routes, orphan cleanup, and exit-node internet probes. |
 | `internal/fsutil` | Atomic file writes and JSON documents. |
 | `internal/gui` | The GUI: daemon connection, session, views, tray. |
 | `internal/version` | The single product version. |

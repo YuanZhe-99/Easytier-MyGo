@@ -268,7 +268,12 @@
   "FieldDevName": "Virtual device name",
   "FieldDisplayName": "Name",
   "FieldExitNodes": "Exit nodes",
-  "FieldExitNodesHint": "Virtual IPs of nodes that route your internet traffic, one per line.",
+  "FieldExitNodesHint": "Virtual IPs of nodes that route your internet traffic, one per line. Each peer must turn on “Act as exit node”, and this computer needs the virtual device.",
+  "FieldExitAutoRoute": "Route internet traffic automatically",
+  "FieldExitAutoRouteHint": "Send default IPv4 traffic through the active exit node and restore your local connection if it disconnects. Turn off when using exit nodes only for VPN portal or SOCKS5.",
+  "EditExitBadIP": "Enter bare IP addresses without a subnet mask (for example 10.144.144.2).",
+  "EditExitNoTunWarn": "The virtual device is off, so exit nodes cannot route this computer's internet traffic.",
+  "EditExitSelfWarn": "This address matches this computer's own virtual IP.",
   "FieldHostname": "Device name in the network",
   "FieldHostnamePlaceholder": "This computer's name",
   "FieldIPv4": "Virtual IPv4 address",
@@ -942,5 +947,115 @@
   "ActionReplace": "Replace",
   "CertImportMissing": "Choose or paste both the certificate and its private key.",
   "CertExportKeyTitle": "Export the private key too?",
-  "CertExportKeyBody": "Anyone with this file can issue certificates that every device trusting this authority accepts. Copy it only to computers you control, then delete it."
+  "CertExportKeyBody": "Anyone with this file can issue certificates that every device trusting this authority accepts. Copy it only to computers you control, then delete it.",
+  "ActionTestExit": "Test",
+  "ActionTestingExit": "Testing…",
+  "ActionEnableAutoRoute": "Enable auto-routing",
+  "ActionEdit": "Edit",
+  "ExitActive": "Internet traffic is routed through {peer} ({ip}).",
+  "@ExitActive": {
+    "placeholders": {
+      "peer": {
+        "type": "String"
+      },
+      "ip": {
+        "type": "String"
+      }
+    }
+  },
+  "ExitActivePublic": "Internet traffic is routed through {peer} ({ip}, public IP {publicIP}).",
+  "@ExitActivePublic": {
+    "placeholders": {
+      "peer": {
+        "type": "String"
+      },
+      "ip": {
+        "type": "String"
+      },
+      "publicIP": {
+        "type": "String"
+      }
+    }
+  },
+  "ExitPeerOffline": "Exit node {ip} is offline. Internet traffic is using your local connection.",
+  "@ExitPeerOffline": {
+    "placeholders": {
+      "ip": {
+        "type": "String"
+      }
+    }
+  },
+  "ExitNoTun": "The virtual device is off, so the configured exit node cannot route internet traffic on this computer.",
+  "ExitMini": "EasyTier mini ignores exit nodes.",
+  "ExitNoRouteOff": "Exit node {peer} is online, but automatic internet routing is turned off for this network.",
+  "@ExitNoRouteOff": {
+    "placeholders": {
+      "peer": {
+        "type": "String"
+      }
+    }
+  },
+  "ExitNoRouteHelper": "Exit node {peer} is online, but routing this computer's internet traffic requires the privileged helper.",
+  "@ExitNoRouteHelper": {
+    "placeholders": {
+      "peer": {
+        "type": "String"
+      }
+    }
+  },
+  "ExitNoRouteSystem": "Exit node {peer} is online, but your system default routes do not point to EasyTier.",
+  "@ExitNoRouteSystem": {
+    "placeholders": {
+      "peer": {
+        "type": "String"
+      }
+    }
+  },
+  "ExitConflict": "Another network is currently routing this computer's internet traffic, so this network's exit node is inactive.",
+  "ExitRouteFailed": "Could not set system exit routes ({error}). Internet traffic is using your local connection.",
+  "@ExitRouteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "ExitIPv6Note": "Only IPv4 traffic uses the exit node; native IPv6 traffic still uses your local connection.",
+  "ExitActingNote": "This device is acting as an exit node for other members of this network.",
+  "ExitTestOK": "Test passed: exit IP {ip} ({ms} ms)",
+  "@ExitTestOK": {
+    "placeholders": {
+      "ip": {
+        "type": "String"
+      },
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
+  "ExitTestFailed": "Internet test did not respond ({error}) — verify that the peer enabled “Act as exit node” and can reach the internet.",
+  "@ExitTestFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "PeerExitNodeBadge": "Exit node",
+  "PeerActingExitBadge": "Acting as exit",
+  "PeerSetExitNode": "Use as exit node",
+  "PeerClearExitNode": "Stop using as exit node",
+  "ToastExitNodeSet": "Using {peer} as exit node",
+  "@ToastExitNodeSet": {
+    "placeholders": {
+      "peer": {
+        "type": "String"
+      }
+    }
+  },
+  "ToastExitNodeCleared": "Exit node cleared",
+  "ToastAutoRouteEnabled": "Automatic exit routing enabled",
+  "SidebarExitTag": "Exit",
+  "SummaryExitAbout": "Exit nodes and forwarding role",
+  "SummaryActingAsExit": "Acting as exit node"
 }

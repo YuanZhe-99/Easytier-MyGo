@@ -12,14 +12,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/coreadapter"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -63,6 +66,17 @@ type Config struct {
 	Logf     func(string, ...any)
 	// Now is the clock (tests).
 	Now func() time.Time
+
+	// Privileged reports whether OS exit routes may be managed.
+	Privileged bool
+	// ExitAutoRoute is the initial setting for automatic OS exit-route
+	// management when exit_nodes are configured.
+	ExitAutoRoute bool
+	// ExitBackend inspects and updates OS default routes (nil disables OS
+	// route inspection/management).
+	ExitBackend exitroute.Backend
+	// ExitLease coordinates single-network ownership of OS exit routes.
+	ExitLease exitroute.Lease
 }
 
 func (c *Config) defaults() {
@@ -111,35 +125,39 @@ type candidate struct {
 }
 
 type command struct {
-	kind   string // "connect", "disconnect", "apply", "retry", "binaries"
-	rev    revision
-	prev   revision
-	core   string
-	cli    string
-	result chan error
+	kind      string // "connect", "disconnect", "apply", "retry", "binaries", "exit-auto-route"
+	rev       revision
+	prev      revision
+	core      string
+	cli       string
+	autoRoute bool
+	result    chan error
 }
 
 // Worker supervises one network.
 type Worker struct {
-	cfg    Config
-	cli    coreadapter.CLI
-	proc   *coreProcess
-	engine *health.Engine
-	ring   *telemetry.Ring
-	track  *telemetry.Tracker
-	core   health.Component
-	inst   health.Component
+	cfg     Config
+	cli     coreadapter.CLI
+	proc    *coreProcess
+	engine  *health.Engine
+	ring    *telemetry.Ring
+	track   *telemetry.Tracker
+	core    health.Component
+	inst    health.Component
+	exitMgr *exitroute.Manager
 
 	cmds chan command
 	fast chan bool
 
 	// Owned by the Run goroutine.
-	run        bool
-	current    revision
-	pending    *candidate
-	recoveryAt time.Time
-	recoveryOf health.Component
-	isFast     bool
+	run           bool
+	current       revision
+	appliedSum    configdoc.Summary
+	exitAutoRoute bool
+	pending       *candidate
+	recoveryAt    time.Time
+	recoveryOf    health.Component
+	isFast        bool
 	// rawCore/rawInst are the latest round's observations; the displayed
 	// state follows them, while recovery follows the settled verdict.
 	rawCore, rawInst health.Observation
@@ -158,15 +176,23 @@ type snapshot struct {
 func New(cfg Config) *Worker {
 	cfg.defaults()
 	w := &Worker{
-		cfg:   cfg,
-		cli:   coreadapter.CLI{Bin: cfg.CLIBin, RPC: cfg.RPC},
-		proc:  newCoreProcess(cfg.CoreBin, filepath.Join(cfg.Dir, "core.log")),
-		ring:  telemetry.NewRing(cfg.TrafficPoints),
-		track: telemetry.NewTracker(cfg.FastInterval, 2),
-		core:  health.Component{Kind: health.KindCore, ID: cfg.ID},
-		inst:  health.Component{Kind: health.KindInstance, ID: cfg.ID},
-		cmds:  make(chan command),
-		fast:  make(chan bool, 1),
+		cfg:           cfg,
+		cli:           coreadapter.CLI{Bin: cfg.CLIBin, RPC: cfg.RPC},
+		proc:          newCoreProcess(cfg.CoreBin, filepath.Join(cfg.Dir, "core.log")),
+		ring:          telemetry.NewRing(cfg.TrafficPoints),
+		track:         telemetry.NewTracker(cfg.FastInterval, 2),
+		core:          health.Component{Kind: health.KindCore, ID: cfg.ID},
+		inst:          health.Component{Kind: health.KindInstance, ID: cfg.ID},
+		exitAutoRoute: cfg.ExitAutoRoute,
+		exitMgr: exitroute.NewManager(exitroute.ManagerConfig{
+			NetworkID: cfg.ID,
+			Dir:       cfg.Dir,
+			Backend:   cfg.ExitBackend,
+			Lease:     cfg.ExitLease,
+			Now:       cfg.Now,
+		}),
+		cmds: make(chan command),
+		fast: make(chan bool, 1),
 	}
 	w.engine = health.New(cfg.Policy, health.WithClock(cfg.Now))
 	w.engine.SetEventSink(func(e health.Event) {
@@ -191,6 +217,7 @@ func (w *Worker) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			_ = w.exitMgr.Clear()
 			_ = w.proc.Stop(10 * time.Second)
 			w.publish()
 			return
@@ -280,6 +307,12 @@ func (w *Worker) GrantRetry(ctx context.Context) error {
 	return w.send(ctx, command{kind: "retry"})
 }
 
+// SetExitAutoRoute updates whether OS exit routes are managed for this
+// network when exit_nodes are configured.
+func (w *Worker) SetExitAutoRoute(ctx context.Context, on bool) error {
+	return w.send(ctx, command{kind: "exit-auto-route", autoRoute: on})
+}
+
 // SetFast switches between the fast (displayed) and slow cadence.
 func (w *Worker) SetFast(fast bool) {
 	select {
@@ -335,10 +368,12 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 		w.setRun(false)
 		w.pending = nil
 		w.recoveryAt = time.Time{}
+		_ = w.exitMgr.Clear()
 		err := w.proc.Stop(10 * time.Second)
 		// The last round described the stopped core: a restart starts
 		// from no evidence, never from the old verdict.
 		w.rawCore, w.rawInst = health.Observation{}, health.Observation{}
+		w.appliedSum = configdoc.Summary{}
 		w.setError("")
 		return err
 	case "apply":
@@ -370,6 +405,9 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 		w.engine.GrantRetry(w.core)
 		w.engine.GrantRetry(w.inst)
 		w.saveAttempts()
+		return nil
+	case "exit-auto-route":
+		w.exitAutoRoute = cmd.autoRoute
 		return nil
 	}
 	return fmt.Errorf("unknown command %q", cmd.kind)
@@ -437,12 +475,19 @@ func firstLine(s string) string {
 // start (re)starts the core with rev; prev, when set, is the rollback
 // target if rev fails during the confirmation window.
 func (w *Worker) start(rev, prev revision) error {
+	_ = w.exitMgr.Clear()
 	_ = w.proc.Stop(10 * time.Second)
 	if err := w.proc.Start(w.args(rev.Path)); err != nil {
 		w.setError(err.Error())
 		return err
 	}
 	w.current = rev
+	w.appliedSum = configdoc.Summary{}
+	if text, err := os.ReadFile(rev.Path); err == nil {
+		if sum, err := configdoc.Parse(string(text)); err == nil {
+			w.appliedSum = sum
+		}
+	}
 	w.rawCore, w.rawInst = health.Observation{}, health.Observation{}
 	w.pending = &candidate{revision: rev, previous: prev, deadline: w.cfg.Now().Add(w.cfg.ConfirmWindow)}
 	w.engine.Grace(w.core)
@@ -490,6 +535,7 @@ func (w *Worker) check(ctx context.Context) {
 	instObs := health.Observation{Component: w.inst, Lifecycle: health.LifecycleRunning}
 	switch {
 	case !alive:
+		_ = w.exitMgr.Clear()
 		coreObs.Lifecycle, coreObs.Level, coreObs.Cause, coreObs.Reason, coreObs.Detail =
 			health.LifecycleStopped, health.LevelFailed, health.CauseLocalFault, "process-exited", why
 		instObs.Lifecycle, instObs.Level, instObs.Reason = health.LifecycleStopped, health.LevelUnknown, "core-not-running"
@@ -539,7 +585,14 @@ func (w *Worker) check(ctx context.Context) {
 			}
 		}
 	}
-	w.publishWith(node, pairs, now)
+	var exitSt *localapi.ExitNodeStatus
+	var activeExitIP string
+	if w.run && node != nil {
+		exitSt, activeExitIP = w.evaluateExitNode(node, pairs)
+	} else if !w.run || !alive {
+		_ = w.exitMgr.Clear()
+	}
+	w.publishWith(node, pairs, exitSt, activeExitIP, now)
 }
 
 func (w *Worker) observeCore(coreObs, instObs *health.Observation, node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, err error, now time.Time) {
@@ -626,13 +679,13 @@ func (w *Worker) setError(msg string) {
 	w.mu.Unlock()
 }
 
-func (w *Worker) publish() { w.publishWith(nil, nil, w.cfg.Now()) }
+func (w *Worker) publish() { w.publishWith(nil, nil, nil, "", w.cfg.Now()) }
 
 // publishWith refreshes the snapshot from the engine and, when a round
 // answered, from the node and peer data.
 // Notes: a stopped network publishes no health verdict (level unknown,
 // no reason), so a green state never outlives its evidence.
-func (w *Worker) publishWith(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, now time.Time) {
+func (w *Worker) publishWith(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, exitSt *localapi.ExitNodeStatus, activeExitIP string, now time.Time) {
 	coreSt, _ := w.engine.State(w.core)
 	instSt, _ := w.engine.State(w.inst)
 	w.mu.Lock()
@@ -655,6 +708,7 @@ func (w *Worker) publishWith(node *coreadapter.NodeInfo, pairs []coreadapter.Pee
 	s.Level, s.Cause, s.Reason = pick.Level, pick.Cause, pick.Reason
 	_ = instSt
 	s.State = stateOf(w.run, coreSt, w.rawCore, w.rawInst)
+	s.ExitNode = exitSt
 	if node != nil {
 		node.Config = "" // raw TOML with the network secret: never kept
 		s.Hostname = node.Hostname
@@ -662,7 +716,7 @@ func (w *Worker) publishWith(node *coreadapter.NodeInfo, pairs []coreadapter.Pee
 		s.CoreVersion = node.Version
 		s.NATType = node.STUNInfo.UDPNATType.String()
 		s.PeerCount = remotePeers(node, pairs)
-		w.snapshot.detail = detailOf(node, pairs, now)
+		w.snapshot.detail = detailOf(node, pairs, now, activeExitIP)
 	}
 	if !w.run {
 		// A stopped network has no verdict; the engine keeps the last one
@@ -673,6 +727,7 @@ func (w *Worker) publishWith(node *coreadapter.NodeInfo, pairs []coreadapter.Pee
 		}
 		s.Level, s.Cause, s.Reason = health.LevelUnknown, health.CauseNone, ""
 		s.VirtualIPv4, s.PeerCount, s.RxRate, s.TxRate = "", 0, 0, 0
+		s.ExitNode = nil
 		w.snapshot.detail = localapi.NetworkDetail{}
 	}
 	if last, ok := w.ring.Last(); ok {
@@ -683,6 +738,107 @@ func (w *Worker) publishWith(node *coreadapter.NodeInfo, pairs []coreadapter.Pee
 	}
 	w.mu.Unlock()
 	w.cfg.OnChange()
+}
+
+// evaluateExitNode matches configured exit_nodes against online peers,
+// synchronizes managed split default routes when permitted, and returns
+// the resulting ExitNodeStatus and active exit peer IPv4.
+func (w *Worker) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair) (*localapi.ExitNodeStatus, string) {
+	cfgExits := w.appliedSum.ExitNodes
+	acting := w.appliedSum.EnableExitNode && !w.cfg.Mini
+	noTUN := w.appliedSum.NoTun
+
+	var activePeer *coreadapter.PeerRoutePair
+	var activeIP string
+	for _, want := range cfgExits {
+		for i := range pairs {
+			p := &pairs[i]
+			if p.Route.PeerID == node.PeerID || p.Route.IPv4Addr == nil {
+				continue
+			}
+			ip := p.Route.IPv4Addr.IPv4().String()
+			if ip == want {
+				activePeer = p
+				activeIP = ip
+				break
+			}
+		}
+		if activePeer != nil {
+			break
+		}
+	}
+
+	var remoteAddrs []string
+	for _, p := range pairs {
+		for _, c := range p.Peer.Conns {
+			if c.IsClosed {
+				continue
+			}
+			if c.Tunnel.ResolvedRemoteAddr != nil && c.Tunnel.ResolvedRemoteAddr.URL != "" {
+				remoteAddrs = append(remoteAddrs, c.Tunnel.ResolvedRemoteAddr.URL)
+			} else if c.Tunnel.RemoteAddr != nil && c.Tunnel.RemoteAddr.URL != "" {
+				remoteAddrs = append(remoteAddrs, c.Tunnel.RemoteAddr.URL)
+			}
+		}
+	}
+
+	tunPfx, _ := netip.ParsePrefix(node.IPv4Addr)
+	syncOut := w.exitMgr.Sync(exitroute.SyncInput{
+		Active:          w.run && !w.cfg.Mini && !noTUN && len(cfgExits) > 0,
+		Mini:            w.cfg.Mini,
+		NoTUN:           noTUN,
+		Privileged:      w.cfg.Privileged,
+		AutoRoute:       w.exitAutoRoute,
+		TUNPrefix:       tunPfx,
+		ConfiguredExits: cfgExits,
+		ExitPeerOnline:  activePeer != nil,
+		PeerURIs:        w.appliedSum.PeerURIs,
+		RemoteAddrs:     remoteAddrs,
+	})
+
+	if len(cfgExits) == 0 && !acting {
+		return nil, ""
+	}
+	st := &localapi.ExitNodeStatus{
+		Configured:   slices.Clone(cfgExits),
+		ActingAsExit: acting,
+		AutoRoute:    w.exitAutoRoute,
+		SystemRouted: syncOut.SystemRouted,
+		IPv6Bypassed: syncOut.IPv6Bypassed,
+		Error:        ScrubDetail(syncOut.Error),
+	}
+	if activePeer != nil {
+		st.ActiveIP = activeIP
+		st.ActiveHostname = activePeer.Route.Hostname
+		for _, pub := range activePeer.Route.STUNInfo.PublicIP {
+			if addr, err := netip.ParseAddr(pub); err == nil && addr.Is4() {
+				st.ActivePublicIP = addr.String()
+				break
+			}
+		}
+		if st.ActivePublicIP == "" && len(activePeer.Route.STUNInfo.PublicIP) > 0 {
+			st.ActivePublicIP = activePeer.Route.STUNInfo.PublicIP[0]
+		}
+	}
+	switch {
+	case len(cfgExits) == 0:
+		st.State = localapi.ExitNodeNone
+	case w.cfg.Mini:
+		st.State = localapi.ExitNodeMini
+	case noTUN:
+		st.State = localapi.ExitNodeNoTUN
+	case activePeer == nil:
+		st.State = localapi.ExitNodePeerOffline
+	case syncOut.SystemRouted:
+		st.State = localapi.ExitNodeActive
+	case syncOut.Conflict:
+		st.State = localapi.ExitNodeConflict
+	case syncOut.Error != "":
+		st.State = localapi.ExitNodeRouteFailed
+	default:
+		st.State = localapi.ExitNodeNoRoute
+	}
+	return st, activeIP
 }
 
 // stateOf maps the latest round to the plain-language state. Failed
@@ -720,7 +876,7 @@ func remotePeers(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair) 
 }
 
 // detailOf builds the peer list (local node first) from one round.
-func detailOf(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, now time.Time) localapi.NetworkDetail {
+func detailOf(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, now time.Time, activeExitIP string) localapi.NetworkDetail {
 	d := localapi.NetworkDetail{
 		Listeners:  node.Listeners,
 		ProxyCIDRs: node.ProxyCIDRs,
@@ -745,6 +901,9 @@ func detailOf(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, now
 		}
 		if p.Route.IPv4Addr != nil {
 			pi.IPv4 = p.Route.IPv4Addr.String()
+			if activeExitIP != "" && p.Route.IPv4Addr.IPv4().String() == activeExitIP {
+				pi.ExitNode = true
+			}
 		}
 		var lat, loss float64
 		open := 0

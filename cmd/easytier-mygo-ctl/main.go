@@ -12,6 +12,8 @@
 //	easytier-mygo-ctl cores | releases [--pre] | install-core TAG | remove-core TAG | use-core TAG
 //	easytier-mygo-ctl mini-releases | install-mini TAG   EasyTier mini (optional)
 //	easytier-mygo-ctl mini-copy ID           copy a network for EasyTier mini
+//	easytier-mygo-ctl exit-auto-route ID on|off
+//	easytier-mygo-ctl exit-test ID           test exit-node internet reachability
 //	easytier-mygo-ctl cert ...               private CA and TLS certificates (cert alone: usage)
 //
 // Without -socket it uses the privileged helper's socket when it exists,
@@ -202,6 +204,23 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 		s.Background = args[1] == "on"
 		_, err = do(localapi.Request{Type: localapi.RequestSettingsSet, Settings: &s})
 		return err
+	case "exit-auto-route":
+		need(args, 3)
+		if args[2] != "on" && args[2] != "off" {
+			return fmt.Errorf("expected on or off, got %q", args[2])
+		}
+		r, err := do(localapi.Request{Type: localapi.RequestExitAutoRoute, Network: args[1], AutoRoute: args[2] == "on"})
+		if err != nil {
+			return err
+		}
+		printNetworks(r.Networks)
+	case "exit-test":
+		need(args, 2)
+		r, err := do(localapi.Request{Type: localapi.RequestExitNodeTest, Network: args[1]})
+		if err != nil {
+			return err
+		}
+		return printJSON(r.ExitTest)
 	case "cert":
 		return runCert(ctx, c, args[1:])
 	case "watch":
@@ -233,6 +252,9 @@ func printNetworks(ns []localapi.NetworkStatus) {
 		note := n.Error
 		if note == "" && n.Reason != "" {
 			note = n.Reason
+		}
+		if note == "" && n.ExitNode != nil && n.ExitNode.State != "" {
+			note = "exit:" + string(n.ExitNode.State)
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%.0f/%.0f\t%s\n", n.ID, n.Name, n.State, n.VirtualIPv4, n.PeerCount, n.RxRate, n.TxRate, note)
 	}

@@ -57,11 +57,13 @@ const (
 	RequestNetworkCreate RequestType = "network.create" // Name + Text
 	RequestNetworkDelete RequestType = "network.delete"
 	RequestNetworkRename RequestType = "network.rename"
-	RequestMiniCopy      RequestType = "network.mini-copy"  // a copy of Network for EasyTier mini
-	RequestConnect       RequestType = "network.connect"    // run (applies the saved document if never applied)
-	RequestDisconnect    RequestType = "network.disconnect" // user stop
-	RequestApply         RequestType = "network.apply"      // restart with the saved document
-	RequestRetry         RequestType = "network.retry"      // re-authorize automatic recovery
+	RequestMiniCopy      RequestType = "network.mini-copy"       // a copy of Network for EasyTier mini
+	RequestConnect       RequestType = "network.connect"         // run (applies the saved document if never applied)
+	RequestDisconnect    RequestType = "network.disconnect"      // user stop
+	RequestApply         RequestType = "network.apply"           // restart with the saved document
+	RequestRetry         RequestType = "network.retry"           // re-authorize automatic recovery
+	RequestExitAutoRoute RequestType = "network.exit-auto-route" // Network + AutoRoute
+	RequestExitNodeTest  RequestType = "network.exit-test"       // Network: probe internet connectivity
 	RequestSettingsGet   RequestType = "settings.get"
 	RequestSettingsSet   RequestType = "settings.set"
 	RequestSessionAttach RequestType = "session.attach" // streaming; see package doc
@@ -99,20 +101,21 @@ const (
 
 // Request is one command.
 type Request struct {
-	Version  int          `json:"version"`
-	Type     RequestType  `json:"type"`
-	Network  string       `json:"network,omitempty"`
-	Name     string       `json:"name,omitempty"`
-	Text     string       `json:"text,omitempty"`
-	Expected string       `json:"expected,omitempty"` // revision the edit started from
-	Since    uint64       `json:"since,omitempty"`    // traffic sequence
-	Session  string       `json:"session,omitempty"`
-	Watch    []string     `json:"watch,omitempty"` // network IDs on screen
-	Tag      string       `json:"tag,omitempty"`   // core release tag
-	Pre      bool         `json:"pre,omitempty"`   // include pre-releases
-	Mini     bool         `json:"mini,omitempty"`  // releases and installs of EasyTier mini
-	Settings *Settings    `json:"settings,omitempty"`
-	Cert     *CertRequest `json:"cert,omitempty"`
+	Version   int          `json:"version"`
+	Type      RequestType  `json:"type"`
+	Network   string       `json:"network,omitempty"`
+	Name      string       `json:"name,omitempty"`
+	Text      string       `json:"text,omitempty"`
+	Expected  string       `json:"expected,omitempty"` // revision the edit started from
+	Since     uint64       `json:"since,omitempty"`    // traffic sequence
+	Session   string       `json:"session,omitempty"`
+	Watch     []string     `json:"watch,omitempty"`      // network IDs on screen
+	Tag       string       `json:"tag,omitempty"`        // core release tag
+	Pre       bool         `json:"pre,omitempty"`        // include pre-releases
+	Mini      bool         `json:"mini,omitempty"`       // releases and installs of EasyTier mini
+	AutoRoute bool         `json:"auto_route,omitempty"` // network.exit-auto-route
+	Settings  *Settings    `json:"settings,omitempty"`
+	Cert      *CertRequest `json:"cert,omitempty"`
 }
 
 // CertRequest carries the arguments of the cert.* requests.
@@ -151,6 +154,8 @@ type Response struct {
 	// Cert answers the cert.* requests; CertExport answers cert.ca.export.
 	Cert       *certmanager.Status `json:"cert,omitempty"`
 	CertExport *certmanager.Export `json:"cert_export,omitempty"`
+	// ExitTest answers RequestExitNodeTest.
+	ExitTest *ExitTestResult `json:"exit_test,omitempty"`
 }
 
 // CoreInfo is an installed EasyTier core.
@@ -262,6 +267,51 @@ type NetworkStatus struct {
 	Saved   string `json:"saved,omitempty"`
 	// Error is the last start/apply failure, scrubbed.
 	Error string `json:"error,omitempty"`
+
+	// ExitAutoRoute reports whether OS default-route management is enabled
+	// when exit_nodes are configured on this network.
+	ExitAutoRoute bool `json:"exit_auto_route,omitempty"`
+	// ExitNode summarizes the running network's exit-node state and role.
+	ExitNode *ExitNodeStatus `json:"exit_node,omitempty"`
+}
+
+// ExitNodeState describes whether a network's configured exit node is
+// routing this computer's default IPv4 internet traffic.
+type ExitNodeState string
+
+const (
+	ExitNodeNone        ExitNodeState = ""             // no exit_nodes configured
+	ExitNodeActive      ExitNodeState = "active"       // exit peer online and system default routes point to TUN
+	ExitNodePeerOffline ExitNodeState = "peer-offline" // configured exit_nodes are offline
+	ExitNodeNoTUN       ExitNodeState = "no-tun"       // virtual device is disabled
+	ExitNodeMini        ExitNodeState = "mini"         // EasyTier mini ignores exit_nodes
+	ExitNodeNoRoute     ExitNodeState = "no-route"     // exit peer online, but system routes do not point to TUN
+	ExitNodeRouteFailed ExitNodeState = "route-failed" // helper failed to manage system exit routes
+	ExitNodeConflict    ExitNodeState = "conflict"     // another network owns the system exit route
+)
+
+// ExitNodeStatus reports a running network's exit-node state and role.
+type ExitNodeStatus struct {
+	Configured     []string      `json:"configured,omitempty"`
+	ActingAsExit   bool          `json:"acting_as_exit,omitempty"`
+	AutoRoute      bool          `json:"auto_route"`
+	State          ExitNodeState `json:"state,omitempty"`
+	ActiveIP       string        `json:"active_ip,omitempty"`
+	ActiveHostname string        `json:"active_hostname,omitempty"`
+	ActivePublicIP string        `json:"active_public_ip,omitempty"`
+	SystemRouted   bool          `json:"system_routed,omitempty"`
+	IPv6Bypassed   bool          `json:"ipv6_bypassed,omitempty"`
+	Error          string        `json:"error,omitempty"`
+}
+
+// ExitTestResult answers RequestExitNodeTest: the detected public IPv4
+// address and round-trip latency from probing the internet.
+type ExitTestResult struct {
+	OK        bool      `json:"ok"`
+	PublicIP  string    `json:"public_ip,omitempty"`
+	LatencyMS float64   `json:"latency_ms,omitempty"`
+	Error     string    `json:"error,omitempty"`
+	TestedAt  time.Time `json:"tested_at"`
 }
 
 // NetworkDetail is one network's peers and routes.
@@ -288,6 +338,8 @@ type PeerInfo struct {
 	Version   string  `json:"version,omitempty"`
 	// PublicServer marks a shared relay server rather than a member.
 	PublicServer bool `json:"public_server,omitempty"`
+	// ExitNode marks the active or selected exit-node peer.
+	ExitNode bool `json:"exit_node,omitempty"`
 	// Subnets are the local networks the node shares.
 	Subnets []string   `json:"subnets,omitempty"`
 	RxBytes uint64     `json:"rx_bytes"`

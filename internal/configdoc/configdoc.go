@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -57,7 +58,11 @@ type Summary struct {
 	// MagicDNSZone is the zone peers are published under when accept_dns is
 	// on ("et.net" unless tld_dns_zone says otherwise, without the trailing
 	// dot); empty when MagicDNS is off.
-	MagicDNSZone string `json:"magic_dns_zone,omitempty"`
+	MagicDNSZone   string   `json:"magic_dns_zone,omitempty"`
+	ExitNodes      []string `json:"exit_nodes,omitempty"`
+	EnableExitNode bool     `json:"enable_exit_node,omitempty"`
+	Routes         []string `json:"routes,omitempty"`
+	PeerURIs       []string `json:"peer_uris,omitempty"`
 }
 
 // rawConfig mirrors the fields the summary cares about. Everything else in
@@ -69,6 +74,8 @@ type rawConfig struct {
 	Hostname     string   `toml:"hostname"`
 	IPv4         string   `toml:"ipv4"`
 	Listeners    []string `toml:"listeners"`
+	Routes       []string `toml:"routes"`
+	ExitNodes    []string `toml:"exit_nodes"`
 	NetworkID    struct {
 		NetworkName string `toml:"network_name"`
 	} `toml:"network_identity"`
@@ -76,9 +83,10 @@ type rawConfig struct {
 		URI string `toml:"uri"`
 	} `toml:"peer"`
 	Flags struct {
-		NoTun      *bool  `toml:"no_tun"`
-		AcceptDNS  *bool  `toml:"accept_dns"`
-		TLDDNSZone string `toml:"tld_dns_zone"`
+		NoTun          *bool  `toml:"no_tun"`
+		EnableExitNode *bool  `toml:"enable_exit_node"`
+		AcceptDNS      *bool  `toml:"accept_dns"`
+		TLDDNSZone     string `toml:"tld_dns_zone"`
 	} `toml:"flags"`
 }
 
@@ -96,6 +104,10 @@ func Parse(text string) (Summary, error) {
 		return Summary{}, &ValidateError{Field: "instance_id",
 			Err: errors.New("must be a UUID; remove the line to let EasyTier choose one")}
 	}
+	exitAddrs, err := ParseExitNodes(raw.ExitNodes)
+	if err != nil {
+		return Summary{}, &ValidateError{Field: "exit_nodes", Err: err}
+	}
 	s := Summary{
 		InstanceName: raw.InstanceName,
 		Hostname:     raw.Hostname,
@@ -103,14 +115,48 @@ func Parse(text string) (Summary, error) {
 		NetworkName:  raw.NetworkID.NetworkName,
 		Listeners:    len(raw.Listeners),
 		Peers:        len(raw.Peers),
+		Routes:       append([]string(nil), raw.Routes...),
+	}
+	for _, a := range exitAddrs {
+		s.ExitNodes = append(s.ExitNodes, a.String())
+	}
+	for _, p := range raw.Peers {
+		if u := strings.TrimSpace(p.URI); u != "" {
+			s.PeerURIs = append(s.PeerURIs, u)
+		}
 	}
 	if raw.Flags.NoTun != nil {
 		s.NoTun = *raw.Flags.NoTun
+	}
+	if raw.Flags.EnableExitNode != nil {
+		s.EnableExitNode = *raw.Flags.EnableExitNode
 	}
 	if raw.Flags.AcceptDNS != nil && *raw.Flags.AcceptDNS {
 		s.MagicDNSZone = MagicDNSZone(raw.Flags.TLDDNSZone)
 	}
 	return s, nil
+}
+
+// ParseExitNodes validates a list of exit_nodes entries and returns their
+// parsed bare IP addresses.
+// Notes: EasyTier expects bare IP addresses without CIDR prefix lengths.
+func ParseExitNodes(entries []string) ([]netip.Addr, error) {
+	var out []netip.Addr
+	for _, raw := range entries {
+		s := strings.TrimSpace(raw)
+		if s == "" {
+			continue
+		}
+		if strings.Contains(s, "/") {
+			return nil, fmt.Errorf("%q must be an IP address without a prefix length (e.g. 10.144.144.2)", s)
+		}
+		addr, err := netip.ParseAddr(s)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not a valid IP address", s)
+		}
+		out = append(out, addr.Unmap())
+	}
+	return out, nil
 }
 
 // DefaultMagicDNSZone is the core's zone when tld_dns_zone is not set

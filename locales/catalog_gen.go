@@ -1301,14 +1301,64 @@ func (msgs Messages) FieldExitNodes() string {
 	return Catalog.Format(msgs.locale, "FieldExitNodes", nil)
 }
 
-// FieldExitNodesHint says "Virtual IPs of nodes that route your internet traffic, one per line."
+// FieldExitNodesHint says "Virtual IPs of nodes that route your internet traffic, one per line. Each peer must turn on “Act as exit node”, a…"
 // in the language the app shows.
 func FieldExitNodesHint() string { return In(i18n.Locale()).FieldExitNodesHint() }
 
-// FieldExitNodesHint says "Virtual IPs of nodes that route your internet traffic, one per line."
+// FieldExitNodesHint says "Virtual IPs of nodes that route your internet traffic, one per line. Each peer must turn on “Act as exit node”, a…"
 // in the language of msgs.
 func (msgs Messages) FieldExitNodesHint() string {
 	return Catalog.Format(msgs.locale, "FieldExitNodesHint", nil)
+}
+
+// FieldExitAutoRoute says "Route internet traffic automatically"
+// in the language the app shows.
+func FieldExitAutoRoute() string { return In(i18n.Locale()).FieldExitAutoRoute() }
+
+// FieldExitAutoRoute says "Route internet traffic automatically"
+// in the language of msgs.
+func (msgs Messages) FieldExitAutoRoute() string {
+	return Catalog.Format(msgs.locale, "FieldExitAutoRoute", nil)
+}
+
+// FieldExitAutoRouteHint says "Send default IPv4 traffic through the active exit node and restore your local connection if it disconnects. Turn off …"
+// in the language the app shows.
+func FieldExitAutoRouteHint() string { return In(i18n.Locale()).FieldExitAutoRouteHint() }
+
+// FieldExitAutoRouteHint says "Send default IPv4 traffic through the active exit node and restore your local connection if it disconnects. Turn off …"
+// in the language of msgs.
+func (msgs Messages) FieldExitAutoRouteHint() string {
+	return Catalog.Format(msgs.locale, "FieldExitAutoRouteHint", nil)
+}
+
+// EditExitBadIP says "Enter bare IP addresses without a subnet mask (for example 10.144.144.2)."
+// in the language the app shows.
+func EditExitBadIP() string { return In(i18n.Locale()).EditExitBadIP() }
+
+// EditExitBadIP says "Enter bare IP addresses without a subnet mask (for example 10.144.144.2)."
+// in the language of msgs.
+func (msgs Messages) EditExitBadIP() string {
+	return Catalog.Format(msgs.locale, "EditExitBadIP", nil)
+}
+
+// EditExitNoTunWarn says "The virtual device is off, so exit nodes cannot route this computer's internet traffic."
+// in the language the app shows.
+func EditExitNoTunWarn() string { return In(i18n.Locale()).EditExitNoTunWarn() }
+
+// EditExitNoTunWarn says "The virtual device is off, so exit nodes cannot route this computer's internet traffic."
+// in the language of msgs.
+func (msgs Messages) EditExitNoTunWarn() string {
+	return Catalog.Format(msgs.locale, "EditExitNoTunWarn", nil)
+}
+
+// EditExitSelfWarn says "This address matches this computer's own virtual IP."
+// in the language the app shows.
+func EditExitSelfWarn() string { return In(i18n.Locale()).EditExitSelfWarn() }
+
+// EditExitSelfWarn says "This address matches this computer's own virtual IP."
+// in the language of msgs.
+func (msgs Messages) EditExitSelfWarn() string {
+	return Catalog.Format(msgs.locale, "EditExitSelfWarn", nil)
 }
 
 // FieldHostname says "Device name in the network"
@@ -6005,4 +6055,286 @@ func CertExportKeyBody() string { return In(i18n.Locale()).CertExportKeyBody() }
 // in the language of msgs.
 func (msgs Messages) CertExportKeyBody() string {
 	return Catalog.Format(msgs.locale, "CertExportKeyBody", nil)
+}
+
+// ActionTestExit says "Test"
+// in the language the app shows.
+func ActionTestExit() string { return In(i18n.Locale()).ActionTestExit() }
+
+// ActionTestExit says "Test"
+// in the language of msgs.
+func (msgs Messages) ActionTestExit() string {
+	return Catalog.Format(msgs.locale, "ActionTestExit", nil)
+}
+
+// ActionTestingExit says "Testing…"
+// in the language the app shows.
+func ActionTestingExit() string { return In(i18n.Locale()).ActionTestingExit() }
+
+// ActionTestingExit says "Testing…"
+// in the language of msgs.
+func (msgs Messages) ActionTestingExit() string {
+	return Catalog.Format(msgs.locale, "ActionTestingExit", nil)
+}
+
+// ActionEnableAutoRoute says "Enable auto-routing"
+// in the language the app shows.
+func ActionEnableAutoRoute() string { return In(i18n.Locale()).ActionEnableAutoRoute() }
+
+// ActionEnableAutoRoute says "Enable auto-routing"
+// in the language of msgs.
+func (msgs Messages) ActionEnableAutoRoute() string {
+	return Catalog.Format(msgs.locale, "ActionEnableAutoRoute", nil)
+}
+
+// ActionEdit says "Edit"
+// in the language the app shows.
+func ActionEdit() string { return In(i18n.Locale()).ActionEdit() }
+
+// ActionEdit says "Edit"
+// in the language of msgs.
+func (msgs Messages) ActionEdit() string {
+	return Catalog.Format(msgs.locale, "ActionEdit", nil)
+}
+
+// ExitActive says "Internet traffic is routed through {peer} ({ip})."
+// in the language the app shows.
+func ExitActive(peer string, ip string) string { return In(i18n.Locale()).ExitActive(peer, ip) }
+
+// ExitActive says "Internet traffic is routed through {peer} ({ip})."
+// in the language of msgs.
+func (msgs Messages) ExitActive(peer string, ip string) string {
+	return Catalog.Format(msgs.locale, "ExitActive", map[string]any{"peer": peer, "ip": ip})
+}
+
+// ExitActivePublic says "Internet traffic is routed through {peer} ({ip}, public IP {publicIP})."
+// in the language the app shows.
+func ExitActivePublic(peer string, ip string, publicIP string) string {
+	return In(i18n.Locale()).ExitActivePublic(peer, ip, publicIP)
+}
+
+// ExitActivePublic says "Internet traffic is routed through {peer} ({ip}, public IP {publicIP})."
+// in the language of msgs.
+func (msgs Messages) ExitActivePublic(peer string, ip string, publicIP string) string {
+	return Catalog.Format(msgs.locale, "ExitActivePublic", map[string]any{"peer": peer, "ip": ip, "publicIP": publicIP})
+}
+
+// ExitPeerOffline says "Exit node {ip} is offline. Internet traffic is using your local connection."
+// in the language the app shows.
+func ExitPeerOffline(ip string) string { return In(i18n.Locale()).ExitPeerOffline(ip) }
+
+// ExitPeerOffline says "Exit node {ip} is offline. Internet traffic is using your local connection."
+// in the language of msgs.
+func (msgs Messages) ExitPeerOffline(ip string) string {
+	return Catalog.Format(msgs.locale, "ExitPeerOffline", map[string]any{"ip": ip})
+}
+
+// ExitNoTun says "The virtual device is off, so the configured exit node cannot route internet traffic on this computer."
+// in the language the app shows.
+func ExitNoTun() string { return In(i18n.Locale()).ExitNoTun() }
+
+// ExitNoTun says "The virtual device is off, so the configured exit node cannot route internet traffic on this computer."
+// in the language of msgs.
+func (msgs Messages) ExitNoTun() string {
+	return Catalog.Format(msgs.locale, "ExitNoTun", nil)
+}
+
+// ExitMini says "EasyTier mini ignores exit nodes."
+// in the language the app shows.
+func ExitMini() string { return In(i18n.Locale()).ExitMini() }
+
+// ExitMini says "EasyTier mini ignores exit nodes."
+// in the language of msgs.
+func (msgs Messages) ExitMini() string {
+	return Catalog.Format(msgs.locale, "ExitMini", nil)
+}
+
+// ExitNoRouteOff says "Exit node {peer} is online, but automatic internet routing is turned off for this network."
+// in the language the app shows.
+func ExitNoRouteOff(peer string) string { return In(i18n.Locale()).ExitNoRouteOff(peer) }
+
+// ExitNoRouteOff says "Exit node {peer} is online, but automatic internet routing is turned off for this network."
+// in the language of msgs.
+func (msgs Messages) ExitNoRouteOff(peer string) string {
+	return Catalog.Format(msgs.locale, "ExitNoRouteOff", map[string]any{"peer": peer})
+}
+
+// ExitNoRouteHelper says "Exit node {peer} is online, but routing this computer's internet traffic requires the privileged helper."
+// in the language the app shows.
+func ExitNoRouteHelper(peer string) string { return In(i18n.Locale()).ExitNoRouteHelper(peer) }
+
+// ExitNoRouteHelper says "Exit node {peer} is online, but routing this computer's internet traffic requires the privileged helper."
+// in the language of msgs.
+func (msgs Messages) ExitNoRouteHelper(peer string) string {
+	return Catalog.Format(msgs.locale, "ExitNoRouteHelper", map[string]any{"peer": peer})
+}
+
+// ExitNoRouteSystem says "Exit node {peer} is online, but your system default routes do not point to EasyTier."
+// in the language the app shows.
+func ExitNoRouteSystem(peer string) string { return In(i18n.Locale()).ExitNoRouteSystem(peer) }
+
+// ExitNoRouteSystem says "Exit node {peer} is online, but your system default routes do not point to EasyTier."
+// in the language of msgs.
+func (msgs Messages) ExitNoRouteSystem(peer string) string {
+	return Catalog.Format(msgs.locale, "ExitNoRouteSystem", map[string]any{"peer": peer})
+}
+
+// ExitConflict says "Another network is currently routing this computer's internet traffic, so this network's exit node is inactive."
+// in the language the app shows.
+func ExitConflict() string { return In(i18n.Locale()).ExitConflict() }
+
+// ExitConflict says "Another network is currently routing this computer's internet traffic, so this network's exit node is inactive."
+// in the language of msgs.
+func (msgs Messages) ExitConflict() string {
+	return Catalog.Format(msgs.locale, "ExitConflict", nil)
+}
+
+// ExitRouteFailed says "Could not set system exit routes ({error}). Internet traffic is using your local connection."
+// in the language the app shows.
+func ExitRouteFailed(error string) string { return In(i18n.Locale()).ExitRouteFailed(error) }
+
+// ExitRouteFailed says "Could not set system exit routes ({error}). Internet traffic is using your local connection."
+// in the language of msgs.
+func (msgs Messages) ExitRouteFailed(error string) string {
+	return Catalog.Format(msgs.locale, "ExitRouteFailed", map[string]any{"error": error})
+}
+
+// ExitIPv6Note says "Only IPv4 traffic uses the exit node; native IPv6 traffic still uses your local connection."
+// in the language the app shows.
+func ExitIPv6Note() string { return In(i18n.Locale()).ExitIPv6Note() }
+
+// ExitIPv6Note says "Only IPv4 traffic uses the exit node; native IPv6 traffic still uses your local connection."
+// in the language of msgs.
+func (msgs Messages) ExitIPv6Note() string {
+	return Catalog.Format(msgs.locale, "ExitIPv6Note", nil)
+}
+
+// ExitActingNote says "This device is acting as an exit node for other members of this network."
+// in the language the app shows.
+func ExitActingNote() string { return In(i18n.Locale()).ExitActingNote() }
+
+// ExitActingNote says "This device is acting as an exit node for other members of this network."
+// in the language of msgs.
+func (msgs Messages) ExitActingNote() string {
+	return Catalog.Format(msgs.locale, "ExitActingNote", nil)
+}
+
+// ExitTestOK says "Test passed: exit IP {ip} ({ms} ms)"
+// in the language the app shows.
+func ExitTestOK(ip string, ms string) string { return In(i18n.Locale()).ExitTestOK(ip, ms) }
+
+// ExitTestOK says "Test passed: exit IP {ip} ({ms} ms)"
+// in the language of msgs.
+func (msgs Messages) ExitTestOK(ip string, ms string) string {
+	return Catalog.Format(msgs.locale, "ExitTestOK", map[string]any{"ip": ip, "ms": ms})
+}
+
+// ExitTestFailed says "Internet test did not respond ({error}) — verify that the peer enabled “Act as exit node” and can reach the int…"
+// in the language the app shows.
+func ExitTestFailed(error string) string { return In(i18n.Locale()).ExitTestFailed(error) }
+
+// ExitTestFailed says "Internet test did not respond ({error}) — verify that the peer enabled “Act as exit node” and can reach the int…"
+// in the language of msgs.
+func (msgs Messages) ExitTestFailed(error string) string {
+	return Catalog.Format(msgs.locale, "ExitTestFailed", map[string]any{"error": error})
+}
+
+// PeerExitNodeBadge says "Exit node"
+// in the language the app shows.
+func PeerExitNodeBadge() string { return In(i18n.Locale()).PeerExitNodeBadge() }
+
+// PeerExitNodeBadge says "Exit node"
+// in the language of msgs.
+func (msgs Messages) PeerExitNodeBadge() string {
+	return Catalog.Format(msgs.locale, "PeerExitNodeBadge", nil)
+}
+
+// PeerActingExitBadge says "Acting as exit"
+// in the language the app shows.
+func PeerActingExitBadge() string { return In(i18n.Locale()).PeerActingExitBadge() }
+
+// PeerActingExitBadge says "Acting as exit"
+// in the language of msgs.
+func (msgs Messages) PeerActingExitBadge() string {
+	return Catalog.Format(msgs.locale, "PeerActingExitBadge", nil)
+}
+
+// PeerSetExitNode says "Use as exit node"
+// in the language the app shows.
+func PeerSetExitNode() string { return In(i18n.Locale()).PeerSetExitNode() }
+
+// PeerSetExitNode says "Use as exit node"
+// in the language of msgs.
+func (msgs Messages) PeerSetExitNode() string {
+	return Catalog.Format(msgs.locale, "PeerSetExitNode", nil)
+}
+
+// PeerClearExitNode says "Stop using as exit node"
+// in the language the app shows.
+func PeerClearExitNode() string { return In(i18n.Locale()).PeerClearExitNode() }
+
+// PeerClearExitNode says "Stop using as exit node"
+// in the language of msgs.
+func (msgs Messages) PeerClearExitNode() string {
+	return Catalog.Format(msgs.locale, "PeerClearExitNode", nil)
+}
+
+// ToastExitNodeSet says "Using {peer} as exit node"
+// in the language the app shows.
+func ToastExitNodeSet(peer string) string { return In(i18n.Locale()).ToastExitNodeSet(peer) }
+
+// ToastExitNodeSet says "Using {peer} as exit node"
+// in the language of msgs.
+func (msgs Messages) ToastExitNodeSet(peer string) string {
+	return Catalog.Format(msgs.locale, "ToastExitNodeSet", map[string]any{"peer": peer})
+}
+
+// ToastExitNodeCleared says "Exit node cleared"
+// in the language the app shows.
+func ToastExitNodeCleared() string { return In(i18n.Locale()).ToastExitNodeCleared() }
+
+// ToastExitNodeCleared says "Exit node cleared"
+// in the language of msgs.
+func (msgs Messages) ToastExitNodeCleared() string {
+	return Catalog.Format(msgs.locale, "ToastExitNodeCleared", nil)
+}
+
+// ToastAutoRouteEnabled says "Automatic exit routing enabled"
+// in the language the app shows.
+func ToastAutoRouteEnabled() string { return In(i18n.Locale()).ToastAutoRouteEnabled() }
+
+// ToastAutoRouteEnabled says "Automatic exit routing enabled"
+// in the language of msgs.
+func (msgs Messages) ToastAutoRouteEnabled() string {
+	return Catalog.Format(msgs.locale, "ToastAutoRouteEnabled", nil)
+}
+
+// SidebarExitTag says "Exit"
+// in the language the app shows.
+func SidebarExitTag() string { return In(i18n.Locale()).SidebarExitTag() }
+
+// SidebarExitTag says "Exit"
+// in the language of msgs.
+func (msgs Messages) SidebarExitTag() string {
+	return Catalog.Format(msgs.locale, "SidebarExitTag", nil)
+}
+
+// SummaryExitAbout says "Exit nodes and forwarding role"
+// in the language the app shows.
+func SummaryExitAbout() string { return In(i18n.Locale()).SummaryExitAbout() }
+
+// SummaryExitAbout says "Exit nodes and forwarding role"
+// in the language of msgs.
+func (msgs Messages) SummaryExitAbout() string {
+	return Catalog.Format(msgs.locale, "SummaryExitAbout", nil)
+}
+
+// SummaryActingAsExit says "Acting as exit node"
+// in the language the app shows.
+func SummaryActingAsExit() string { return In(i18n.Locale()).SummaryActingAsExit() }
+
+// SummaryActingAsExit says "Acting as exit node"
+// in the language of msgs.
+func (msgs Messages) SummaryActingAsExit() string {
+	return Catalog.Format(msgs.locale, "SummaryActingAsExit", nil)
 }

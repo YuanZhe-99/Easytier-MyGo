@@ -5,16 +5,17 @@
 | 包 | 职责 | 先看 |
 |---|---|---|
 | `cmd/easytier-mygo` | GUI 入口 | `main` |
-| `internal/gui` | GUI 状态、视图、托盘 | `App`, `App.view`, `App.connectLoop`, `App.pane`, `App.sidebar`, `App.settingsSheet`, `App.tourView`, `App.tourSheet`, `computerModel`, `App.peerList`, `TitleBarOptions`, `rows`, `settingsHits`, `autoInstallDue`, `App.coreNotes`, `App.miniCopy`, `App.miniReleases`, `friendlyName`, `vendorLogo`, `magicDNSName`, `App.certsPage`, `jobFromDialog` |
+| `internal/gui` | GUI 状态、视图、托盘 | `App`, `App.view`, `App.connectLoop`, `App.pane`, `App.sidebar`, `App.settingsSheet`, `App.tourView`, `App.tourSheet`, `computerModel`, `App.peerList`, `App.exitNotes`, `exitFormWarning`, `TitleBarOptions`, `rows`, `settingsHits`, `autoInstallDue`, `App.coreNotes`, `App.miniCopy`, `App.miniReleases`, `friendlyName`, `vendorLogo`, `magicDNSName`, `App.certsPage`, `jobFromDialog` |
 | `cmd/easytier-mygo-svc` | Daemon 入口与助手子命令 | `run`, `helperCmd`, `approveCert` |
 | `cmd/easytier-mygo-ctl` | 本地 API 命令行客户端 | `main` |
 | `internal/health` | 健康引擎 | `Engine.Observe`, `Policy`, `DefaultPolicy` |
-| `internal/configdoc` | 原文配置文档 | `Store`, `Extract`, `Changes`, `ApplyValues`, `NewUUID`, `MagicDNSZone`, `StripForMini`, `VersionConflicts`, `SetVpnPortal` |
+| `internal/configdoc` | 原文配置文档 | `Store`, `Extract`, `Changes`, `ApplyValues`, `NewUUID`, `MagicDNSZone`, `ParseExitNodes`, `StripForMini`, `VersionConflicts`, `SetVpnPortal` |
 | `internal/coreadapter` | `easytier-cli` 封装 | `CLI`, `KindOf`, `ErrorKind` |
 | `internal/telemetry` | 由计数器计算速率、曲线环形缓冲 | `Tracker.Observe`, `Ring` |
-| `internal/localapi` | 本地 API 协议与服务端 | `ProtocolVersion`, `Request`, `Client.Attach`, `Authorizer` |
-| `internal/profiles` | 网络存储 | `Store`, `Profile`, `Store.CreateFor` |
-| `internal/supervisor` | 每网络 worker | `Worker`, `Config`, `Preflight`, `Worker.args`, `coreLog` |
+| `internal/localapi` | 本地 API 协议与服务端 | `ProtocolVersion`, `Request`, `ExitNodeStatus`, `Client.Attach`, `Authorizer` |
+| `internal/profiles` | 网络存储 | `Store`, `Profile`, `Store.CreateFor`, `Store.SetExitAutoRoute` |
+| `internal/exitroute` | 操作系统出口节点路由巡检与管理 | `Manager`, `Manager.Sync`, `Manager.Clear`, `CleanupAll`, `Evaluate`, `NeedsBypass`, `ProbeInternet`, `DefaultBackend` |
+| `internal/supervisor` | 每网络 worker | `Worker`, `Config`, `Preflight`, `Worker.args`, `Worker.evaluateExitNode`, `coreLog` |
 | `internal/daemon` | 宿主、运行方式判断、API | `Run`, `Options`, `Daemon.reconcile`, `Daemon.stopWorkers`, `Daemon.miniCopy`, `Daemon.checkMini`, `Daemon.binariesFor`, `Daemon.certNames`, `Daemon.handleCert` |
 | `internal/helper` | 特权助手安装与自更新 | `Install`, `Uninstall`, `Inspect`, `SelfUpdate`, `installBundle`, `replaceSigned`（macOS） |
 | `internal/bundlesig` | 用于助手自更新的签名应用包 | `Sign`, `Read`, `Bundle` |

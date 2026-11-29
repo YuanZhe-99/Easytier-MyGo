@@ -134,6 +134,220 @@ func (a *App) networkNotes(c *ui.Context, n localapi.NetworkStatus) {
 			}
 		})
 	}
+	a.exitNotes(c, n)
+}
+
+// exitNotes displays the running network's exit-node state, IPv6 bypass
+// reminder, acting-as-exit notice, and any user-triggered exit-test result.
+func (a *App) exitNotes(c *ui.Context, n localapi.NetworkStatus) {
+	ex := n.ExitNode
+	if ex == nil {
+		return
+	}
+	t, k := c.Theme(), tok(c)
+	a.mu.Lock()
+	priv := a.info.Privileged
+	testRes := a.exitTests[n.ID]
+	testing := a.busy["exit-test-"+n.ID]
+	enablingAuto := a.busy["exit-auto-"+n.ID]
+	a.mu.Unlock()
+
+	if len(ex.Configured) > 0 {
+		peerName := ex.ActiveIP
+		if ex.ActiveHostname != "" {
+			peerName = friendlyName(ex.ActiveHostname)
+		}
+		var tone ui.Color
+		var icon *ui.SVG
+		var msg string
+		var actions func()
+		switch ex.State {
+		case localapi.ExitNodeActive:
+			tone, icon = k.good, iconExit
+			if ex.ActivePublicIP != "" {
+				msg = L.ExitActivePublic(peerName, ex.ActiveIP, ex.ActivePublicIP)
+			} else {
+				msg = L.ExitActive(peerName, ex.ActiveIP)
+			}
+			actions = func() {
+				lbl := L.ActionTestExit()
+				if testing {
+					lbl = L.ActionTestingExit()
+				}
+				if ui.Button(c.Key("exit-test-"+n.ID), lbl).Disabled(testing).Clicked() {
+					a.testExitNode(n.ID)
+				}
+				if ui.Button(c.Key("exit-edit-"+n.ID), L.ActionEdit()).Clicked() {
+					a.openEditor(n.ID)
+				}
+			}
+		case localapi.ExitNodePeerOffline:
+			tone, icon = k.warn, iconAlert
+			msg = L.ExitPeerOffline(ex.Configured[0])
+			actions = func() {
+				if ui.Button(c.Key("exit-edit-"+n.ID), L.ActionEdit()).Clicked() {
+					a.openEditor(n.ID)
+				}
+			}
+		case localapi.ExitNodeNoTUN:
+			tone, icon = k.warn, iconAlert
+			msg = L.ExitNoTun()
+			actions = func() {
+				if ui.Button(c.Key("exit-edit-"+n.ID), L.ActionEdit()).Clicked() {
+					a.openEditor(n.ID)
+				}
+			}
+		case localapi.ExitNodeMini:
+			tone, icon = k.warn, iconAlert
+			msg = L.ExitMini()
+		case localapi.ExitNodeNoRoute:
+			tone, icon = k.warn, iconAlert
+			switch {
+			case !ex.AutoRoute:
+				msg = L.ExitNoRouteOff(peerName)
+				actions = func() {
+					if ui.Button(c.Key("exit-auto-"+n.ID), L.ActionEnableAutoRoute()).Disabled(enablingAuto).Clicked() {
+						a.do("exit-auto-"+n.ID, localapi.Request{Type: localapi.RequestExitAutoRoute, Network: n.ID, AutoRoute: true}, L.ToastAutoRouteEnabled(), nil)
+					}
+				}
+			case !priv:
+				msg = L.ExitNoRouteHelper(peerName)
+				actions = func() {
+					if ui.Button(c.Key("exit-mode-"+n.ID), L.ActionOpenRunMode()).Clicked() {
+						a.openSettings(setRunMode)
+					}
+				}
+			default:
+				msg = L.ExitNoRouteSystem(peerName)
+				actions = func() {
+					if ui.Button(c.Key("exit-edit-"+n.ID), L.ActionEdit()).Clicked() {
+						a.openEditor(n.ID)
+					}
+				}
+			}
+		case localapi.ExitNodeConflict:
+			tone, icon = k.warn, iconAlert
+			msg = L.ExitConflict()
+		case localapi.ExitNodeRouteFailed:
+			tone, icon = k.warn, iconAlert
+			msg = L.ExitRouteFailed(ex.Error)
+			actions = func() {
+				if ui.Button(c.Key("exit-edit-"+n.ID), L.ActionEdit()).Clicked() {
+					a.openEditor(n.ID)
+				}
+			}
+		}
+		if msg != "" {
+			callout(c, "exit-status-"+n.ID, tone, icon, msg, actions)
+		}
+		if testRes != nil && (ex.State == localapi.ExitNodeActive || ex.State == localapi.ExitNodeNoRoute) {
+			testMsg := L.ExitTestFailed(testRes.Error)
+			testCol := k.warn
+			if testRes.OK {
+				testMsg = L.ExitTestOK(testRes.PublicIP, fmt.Sprintf("%.0f", testRes.LatencyMS))
+				testCol = k.good
+			}
+			ui.Text(c, testMsg).FontSize(sizeSmall).TextColor(testCol).Padding(0, 4)
+		}
+		if ex.State == localapi.ExitNodeActive && ex.IPv6Bypassed {
+			ui.Text(c, L.ExitIPv6Note()).FontSize(sizeSmall).TextColor(t.TextMuted).Padding(0, 4)
+		}
+	}
+	if ex.ActingAsExit {
+		ui.Row(c.Key("exit-acting-"+n.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Padding(0, 4).Children(func() {
+			ui.Icon(c, iconGlobe).Size(14, 14).TextColor(t.TextMuted)
+			ui.Text(c, L.ExitActingNote()).FontSize(sizeSmall).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+		})
+	}
+}
+
+// testExitNode triggers a one-shot internet probe via the daemon.
+func (a *App) testExitNode(id string) {
+	c := a.client()
+	if c == nil {
+		a.showToast(msgNotConnected(), true)
+		return
+	}
+	key := "exit-test-" + id
+	a.mu.Lock()
+	if a.busy[key] {
+		a.mu.Unlock()
+		return
+	}
+	a.busy[key] = true
+	a.mu.Unlock()
+	a.update(func() {})
+	go func() {
+		r, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestExitNodeTest, Network: id})
+		a.update(func() {
+			delete(a.busy, key)
+			if err != nil {
+				a.setToast(describeError(err), true)
+				return
+			}
+			if r.ExitTest != nil {
+				a.exitTests[id] = r.ExitTest
+			}
+		})
+	}()
+}
+
+// setExitNodePeer saves and applies an updated exit_nodes list from the peer
+// list context menu.
+func (a *App) setExitNodePeer(id, ip, peerName string) {
+	c := a.client()
+	if c == nil {
+		a.showToast(msgNotConnected(), true)
+		return
+	}
+	key := "exit-set-" + id
+	a.mu.Lock()
+	if a.busy[key] {
+		a.mu.Unlock()
+		return
+	}
+	a.busy[key] = true
+	a.mu.Unlock()
+	go func() {
+		defer a.update(func() { delete(a.busy, key) })
+		doc, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConfigGet, Network: id})
+		if err != nil || doc.Config == nil {
+			a.showToast(describeError(err), true)
+			return
+		}
+		base, err := configdoc.Extract(doc.Config.Text)
+		if err != nil {
+			a.showToast(L.EditFormUnavailable(), true)
+			return
+		}
+		cur := base
+		var next []string
+		if ip != "" {
+			next = []string{ip}
+		}
+		cur.ExitNodes = &next
+		updated, err := configdoc.ApplyValues(doc.Config.Text, configdoc.Changes(base, cur))
+		if err != nil {
+			a.showToast(describeError(err), true)
+			return
+		}
+		if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConfigSave, Network: id, Text: updated, Expected: doc.Config.Revision}); err != nil {
+			a.showToast(describeError(err), true)
+			return
+		}
+		if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestApply, Network: id}); err != nil {
+			a.showToast(describeError(err), true)
+			return
+		}
+		a.update(func() {
+			delete(a.exitTests, id)
+			if ip == "" {
+				a.setToast(L.ToastExitNodeCleared(), false)
+			} else {
+				a.setToast(L.ToastExitNodeSet(peerName), false)
+			}
+		})
+	}()
 }
 
 func joinDot(parts []string) string {
@@ -177,6 +391,8 @@ func (a *App) emptyState(c *ui.Context) {
 type netSummary struct {
 	rev              string
 	peers, listeners []string
+	exits            []string
+	actingExit       bool
 	dhcp             bool
 	ipv4             string
 	failed           bool
@@ -189,7 +405,7 @@ func summaryOf(text, rev string) netSummary {
 	if err != nil {
 		return netSummary{rev: rev, failed: true}
 	}
-	s := netSummary{rev: rev, dhcp: v.DHCP != nil && *v.DHCP, ipv4: str(v.IPv4)}
+	s := netSummary{rev: rev, dhcp: v.DHCP != nil && *v.DHCP, ipv4: str(v.IPv4), actingExit: v.Flags["enable_exit_node"]}
 	if v.Peers != nil {
 		for _, p := range *v.Peers {
 			s.peers = append(s.peers, p.URI)
@@ -197,6 +413,9 @@ func summaryOf(text, rev string) netSummary {
 	}
 	if v.Listeners != nil {
 		s.listeners = *v.Listeners
+	}
+	if v.ExitNodes != nil {
+		s.exits = *v.ExitNodes
 	}
 	return s
 }
@@ -284,6 +503,16 @@ func (a *App) stoppedView(c *ui.Context, n localapi.NetworkStatus) {
 			r.row(c, "sum-listen", iconEar, L.FieldListeners(), L.SummaryListenersAbout(), func() {
 				ui.Text(c, orDash(strings.Join(s.listeners, "\n"))).FontSize(sizeSmall).Selectable().MaxWidth(rowControlW + 80).TextAlign(ui.End)
 			})
+			if len(s.exits) > 0 || s.actingExit {
+				var lines []string
+				lines = append(lines, s.exits...)
+				if s.actingExit {
+					lines = append(lines, L.SummaryActingAsExit())
+				}
+				r.row(c, "sum-exit", iconExit, L.FieldExitNodes(), L.SummaryExitAbout(), func() {
+					ui.Text(c, strings.Join(lines, "\n")).FontSize(sizeSmall).Selectable().MaxWidth(rowControlW + 80).TextAlign(ui.End)
+				})
+			}
 		})
 		if mode == ModeHelper && bg {
 			ui.Text(c, L.StoppedBackgroundNote()).FontSize(sizeSmall).TextColor(t.TextMuted).Margin(12, 4, 0, 4)
@@ -375,16 +604,16 @@ func (a *App) networkTabs(c *ui.Context, n localapi.NetworkStatus) {
 		eventTimeline(c, evs, false)
 		return
 	}
-	a.peerList(c, n.MagicDNSZone, detail)
+	a.peerList(c, n, detail)
 }
 
 // peerList shows the nodes of the network (local node first).
-// Inputs: zone is the network's MagicDNS zone, "" when MagicDNS is off.
 // Side effects: a row's context menu and copy button write to the clipboard
 // and show a toast; clicking a peer with connections expands it.
-func (a *App) peerList(c *ui.Context, zone string, d *localapi.NetworkDetail) {
+func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.NetworkDetail) {
 	t := c.Theme()
 	k := tok(c)
+	zone, ex := n.MagicDNSZone, n.ExitNode
 	if d == nil || len(d.Peers) == 0 {
 		ui.Text(c, L.PeersLoading()).TextColor(t.TextMuted)
 		return
@@ -422,6 +651,17 @@ func (a *App) peerList(c *ui.Context, zone string, d *localapi.NetworkDetail) {
 				}
 				if m.Item(L.PeerCopyHostname()).Chosen() {
 					copyText(p.Hostname)
+				}
+				if !p.Local && !p.PublicServer && ip != "" {
+					m.Separator()
+					isExit := p.ExitNode || (ex != nil && slices.Contains(ex.Configured, ip))
+					if isExit {
+						if m.Item(L.PeerClearExitNode()).Chosen() {
+							a.setExitNodePeer(n.ID, "", "")
+						}
+					} else if m.Item(L.PeerSetExitNode()).Chosen() {
+						a.setExitNodePeer(n.ID, ip, name)
+					}
 				}
 			})
 			showCopy := row.Hovered() || row.FocusWithin()
@@ -478,7 +718,17 @@ func (a *App) peerList(c *ui.Context, zone string, d *localapi.NetworkDetail) {
 						}
 					})
 					if p.Local {
+						if ex != nil && ex.ActingAsExit {
+							capsule(c, L.PeerActingExitBadge(), k.local)
+						}
 						return
+					}
+					if p.ExitNode || (ex != nil && ex.ActiveIP != "" && ip == ex.ActiveIP) {
+						col := k.warn
+						if ex != nil && ex.State == localapi.ExitNodeActive {
+							col = k.good
+						}
+						capsule(c, L.PeerExitNodeBadge(), col)
 					}
 					if p.Direct {
 						capsule(c, L.PeerDirect(), k.peer)

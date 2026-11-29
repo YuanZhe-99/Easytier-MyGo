@@ -166,6 +166,8 @@ var writeRequests = map[RequestType]bool{
 	RequestDisconnect:    true,
 	RequestApply:         true,
 	RequestRetry:         true,
+	RequestExitAutoRoute: true,
+	RequestExitNodeTest:  true,
 	RequestSettingsSet:   true,
 	RequestSessionAttach: true, // a session can stop networks when it ends
 	RequestSessionWatch:  true,

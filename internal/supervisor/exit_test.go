@@ -1,0 +1,235 @@
+package supervisor
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/coreadapter"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+)
+
+type stubBackend struct {
+	mu          sync.Mutex
+	tunIP       netip.Addr
+	tunIdx      int
+	tunName     string
+	routes      []exitroute.OSRoute
+	ipv6Default bool
+	addErr      error
+}
+
+func (b *stubBackend) FindTUN(ip netip.Addr) (int, string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.tunIP == ip && b.tunIdx > 0 {
+		return b.tunIdx, b.tunName, true
+	}
+	return 0, "", false
+}
+
+func (b *stubBackend) ListIPv4Routes() ([]exitroute.OSRoute, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Clone(b.routes), nil
+}
+
+func (b *stubBackend) HasNonTUNIPv6Default(tunIdx int) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.ipv6Default
+}
+
+func (b *stubBackend) AddSplitDefault(tunIdx int, tunName string, _ netip.Addr) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.addErr != nil {
+		return b.addErr
+	}
+	b.routes = append(b.routes,
+		exitroute.OSRoute{Prefix: netip.MustParsePrefix("0.0.0.0/1"), IfIndex: tunIdx, IfName: tunName, Metric: 50},
+		exitroute.OSRoute{Prefix: netip.MustParsePrefix("128.0.0.0/1"), IfIndex: tunIdx, IfName: tunName, Metric: 50},
+	)
+	return nil
+}
+
+func (b *stubBackend) DelSplitDefault(tunIdx int, _ string, _ netip.Addr) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.routes = slices.DeleteFunc(b.routes, func(r exitroute.OSRoute) bool {
+		return r.IfIndex == tunIdx && r.Prefix.Bits() == 1
+	})
+	return nil
+}
+
+func (b *stubBackend) AddBypassHost(dst, gw netip.Addr, physIdx int, _ string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.routes = append(b.routes, exitroute.OSRoute{Prefix: netip.PrefixFrom(dst, 32), Gateway: gw, IfIndex: physIdx, Metric: 10})
+	return nil
+}
+
+func (b *stubBackend) DelBypassHost(dst, _ netip.Addr, _ int, _ string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.routes = slices.DeleteFunc(b.routes, func(r exitroute.OSRoute) bool {
+		return r.Prefix == netip.PrefixFrom(dst, 32)
+	})
+	return nil
+}
+
+type stubLease struct {
+	owner string
+}
+
+func (l *stubLease) Acquire(id string) bool {
+	if l.owner == "" || l.owner == id {
+		l.owner = id
+		return true
+	}
+	return false
+}
+
+func (l *stubLease) Release(id string) {
+	if l.owner == id {
+		l.owner = ""
+	}
+}
+
+func (l *stubLease) Owner() string { return l.owner }
+
+func TestEvaluateExitNodeStates(t *testing.T) {
+	node := &coreadapter.NodeInfo{
+		PeerID:   1,
+		IPv4Addr: "10.144.144.2/24",
+		Hostname: "laptop",
+	}
+	onlinePairs := []coreadapter.PeerRoutePair{
+		{
+			Route: coreadapter.PeerRoute{
+				PeerID:   2,
+				Hostname: "home-exit",
+				IPv4Addr: &coreadapter.IPCIDR{
+					Address:       coreadapter.IPAddr{Addr: 10<<24 | 144<<16 | 144<<8 | 1},
+					NetworkLength: 24,
+				},
+				STUNInfo: coreadapter.STUNInfo{PublicIP: []string{"203.0.113.5"}},
+			},
+			Peer: coreadapter.PeerConnInfo{
+				Conns: []coreadapter.PeerConn{
+					{Tunnel: coreadapter.TunnelInfo{ResolvedRemoteAddr: &coreadapter.URLBox{URL: "udp://203.0.113.5:11010"}}},
+				},
+			},
+		},
+	}
+
+	makeWorker := func(sum configdoc.Summary, mini, priv, auto bool, b exitroute.Backend, l exitroute.Lease) *Worker {
+		w := New(Config{
+			ID:            "net1",
+			Dir:           t.TempDir(),
+			Mini:          mini,
+			Privileged:    priv,
+			ExitAutoRoute: auto,
+			ExitBackend:   b,
+			ExitLease:     l,
+		})
+		w.run = true
+		w.appliedSum = sum
+		return w
+	}
+
+	// 1. Active with managed split routes and IPv6 bypass warning.
+	fb := &stubBackend{
+		tunIP:   netip.MustParseAddr("10.144.144.2"),
+		tunIdx:  5,
+		tunName: "etm0",
+		routes: []exitroute.OSRoute{
+			{Prefix: netip.MustParsePrefix("0.0.0.0/0"), Gateway: netip.MustParseAddr("192.168.1.1"), IfIndex: 2, Metric: 25},
+		},
+		ipv6Default: true,
+	}
+	w := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}}, false, true, true, fb, &stubLease{})
+	st, activeIP := w.evaluateExitNode(node, onlinePairs)
+	if st == nil || st.State != localapi.ExitNodeActive || activeIP != "10.144.144.1" || st.ActiveHostname != "home-exit" || st.ActivePublicIP != "203.0.113.5" || !st.SystemRouted || !st.IPv6Bypassed {
+		t.Fatalf("active state mismatch: st=%+v activeIP=%q", st, activeIP)
+	}
+	detail := detailOf(node, onlinePairs, time.Now(), activeIP)
+	if len(detail.Peers) != 2 || !detail.Peers[1].ExitNode {
+		t.Fatalf("expected PeerInfo.ExitNode set on exit peer: %+v", detail.Peers)
+	}
+
+	// 2. Peer offline.
+	st, _ = w.evaluateExitNode(node, nil)
+	if st.State != localapi.ExitNodePeerOffline {
+		t.Fatalf("expected peer-offline, got %+v", st)
+	}
+
+	// 3. NoTUN.
+	wNoTun := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}, NoTun: true}, false, false, true, fb, &stubLease{})
+	st, _ = wNoTun.evaluateExitNode(node, onlinePairs)
+	if st.State != localapi.ExitNodeNoTUN {
+		t.Fatalf("expected no-tun, got %+v", st)
+	}
+
+	// 4. Mini.
+	wMini := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}, EnableExitNode: true}, true, true, true, fb, &stubLease{})
+	st, _ = wMini.evaluateExitNode(node, onlinePairs)
+	if st.State != localapi.ExitNodeMini || st.ActingAsExit {
+		t.Fatalf("expected mini with ActingAsExit=false, got %+v", st)
+	}
+
+	// 5. NoRoute when unprivileged or auto-route disabled.
+	fbNoSplit := &stubBackend{
+		tunIP:   netip.MustParseAddr("10.144.144.2"),
+		tunIdx:  5,
+		tunName: "etm0",
+		routes:  []exitroute.OSRoute{{Prefix: netip.MustParsePrefix("0.0.0.0/0"), Gateway: netip.MustParseAddr("192.168.1.1"), IfIndex: 2, Metric: 25}},
+	}
+	wNoPriv := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}}, false, false, true, fbNoSplit, &stubLease{})
+	st, _ = wNoPriv.evaluateExitNode(node, onlinePairs)
+	if st.State != localapi.ExitNodeNoRoute {
+		t.Fatalf("expected no-route when unprivileged, got %+v", st)
+	}
+
+	// 6. Conflict when another network owns lease.
+	wConflict := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}}, false, true, true, fbNoSplit, &stubLease{owner: "other"})
+	st, _ = wConflict.evaluateExitNode(node, onlinePairs)
+	if st.State != localapi.ExitNodeConflict {
+		t.Fatalf("expected conflict, got %+v", st)
+	}
+
+	// 7. RouteFailed when backend refuses route add.
+	fbErr := &stubBackend{
+		tunIP:   netip.MustParseAddr("10.144.144.2"),
+		tunIdx:  5,
+		tunName: "etm0",
+		routes:  []exitroute.OSRoute{{Prefix: netip.MustParsePrefix("0.0.0.0/0"), Gateway: netip.MustParseAddr("192.168.1.1"), IfIndex: 2, Metric: 25}},
+		addErr:  errors.New("permission denied"),
+	}
+	wFail := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}}, false, true, true, fbErr, &stubLease{})
+	st, _ = wFail.evaluateExitNode(node, onlinePairs)
+	if st.State != localapi.ExitNodeRouteFailed || st.Error == "" {
+		t.Fatalf("expected route-failed, got %+v", st)
+	}
+
+	// 8. Acting as exit only (no exit_nodes).
+	wAct := makeWorker(configdoc.Summary{EnableExitNode: true}, false, true, true, fbNoSplit, &stubLease{})
+	st, _ = wAct.evaluateExitNode(node, onlinePairs)
+	if st == nil || !st.ActingAsExit || st.State != localapi.ExitNodeNone {
+		t.Fatalf("expected ActingAsExit with State='', got %+v", st)
+	}
+
+	// 9. SetExitAutoRoute command updates worker flag.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go w.Run(ctx)
+	if err := w.SetExitAutoRoute(ctx, false); err != nil {
+		t.Fatalf("SetExitAutoRoute: %v", err)
+	}
+}

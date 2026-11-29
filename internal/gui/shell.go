@@ -221,6 +221,9 @@ func (a *App) sidebarNetwork(c *ui.Context, n localapi.NetworkStatus, selected, 
 	if n.State == localapi.StateConnected && n.VirtualIPv4 != "" {
 		sub = shortIP(n.VirtualIPv4)
 	}
+	if n.ExitNode != nil && n.ExitNode.State == localapi.ExitNodeActive {
+		sub += " · " + L.SidebarExitTag()
+	}
 	row.Children(func() {
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
 			networkTile(c, n, selected)

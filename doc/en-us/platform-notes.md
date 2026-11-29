@@ -118,3 +118,8 @@ the app, and the GUI's appearance (no screenshot was taken).
 - On macOS a helper of 0.1.5 or earlier cannot update itself by code signature (0.1.5 checks the
   bundle manifest; earlier builds are ad hoc signed), so its update asks for administrator
   approval once ([packaging.md](packaging.md)).
+- Exit-node OS route management (`internal/exitroute`): `Evaluate`, `NeedsBypass`, `Manager`
+  (split default routes `0.0.0.0/1` + `128.0.0.0/1`, fail-open offline grace, orphan cleanup),
+  macOS `netstat` parsing, Windows `GetIpForwardTable2` route enumeration, and Linux/macOS
+  `CGO_ENABLED=0` builds pass unit tests; live helper route installation and end-to-end exit-node
+  forwarding through a real TUN peer have not yet been run on a real machine.

@@ -11,7 +11,8 @@ survive.
 - **Writes** are atomic, and the previous content is backed up (ten backups per document).
 - **Invalid drafts may be saved.** Activation refuses them, and runs the selected core's
   `--check-config` first. Values the core refuses without a reason are checked by the app first
-  and named: an `instance_id` that is not a UUID (an empty one included).
+  and named: an `instance_id` that is not a UUID (an empty one included), and `exit_nodes` entries
+  that carry a CIDR prefix length or are not valid IP addresses.
 
 ## Form projection
 

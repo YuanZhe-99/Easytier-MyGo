@@ -49,6 +49,10 @@
 - 未设置时 `--rpc-portal` 默认 15888；请始终显式指定端口。
 - 没有 `--daemon` 式守护时，内核可能活着却没有运行实例；健康检查覆盖了这种情况。
 - MagicDNS（v2.6.4 源码，`instance/dns_server`）：设置 `[flags] accept_dns = true` 时，节点会为每条带主机名的路由发布 A 记录 `<hostname>.<zone>`。zone 取 `[flags] tld_dns_zone`，默认 `et.net.`（`DEFAULT_ET_DNS_ZONE`）；主机名按原样使用，因此含空格或点的名称无法构成单个标签。
+- 出口节点（v2.6.4 源码，`peers/peer_manager.rs`、`instance/proxy_cidrs_monitor.rs`、`common/ifcfg/{windows,darwin,netlink}.rs`、`proto/common.proto`）：
+  - `exit_nodes` 只在数据包已经进入 TUN 设备（或 VPN 入口 / SOCKS5）后转发非本地流量；EasyTier 本身从不为 `exit_nodes` 安装操作系统默认路由。
+  - 仅靠设置 `routes = ["0.0.0.0/0"]` 在桌面系统上仍会失效，因为 EasyTier 在 Windows 上硬编码 metric `9000`、在 Linux 上硬编码优先级 `65535`、在 macOS 上会与现有 `default` 路由冲突，并且还会禁用对端广播的 `proxy_cidrs`。在特权 TUN 模式下，本应用改为托管双半段默认路由（`0.0.0.0/1` 与 `128.0.0.0/1`）并搭配底层对端 `/32` 物理网关绕行路由（`internal/exitroute`）。
+  - `PeerFeatureFlag` 协议不会广播 `[flags] enable_exit_node`，因此 CLI 节点查询只能判断出口节点是否在线可达，而端到端转发需要用户主动触发探测（`network.exit-test`）。
 
 ## 权限
 

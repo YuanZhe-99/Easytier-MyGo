@@ -63,6 +63,7 @@ type App struct {
 	chartSel  int
 	busy      map[string]bool
 	expanded  map[string]bool // peer rows showing their connections
+	exitTests map[string]*localapi.ExitTestResult
 	toast     string
 	toastErr  bool
 	toastAt   time.Time
@@ -130,7 +131,7 @@ func New() *App {
 	a := &App{
 		prefs: loadPrefs(), traffic: map[string][]localapi.TrafficPoint{}, details: map[string]*localapi.NetworkDetail{},
 		summaries: map[string]netSummary{},
-		busy:      map[string]bool{}, expanded: map[string]bool{}, chartSel: -1, window5m: 1, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1),
+		busy:      map[string]bool{}, expanded: map[string]bool{}, exitTests: map[string]*localapi.ExitTestResult{}, chartSel: -1, window5m: 1, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1),
 		visible: true,
 	}
 	if a.prefs.Mode == ModeUnset {
@@ -346,6 +347,12 @@ func (a *App) applyPush(p *localapi.Push) {
 	for id := range a.summaries {
 		if !slices.ContainsFunc(a.networks, func(n localapi.NetworkStatus) bool { return n.ID == id }) {
 			delete(a.summaries, id)
+		}
+	}
+	for id := range a.exitTests {
+		i := slices.IndexFunc(a.networks, func(n localapi.NetworkStatus) bool { return n.ID == id })
+		if i < 0 || !a.networks[i].Run || a.networks[i].State == localapi.StateStopped || a.networks[i].ExitNode == nil {
+			delete(a.exitTests, id)
 		}
 	}
 	if len(a.events) > 300 {

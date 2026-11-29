@@ -190,6 +190,53 @@ func TestViewsRender(t *testing.T) {
 			a.connected, a.connErr, a.prefs.Mode = false, "daemon not running", ModeHelper
 			a.helperSt = helper.Status{Installed: true}
 		},
+		"exit-active": func(a *App) {
+			a.info.Privileged = true
+			a.networks[0].ExitNode = &localapi.ExitNodeStatus{
+				Configured:     []string{"10.144.144.1"},
+				ActingAsExit:   true,
+				AutoRoute:      true,
+				State:          localapi.ExitNodeActive,
+				ActiveIP:       "10.144.144.1",
+				ActiveHostname: "nas",
+				ActivePublicIP: "203.0.113.5",
+				SystemRouted:   true,
+				IPv6Bypassed:   true,
+			}
+			a.details["n1"].Peers[1].ExitNode = true
+			a.exitTests["n1"] = &localapi.ExitTestResult{OK: true, PublicIP: "203.0.113.5", LatencyMS: 38}
+		},
+		"exit-offline": func(a *App) {
+			a.networks[0].ExitNode = &localapi.ExitNodeStatus{
+				Configured: []string{"10.144.144.88"},
+				AutoRoute:  true,
+				State:      localapi.ExitNodePeerOffline,
+			}
+		},
+		"exit-no-route": func(a *App) {
+			a.networks[0].ExitNode = &localapi.ExitNodeStatus{
+				Configured:     []string{"10.144.144.1"},
+				AutoRoute:      false,
+				State:          localapi.ExitNodeNoRoute,
+				ActiveIP:       "10.144.144.1",
+				ActiveHostname: "nas",
+			}
+			a.details["n1"].Peers[1].ExitNode = true
+		},
+		"exit-conflict": func(a *App) {
+			a.networks[0].ExitNode = &localapi.ExitNodeStatus{
+				Configured:     []string{"10.144.144.1"},
+				AutoRoute:      true,
+				State:          localapi.ExitNodeConflict,
+				ActiveIP:       "10.144.144.1",
+				ActiveHostname: "nas",
+			}
+		},
+		"edit-exit-warn": func(a *App) {
+			a.page = pageEdit
+			a.editor = &configEditor{id: "n1", name: "Home", exitAutoRoute: true}
+			a.editor.load("instance_name = \"home\"\nexit_nodes = [\"10.144.144.1/24\"]\n\n[network_identity]\nnetwork_name = \"family-net\"\n\n[flags]\nno_tun = false\n", "rev1")
+		},
 	}
 	for _, lang := range []string{"en", "zh-Hans", "zh-Hant", "ja"} {
 		i18n.SetLocaleFunc(func() string { return lang })
@@ -439,5 +486,66 @@ func TestApplyPushReplacesOnNewSession(t *testing.T) {
 	})
 	if len(a.events) != 1 || len(a.traffic["n1"]) != 1 {
 		t.Fatalf("reconnect duplicated history: events=%d traffic=%d", len(a.events), len(a.traffic["n1"]))
+	}
+}
+
+func TestExitNodeViews(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "en" })
+	defer i18n.SetLocaleFunc(nil)
+
+	// Active exit node + acting as exit + test result + sidebar tag.
+	a := demoApp(t)
+	a.prefs.SidebarRail = false
+	a.info.Privileged = true
+	a.networks[0].ExitNode = &localapi.ExitNodeStatus{
+		Configured:     []string{"10.144.144.1"},
+		ActingAsExit:   true,
+		AutoRoute:      true,
+		State:          localapi.ExitNodeActive,
+		ActiveIP:       "10.144.144.1",
+		ActiveHostname: "nas",
+		ActivePublicIP: "203.0.113.5",
+		SystemRouted:   true,
+		IPv6Bypassed:   true,
+	}
+	a.details["n1"].Peers[1].ExitNode = true
+	a.exitTests["n1"] = &localapi.ExitTestResult{OK: true, PublicIP: "203.0.113.5", LatencyMS: 38}
+	tt := ui.NewTester(a.view, 1200, 1400)
+	tt.Frame()
+	for _, want := range []string{
+		L.ExitActivePublic("NAS", "10.144.144.1", "203.0.113.5"),
+		L.ExitTestOK("203.0.113.5", "38"),
+		L.ExitIPv6Note(),
+		L.ExitActingNote(),
+		L.PeerActingExitBadge(),
+		L.PeerExitNodeBadge(),
+		"10.144.144.2 · " + L.SidebarExitTag(),
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("active view missing %q", want)
+		}
+	}
+
+	// Editor inline validation and auto-route row.
+	a = demoApp(t)
+	a.page = pageEdit
+	a.editor = &configEditor{id: "n1", name: "Home", exitAutoRoute: true}
+	a.editor.load("instance_name = \"home\"\nexit_nodes = [\"10.144.144.1/24\"]\n\n[network_identity]\nnetwork_name = \"family-net\"\n", "rev1")
+	tt = ui.NewTester(a.view, 1100, 2200)
+	tt.Frame()
+	for _, want := range []string{L.EditExitBadIP(), L.FieldExitAutoRoute()} {
+		if !tt.HasText(want) {
+			t.Errorf("edit view missing %q", want)
+		}
+	}
+
+	// Stopped summary shows exit nodes when configured.
+	a = demoApp(t)
+	a.selected = "n2"
+	a.summaries["n2"] = summaryOf("dhcp = true\nexit_nodes = [\"10.144.144.1\"]\n\n[network_identity]\nnetwork_name = \"lab\"\n", "")
+	tt = ui.NewTester(a.view, 1100, 1200)
+	tt.Frame()
+	if !tt.HasText("10.144.144.1") {
+		t.Errorf("stopped summary missing configured exit node")
 	}
 }

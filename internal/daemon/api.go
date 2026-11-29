@@ -11,6 +11,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
@@ -114,6 +115,39 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 			return failOf(err)
 		}
 		return localapi.Response{OK: true}
+	case localapi.RequestExitAutoRoute:
+		e, _, fail := d.lookup(req.Network)
+		if fail != nil {
+			return *fail
+		}
+		if _, err := d.store.SetExitAutoRoute(req.Network, req.AutoRoute); err != nil {
+			return failOf(err)
+		}
+		if err := e.w.SetExitAutoRoute(ctx, req.AutoRoute); err != nil {
+			return failOf(err)
+		}
+		d.notify()
+		return localapi.Response{OK: true, Networks: d.statuses()}
+	case localapi.RequestExitNodeTest:
+		e, _, fail := d.lookup(req.Network)
+		if fail != nil {
+			return *fail
+		}
+		st := e.w.Status()
+		if !st.Run || st.State == localapi.StateStopped {
+			return localapi.Fail("", "network is not connected")
+		}
+		res := exitroute.ProbeInternet(ctx)
+		return localapi.Response{
+			OK: true,
+			ExitTest: &localapi.ExitTestResult{
+				OK:        res.OK,
+				PublicIP:  res.PublicIP,
+				LatencyMS: res.LatencyMS,
+				Error:     res.Error,
+				TestedAt:  res.TestedAt,
+			},
+		}
 	case localapi.RequestSettingsGet:
 		d.mu.Lock()
 		s := d.settings
@@ -460,6 +494,7 @@ func (d *Daemon) statuses() []localapi.NetworkStatus {
 func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 	s.ID, s.Name, s.Run = p.ID, p.Name, p.Run
 	s.Mini, s.CoreRelease = p.Mini, d.coreRelease(p)
+	s.ExitAutoRoute = !p.ExitAutoRouteOff
 	if s.Applied == "" {
 		s.Applied = p.Applied
 	}

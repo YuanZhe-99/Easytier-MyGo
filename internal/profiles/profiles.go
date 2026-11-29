@@ -45,6 +45,10 @@ type Profile struct {
 	// It is set when the network is created as a copy for mini and never
 	// changes, so a document is only ever stripped in its own copy.
 	Mini bool `json:"mini,omitempty"`
+	// ExitAutoRouteOff disables automatic OS default-route management when
+	// exit_nodes are configured (false means auto-routing is enabled by
+	// default).
+	ExitAutoRouteOff bool `json:"exit_auto_route_off,omitempty"`
 }
 
 type metaFile struct {
@@ -165,6 +169,12 @@ func (s *Store) Rename(id, name string) (Profile, error) {
 // SetRun records the user's connect/disconnect intent.
 func (s *Store) SetRun(id string, run bool) (Profile, error) {
 	return s.update(id, func(p *Profile) { p.Run = run })
+}
+
+// SetExitAutoRoute records whether the daemon manages OS default routes
+// when exit_nodes are configured for this network.
+func (s *Store) SetExitAutoRoute(id string, autoRoute bool) (Profile, error) {
+	return s.update(id, func(p *Profile) { p.ExitAutoRouteOff = !autoRoute })
 }
 
 // Delete removes a network, its document, backups excepted, and its frozen

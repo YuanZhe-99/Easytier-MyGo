@@ -42,6 +42,7 @@ type configEditor struct {
 	name, netName, secret, ipv4, hostname string
 	instanceID                            string
 	dhcp, noTun, showSecret               bool
+	exitAutoRoute                         bool
 	peers, listeners, proxies, exits      string
 	mtu, devName                          string
 	flags                                 map[string]bool
@@ -109,7 +110,7 @@ func (a *App) openEditor(id string) {
 				return
 			}
 			n, _ := a.networkByID(id)
-			e.name, e.mini, e.release = n.Name, n.Mini, n.CoreRelease
+			e.name, e.mini, e.release, e.exitAutoRoute = n.Name, n.Mini, n.CoreRelease, n.ExitAutoRoute
 			e.load(doc.Config.Text, doc.Config.Revision)
 		})
 	}()
@@ -429,7 +430,17 @@ func (a *App) formView(c *ui.Context, e *configEditor) {
 		r.block(c, "f-proxies-area", func() { area("f-proxies-in", &e.proxies, "192.168.1.0/24") })
 		about, col = hint(L.FieldExitNodesHint(), L.EditMiniNotRun())
 		r.rowIn(c, "f-exits", iconExit, L.FieldExitNodes(), about, col, nil)
-		r.block(c, "f-exits-area", func() { area("f-exits-in", &e.exits, "10.144.144.2") })
+		r.block(c, "f-exits-area", func() {
+			area("f-exits-in", &e.exits, "10.144.144.2")
+			if msg, msgCol := exitFormWarning(c, e); msg != "" {
+				ui.Text(c, msg).FontSize(sizeSmall).TextColor(msgCol)
+			}
+		})
+		if !e.mini {
+			r.row(c, "f-exit-auto", iconGlobe, L.FieldExitAutoRoute(), L.FieldExitAutoRouteHint(), func() {
+				ui.Switch(c.Key("f-exit-auto-sw"), &e.exitAutoRoute).Label(L.FieldExitAutoRoute()).Disabled(e.noTun)
+			})
+		}
 	})
 	r.section(c, "f-advanced", L.EditSectionAdvanced(), func() {
 		label := L.ActionShow()
@@ -472,6 +483,32 @@ func (a *App) formView(c *ui.Context, e *configEditor) {
 	})
 }
 
+// exitFormWarning validates the editor's exit-node list and returns an
+// inline error or warning sentence when applicable.
+func exitFormWarning(c *ui.Context, e *configEditor) (string, ui.Color) {
+	lines := splitLines(e.exits)
+	if len(lines) == 0 {
+		return "", ui.Color{}
+	}
+	k := tok(c)
+	addrs, err := configdoc.ParseExitNodes(lines)
+	if err != nil {
+		return L.EditExitBadIP(), k.bad
+	}
+	if e.noTun {
+		return L.EditExitNoTunWarn(), k.warn
+	}
+	if !e.dhcp && e.ipv4 != "" {
+		self := shortIP(e.ipv4)
+		for _, a := range addrs {
+			if a.String() == self {
+				return L.EditExitSelfWarn(), k.warn
+			}
+		}
+	}
+	return "", ui.Color{}
+}
+
 // saveEditor saves the document (conflict-checked), renames when needed
 // and, when asked, applies it.
 func (a *App) saveEditor(apply bool) {
@@ -479,6 +516,7 @@ func (a *App) saveEditor(apply bool) {
 	e := a.editor
 	text, err := e.text()
 	id, rev, name := e.id, e.baseRev, strings.TrimSpace(e.name)
+	autoRoute, hasTabForm := e.exitAutoRoute, e.tab == 0
 	n, _ := a.networkByID(id)
 	a.mu.Unlock()
 	if err != nil {
@@ -495,6 +533,12 @@ func (a *App) saveEditor(apply bool) {
 		defer a.update(func() { delete(a.busy, "save-"+id) })
 		if name != "" && name != n.Name {
 			if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestNetworkRename, Network: id, Name: name}); err != nil {
+				a.update(func() { e.err = describeError(err) })
+				return
+			}
+		}
+		if hasTabForm && autoRoute != n.ExitAutoRoute {
+			if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestExitAutoRoute, Network: id, AutoRoute: autoRoute}); err != nil {
 				a.update(func() { e.err = describeError(err) })
 				return
 			}

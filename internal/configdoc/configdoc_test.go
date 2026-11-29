@@ -162,3 +162,61 @@ func TestMagicDNSZone(t *testing.T) {
 		}
 	}
 }
+
+func TestExitNodesParseAndValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		doc  string
+		ok   bool
+		want []string
+		exit bool
+	}{
+		{
+			name: "valid ipv4 and ipv6",
+			doc:  "exit_nodes = [\"10.144.144.2\", \"fd00::1\"]\n[flags]\nenable_exit_node = true\n",
+			ok:   true,
+			want: []string{"10.144.144.2", "fd00::1"},
+			exit: true,
+		},
+		{
+			name: "empty strings ignored",
+			doc:  "exit_nodes = [\"\", \" 10.0.0.2 \"]\n",
+			ok:   true,
+			want: []string{"10.0.0.2"},
+		},
+		{
+			name: "cidr prefix rejected",
+			doc:  "exit_nodes = [\"10.144.144.2/24\"]\n",
+			ok:   false,
+		},
+		{
+			name: "non-ip rejected",
+			doc:  "exit_nodes = [\"nas.et.net\"]\n",
+			ok:   false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := Parse(tc.doc)
+			if (err == nil) != tc.ok {
+				t.Fatalf("Parse() err = %v, want ok=%v", err, tc.ok)
+			}
+			if !tc.ok {
+				if !IsInvalid(err) {
+					t.Fatalf("err = %v, want ValidateError", err)
+				}
+				return
+			}
+			if s.EnableExitNode != tc.exit {
+				t.Fatalf("EnableExitNode = %v, want %v", s.EnableExitNode, tc.exit)
+			}
+			if len(s.ExitNodes) != len(tc.want) {
+				t.Fatalf("ExitNodes = %v, want %v", s.ExitNodes, tc.want)
+			}
+			for i := range tc.want {
+				if s.ExitNodes[i] != tc.want[i] {
+					t.Fatalf("ExitNodes[%d] = %q, want %q", i, s.ExitNodes[i], tc.want[i])
+				}
+			}
+		})
+	}
+}

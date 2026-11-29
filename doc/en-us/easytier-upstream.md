@@ -97,6 +97,18 @@ A compact client built from the same source, released apart in `EasyTier/easytie
   publishes an A record `<hostname>.<zone>` for every route with a hostname. The zone is
   `[flags] tld_dns_zone`, `et.net.` by default (`DEFAULT_ET_DNS_ZONE`); the hostname is used as it
   is, so names with spaces or dots do not form a single label.
+- Exit nodes (v2.6.4 source, `peers/peer_manager.rs`, `instance/proxy_cidrs_monitor.rs`,
+  `common/ifcfg/{windows,darwin,netlink}.rs`, `proto/common.proto`):
+  - `exit_nodes` only forwards non-local traffic that has already entered the TUN device (or VPN
+    portal / SOCKS5); EasyTier itself never installs OS default routes for `exit_nodes`.
+  - Adding `routes = ["0.0.0.0/0"]` still fails on desktop OSes without manual intervention because
+    EasyTier hardcodes metric `9000` on Windows and priority `65535` on Linux, collides with the
+    existing `default` route on macOS, and disables peer-advertised `proxy_cidrs`. In privileged TUN
+    mode, this application instead manages split default routes (`0.0.0.0/1` and `128.0.0.0/1`)
+    paired with `/32` physical-gateway bypass routes for underlay peers (`internal/exitroute`).
+  - `PeerFeatureFlag` does not advertise `[flags] enable_exit_node`, so CLI peer queries show
+    whether an exit peer is online and reachable, while end-to-end forwarding requires an explicit
+    user-triggered probe (`network.exit-test`).
 
 ## Privileges
 

@@ -23,6 +23,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -70,15 +71,49 @@ type Options struct {
 	OnSelfUpdate func(from string) error
 	// Worker overrides cadences (tests); zero fields take defaults.
 	Worker supervisor.Config
-	Logf   func(string, ...any)
+	// ExitBackend overrides OS route inspection/management (tests); nil
+	// uses exitroute.DefaultBackend().
+	ExitBackend exitroute.Backend
+	Logf        func(string, ...any)
+}
+
+type daemonExitLease struct {
+	mu    sync.Mutex
+	owner string
+}
+
+func (l *daemonExitLease) Acquire(id string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.owner == "" || l.owner == id {
+		l.owner = id
+		return true
+	}
+	return false
+}
+
+func (l *daemonExitLease) Release(id string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.owner == id {
+		l.owner = ""
+	}
+}
+
+func (l *daemonExitLease) Owner() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.owner
 }
 
 // Daemon is a running daemon.
 type Daemon struct {
-	opts      Options
-	store     *profiles.Store
-	events    *eventStore
-	startedAt time.Time
+	opts        Options
+	store       *profiles.Store
+	events      *eventStore
+	startedAt   time.Time
+	exitBackend exitroute.Backend
+	exitLease   daemonExitLease
 
 	mu       sync.Mutex
 	workers  map[string]*workerEntry
@@ -132,11 +167,21 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return err
 	}
+	exitBackend := opts.ExitBackend
+	if exitBackend == nil {
+		exitBackend = exitroute.DefaultBackend()
+	}
+	if opts.Privileged && exitBackend != nil {
+		if err := exitroute.CleanupAll(filepath.Join(opts.StateDir, "run"), exitBackend); err != nil {
+			opts.Logf("exit route cleanup: %v", err)
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	d := &Daemon{
 		opts: opts, store: store, events: events, startedAt: time.Now(),
-		workers: map[string]*workerEntry{}, sessions: map[string]*session{},
+		exitBackend: exitBackend,
+		workers:     map[string]*workerEntry{}, sessions: map[string]*session{},
 		changed: make(chan struct{}, 1), ctx: ctx, cancel: cancel,
 		ports: map[int]string{}, lastUse: time.Now(),
 	}
@@ -231,6 +276,14 @@ func (d *Daemon) addWorker(id string) {
 		}
 	}
 	cfg.OnChange = d.notify
+	cfg.Privileged = d.opts.Privileged
+	cfg.ExitAutoRoute = !p.ExitAutoRouteOff
+	if cfg.ExitBackend == nil {
+		cfg.ExitBackend = d.exitBackend
+	}
+	if cfg.ExitLease == nil {
+		cfg.ExitLease = &d.exitLease
+	}
 	port := 0
 	if p.Mini {
 		cfg.RPC = cores.MiniRPC

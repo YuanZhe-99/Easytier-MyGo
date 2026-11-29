@@ -31,7 +31,8 @@ screenshots (`SCREENSHOT_DIR`).
 - At the top Hide the sidebar and + (Add network), after the traffic lights on macOS; then
   Networks with how many, and a row per network (`sidebarNetwork`): its tile with the state's dot
   on the corner (grey while the state is unknown), its name, and its virtual address while
-  connected, else its state in words. The network shown stands out.
+  connected (with an Exit label when that network routes this computer's internet traffic), else
+  its state in words. The network shown stands out.
 - At the foot: Activity, the appearance — follow the system, light and dark in turn (a sun with a
   moon, a sun, a moon) —, Settings, and the run mode as a dot and its name, or what keeps the
   background service away (Helper not installed, Helper not running, Service not running,
@@ -47,14 +48,16 @@ screenshots (`SCREENSHOT_DIR`).
   when it runs without one, the state as a pill; Edit configuration (the pencil) and Connect
   (primary) or Disconnect.
 - **Connected:** why it is not fully connected when it is not (with Try again once automatic
-  restarts gave up); saved changes not applied yet as an accent callout with Apply now; the
+  restarts gave up); saved changes not applied yet as an accent callout with Apply now; exit-node
+  status callouts (`exitNotes`: active with Test and Edit, or why a configured exit node is not
+  routing host traffic, plus IPv6-bypass and acting-as-exit notes); the
   traffic card (download, upload, the chart and its window); tiles for the virtual IPv4, the NAT
   type, nodes online and how long it has been connected; then Nodes | Activity, with a hint that
   a node's row copies its address on right-click, and the node list.
 - **Disconnected** (`stoppedView`): that it is not connected, the callouts above, and its
   configuration as rows (`summaryOf`, read once per saved revision, never the secret): network
-  name, peers, address, virtual device and listening addresses, with Edit configuration; a
-  document the summary cannot read says so.
+  name, peers, address, virtual device, listening addresses, and exit nodes when configured, with
+  Edit configuration; a document the summary cannot read says so.
 - **Without current data** from the daemon (no session, or no update for a few seconds) the
   pill reads Unknown, Edit and Disconnect are off, and the pane shows only "No current data", so a
   last reported state never looks current (`shownStatus`).
@@ -67,7 +70,8 @@ screenshots (`SCREENSHOT_DIR`).
 - The form is rows like Settings' (`formView`): Network (name, network name, secret with Show,
   device name, instance ID with Generate new), Address (automatic, virtual IPv4), Connections
   (peers and listening addresses as text areas under their rows, the virtual device), Routing
-  (subnets to share, exit nodes), Advanced (folded: the flags, device name, MTU), Core (Make a
+  (subnets to share, exit nodes with inline IP/no-TUN checks and an automatic internet-routing
+  switch), Advanced (folded: the flags, device name, MTU), Core (Make a
   mini copy; in a mini copy, that it runs on EasyTier mini), and Delete network last. TOML is
   MyGo's editor with line numbers; switching carries unsaved edits.
 - Notices above the form (`coreNotes`): in a mini copy, that it runs on EasyTier mini and which
@@ -180,8 +184,10 @@ screenshots (`SCREENSHOT_DIR`).
   words match (split at separators, letter–digit and lower–upper boundaries), so `hp` does not match
   `php-dev`. Makers come before operating systems. This device keeps its dot.
 - **Copy:** right-clicking a row (Ctrl-click on macOS, Shift+F10) offers Copy IP address, Copy
-  MagicDNS name and Copy hostname; a copy button beside the address appears while the row is hovered
-  or focused. A toast confirms what was copied.
+  MagicDNS name and Copy hostname, plus Use as exit node / Stop using as exit node on remote member
+  peers; a copy button beside the address appears while the row is hovered or focused. A toast
+  confirms what was copied. Active/selected exit peers and this device when acting as an exit node
+  carry badges.
 - **MagicDNS name** (`magicDNSName`): `<hostname>.<zone>` in lower case, offered only when the
   network's saved configuration has `accept_dns = true` and the hostname is a single DNS label. The
   zone is `tld_dns_zone` without its trailing dot, `et.net` by default (see `easytier-upstream.md`).
