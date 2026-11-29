@@ -2,6 +2,13 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.3.3（2026-11-28）
+
+- 出口节点操作系统路由管理（`internal/exitroute`）：在启用虚拟网卡的网络配置了 `exit_nodes` 且开启自动接管（默认开启，可按网络关闭）时，特权助手会通过虚拟网卡托管双半段默认路由（`0.0.0.0/1` 与 `128.0.0.0/1`）以及底层对端节点的 `/32` 物理网关绕行路由，同时保留原有 `0.0.0.0/0` 路由与对端 `proxy_cidrs`。支持 8 秒离线 fail-open 宽限期、单网络互斥租约（`daemonExitLease`）与基于 `exitroute.json` 的启动残留路由清理，并提供 Windows（`iphlpapi.dll`）、Linux（`NETLINK_ROUTE`）与 macOS（`netstat`/`route`）纯 Go 后端。
+- 配置校验、本地 API 与命令行：`configdoc.ParseExitNodes` 拒绝 `exit_nodes` 中的 `/掩码` CIDR 写法及非 IP 项；`profiles.Store.SetExitAutoRoute` 持久化单网络自动接管开关（`ExitAutoRouteOff`）；`localapi` 新增 `ExitNodeStatus`、`ExitTestResult`、`PeerInfo.ExitNode`、`network.exit-auto-route` 与 `network.exit-test`（以及 `easytier-mygo-ctl exit-auto-route` / `exit-test`）。
+- 界面与多语言：新增出口节点状态提示条（生效时带 **测试出口** 与 **编辑**，并针对 `peer-offline`、`no-tun`、`mini`、`no-route`、`conflict`、`route-failed` 给出原因与快捷操作）、IPv6 旁路与本机提供出口提示、节点列表标签（`出口节点` / `提供出口`）及右键 **设为出口节点** / **取消作为出口节点**、未连接摘要展示、侧边栏 `出口` 标记，以及编辑页自动接管开关与即时校验（`en`、`zh-Hans`、`zh-Hant`、`ja`）。
+- MyGo v0.10.0 / EasyTier v2.6.4（2026-11-28 已检查，无变化）；UPX v5.3.1。
+
 ## 0.3.2（2026-11-28）
 
 - 修复 Windows 切换运行方式卡死与不生效问题（#4）：移除隐藏 PowerShell `Start-Process` 提权路径，改为直接调用绑定 GUI 窗口句柄的 Win32 `ShellExecuteExW`（`runas`），使 UAC 弹窗前台显示、通过 `ERROR_CANCELLED` 跨系统语言识别取消授权、严格上报非零退出码，并支持超时取消，不再无限转圈。

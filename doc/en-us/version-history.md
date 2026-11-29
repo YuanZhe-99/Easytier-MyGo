@@ -3,6 +3,29 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.3.3 (2026-11-28)
+
+- Exit-node OS route management (`internal/exitroute`): when `exit_nodes` is configured on a TUN
+  network and auto-route is enabled (default on, toggleable per network), the privileged helper
+  manages split default routes (`0.0.0.0/1` and `128.0.0.0/1`) through the virtual device and
+  `/32` physical-gateway bypass routes for underlay peers, keeping the existing `0.0.0.0/0` route
+  and peer `proxy_cidrs` intact. Includes an 8 s fail-open offline grace period, single-network
+  exit-route ownership (`daemonExitLease`), and startup orphan route cleanup via persisted
+  `exitroute.json`, with pure-Go backends for Windows (`iphlpapi.dll`), Linux (`NETLINK_ROUTE`),
+  and macOS (`netstat`/`route`).
+- Config validation, local API & CLI: `configdoc.ParseExitNodes` rejects `/prefix` CIDR notation
+  and non-IP entries in `exit_nodes`; `profiles.Store.SetExitAutoRoute` persists the per-network
+  opt-out (`ExitAutoRouteOff`); `localapi` adds `ExitNodeStatus`, `ExitTestResult`,
+  `PeerInfo.ExitNode`, `network.exit-auto-route`, and `network.exit-test` (plus
+  `easytier-mygo-ctl exit-auto-route` and `exit-test`).
+- GUI & translations: added exit-node status callouts (`active` with **Test** and **Edit**, plus
+  diagnostic banners for `peer-offline`, `no-tun`, `mini`, `no-route`, `conflict`, and
+  `route-failed`), IPv6-bypass and acting-as-exit notes, peer badges (**Exit node** / **Acting as
+  exit**) and right-click **Use as exit node** / **Stop using as exit node**, disconnected
+  exit-node summary, sidebar `Exit` tag, and editor auto-route switch with inline validation (`en`,
+  `zh-Hans`, `zh-Hant`, `ja`).
+- MyGo v0.10.0 / EasyTier v2.6.4 (checked 2026-11-28, unchanged); UPX v5.3.1.
+
 ## 0.3.2 (2026-11-28)
 
 - Windows run-mode switching (#4): replaced the hidden PowerShell `Start-Process` elevation path
