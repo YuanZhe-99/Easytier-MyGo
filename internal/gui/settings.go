@@ -47,6 +47,7 @@ const (
 	setRunMode
 	setCore
 	setCerts
+	setDNS
 	setAbout
 )
 
@@ -72,6 +73,7 @@ func settingsGroups() []settingsGroup {
 			{setRunMode, iconShield, L.SettingsRunMode()},
 			{setCore, iconCPU, L.SettingsCores()},
 			{setCerts, iconLock, L.SettingsCerts()},
+			{setDNS, iconGlobe, L.SettingsDNS()},
 		}},
 		{appName, []settingsItem{{setAbout, iconInfo, L.SettingsAboutTitle()}}},
 	}
@@ -153,6 +155,8 @@ func (a *App) settingsPageView(c *ui.Context, pg settingsPage) {
 		a.corePage(c)
 	case setCerts:
 		a.certsPage(c)
+	case setDNS:
+		a.dnsPage(c)
 	case setAbout:
 		a.aboutPage(c)
 	default:
@@ -299,6 +303,11 @@ func settingsHits() []settingsHit {
 		{setCore, L.CoreMini(), join(L.CoresMiniTitle(), L.CoresMiniAbout())},
 		{setCerts, L.SectionCertAuthority(), join(L.SettingsCertsAbout(), L.CertExportTitle(), L.ActionImportCA(), L.CertNotTrusted())},
 		{setCerts, L.SectionCerts(), join(L.ActionAddCert(), L.ActionRenewCert(), L.FieldCertHook(), "HTTPS MagicDNS")},
+		{setDNS, L.DNSNamesTitle(), join(L.SettingsDNSAbout(), L.DNSNamesAbout(), "MagicDNS mygo.internal")},
+		{setDNS, L.DNSAllTitle(), L.DNSAllAbout()},
+		{setDNS, L.SectionDNSForwarding(), join(L.FieldDNSServers(), L.ActionAddRule(), L.DNSServersAbout())},
+		{setDNS, L.SectionDNSLookup(), join(L.DNSLookupTitle(), L.DNSLookupAbout())},
+		{setDNS, L.SectionDNSAliases(), join(L.ActionAddAlias(), L.DNSAliasesNoneAbout())},
 		{setAbout, L.AboutLicenseTitle(), join(L.AboutLicense(), L.AboutSource())},
 		{setAbout, L.DiagFile(), join(L.ActionExportDiagnostics(), L.SettingsAdvancedHint())},
 		{setAbout, L.DiagLogs(), join(L.ActionOpenLogs(), L.DiagLogsAbout())},

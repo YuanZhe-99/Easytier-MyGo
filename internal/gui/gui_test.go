@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -56,6 +57,8 @@ func demoApp(t *testing.T) *App {
 		{Hostname: "Intel-NUC8i5BEH", IPv4: "10.144.144.9/24", Direct: true, Cost: 1, LatencyMS: 231, Tunnel: "tcp", NATType: "OpenInternet", Version: "2.7.1"},
 	}}
 	a.certsView = certsState{loaded: true, loadedAt: now, status: demoCerts(now)}
+	a.dnsView = dnsState{loaded: true, loadedAt: now}
+	a.dnsView.setStatus(demoDNS(now))
 	a.events = []health.Event{
 		{Time: now.Add(-90 * time.Minute), Component: health.Component{Kind: health.KindInstance, ID: "n1"}, Kind: health.EventLevelChanged, To: health.LevelHealthy},
 		{Time: now.Add(-30 * time.Minute), Component: health.Component{Kind: health.KindCore, ID: "n1"}, Kind: health.EventLevelChanged, To: health.LevelFailed, Reason: "process-exited"},
@@ -87,6 +90,23 @@ func demoCerts(now time.Time) *certmanager.Status {
 				JobState: certmanager.JobState{LastCheck: now, Hook: &certmanager.HookResult{ExitCode: 1, PermissionDenied: true, Error: "exit status 1",
 					Output: "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock"}}},
 		},
+	}
+}
+
+// demoDNS is MyGo DNS answering one network (with its older et.net names)
+// on systemd-resolved, with a duplicated name, a forwarding rule and a
+// recent query.
+func demoDNS(now time.Time) *dnsmanager.Status {
+	return &dnsmanager.Status{
+		Settings: dnsmanager.Settings{Rules: []dnsmanager.ForwardRule{{Suffix: "corp.example", Servers: []string{"10.8.0.53"}}},
+			Aliases: map[string]string{"files.mygo.internal": "nas.home.mygo.internal"}},
+		State: dnsmanager.StateActive, System: "systemd-resolved", Listen: "169.254.53.53:53",
+		Zones:     []string{"mygo.internal", "et.net", "144.144.10.in-addr.arpa"},
+		Upstreams: []string{"192.168.1.1:53"},
+		Networks:  []dnsmanager.NetworkInfo{{ID: "n1", Title: "Home", Zone: "home.mygo.internal", LegacyZone: "et.net", Records: 8}},
+		Records:   []dnsmanager.Record{{Name: "nas.home.mygo.internal", Addrs: []string{"10.144.144.1"}, Network: "n1", Host: "nas"}},
+		Conflicts: []dnsmanager.Conflict{{Name: "pc.et.net", Networks: []string{"n1", "n1"}, Hosts: []string{"pc", "PC"}, Legacy: true}},
+		Recent:    []dnsmanager.QueryLog{{Time: now, Name: "nas.home.mygo.internal", Type: "A", Rule: dnsmanager.RuleNetwork, Network: "n1", RCode: "ok"}},
 	}
 }
 
@@ -184,6 +204,25 @@ func TestViewsRender(t *testing.T) {
 			a.certsView.status.Restricted = true
 			a.openCertJob(nil)
 		},
+		"settings-dns": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setDNS
+			a.dnsView.result = &dnsmanager.QueryLog{Name: "www.et.net", Answers: []string{"203.0.113.9"}, Rule: dnsmanager.RuleUpstream, Upstream: "192.168.1.1:53", RCode: "ok"}
+		},
+		"settings-dns-user": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setDNS
+			a.dnsView.status = &dnsmanager.Status{State: dnsmanager.StateUnavailable}
+		},
+		"settings-dns-unsupported": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setDNS
+			a.dnsView.status = &dnsmanager.Status{State: dnsmanager.StateUnsupported, System: "systemd-resolved",
+				Error: "this computer's DNS setup is not supported: /etc/resolv.conf does not use systemd-resolved"}
+		},
+		"dns-label": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setDNS
+			a.dnsDlg = &dnsDialog{network: "n1", title: "Home", label: "home"}
+		},
+		"dns-rule":   func(a *App) { a.settingsOpen, a.settingsAt = true, setDNS; a.dnsDlg = &dnsDialog{} },
+		"dns-alias":  func(a *App) { a.settingsOpen, a.settingsAt = true, setDNS; a.dnsDlg = &dnsDialog{alias: true} },
 		"ca-create":  func(a *App) { a.settingsOpen, a.settingsAt = true, setCerts; a.openCA(0, false) },
 		"ca-replace": func(a *App) { a.settingsOpen, a.settingsAt = true, setCerts; a.openCA(1, true) },
 		"helper-stopped": func(a *App) {

@@ -5,7 +5,7 @@
 | Process | Binary | Runs as | Role |
 |---|---|---|---|
 | GUI | `easytier-mygo` | the user, never elevated | Window, tray, settings. A client of the daemon; holds no network state of its own. |
-| Daemon | `easytier-mygo-svc` | the user (no-privilege mode) or root/SYSTEM (privileged helper) | Owns network profiles, starts one `easytier-core` per running network, monitors health, performs bounded recovery, serves the local API. |
+| Daemon | `easytier-mygo-svc` | the user (no-privilege mode) or root/SYSTEM (privileged helper) | Owns network profiles, starts one `easytier-core` per running network, monitors health, performs bounded recovery, answers the networks' names (MyGo DNS), serves the local API. |
 | Core | `easytier-core` + `easytier-cli` | inherited from the daemon | The EasyTier network itself and its management CLI, always a matching pair from one release. |
 | Control CLI | `easytier-mygo-ctl` | the user | Scriptable client of the local API. |
 
@@ -31,6 +31,7 @@ paths and lifetime differ.
 | `internal/sdnotify` | systemd notifications and socket activation. |
 | `internal/certmanager` | Private CA, TLS certificates for network names, renewal, hooks, system trust store ([certificates.md](certificates.md)). |
 | `internal/exitroute` | OS default-route inspection, managed split default routes (`0.0.0.0/1`, `128.0.0.0/1`), underlay `/32` bypass routes, orphan cleanup, and exit-node internet probes. |
+| `internal/dnsmanager` | MyGo DNS: the names of every running network, the resolver and forwarder, and routing this computer's DNS to it (systemd-resolved, NRPT, resolver files) ([dns.md](dns.md)). |
 | `internal/fsutil` | Atomic file writes and JSON documents. |
 | `internal/gui` | The GUI: daemon connection, session, views, tray. |
 | `internal/version` | The single product version. |
@@ -83,7 +84,8 @@ original network stays as it was.
   `needs-helper`, …).
 - `localapi.ProtocolVersion` is checked by both sides. Enums cross the socket as names. Changing a
   field's meaning requires a version bump; added fields and requests do not (0.2.4 added
-  `network.mini-copy` and the mini fields within version 2, and an older daemon answers the new
+  `network.mini-copy` and the mini fields within version 2, 0.3.5 the `dns.*` requests,
+  `NetworkStatus.DNSZone`, `PeerInfo.DNSName` and `PeerInfo.IPv6`; an older daemon answers a new
   request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.
   Read-only and write tiers protect this application's control entry point.

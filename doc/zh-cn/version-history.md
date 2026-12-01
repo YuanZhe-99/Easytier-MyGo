@@ -2,6 +2,16 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.3.5（2026-11-30）
+
+- MyGo DNS（`internal/dnsmanager`，[dns.md](dns.md)）：所有运行中网络共用一个解析器。每台电脑获得 `<host>.<network>.mygo.internal` 名称（每个网络一个标签，唯一且重命名后保持不变），虚拟地址提供反向记录。配置开启 `accept_dns` 的网络保留 `<host>.et.net` 名称，按记录逐条解析，其他 `et.net` 名称（`www.et.net`）照常转发到上游。两个节点占用的名称不予解析，并显示为冲突；旧名称绑定到它的网络。别名、转发规则、自定义上游服务器和“接管全部 DNS”均为可选。转发的应答会缓存；服务器依次询问，间隔 300 毫秒；重绑定的应答会被丢弃。
+- 系统 DNS 路由只由特权助手设置：Linux 通过虚拟接口 `etmdns` 使用 systemd-resolved，Windows 使用 NRPT 规则，macOS 使用 `/etc/resolver` 文件。有网络运行时生效，并在以下时机移除：daemon 停止时、崩溃后的下一次启动时、Linux 单元的 `ExecStopPost=… dns-cleanup`，以及 `helper uninstall`。
+- MyGo DNS 接管期间，内核用投影副本以 `accept_dns = false` 启动（`supervisor.Config.Project`、`<state>/run/<id>/core.toml`），用户的配置不变。开启或关闭 MyGo DNS 时，受影响的网络重启一次。证书在保留旧名称的同时加入 MyGo 名称。
+- 本地 API（仍为版本 2）：`dns.status`、`dns.set`、`dns.query`、`dns.bind` 与 `dns.label`（写权限）；`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`；`easytier-mygo-ctl dns …`。适配器读取路由的虚拟 IPv6（`ipv6_addr`），并修复了 `interface_ipv6s` 的解码。
+- 界面：设置 › DNS（状态、开关、网络及其名称和重命名、冲突、服务器与规则、查询）；节点行复制 MyGo 名称（`en`、`zh-Hans`、`zh-Hant`、`ja`）。
+- 多内核规划的 Phase 0：上游调研（EasyTier `accept_dns`、Tailscale 多实例、LocalAPI、发布资产、各系统按域名分流 DNS）记录在 `PLAN.md` 中。
+- 已验证：在装有 Debian 13 与 systemd-resolved 的 Intel NUC 上用真实 TUN 网络验证；在 Windows 11 ARM64 上验证 NRPT 适配器（[platform-notes.md](platform-notes.md)）。
+- MyGo v0.10.0 / EasyTier v2.6.4（2026-11-30 已检查，无变化）；UPX v5.3.1。
 ## 0.3.4（2026-11-28）
 
 - 修复 Linux 出口节点路由解析（`internal/exitroute`）：`parseNetlinkRoute` 现在为传给 `syscall.ParseNetlinkRouteAttr` 的消息补齐 `Header.Type = unix.RTM_NEWROUTE`，解决此前因 `EINVAL` 静默丢弃全部内核 IPv4/IPv6 路由、导致 Linux 无法下发出口分流与绕行路由的问题。新增 netlink 报文解析回归测试（`TestParseNetlinkRoute`），并加强 `TestDefaultBackendListSmoke` 在 Linux 上断言至少读到一条 IPv4 路由。

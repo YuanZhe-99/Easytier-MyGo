@@ -118,13 +118,22 @@ func (c IPCIDR) String() string {
 	return c.Address.IPv4().String() + "/" + itoa(c.NetworkLength)
 }
 
+// IPv6CIDR is an IPv6 address with its prefix length.
+type IPv6CIDR struct {
+	Address       IPAddr6 `json:"address"`
+	NetworkLength int     `json:"network_length"`
+}
+
+// IPv6 returns the bare address.
+func (c IPv6CIDR) IPv6() netip.Addr { return c.Address.IPv6() }
+
 // IPList is the node's view of its own addresses.
 type IPList struct {
-	PublicIPv4     IPAddr   `json:"public_ipv4"`
-	InterfaceIPv4s []IPAddr `json:"interface_ipv4s"`
-	PublicIPv6     IPAddr6  `json:"public_ipv6"`
-	InterfaceIPv6s []IPAddr6
-	Listeners      []string `json:"listeners"`
+	PublicIPv4     IPAddr    `json:"public_ipv4"`
+	InterfaceIPv4s []IPAddr  `json:"interface_ipv4s"`
+	PublicIPv6     IPAddr6   `json:"public_ipv6"`
+	InterfaceIPv6s []IPAddr6 `json:"interface_ipv6s"`
+	Listeners      []string  `json:"listeners"`
 }
 
 // NodeInfo is the output of `easytier-cli -o json node`.
@@ -171,19 +180,22 @@ type PeerRoutePair struct {
 
 // PeerRoute is the routing view of a remote peer.
 type PeerRoute struct {
-	PeerID                  uint32   `json:"peer_id"`
-	IPv4Addr                *IPCIDR  `json:"ipv4_addr"`
-	NextHopPeerID           uint32   `json:"next_hop_peer_id"`
-	Cost                    uint32   `json:"cost"`
-	PathLatency             uint32   `json:"path_latency"`
-	ProxyCIDRs              []string `json:"proxy_cidrs"`
-	Hostname                string   `json:"hostname"`
-	STUNInfo                STUNInfo `json:"stun_info"`
-	InstID                  string   `json:"inst_id"`
-	Version                 string   `json:"version"`
-	NextHopPeerIDLatFirst   uint32   `json:"next_hop_peer_id_latency_first"`
-	CostLatencyFirst        uint32   `json:"cost_latency_first"`
-	PathLatencyLatencyFirst uint32   `json:"path_latency_latency_first"`
+	PeerID   uint32  `json:"peer_id"`
+	IPv4Addr *IPCIDR `json:"ipv4_addr"`
+	// IPv6Addr is the peer's virtual IPv6 (null in 2.6, absent in 2.7
+	// when it has none).
+	IPv6Addr                *IPv6CIDR `json:"ipv6_addr"`
+	NextHopPeerID           uint32    `json:"next_hop_peer_id"`
+	Cost                    uint32    `json:"cost"`
+	PathLatency             uint32    `json:"path_latency"`
+	ProxyCIDRs              []string  `json:"proxy_cidrs"`
+	Hostname                string    `json:"hostname"`
+	STUNInfo                STUNInfo  `json:"stun_info"`
+	InstID                  string    `json:"inst_id"`
+	Version                 string    `json:"version"`
+	NextHopPeerIDLatFirst   uint32    `json:"next_hop_peer_id_latency_first"`
+	CostLatencyFirst        uint32    `json:"cost_latency_first"`
+	PathLatencyLatencyFirst uint32    `json:"path_latency_latency_first"`
 	// FeatureFlag carries is_public_server and similar node traits.
 	FeatureFlag map[string]bool `json:"feature_flag"`
 }

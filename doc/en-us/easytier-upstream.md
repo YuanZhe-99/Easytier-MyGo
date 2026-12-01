@@ -97,6 +97,18 @@ A compact client built from the same source, released apart in `EasyTier/easytie
   publishes an A record `<hostname>.<zone>` for every route with a hostname. The zone is
   `[flags] tld_dns_zone`, `et.net.` by default (`DEFAULT_ET_DNS_ZONE`); the hostname is used as it
   is, so names with spaces or dots do not form a single label.
+  - It starts only on a TUN network with an IPv4: it intercepts UDP 53 to the virtual address
+    `100.100.100.101` in the device pipeline (with a `/32` route), and on each computer the core
+    that first binds `tcp://127.0.0.1:49813` serves for all; records have a TTL of 1 s, include
+    the local node, carry no AAAA or PTR, and duplicated hostnames add to one name; other names
+    are forwarded to the system's resolvers (`223.5.5.5`, `180.184.1.1` when unreadable). v2.6.4
+    writes the TUN adapter's `NameServer` on Windows and `/etc/resolver/<zone>` on macOS and leaves
+    Linux alone; v2.7.1 sets systemd-resolved over D-Bus on Linux and NRPT rules on Windows (read
+    from the v2.6.4 and v2.7.1 sources, 2026-11-30).
+  - `accept_dns = false` only keeps it from starting: hostnames and addresses still travel with the
+    routes, and `node`, `-v peer` and `route` carry the same data (MyGo DNS relies on this,
+    [dns.md](dns.md)). A route's virtual IPv6 is `route.ipv6_addr` in `-v peer` (`null` in v2.6.4,
+    omitted in v2.7 when there is none). EasyTier mini is built without MagicDNS.
 - Exit nodes (v2.6.4 source, `peers/peer_manager.rs`, `instance/proxy_cidrs_monitor.rs`,
   `common/ifcfg/{windows,darwin,netlink}.rs`, `proto/common.proto`):
   - `exit_nodes` only forwards non-local traffic that has already entered the TUN device (or VPN

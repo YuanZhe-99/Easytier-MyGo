@@ -11,6 +11,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -37,6 +38,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		}
 		detail := e.w.Detail()
 		d.decorate(&detail.Status, p)
+		d.decorateDNS(&detail, p.ID)
 		return localapi.Response{OK: true, Detail: &detail}
 	case localapi.RequestTraffic:
 		e, _, fail := d.lookup(req.Network)
@@ -79,6 +81,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		}
 		// The network's run state (core log, recovery budget) goes with it.
 		_ = os.RemoveAll(filepath.Join(d.opts.StateDir, "run", req.Network))
+		d.dns.Registry().Forget(req.Network)
 		d.notify()
 		return localapi.Response{OK: true, Networks: d.statuses()}
 	case localapi.RequestNetworkRename:
@@ -297,6 +300,8 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 	case localapi.RequestCertStatus, localapi.RequestCertCAGenerate, localapi.RequestCertCAImport, localapi.RequestCertCAExport,
 		localapi.RequestCertJobSet, localapi.RequestCertJobRemove, localapi.RequestCertRenew:
 		return d.handleCert(ctx, req)
+	case localapi.RequestDNSStatus, localapi.RequestDNSSet, localapi.RequestDNSQuery, localapi.RequestDNSBind, localapi.RequestDNSLabel:
+		return d.handleDNS(ctx, req)
 	case localapi.RequestSessionWatch:
 		d.setWatch(req.Session, req.Watch)
 		return localapi.Response{OK: true}
@@ -495,6 +500,9 @@ func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 	s.ID, s.Name, s.Run = p.ID, p.Name, p.Run
 	s.Mini, s.CoreRelease = p.Mini, d.coreRelease(p)
 	s.ExitAutoRoute = !p.ExitAutoRouteOff
+	if p.DNSLabel != "" && s.State != localapi.StateStopped && d.dnsActive() {
+		s.DNSZone = dnsmanager.NetworkZone(p.DNSLabel)
+	}
 	if s.Applied == "" {
 		s.Applied = p.Applied
 	}

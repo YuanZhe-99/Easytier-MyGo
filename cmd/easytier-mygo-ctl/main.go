@@ -15,6 +15,7 @@
 //	easytier-mygo-ctl exit-auto-route ID on|off
 //	easytier-mygo-ctl exit-test ID           test exit-node internet reachability
 //	easytier-mygo-ctl cert ...               private CA and TLS certificates (cert alone: usage)
+//	easytier-mygo-ctl dns ...                MyGo DNS: names, routing, queries (dns alone: usage)
 //
 // Without -socket it uses the privileged helper's socket when it exists,
 // else the per-user socket.
@@ -35,7 +36,7 @@ import (
 func main() {
 	socket := flag.String("socket", "", "daemon socket")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|apply|retry|delete|detail|config|save|watch|background|cert ...")
+		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|apply|retry|delete|detail|config|save|watch|background|cert|dns ...")
 	}
 	flag.Parse()
 	args := flag.Args()
@@ -223,6 +224,8 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 		return printJSON(r.ExitTest)
 	case "cert":
 		return runCert(ctx, c, args[1:])
+	case "dns":
+		return runDNS(ctx, c, args[1:])
 	case "watch":
 		return c.Attach(ctx, args[1:], func(p *localapi.Push) error {
 			if p.Session != "" {

@@ -30,6 +30,7 @@ about to change, verify against the code, then fix the docs in the same commit.
 | Run modes, privileged helper, authorization | `doc/en-us/run-modes.md` |
 | Health vocabulary, policy, recovery semantics | `doc/en-us/health-monitoring.md` |
 | Raw config documents, form projection, save vs. apply | `doc/en-us/configuration.md` |
+| MyGo DNS: names, forwarding, system DNS routing and cleanup | `doc/en-us/dns.md` |
 | Interface structure, wording, charts, tray, languages | `doc/en-us/gui.md` |
 | EasyTier CLI contract, release assets, verified quirks | `doc/en-us/easytier-upstream.md` |
 | What is implemented and verified per platform | `doc/en-us/platform-notes.md` |
@@ -127,6 +128,11 @@ Do not change these without the user explicitly deciding to:
   installs. A certificate writes to a folder of its own or runs a command in the helper only while
   an administrator's approval (`helper approve-cert`) covers exactly those settings; no API request
   can approve, and the helper never changes the system trust store. In Follow GUI mode it stops networks when the GUI session ends.
+- **MyGo DNS.** Only the privileged helper changes system DNS, and only settings it created
+  itself (`etmdns`, its own NRPT keys, its marked resolver files); they are removed on stop, at
+  the next start after a crash and on uninstall. Names of networks that are not running are never
+  answered; a name two nodes claim is never answered; private names are never forwarded. Turning
+  EasyTier's `accept_dns` off is a projection of the started copy, never an edit of the document.
 - **Cores.** Never download automatically. `easytier-core` and `easytier-cli` always come from the
   same release. Untested versions are labeled; a failed `--check-config` blocks activation.
 - **`internal/localapi` is versioned.** Enums cross the socket as names; changing a field's meaning

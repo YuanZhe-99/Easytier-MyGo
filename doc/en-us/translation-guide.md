@@ -69,6 +69,14 @@ and Latin words only where it helps readability.
 | split default routes | 双半段默认路由 |
 | bypass route | 绕行路由 |
 | fail-open | 失效回退本地（fail-open） |
+| MyGo DNS | MyGo DNS |
+| legacy name (EasyTier MagicDNS) | 旧名称（EasyTier MagicDNS） |
+| network label (MyGo DNS) | 网络标签（MyGo DNS） |
+| same name (conflict) | 重名（冲突） |
+| forwarding rule | 转发规则 |
+| Handle all DNS | 接管全部 DNS |
+| routing domain | 路由域 |
+| DNS rebinding | DNS 重绑定 |
 
 ## 6. Review checklist
 

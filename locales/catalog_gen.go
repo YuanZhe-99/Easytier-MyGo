@@ -6338,3 +6338,719 @@ func SummaryActingAsExit() string { return In(i18n.Locale()).SummaryActingAsExit
 func (msgs Messages) SummaryActingAsExit() string {
 	return Catalog.Format(msgs.locale, "SummaryActingAsExit", nil)
 }
+
+// SettingsDNS says "DNS"
+// in the language the app shows.
+func SettingsDNS() string { return In(i18n.Locale()).SettingsDNS() }
+
+// SettingsDNS says "DNS"
+// in the language of msgs.
+func (msgs Messages) SettingsDNS() string {
+	return Catalog.Format(msgs.locale, "SettingsDNS", nil)
+}
+
+// SettingsDNSAbout says "Names for the computers on your networks, answered by EasyTier MyGo on this computer."
+// in the language the app shows.
+func SettingsDNSAbout() string { return In(i18n.Locale()).SettingsDNSAbout() }
+
+// SettingsDNSAbout says "Names for the computers on your networks, answered by EasyTier MyGo on this computer."
+// in the language of msgs.
+func (msgs Messages) SettingsDNSAbout() string {
+	return Catalog.Format(msgs.locale, "SettingsDNSAbout", nil)
+}
+
+// DNSLoading says "Reading DNS…"
+// in the language the app shows.
+func DNSLoading() string { return In(i18n.Locale()).DNSLoading() }
+
+// DNSLoading says "Reading DNS…"
+// in the language of msgs.
+func (msgs Messages) DNSLoading() string {
+	return Catalog.Format(msgs.locale, "DNSLoading", nil)
+}
+
+// SectionDNSNames says "Names"
+// in the language the app shows.
+func SectionDNSNames() string { return In(i18n.Locale()).SectionDNSNames() }
+
+// SectionDNSNames says "Names"
+// in the language of msgs.
+func (msgs Messages) SectionDNSNames() string {
+	return Catalog.Format(msgs.locale, "SectionDNSNames", nil)
+}
+
+// DNSNamesTitle says "Network names"
+// in the language the app shows.
+func DNSNamesTitle() string { return In(i18n.Locale()).DNSNamesTitle() }
+
+// DNSNamesTitle says "Network names"
+// in the language of msgs.
+func (msgs Messages) DNSNamesTitle() string {
+	return Catalog.Format(msgs.locale, "DNSNamesTitle", nil)
+}
+
+// DNSNamesAbout says "Computers on your networks get names like nas.home.mygo.internal. Off: each network uses EasyTier's own MagicDNS, as …"
+// in the language the app shows.
+func DNSNamesAbout() string { return In(i18n.Locale()).DNSNamesAbout() }
+
+// DNSNamesAbout says "Computers on your networks get names like nas.home.mygo.internal. Off: each network uses EasyTier's own MagicDNS, as …"
+// in the language of msgs.
+func (msgs Messages) DNSNamesAbout() string {
+	return Catalog.Format(msgs.locale, "DNSNamesAbout", nil)
+}
+
+// DNSAllTitle says "Handle all DNS"
+// in the language the app shows.
+func DNSAllTitle() string { return In(i18n.Locale()).DNSAllTitle() }
+
+// DNSAllTitle says "Handle all DNS"
+// in the language of msgs.
+func (msgs Messages) DNSAllTitle() string {
+	return Catalog.Format(msgs.locale, "DNSAllTitle", nil)
+}
+
+// DNSAllAbout says "Also answer every other name, through the servers below. Off: only your networks' names come here."
+// in the language the app shows.
+func DNSAllAbout() string { return In(i18n.Locale()).DNSAllAbout() }
+
+// DNSAllAbout says "Also answer every other name, through the servers below. Off: only your networks' names come here."
+// in the language of msgs.
+func (msgs Messages) DNSAllAbout() string {
+	return Catalog.Format(msgs.locale, "DNSAllAbout", nil)
+}
+
+// SectionDNSNetworks says "Networks"
+// in the language the app shows.
+func SectionDNSNetworks() string { return In(i18n.Locale()).SectionDNSNetworks() }
+
+// SectionDNSNetworks says "Networks"
+// in the language of msgs.
+func (msgs Messages) SectionDNSNetworks() string {
+	return Catalog.Format(msgs.locale, "SectionDNSNetworks", nil)
+}
+
+// DNSNoNetworks says "No network connected"
+// in the language the app shows.
+func DNSNoNetworks() string { return In(i18n.Locale()).DNSNoNetworks() }
+
+// DNSNoNetworks says "No network connected"
+// in the language of msgs.
+func (msgs Messages) DNSNoNetworks() string {
+	return Catalog.Format(msgs.locale, "DNSNoNetworks", nil)
+}
+
+// DNSNoNetworksAbout says "A network's names appear here while it is connected."
+// in the language the app shows.
+func DNSNoNetworksAbout() string { return In(i18n.Locale()).DNSNoNetworksAbout() }
+
+// DNSNoNetworksAbout says "A network's names appear here while it is connected."
+// in the language of msgs.
+func (msgs Messages) DNSNoNetworksAbout() string {
+	return Catalog.Format(msgs.locale, "DNSNoNetworksAbout", nil)
+}
+
+// DNSNetworkNames says "Names end in {zone}"
+// in the language the app shows.
+func DNSNetworkNames(zone string) string { return In(i18n.Locale()).DNSNetworkNames(zone) }
+
+// DNSNetworkNames says "Names end in {zone}"
+// in the language of msgs.
+func (msgs Messages) DNSNetworkNames(zone string) string {
+	return Catalog.Format(msgs.locale, "DNSNetworkNames", map[string]any{"zone": zone})
+}
+
+// DNSNetworkLegacy says "Names end in {zone}; the older {legacy} names keep working"
+// in the language the app shows.
+func DNSNetworkLegacy(zone string, legacy string) string {
+	return In(i18n.Locale()).DNSNetworkLegacy(zone, legacy)
+}
+
+// DNSNetworkLegacy says "Names end in {zone}; the older {legacy} names keep working"
+// in the language of msgs.
+func (msgs Messages) DNSNetworkLegacy(zone string, legacy string) string {
+	return Catalog.Format(msgs.locale, "DNSNetworkLegacy", map[string]any{"zone": zone, "legacy": legacy})
+}
+
+// DNSNetworkNoTUN says "Apps on this computer cannot reach these addresses: the network has no virtual device."
+// in the language the app shows.
+func DNSNetworkNoTUN() string { return In(i18n.Locale()).DNSNetworkNoTUN() }
+
+// DNSNetworkNoTUN says "Apps on this computer cannot reach these addresses: the network has no virtual device."
+// in the language of msgs.
+func (msgs Messages) DNSNetworkNoTUN() string {
+	return Catalog.Format(msgs.locale, "DNSNetworkNoTUN", nil)
+}
+
+// ActionRename says "Rename"
+// in the language the app shows.
+func ActionRename() string { return In(i18n.Locale()).ActionRename() }
+
+// ActionRename says "Rename"
+// in the language of msgs.
+func (msgs Messages) ActionRename() string {
+	return Catalog.Format(msgs.locale, "ActionRename", nil)
+}
+
+// SectionDNSConflicts says "Same names"
+// in the language the app shows.
+func SectionDNSConflicts() string { return In(i18n.Locale()).SectionDNSConflicts() }
+
+// SectionDNSConflicts says "Same names"
+// in the language of msgs.
+func (msgs Messages) SectionDNSConflicts() string {
+	return Catalog.Format(msgs.locale, "SectionDNSConflicts", nil)
+}
+
+// DNSConflictAbout says "Not answered: more than one computer uses it ({hosts})"
+// in the language the app shows.
+func DNSConflictAbout(hosts string) string { return In(i18n.Locale()).DNSConflictAbout(hosts) }
+
+// DNSConflictAbout says "Not answered: more than one computer uses it ({hosts})"
+// in the language of msgs.
+func (msgs Messages) DNSConflictAbout(hosts string) string {
+	return Catalog.Format(msgs.locale, "DNSConflictAbout", map[string]any{"hosts": hosts})
+}
+
+// DNSConflictBound says "Stays with {network}"
+// in the language the app shows.
+func DNSConflictBound(network string) string { return In(i18n.Locale()).DNSConflictBound(network) }
+
+// DNSConflictBound says "Stays with {network}"
+// in the language of msgs.
+func (msgs Messages) DNSConflictBound(network string) string {
+	return Catalog.Format(msgs.locale, "DNSConflictBound", map[string]any{"network": network})
+}
+
+// ActionUseNetwork says "Use {network}"
+// in the language the app shows.
+func ActionUseNetwork(network string) string { return In(i18n.Locale()).ActionUseNetwork(network) }
+
+// ActionUseNetwork says "Use {network}"
+// in the language of msgs.
+func (msgs Messages) ActionUseNetwork(network string) string {
+	return Catalog.Format(msgs.locale, "ActionUseNetwork", map[string]any{"network": network})
+}
+
+// SectionDNSForwarding says "Other names"
+// in the language the app shows.
+func SectionDNSForwarding() string { return In(i18n.Locale()).SectionDNSForwarding() }
+
+// SectionDNSForwarding says "Other names"
+// in the language of msgs.
+func (msgs Messages) SectionDNSForwarding() string {
+	return Catalog.Format(msgs.locale, "SectionDNSForwarding", nil)
+}
+
+// ActionAddRule says "Add rule"
+// in the language the app shows.
+func ActionAddRule() string { return In(i18n.Locale()).ActionAddRule() }
+
+// ActionAddRule says "Add rule"
+// in the language of msgs.
+func (msgs Messages) ActionAddRule() string {
+	return Catalog.Format(msgs.locale, "ActionAddRule", nil)
+}
+
+// FieldDNSServers says "DNS servers"
+// in the language the app shows.
+func FieldDNSServers() string { return In(i18n.Locale()).FieldDNSServers() }
+
+// FieldDNSServers says "DNS servers"
+// in the language of msgs.
+func (msgs Messages) FieldDNSServers() string {
+	return Catalog.Format(msgs.locale, "FieldDNSServers", nil)
+}
+
+// DNSServersAbout says "For names that are not your networks'. Empty: this computer's own."
+// in the language the app shows.
+func DNSServersAbout() string { return In(i18n.Locale()).DNSServersAbout() }
+
+// DNSServersAbout says "For names that are not your networks'. Empty: this computer's own."
+// in the language of msgs.
+func (msgs Messages) DNSServersAbout() string {
+	return Catalog.Format(msgs.locale, "DNSServersAbout", nil)
+}
+
+// DNSServersSystem says "For names that are not your networks'. Empty: this computer's own ({servers})."
+// in the language the app shows.
+func DNSServersSystem(servers string) string { return In(i18n.Locale()).DNSServersSystem(servers) }
+
+// DNSServersSystem says "For names that are not your networks'. Empty: this computer's own ({servers})."
+// in the language of msgs.
+func (msgs Messages) DNSServersSystem(servers string) string {
+	return Catalog.Format(msgs.locale, "DNSServersSystem", map[string]any{"servers": servers})
+}
+
+// DNSServersPlaceholder says "This computer's"
+// in the language the app shows.
+func DNSServersPlaceholder() string { return In(i18n.Locale()).DNSServersPlaceholder() }
+
+// DNSServersPlaceholder says "This computer's"
+// in the language of msgs.
+func (msgs Messages) DNSServersPlaceholder() string {
+	return Catalog.Format(msgs.locale, "DNSServersPlaceholder", nil)
+}
+
+// DNSRuleAbout says "Sent to {servers}"
+// in the language the app shows.
+func DNSRuleAbout(servers string) string { return In(i18n.Locale()).DNSRuleAbout(servers) }
+
+// DNSRuleAbout says "Sent to {servers}"
+// in the language of msgs.
+func (msgs Messages) DNSRuleAbout(servers string) string {
+	return Catalog.Format(msgs.locale, "DNSRuleAbout", map[string]any{"servers": servers})
+}
+
+// SectionDNSLookup says "Look up"
+// in the language the app shows.
+func SectionDNSLookup() string { return In(i18n.Locale()).SectionDNSLookup() }
+
+// SectionDNSLookup says "Look up"
+// in the language of msgs.
+func (msgs Messages) SectionDNSLookup() string {
+	return Catalog.Format(msgs.locale, "SectionDNSLookup", nil)
+}
+
+// DNSLookupTitle says "Name"
+// in the language the app shows.
+func DNSLookupTitle() string { return In(i18n.Locale()).DNSLookupTitle() }
+
+// DNSLookupTitle says "Name"
+// in the language of msgs.
+func (msgs Messages) DNSLookupTitle() string {
+	return Catalog.Format(msgs.locale, "DNSLookupTitle", nil)
+}
+
+// DNSLookupAbout says "What a name resolves to on this computer, and what answered it."
+// in the language the app shows.
+func DNSLookupAbout() string { return In(i18n.Locale()).DNSLookupAbout() }
+
+// DNSLookupAbout says "What a name resolves to on this computer, and what answered it."
+// in the language of msgs.
+func (msgs Messages) DNSLookupAbout() string {
+	return Catalog.Format(msgs.locale, "DNSLookupAbout", nil)
+}
+
+// ActionLookUp says "Look up"
+// in the language the app shows.
+func ActionLookUp() string { return In(i18n.Locale()).ActionLookUp() }
+
+// ActionLookUp says "Look up"
+// in the language of msgs.
+func (msgs Messages) ActionLookUp() string {
+	return Catalog.Format(msgs.locale, "ActionLookUp", nil)
+}
+
+// DNSLookupNone says "no address"
+// in the language the app shows.
+func DNSLookupNone() string { return In(i18n.Locale()).DNSLookupNone() }
+
+// DNSLookupNone says "no address"
+// in the language of msgs.
+func (msgs Messages) DNSLookupNone() string {
+	return Catalog.Format(msgs.locale, "DNSLookupNone", nil)
+}
+
+// DNSStateActive says "Working"
+// in the language the app shows.
+func DNSStateActive() string { return In(i18n.Locale()).DNSStateActive() }
+
+// DNSStateActive says "Working"
+// in the language of msgs.
+func (msgs Messages) DNSStateActive() string {
+	return Catalog.Format(msgs.locale, "DNSStateActive", nil)
+}
+
+// DNSStateActiveAbout says "This computer asks EasyTier MyGo for these names."
+// in the language the app shows.
+func DNSStateActiveAbout() string { return In(i18n.Locale()).DNSStateActiveAbout() }
+
+// DNSStateActiveAbout says "This computer asks EasyTier MyGo for these names."
+// in the language of msgs.
+func (msgs Messages) DNSStateActiveAbout() string {
+	return Catalog.Format(msgs.locale, "DNSStateActiveAbout", nil)
+}
+
+// DNSStateIdle says "Waiting for a network"
+// in the language the app shows.
+func DNSStateIdle() string { return In(i18n.Locale()).DNSStateIdle() }
+
+// DNSStateIdle says "Waiting for a network"
+// in the language of msgs.
+func (msgs Messages) DNSStateIdle() string {
+	return Catalog.Format(msgs.locale, "DNSStateIdle", nil)
+}
+
+// DNSStateIdleAbout says "Names start working when a network connects."
+// in the language the app shows.
+func DNSStateIdleAbout() string { return In(i18n.Locale()).DNSStateIdleAbout() }
+
+// DNSStateIdleAbout says "Names start working when a network connects."
+// in the language of msgs.
+func (msgs Messages) DNSStateIdleAbout() string {
+	return Catalog.Format(msgs.locale, "DNSStateIdleAbout", nil)
+}
+
+// DNSStateOff says "Off"
+// in the language the app shows.
+func DNSStateOff() string { return In(i18n.Locale()).DNSStateOff() }
+
+// DNSStateOff says "Off"
+// in the language of msgs.
+func (msgs Messages) DNSStateOff() string {
+	return Catalog.Format(msgs.locale, "DNSStateOff", nil)
+}
+
+// DNSStateOffAbout says "This computer's DNS is as it was."
+// in the language the app shows.
+func DNSStateOffAbout() string { return In(i18n.Locale()).DNSStateOffAbout() }
+
+// DNSStateOffAbout says "This computer's DNS is as it was."
+// in the language of msgs.
+func (msgs Messages) DNSStateOffAbout() string {
+	return Catalog.Format(msgs.locale, "DNSStateOffAbout", nil)
+}
+
+// DNSStateUnavailable says "Needs the privileged helper"
+// in the language the app shows.
+func DNSStateUnavailable() string { return In(i18n.Locale()).DNSStateUnavailable() }
+
+// DNSStateUnavailable says "Needs the privileged helper"
+// in the language of msgs.
+func (msgs Messages) DNSStateUnavailable() string {
+	return Catalog.Format(msgs.locale, "DNSStateUnavailable", nil)
+}
+
+// DNSStateUnavailableAbout says "In No privileges this computer's DNS is not changed; Look up still works."
+// in the language the app shows.
+func DNSStateUnavailableAbout() string { return In(i18n.Locale()).DNSStateUnavailableAbout() }
+
+// DNSStateUnavailableAbout says "In No privileges this computer's DNS is not changed; Look up still works."
+// in the language of msgs.
+func (msgs Messages) DNSStateUnavailableAbout() string {
+	return Catalog.Format(msgs.locale, "DNSStateUnavailableAbout", nil)
+}
+
+// DNSStateUnsupported says "Not supported on this computer"
+// in the language the app shows.
+func DNSStateUnsupported() string { return In(i18n.Locale()).DNSStateUnsupported() }
+
+// DNSStateUnsupported says "Not supported on this computer"
+// in the language of msgs.
+func (msgs Messages) DNSStateUnsupported() string {
+	return Catalog.Format(msgs.locale, "DNSStateUnsupported", nil)
+}
+
+// DNSStateUnsupportedAbout says "Nothing was changed: {reason}"
+// in the language the app shows.
+func DNSStateUnsupportedAbout(reason string) string {
+	return In(i18n.Locale()).DNSStateUnsupportedAbout(reason)
+}
+
+// DNSStateUnsupportedAbout says "Nothing was changed: {reason}"
+// in the language of msgs.
+func (msgs Messages) DNSStateUnsupportedAbout(reason string) string {
+	return Catalog.Format(msgs.locale, "DNSStateUnsupportedAbout", map[string]any{"reason": reason})
+}
+
+// DNSStateFailed says "Not working"
+// in the language the app shows.
+func DNSStateFailed() string { return In(i18n.Locale()).DNSStateFailed() }
+
+// DNSStateFailed says "Not working"
+// in the language of msgs.
+func (msgs Messages) DNSStateFailed() string {
+	return Catalog.Format(msgs.locale, "DNSStateFailed", nil)
+}
+
+// DNSStateFailedAbout says "{reason}. It tries again every minute."
+// in the language the app shows.
+func DNSStateFailedAbout(reason string) string { return In(i18n.Locale()).DNSStateFailedAbout(reason) }
+
+// DNSStateFailedAbout says "{reason}. It tries again every minute."
+// in the language of msgs.
+func (msgs Messages) DNSStateFailedAbout(reason string) string {
+	return Catalog.Format(msgs.locale, "DNSStateFailedAbout", map[string]any{"reason": reason})
+}
+
+// DNSAnsweredNetwork says "Answered from {network}"
+// in the language the app shows.
+func DNSAnsweredNetwork(network string) string { return In(i18n.Locale()).DNSAnsweredNetwork(network) }
+
+// DNSAnsweredNetwork says "Answered from {network}"
+// in the language of msgs.
+func (msgs Messages) DNSAnsweredNetwork(network string) string {
+	return Catalog.Format(msgs.locale, "DNSAnsweredNetwork", map[string]any{"network": network})
+}
+
+// DNSAnsweredLegacy says "An older MagicDNS name, answered from {network}"
+// in the language the app shows.
+func DNSAnsweredLegacy(network string) string { return In(i18n.Locale()).DNSAnsweredLegacy(network) }
+
+// DNSAnsweredLegacy says "An older MagicDNS name, answered from {network}"
+// in the language of msgs.
+func (msgs Messages) DNSAnsweredLegacy(network string) string {
+	return Catalog.Format(msgs.locale, "DNSAnsweredLegacy", map[string]any{"network": network})
+}
+
+// DNSAnsweredPrivate says "No such name on your networks"
+// in the language the app shows.
+func DNSAnsweredPrivate() string { return In(i18n.Locale()).DNSAnsweredPrivate() }
+
+// DNSAnsweredPrivate says "No such name on your networks"
+// in the language of msgs.
+func (msgs Messages) DNSAnsweredPrivate() string {
+	return Catalog.Format(msgs.locale, "DNSAnsweredPrivate", nil)
+}
+
+// DNSAnsweredRule says "The rule for {suffix}, answered by {server}"
+// in the language the app shows.
+func DNSAnsweredRule(suffix string, server string) string {
+	return In(i18n.Locale()).DNSAnsweredRule(suffix, server)
+}
+
+// DNSAnsweredRule says "The rule for {suffix}, answered by {server}"
+// in the language of msgs.
+func (msgs Messages) DNSAnsweredRule(suffix string, server string) string {
+	return Catalog.Format(msgs.locale, "DNSAnsweredRule", map[string]any{"suffix": suffix, "server": server})
+}
+
+// DNSAnsweredNoServer says "No DNS server answered"
+// in the language the app shows.
+func DNSAnsweredNoServer() string { return In(i18n.Locale()).DNSAnsweredNoServer() }
+
+// DNSAnsweredNoServer says "No DNS server answered"
+// in the language of msgs.
+func (msgs Messages) DNSAnsweredNoServer() string {
+	return Catalog.Format(msgs.locale, "DNSAnsweredNoServer", nil)
+}
+
+// DNSAnsweredUpstream says "Answered by {server}"
+// in the language the app shows.
+func DNSAnsweredUpstream(server string) string { return In(i18n.Locale()).DNSAnsweredUpstream(server) }
+
+// DNSAnsweredUpstream says "Answered by {server}"
+// in the language of msgs.
+func (msgs Messages) DNSAnsweredUpstream(server string) string {
+	return Catalog.Format(msgs.locale, "DNSAnsweredUpstream", map[string]any{"server": server})
+}
+
+// DNSAnsweredRefused says "Not a name EasyTier MyGo answers"
+// in the language the app shows.
+func DNSAnsweredRefused() string { return In(i18n.Locale()).DNSAnsweredRefused() }
+
+// DNSAnsweredRefused says "Not a name EasyTier MyGo answers"
+// in the language of msgs.
+func (msgs Messages) DNSAnsweredRefused() string {
+	return Catalog.Format(msgs.locale, "DNSAnsweredRefused", nil)
+}
+
+// DNSOtherNetwork says "another network"
+// in the language the app shows.
+func DNSOtherNetwork() string { return In(i18n.Locale()).DNSOtherNetwork() }
+
+// DNSOtherNetwork says "another network"
+// in the language of msgs.
+func (msgs Messages) DNSOtherNetwork() string {
+	return Catalog.Format(msgs.locale, "DNSOtherNetwork", nil)
+}
+
+// DNSOldService says "The background service is older than the app and has no DNS. Update it first."
+// in the language the app shows.
+func DNSOldService() string { return In(i18n.Locale()).DNSOldService() }
+
+// DNSOldService says "The background service is older than the app and has no DNS. Update it first."
+// in the language of msgs.
+func (msgs Messages) DNSOldService() string {
+	return Catalog.Format(msgs.locale, "DNSOldService", nil)
+}
+
+// ToastDNSSaved says "DNS settings saved."
+// in the language the app shows.
+func ToastDNSSaved() string { return In(i18n.Locale()).ToastDNSSaved() }
+
+// ToastDNSSaved says "DNS settings saved."
+// in the language of msgs.
+func (msgs Messages) ToastDNSSaved() string {
+	return Catalog.Format(msgs.locale, "ToastDNSSaved", nil)
+}
+
+// DNSRuleAddTitle says "Add rule"
+// in the language the app shows.
+func DNSRuleAddTitle() string { return In(i18n.Locale()).DNSRuleAddTitle() }
+
+// DNSRuleAddTitle says "Add rule"
+// in the language of msgs.
+func (msgs Messages) DNSRuleAddTitle() string {
+	return Catalog.Format(msgs.locale, "DNSRuleAddTitle", nil)
+}
+
+// DNSLabelTitle says "Names of {network}"
+// in the language the app shows.
+func DNSLabelTitle(network string) string { return In(i18n.Locale()).DNSLabelTitle(network) }
+
+// DNSLabelTitle says "Names of {network}"
+// in the language of msgs.
+func (msgs Messages) DNSLabelTitle(network string) string {
+	return Catalog.Format(msgs.locale, "DNSLabelTitle", map[string]any{"network": network})
+}
+
+// FieldDNSLabel says "Name in addresses"
+// in the language the app shows.
+func FieldDNSLabel() string { return In(i18n.Locale()).FieldDNSLabel() }
+
+// FieldDNSLabel says "Name in addresses"
+// in the language of msgs.
+func (msgs Messages) FieldDNSLabel() string {
+	return Catalog.Format(msgs.locale, "FieldDNSLabel", nil)
+}
+
+// DNSLabelAbout says "Names become host.{zone}. Letters, digits and hyphens."
+// in the language the app shows.
+func DNSLabelAbout(zone string) string { return In(i18n.Locale()).DNSLabelAbout(zone) }
+
+// DNSLabelAbout says "Names become host.{zone}. Letters, digits and hyphens."
+// in the language of msgs.
+func (msgs Messages) DNSLabelAbout(zone string) string {
+	return Catalog.Format(msgs.locale, "DNSLabelAbout", map[string]any{"zone": zone})
+}
+
+// FieldDNSSuffix says "Domain"
+// in the language the app shows.
+func FieldDNSSuffix() string { return In(i18n.Locale()).FieldDNSSuffix() }
+
+// FieldDNSSuffix says "Domain"
+// in the language of msgs.
+func (msgs Messages) FieldDNSSuffix() string {
+	return Catalog.Format(msgs.locale, "FieldDNSSuffix", nil)
+}
+
+// DNSSuffixAbout says "Names ending in it, such as a company's or a school's."
+// in the language the app shows.
+func DNSSuffixAbout() string { return In(i18n.Locale()).DNSSuffixAbout() }
+
+// DNSSuffixAbout says "Names ending in it, such as a company's or a school's."
+// in the language of msgs.
+func (msgs Messages) DNSSuffixAbout() string {
+	return Catalog.Format(msgs.locale, "DNSSuffixAbout", nil)
+}
+
+// DNSRuleServersAbout says "The servers that answer them, separated by commas."
+// in the language the app shows.
+func DNSRuleServersAbout() string { return In(i18n.Locale()).DNSRuleServersAbout() }
+
+// DNSRuleServersAbout says "The servers that answer them, separated by commas."
+// in the language of msgs.
+func (msgs Messages) DNSRuleServersAbout() string {
+	return Catalog.Format(msgs.locale, "DNSRuleServersAbout", nil)
+}
+
+// SectionDNSAliases says "Aliases"
+// in the language the app shows.
+func SectionDNSAliases() string { return In(i18n.Locale()).SectionDNSAliases() }
+
+// SectionDNSAliases says "Aliases"
+// in the language of msgs.
+func (msgs Messages) SectionDNSAliases() string {
+	return Catalog.Format(msgs.locale, "SectionDNSAliases", nil)
+}
+
+// ActionAddAlias says "Add alias"
+// in the language the app shows.
+func ActionAddAlias() string { return In(i18n.Locale()).ActionAddAlias() }
+
+// ActionAddAlias says "Add alias"
+// in the language of msgs.
+func (msgs Messages) ActionAddAlias() string {
+	return Catalog.Format(msgs.locale, "ActionAddAlias", nil)
+}
+
+// DNSAliasesNone says "No aliases"
+// in the language the app shows.
+func DNSAliasesNone() string { return In(i18n.Locale()).DNSAliasesNone() }
+
+// DNSAliasesNone says "No aliases"
+// in the language of msgs.
+func (msgs Messages) DNSAliasesNone() string {
+	return Catalog.Format(msgs.locale, "DNSAliasesNone", nil)
+}
+
+// DNSAliasesNoneAbout says "Give a computer a name of your own, such as files.mygo.internal."
+// in the language the app shows.
+func DNSAliasesNoneAbout() string { return In(i18n.Locale()).DNSAliasesNoneAbout() }
+
+// DNSAliasesNoneAbout says "Give a computer a name of your own, such as files.mygo.internal."
+// in the language of msgs.
+func (msgs Messages) DNSAliasesNoneAbout() string {
+	return Catalog.Format(msgs.locale, "DNSAliasesNoneAbout", nil)
+}
+
+// DNSAliasAbout says "Points at {target}"
+// in the language the app shows.
+func DNSAliasAbout(target string) string { return In(i18n.Locale()).DNSAliasAbout(target) }
+
+// DNSAliasAbout says "Points at {target}"
+// in the language of msgs.
+func (msgs Messages) DNSAliasAbout(target string) string {
+	return Catalog.Format(msgs.locale, "DNSAliasAbout", map[string]any{"target": target})
+}
+
+// DNSAliasAddTitle says "Add alias"
+// in the language the app shows.
+func DNSAliasAddTitle() string { return In(i18n.Locale()).DNSAliasAddTitle() }
+
+// DNSAliasAddTitle says "Add alias"
+// in the language of msgs.
+func (msgs Messages) DNSAliasAddTitle() string {
+	return Catalog.Format(msgs.locale, "DNSAliasAddTitle", nil)
+}
+
+// FieldDNSAlias says "Alias"
+// in the language the app shows.
+func FieldDNSAlias() string { return In(i18n.Locale()).FieldDNSAlias() }
+
+// FieldDNSAlias says "Alias"
+// in the language of msgs.
+func (msgs Messages) FieldDNSAlias() string {
+	return Catalog.Format(msgs.locale, "FieldDNSAlias", nil)
+}
+
+// DNSAliasFieldAbout says "A name under mygo.internal."
+// in the language the app shows.
+func DNSAliasFieldAbout() string { return In(i18n.Locale()).DNSAliasFieldAbout() }
+
+// DNSAliasFieldAbout says "A name under mygo.internal."
+// in the language of msgs.
+func (msgs Messages) DNSAliasFieldAbout() string {
+	return Catalog.Format(msgs.locale, "DNSAliasFieldAbout", nil)
+}
+
+// FieldDNSTarget says "Points at"
+// in the language the app shows.
+func FieldDNSTarget() string { return In(i18n.Locale()).FieldDNSTarget() }
+
+// FieldDNSTarget says "Points at"
+// in the language of msgs.
+func (msgs Messages) FieldDNSTarget() string {
+	return Catalog.Format(msgs.locale, "FieldDNSTarget", nil)
+}
+
+// DNSTargetAbout says "The name it stands for, such as nas.home.mygo.internal."
+// in the language the app shows.
+func DNSTargetAbout() string { return In(i18n.Locale()).DNSTargetAbout() }
+
+// DNSTargetAbout says "The name it stands for, such as nas.home.mygo.internal."
+// in the language of msgs.
+func (msgs Messages) DNSTargetAbout() string {
+	return Catalog.Format(msgs.locale, "DNSTargetAbout", nil)
+}
+
+// DNSAnsweredAlias says "An alias of {target}"
+// in the language the app shows.
+func DNSAnsweredAlias(target string) string { return In(i18n.Locale()).DNSAnsweredAlias(target) }
+
+// DNSAnsweredAlias says "An alias of {target}"
+// in the language of msgs.
+func (msgs Messages) DNSAnsweredAlias(target string) string {
+	return Catalog.Format(msgs.locale, "DNSAnsweredAlias", map[string]any{"target": target})
+}

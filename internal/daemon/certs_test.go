@@ -17,8 +17,8 @@ import (
 
 // TestCertificateFollowsNetwork: a job for a network waits until the
 // network's core reports its names, then issues a certificate for
-// <hostname>, <hostname>.<zone> and the virtual address, and keeps it
-// when the network stops.
+// <hostname>, <hostname>.<zone> (the legacy name stays), its MyGo name
+// and the virtual address, and keeps it when the network stops.
 func TestCertificateFollowsNetwork(t *testing.T) {
 	h := start(t, nil)
 	id := h.create(noTUN + "accept_dns = true\n")
@@ -38,7 +38,7 @@ func TestCertificateFollowsNetwork(t *testing.T) {
 	h.eventually("connected", func() bool { return h.status(id).State == localapi.StateConnected })
 	st = cert(localapi.CertRequest{JobID: "web"}, localapi.RequestCertRenew)
 	js := st.Jobs[0]
-	want := certmanager.SANs{DNS: []string{"me", "me.et.net"}, IPs: []string{"10.9.0.1"}}
+	want := certmanager.SANs{DNS: []string{"me", "me.et.net", "me.net.mygo.internal"}, IPs: []string{"10.9.0.1"}}
 	if js.Phase != certmanager.PhaseOK || js.Cert == nil || !js.Cert.SANs.Equal(want) {
 		t.Fatalf("after connecting: %s %q %+v", js.Phase, js.LastError, js.Cert)
 	}

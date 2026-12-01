@@ -116,8 +116,16 @@ func TestPeerCopyActions(t *testing.T) {
 		{"Copy IP address", "10.144.144.7"},
 		{"Copy MagicDNS name", "phone.et.net"},
 		{"Copy hostname", "phone"},
+		// While MyGo DNS answers the network, its own name is copied.
+		{"Copy MagicDNS name (MyGo)", "phone.home.mygo.internal"},
 	} {
-		_, tt := open()
+		a, tt := open()
+		if item, ok := strings.CutSuffix(tc.item, " (MyGo)"); ok {
+			tc.item = item
+			a.networks[0].DNSZone = "home.mygo.internal"
+			a.details["n1"].Peers[2].DNSName = "phone.home.mygo.internal"
+			tt.Frame()
+		}
 		if err := tt.RightClick("Phone"); err != nil {
 			t.Fatal(err)
 		}

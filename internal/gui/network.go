@@ -613,7 +613,7 @@ func (a *App) networkTabs(c *ui.Context, n localapi.NetworkStatus) {
 func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.NetworkDetail) {
 	t := c.Theme()
 	k := tok(c)
-	zone, ex := n.MagicDNSZone, n.ExitNode
+	ex := n.ExitNode
 	if d == nil || len(d.Peers) == 0 {
 		ui.Text(c, L.PeersLoading()).TextColor(t.TextMuted)
 		return
@@ -630,7 +630,7 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 			open := a.expanded[key]
 			a.mu.Unlock()
 			name := friendlyName(p.Hostname)
-			ip, dns := shortIP(p.IPv4), magicDNSName(p.Hostname, zone)
+			ip, dns := shortIP(p.IPv4), peerDNSName(p, n)
 			copyText := func(s string) {
 				c.WriteClipboard(s)
 				a.update(func() { a.setToast(L.Copied(s), false) })

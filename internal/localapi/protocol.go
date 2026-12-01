@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 )
 
@@ -84,6 +85,13 @@ const (
 	RequestCertJobSet     RequestType = "cert.job.set"     // Cert.Job (added, or replaced by ID), then checked
 	RequestCertJobRemove  RequestType = "cert.job.remove"  // Cert.JobID; its files stay on disk
 	RequestCertRenew      RequestType = "cert.renew"       // Cert.JobID ("": every job), Cert.Force
+
+	// MyGo DNS (internal/dnsmanager); every one is write tier.
+	RequestDNSStatus RequestType = "dns.status" // Response.DNS
+	RequestDNSSet    RequestType = "dns.set"    // DNS.Settings; running networks restart when EasyTier's own DNS turns on or off
+	RequestDNSQuery  RequestType = "dns.query"  // DNS.Name, DNS.Type: answered as the resolver would
+	RequestDNSBind   RequestType = "dns.bind"   // DNS.Name (a legacy name) stays with Network
+	RequestDNSLabel  RequestType = "dns.label"  // Network's names move to <DNS.Label>.mygo.internal
 )
 
 // ErrorCode classifies a failed request for clients that react to it.
@@ -116,6 +124,15 @@ type Request struct {
 	AutoRoute bool         `json:"auto_route,omitempty"` // network.exit-auto-route
 	Settings  *Settings    `json:"settings,omitempty"`
 	Cert      *CertRequest `json:"cert,omitempty"`
+	DNS       *DNSRequest  `json:"dns,omitempty"`
+}
+
+// DNSRequest carries the arguments of the dns.* requests.
+type DNSRequest struct {
+	Settings *dnsmanager.Settings `json:"settings,omitempty"`
+	Name     string               `json:"name,omitempty"`
+	Type     string               `json:"type,omitempty"` // A (default), AAAA, PTR, …
+	Label    string               `json:"label,omitempty"`
 }
 
 // CertRequest carries the arguments of the cert.* requests.
@@ -156,6 +173,9 @@ type Response struct {
 	CertExport *certmanager.Export `json:"cert_export,omitempty"`
 	// ExitTest answers RequestExitNodeTest.
 	ExitTest *ExitTestResult `json:"exit_test,omitempty"`
+	// DNS answers the dns.* requests; DNSQuery answers dns.query.
+	DNS      *dnsmanager.Status   `json:"dns,omitempty"`
+	DNSQuery *dnsmanager.QueryLog `json:"dns_query,omitempty"`
 }
 
 // CoreInfo is an installed EasyTier core.
@@ -253,9 +273,12 @@ type NetworkStatus struct {
 	CoreRelease string `json:"core_release,omitempty"`
 	// MagicDNSZone is the saved document's MagicDNS zone ("et.net"); empty
 	// when accept_dns is off. Peers resolve as <hostname>.<zone>.
-	MagicDNSZone string    `json:"magic_dns_zone,omitempty"`
-	StartedAt    time.Time `json:"started_at,omitzero"`
-	CheckedAt    time.Time `json:"checked_at,omitzero"`
+	MagicDNSZone string `json:"magic_dns_zone,omitempty"`
+	// DNSZone is the network's zone in MyGo DNS ("home.mygo.internal")
+	// while MyGo DNS answers its names; peers carry their own DNSName.
+	DNSZone   string    `json:"dns_zone,omitempty"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+	CheckedAt time.Time `json:"checked_at,omitzero"`
 
 	RxRate  float64 `json:"rx_rate"` // bytes/s of the latest sample
 	TxRate  float64 `json:"tx_rate"`
@@ -326,8 +349,13 @@ type NetworkDetail struct {
 
 // PeerInfo is one node of the network.
 type PeerInfo struct {
-	Hostname  string  `json:"hostname"`
-	IPv4      string  `json:"ipv4,omitempty"`
+	Hostname string `json:"hostname"`
+	IPv4     string `json:"ipv4,omitempty"`
+	IPv6     string `json:"ipv6,omitempty"`
+	// DNSName is the node's name in MyGo DNS ("nas.home.mygo.internal"),
+	// empty while MyGo DNS does not answer it (off, or a name two nodes
+	// claim).
+	DNSName   string  `json:"dns_name,omitempty"`
 	Local     bool    `json:"local,omitempty"`
 	Direct    bool    `json:"direct"` // p2p rather than relayed
 	Cost      int     `json:"cost"`
@@ -423,7 +451,8 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	timeout := c.Timeout
 	switch req.Type {
 	case RequestApply, RequestConnect, RequestDisconnect, RequestNetworkDelete, RequestShutdown, RequestCoreInstall, RequestSettingsSet,
-		RequestCertCAGenerate, RequestCertCAImport, RequestCertJobSet, RequestCertRenew: // key generation, hooks
+		RequestCertCAGenerate, RequestCertCAImport, RequestCertJobSet, RequestCertRenew, // key generation, hooks
+		RequestDNSSet, RequestDNSLabel: // networks restart
 		timeout = c.LongTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)

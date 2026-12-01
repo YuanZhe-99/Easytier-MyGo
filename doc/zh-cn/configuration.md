@@ -26,6 +26,8 @@ ACL 规则在 TOML 编辑器中编辑；结构化 ACL 编辑器会在后续版�
 
 保存只写入文档。应用是单独的显式操作：用已保存 revision 的冻结副本重启该网络的内核。如果新 revision 在宽限期内失败，daemon 会回到上一个已应用的 revision 并说明原因。
 
+**启动时的投影。** MyGo DNS 接管 EasyTier 的 MagicDNS 期间（[dns.md](dns.md)），revision 中设置了 `[flags] accept_dns = true` 的内核会用一份副本启动，副本中只有该值改为 `false`（`<state>/run/<id>/core.toml`，0600，由 `configdoc.SetBool` 改写，其余文本保持原样）。revision、文档以及编辑器显示的内容都不变。
+
 ## 密钥
 
-`network_secret` 与安全模式私钥在表单中遮蔽显示，从不写入日志、API 快照或诊断包，也不会持久化到用户文档以外的地方。
+`network_secret` 与安全模式私钥在表单中遮蔽显示，从不写入日志、API 快照或诊断包，也不会持久化到用户文档、其冻结副本和内核启动所用的副本以外的地方（均为状态目录中的 0600 文件）。

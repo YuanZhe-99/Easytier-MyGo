@@ -77,6 +77,12 @@ type Config struct {
 	ExitBackend exitroute.Backend
 	// ExitLease coordinates single-network ownership of OS exit routes.
 	ExitLease exitroute.Lease
+
+	// Project, when set, rewrites the frozen revision for the core at each
+	// start (MyGo DNS turns EasyTier's own MagicDNS off); changed=false
+	// starts the frozen file itself. The user's document and the revision
+	// stay as they are.
+	Project func(text string) (out string, changed bool, err error)
 }
 
 func (c *Config) defaults() {
@@ -125,7 +131,7 @@ type candidate struct {
 }
 
 type command struct {
-	kind      string // "connect", "disconnect", "apply", "retry", "binaries", "exit-auto-route"
+	kind      string // "connect", "disconnect", "apply", "retry", "binaries", "exit-auto-route", "restart"
 	rev       revision
 	prev      revision
 	core      string
@@ -302,6 +308,12 @@ func (w *Worker) SetBinaries(ctx context.Context, core, cli string) error {
 	return w.send(ctx, command{kind: "binaries", core: core, cli: cli})
 }
 
+// Restart restarts a running network with its current revision, so that
+// Config.Project is applied again (no-op when stopped).
+func (w *Worker) Restart(ctx context.Context) error {
+	return w.send(ctx, command{kind: "restart"})
+}
+
 // GrantRetry re-authorizes automatic recovery after the budget ran out.
 func (w *Worker) GrantRetry(ctx context.Context) error {
 	return w.send(ctx, command{kind: "retry"})
@@ -409,6 +421,11 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 	case "exit-auto-route":
 		w.exitAutoRoute = cmd.autoRoute
 		return nil
+	case "restart":
+		if alive, _ := w.proc.Alive(); !w.run || !alive || w.current.Path == "" {
+			return nil
+		}
+		return w.start(w.current, revision{})
 	}
 	return fmt.Errorf("unknown command %q", cmd.kind)
 }
@@ -477,7 +494,11 @@ func firstLine(s string) string {
 func (w *Worker) start(rev, prev revision) error {
 	_ = w.exitMgr.Clear()
 	_ = w.proc.Stop(10 * time.Second)
-	if err := w.proc.Start(w.args(rev.Path)); err != nil {
+	path, err := w.runPath(rev.Path)
+	if err == nil {
+		err = w.proc.Start(w.args(path))
+	}
+	if err != nil {
 		w.setError(err.Error())
 		return err
 	}
@@ -496,6 +517,32 @@ func (w *Worker) start(rev, prev revision) error {
 	w.setError("")
 	w.cfg.Logf("network %s: core started (revision %.12s)", w.cfg.ID, rev.Rev)
 	return nil
+}
+
+// runPath is the file the core starts with: the frozen revision itself,
+// or its copy rewritten by Config.Project (core.toml in the network's state
+// directory, 0600: it holds the network secret).
+func (w *Worker) runPath(path string) (string, error) {
+	if w.cfg.Project == nil {
+		return path, nil
+	}
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	out, changed, err := w.cfg.Project(string(text))
+	if err != nil {
+		return "", err
+	}
+	run := filepath.Join(w.cfg.Dir, "core.toml")
+	if !changed {
+		_ = os.Remove(run)
+		return path, nil
+	}
+	if err := fsutil.WriteFileAtomic(run, []byte(out), 0o600); err != nil {
+		return "", err
+	}
+	return run, nil
 }
 
 // args are the core's arguments for a revision: EasyTier mini takes the
@@ -646,7 +693,10 @@ func (w *Worker) recover() {
 	}
 	w.saveAttempts()
 	_ = w.proc.Stop(10 * time.Second)
-	err := w.proc.Start(w.args(w.current.Path))
+	path, err := w.runPath(w.current.Path)
+	if err == nil {
+		err = w.proc.Start(w.args(path))
+	}
 	w.engine.EndRecovery(comp, err)
 	w.engine.Grace(w.core)
 	w.engine.Grace(w.inst)
@@ -898,6 +948,11 @@ func detailOf(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, now
 			Subnets:  p.Route.ProxyCIDRs,
 
 			PublicServer: p.Route.FeatureFlag["is_public_server"],
+		}
+		if p.Route.IPv6Addr != nil {
+			if ad := p.Route.IPv6Addr.IPv6(); !ad.IsUnspecified() {
+				pi.IPv6 = ad.String()
+			}
 		}
 		if p.Route.IPv4Addr != nil {
 			pi.IPv4 = p.Route.IPv4Addr.String()

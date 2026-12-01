@@ -92,7 +92,7 @@ screenshots (`SCREENSHOT_DIR`).
   sides, 48 from its top and 32 from its bottom, over the window dimmed. Its header says Settings
   with ×; Escape, a click outside or × closes it.
 - On the left a search field and the sections (`settingsGroups`): Preferences › General; This
-  computer › Run mode, EasyTier core, Certificates; EasyTier MyGo › About & updates. While the search holds
+  computer › Run mode, EasyTier core, Certificates, DNS; EasyTier MyGo › About & updates. While the search holds
   words, the settings whose title or words hold every one of them, ignoring case, replace the
   sections, titles that match first, each with its page (`settingsHits`, `searchSettings`; every
   hit shows on its page, `TestSettingsHitsShow`); choosing one opens its page scrolled to it and
@@ -125,6 +125,17 @@ screenshots (`SCREENSHOT_DIR`).
   rows scroll; settings it does not show, made with the CLI, are kept (`jobFromDialog`). In the
   privileged helper a notice and the rows say that a folder of your choice and the command need
   administrator approval: Save then asks for it (the one prompt, `approve-cert`) and saves again.
+- **DNS** (`dnsPage`, [dns.md](dns.md)): Names — the Network names switch (MyGo DNS on or off),
+  a row saying what it does now (working, waiting for a network, off, needs the privileged helper
+  in No privileges with a Run mode button, not supported on this computer or not working with the
+  reason), and the Handle all DNS switch; Networks — each running network with the end of its
+  names (and its older `et.net` names when it has them; without a virtual device, that apps here
+  cannot reach the addresses) and Rename (a dialog for the name in its addresses); Same names —
+  names not answered, with Use <network> when several networks claim an older name; Aliases —
+  names of the user's own with Add alias (an alias and the name it points at) and Remove; Other names —
+  the DNS servers (empty: this computer's, listed) and the forwarding rules (Add rule: a domain
+  and its servers; Remove); Look up — a name and Look up, showing its addresses and what answered.
+  The page reads the daemon's state every 5 seconds.
 - **About & updates:** the version with Source code, the license with EasyTier's source code,
   the design credit with EasyTier-iOS; the app's updates — a new version with Install and
   restart, the download's progress, or when it was last checked with Check for updates — and the
@@ -188,7 +199,9 @@ screenshots (`SCREENSHOT_DIR`).
   peers; a copy button beside the address appears while the row is hovered or focused. A toast
   confirms what was copied. Active/selected exit peers and this device when acting as an exit node
   carry badges.
-- **MagicDNS name** (`magicDNSName`): `<hostname>.<zone>` in lower case, offered only when the
+- **MagicDNS name** (`peerDNSName`): while MyGo DNS answers the network (`NetworkStatus.DNSZone`),
+  the node's MyGo name `PeerInfo.DNSName` (`nas.home.mygo.internal`; not offered for a name two
+  nodes claim). Otherwise (`magicDNSName`) `<hostname>.<zone>` in lower case, offered only when the
   network's saved configuration has `accept_dns = true` and the hostname is a single DNS label. The
   zone is `tld_dns_zone` without its trailing dot, `et.net` by default (see `easytier-upstream.md`).
 - Vendor logos are trademarks of their owners, used only to identify a device's maker; their sources

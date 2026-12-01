@@ -97,6 +97,8 @@ Wants=network-online.target
 [Service]
 Type=simple
 ExecStart=%[2]s run --host helper --idle-exit %[3]s
+# A crashed helper leaves no DNS routing to a resolver that is gone.
+ExecStopPost=%[2]s dns-cleanup
 Restart=on-failure
 RestartSec=3
 StateDirectory=easytier-mygo

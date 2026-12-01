@@ -1,0 +1,110 @@
+package dnsmanager
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"net/netip"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+// System routes this computer's DNS queries for some zones (or all of
+// them) to MyGo's resolver, and undoes it. Implementations change only
+// what they created themselves.
+type System interface {
+	// Name names the mechanism ("systemd-resolved", "NRPT", "resolver files").
+	Name() string
+	// Supported reports why this computer's DNS cannot be routed (nil when
+	// it can).
+	Supported() error
+	// Prepare readies the address the resolver serves on and returns it
+	// ("ip:port").
+	Prepare() (string, error)
+	// Route sends zones (every name when all) to the resolver at addr.
+	// Idempotent; replaces the previous routing.
+	Route(addr string, zones []string, all bool) error
+	// Clear removes everything this adapter set, including what a crashed
+	// daemon left behind.
+	Clear() error
+	// Upstreams are this computer's own DNS servers, without the resolver.
+	Upstreams() []netip.AddrPort
+}
+
+// ErrUnsupported reports a computer whose DNS setup the app cannot route.
+var ErrUnsupported = errors.New("this computer's DNS setup is not supported")
+
+// unsupported wraps ErrUnsupported with the reason.
+type unsupported struct{ why string }
+
+func (u unsupported) Error() string { return ErrUnsupported.Error() + ": " + u.why }
+func (u unsupported) Unwrap() error { return ErrUnsupported }
+
+// runner runs a command and returns its combined output (tests replace it).
+type runner func(ctx context.Context, name string, args ...string) (string, error)
+
+func execRun(ctx context.Context, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return string(out), errors.New(name + " " + strings.Join(args, " ") + ": " + firstLine(msg))
+	}
+	return string(out), nil
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
+}
+
+// resolvConfServers reads the nameserver lines of a resolv.conf file.
+func resolvConfServers(path string) []netip.AddrPort {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var out []netip.AddrPort
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) >= 2 && fields[0] == "nameserver" {
+			if a, err := netip.ParseAddr(strings.Split(fields[1], "%")[0]); err == nil {
+				out = append(out, netip.AddrPortFrom(a.Unmap(), 53))
+			}
+		}
+	}
+	return out
+}
+
+// coreDNS are the cores' own resolvers (Tailscale's 100.100.100.100,
+// EasyTier's MagicDNS 100.100.100.101): never an upstream, so the computer
+// does not depend on them through this resolver.
+var coreDNS = map[netip.Addr]bool{
+	netip.MustParseAddr("100.100.100.100"): true,
+	netip.MustParseAddr("100.100.100.101"): true,
+}
+
+// withoutSelf drops the resolver's own address, the cores' resolvers and
+// loopback servers that would send a query back into this computer's stub
+// resolver.
+func withoutSelf(list []netip.AddrPort, self string) []netip.AddrPort {
+	own, _ := netip.ParseAddrPort(self)
+	var out []netip.AddrPort
+	for _, s := range list {
+		if s.Addr() == own.Addr() || s.Addr().IsLoopback() || s.Addr().IsUnspecified() || coreDNS[s.Addr()] {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}

@@ -9,6 +9,7 @@
 //	easytier-mygo-svc helper status      JSON status, no privileges needed
 //	easytier-mygo-svc helper approve-cert -file JOB.json | -job BASE64
 //	                                     approve a certificate's folder and command (administrator)
+//	easytier-mygo-svc dns-cleanup        remove the system DNS routing a helper set (administrator)
 //	easytier-mygo-svc version
 //
 // See doc/en-us/run-modes.md.
@@ -29,6 +30,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/daemon"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -50,6 +52,10 @@ func main() {
 		if err := helperCmd(os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
+	case "dns-cleanup":
+		if err := dnsmanager.Cleanup(); err != nil {
+			log.Fatal(err)
+		}
 	case "version", "--version":
 		fmt.Println(version.Version)
 	default:
@@ -58,7 +64,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: easytier-mygo-svc run --host user|helper [flags] | helper install|uninstall [--purge]|status|approve-cert | version")
+	fmt.Fprintln(os.Stderr, "usage: easytier-mygo-svc run --host user|helper [flags] | helper install|uninstall [--purge]|status|approve-cert | dns-cleanup | version")
 	os.Exit(2)
 }
 

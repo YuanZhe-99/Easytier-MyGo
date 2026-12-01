@@ -47,6 +47,7 @@ func (a *App) view(c *ui.Context) {
 	a.createDialogView(c)
 	a.certJobDialogView(c)
 	a.caDialogView(c)
+	a.dnsDialogView(c)
 }
 
 // welcomeShell is the first run: one pane, no sidebar. On macOS a strip

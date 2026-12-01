@@ -50,7 +50,7 @@ A job is one certificate kept current (`certmanager.Job`, stored in `jobs.json`)
 
 | Field | Default | Meaning |
 |---|---|---|
-| `network` | — | Network ID whose names the certificate carries: `<hostname>`, `<hostname>.<zone>` (when MagicDNS is on) and the virtual IPv4, as its running core reports them |
+| `network` | — | Network ID whose names the certificate carries: `<hostname>`, `<hostname>.<zone>` (when the document turns MagicDNS on), `<host>.<network>.mygo.internal` (while MyGo DNS is on, [dns.md](dns.md)) and the virtual IPv4, as its running core reports them |
 | `dns_names`, `ips` | — | Extra names; DNS names may start with one wildcard label (`*.et.net`) |
 | `out_dir` | `<state>/certs/out/<id>` | Absolute directory, created (0755) when missing |
 | `cert_file`, `fullchain_file`, `key_file` | `cert.pem`, `fullchain.pem`, `key.pem` | Plain file names; `-` leaves the certificate or the full chain out |

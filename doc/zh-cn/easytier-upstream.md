@@ -49,6 +49,8 @@
 - 未设置时 `--rpc-portal` 默认 15888；请始终显式指定端口。
 - 没有 `--daemon` 式守护时，内核可能活着却没有运行实例；健康检查覆盖了这种情况。
 - MagicDNS（v2.6.4 源码，`instance/dns_server`）：设置 `[flags] accept_dns = true` 时，节点会为每条带主机名的路由发布 A 记录 `<hostname>.<zone>`。zone 取 `[flags] tld_dns_zone`，默认 `et.net.`（`DEFAULT_ET_DNS_ZONE`）；主机名按原样使用，因此含空格或点的名称无法构成单个标签。
+  - 它只在 TUN 网络有 IPv4 时启动：在网卡流水线中拦截发往虚拟地址 `100.100.100.101` UDP 53 的报文（并加一条 `/32` 路由），每台电脑由最先绑定 `tcp://127.0.0.1:49813` 的内核担任服务器；记录 TTL 为 1 秒，包含本机节点，不发布 AAAA 或 PTR；重名主机的记录会合并到同一名称下；其他名称转发到系统解析器（读取失败时为 `223.5.5.5`、`180.184.1.1`）。v2.6.4 在 Windows 上写入 TUN 适配器的 `NameServer`，在 macOS 上写入 `/etc/resolver/<zone>`，在 Linux 上不改系统 DNS；v2.7.1 在 Linux 上通过 D-Bus 设置 systemd-resolved，在 Windows 上写入 NRPT 规则（v2.6.4、v2.7.1 源码，2026-11-30 核对）。
+  - `accept_dns = false` 只是不启动它：主机名和地址仍随路由传播，`node`、`-v peer` 与 `route` 给出相同的数据（MyGo DNS 依赖这一点，[dns.md](dns.md)）。路由的虚拟 IPv6 在 `-v peer` 的 `route.ipv6_addr` 中（v2.6.4 为 `null`，v2.7 没有时省略该字段）。EasyTier mini 未编译 MagicDNS。
 - 出口节点（v2.6.4 源码，`peers/peer_manager.rs`、`instance/proxy_cidrs_monitor.rs`、`common/ifcfg/{windows,darwin,netlink}.rs`、`proto/common.proto`）：
   - `exit_nodes` 只在数据包已经进入 TUN 设备（或 VPN 入口 / SOCKS5）后转发非本地流量；EasyTier 本身从不为 `exit_nodes` 安装操作系统默认路由。
   - 仅靠设置 `routes = ["0.0.0.0/0"]` 在桌面系统上仍会失效，因为 EasyTier 在 Windows 上硬编码 metric `9000`、在 Linux 上硬编码优先级 `65535`、在 macOS 上会与现有 `default` 路由冲突，并且还会禁用对端广播的 `proxy_cidrs`。在特权 TUN 模式下，本应用改为托管双半段默认路由（`0.0.0.0/1` 与 `128.0.0.0/1`）并搭配底层对端 `/32` 物理网关绕行路由（`internal/exitroute`）。

@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strings"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 )
 
@@ -34,8 +34,9 @@ func (d *Daemon) openCerts() {
 }
 
 // certNames reports the names a network's running core uses for this
-// computer: its hostname, <hostname>.<MagicDNS zone> and its virtual
-// IPv4 address.
+// computer: its hostname, <hostname>.<MagicDNS zone> when the document
+// turns MagicDNS on, <host>.<label>.mygo.internal while MyGo DNS is on,
+// and its virtual IPv4 address.
 // Returns: ok=false unless the core is running and reports a hostname,
 // so a stopped network never changes a certificate.
 func (d *Daemon) certNames(id string) (certmanager.NetworkNames, bool) {
@@ -63,6 +64,15 @@ func (d *Daemon) certNames(id string) (certmanager.NetworkNames, bool) {
 			}
 		}
 	}
+	// The MyGo name joins the legacy one; neither replaces the other, so
+	// an existing https:// address keeps its certificate name.
+	if d.dns != nil && d.dns.Enabled() {
+		if p, err := d.store.Get(id); err == nil && p.DNSLabel != "" {
+			if l := dnsmanager.Label(s.Hostname); l != "" {
+				nn.DNS = append(nn.DNS, l+"."+dnsmanager.NetworkZone(p.DNSLabel))
+			}
+		}
+	}
 	if s.VirtualIPv4 != "" {
 		nn.IPs = append(nn.IPs, s.VirtualIPv4)
 	}
@@ -71,18 +81,7 @@ func (d *Daemon) certNames(id string) (certmanager.NetworkNames, bool) {
 
 // dnsLabel is a hostname as a DNS label (lower case), or "" when it is
 // not one (EasyTier allows any hostname; MagicDNS publishes only these).
-func dnsLabel(host string) string {
-	host = strings.ToLower(host)
-	if host == "" || len(host) > 63 || host[0] == '-' || host[len(host)-1] == '-' {
-		return ""
-	}
-	for _, r := range host {
-		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
-			return ""
-		}
-	}
-	return host
-}
+func dnsLabel(host string) string { return dnsmanager.LegacyLabel(host) }
 
 // handleCert answers the cert.* requests.
 func (d *Daemon) handleCert(ctx context.Context, req localapi.Request) localapi.Response {

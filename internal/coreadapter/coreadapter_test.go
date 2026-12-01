@@ -114,3 +114,19 @@ func TestServiceStatus(t *testing.T) {
 		t.Fatalf("not installed: installed=%v running=%v ok=%v", installed, running, ok)
 	}
 }
+
+// TestRouteIPv6: a peer's virtual IPv6 decodes (MyGo DNS answers AAAA from
+// it); 2.6 writes null and 2.7 omits it when there is none.
+func TestRouteIPv6(t *testing.T) {
+	pairs, err := decodePeerVerbose([]byte(`[{"route":{"peer_id":1,"hostname":"nas","ipv6_addr":{"address":{"part1":4253089792,"part2":0,"part3":0,"part4":2},"network_length":64}},"peer":null},
+		{"route":{"peer_id":2,"hostname":"pc","ipv6_addr":null},"peer":null},{"route":{"peer_id":3,"hostname":"tv"},"peer":null}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pairs[0].Route.IPv6Addr; got == nil || got.IPv6().String() != "fd81::2" || got.NetworkLength != 64 {
+		t.Errorf("ipv6_addr = %+v", got)
+	}
+	if pairs[1].Route.IPv6Addr != nil || pairs[2].Route.IPv6Addr != nil {
+		t.Errorf("absent ipv6_addr decoded as an address")
+	}
+}

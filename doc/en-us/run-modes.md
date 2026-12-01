@@ -34,6 +34,9 @@ an idle period, and systemd/launchd starts it again on the next connection.
 The helper runs cores as root/SYSTEM, so:
 
 - path-valued config options (log directories) are forced under the helper's state directory;
+- MyGo DNS changes only the system DNS settings it created itself (a dummy interface, NRPT rules
+  or resolver files of its own) and removes them when it stops, at its next start after a crash,
+  and on uninstall; this needs no prompt ([dns.md](dns.md));
 - official cores are downloaded and SHA-256-verified by the helper itself, never copied from a
   user-writable file;
 - custom core binaries require administrator authorization each time;

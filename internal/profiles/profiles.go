@@ -49,6 +49,10 @@ type Profile struct {
 	// exit_nodes are configured (false means auto-routing is enabled by
 	// default).
 	ExitAutoRouteOff bool `json:"exit_auto_route_off,omitempty"`
+	// DNSLabel is the network's label in MyGo DNS: its names are
+	// <host>.<label>.mygo.internal. Assigned once from the name and kept
+	// when the network is renamed, so names do not move.
+	DNSLabel string `json:"dns_label,omitempty"`
 }
 
 type metaFile struct {
@@ -175,6 +179,12 @@ func (s *Store) SetRun(id string, run bool) (Profile, error) {
 // when exit_nodes are configured for this network.
 func (s *Store) SetExitAutoRoute(id string, autoRoute bool) (Profile, error) {
 	return s.update(id, func(p *Profile) { p.ExitAutoRouteOff = !autoRoute })
+}
+
+// SetDNSLabel records the network's label in MyGo DNS.
+// Notes: the caller validates the label and keeps labels unique.
+func (s *Store) SetDNSLabel(id, label string) (Profile, error) {
+	return s.update(id, func(p *Profile) { p.DNSLabel = label })
 }
 
 // Delete removes a network, its document, backups excepted, and its frozen

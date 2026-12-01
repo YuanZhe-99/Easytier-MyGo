@@ -75,6 +75,9 @@ type App struct {
 	certsView certsState
 	certDlg   *certJobDialog
 	caDlg     *caDialog
+	// dnsView is Settings > DNS; dnsDlg its dialog (nil while closed).
+	dnsView dnsState
+	dnsDlg  *dnsDialog
 	// summaries are the disconnected networks' configuration summaries,
 	// read once per saved revision (stoppedView).
 	summaries map[string]netSummary

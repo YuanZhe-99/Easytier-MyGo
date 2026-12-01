@@ -3,6 +3,35 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.3.5 (2026-11-30)
+
+- MyGo DNS (`internal/dnsmanager`, [dns.md](dns.md)): one resolver for every running network.
+  Each computer gets `<host>.<network>.mygo.internal` (a per-network label, unique and kept
+  across renames), plus reverse records for the virtual addresses. Networks whose document turns
+  `accept_dns` on keep their `<host>.et.net` names, answered record by record, while other
+  `et.net` names (`www.et.net`) are still forwarded upstream. A name that two nodes claim is not
+  answered and shows as a conflict. A legacy name stays bound to its network. Aliases, forwarding
+  rules, custom upstream servers and "Handle all DNS" are optional. Forwarded answers are cached,
+  servers are asked in turn with a 300 ms stagger, and rebinding answers are dropped.
+- System DNS routing in the privileged helper only: systemd-resolved through a dummy interface
+  `etmdns` (Linux), NRPT rules (Windows), `/etc/resolver` files (macOS). It is applied while a
+  network runs and removed when the daemon stops, at the next start after a crash, by the Linux
+  unit's `ExecStopPost=… dns-cleanup`, and on `helper uninstall`.
+- While MyGo DNS takes over, cores start with `accept_dns = false` from a projected copy
+  (`supervisor.Config.Project`, `<state>/run/<id>/core.toml`). The user's document is unchanged.
+  Turning MyGo DNS on or off restarts the affected networks once. Certificates add the MyGo name
+  and keep the legacy one.
+- Local API (still version 2): `dns.status`, `dns.set`, `dns.query`, `dns.bind` and `dns.label`
+  (write tier); `NetworkStatus.DNSZone`, `PeerInfo.DNSName` and `PeerInfo.IPv6`;
+  `easytier-mygo-ctl dns …`. The adapter reads a route's virtual IPv6 (`ipv6_addr`) and now
+  decodes `interface_ipv6s`.
+- GUI: Settings › DNS (state, switches, networks and their names with Rename, conflicts,
+  servers and rules, Look up); peer rows copy the MyGo name (`en`, `zh-Hans`, `zh-Hant`, `ja`).
+- Phase 0 of the multi-engine plan: upstream research (EasyTier `accept_dns`, Tailscale
+  multi-instance, LocalAPI, releases, OS split DNS) recorded in `PLAN.md`.
+- Verified: on an Intel NUC with Debian 13 and systemd-resolved, with a real TUN network; on
+  Windows 11 ARM64 with the NRPT adapter ([platform-notes.md](platform-notes.md)).
+- MyGo v0.10.0 / EasyTier v2.6.4 (checked 2026-11-30, unchanged); UPX v5.3.1.
 ## 0.3.4 (2026-11-28)
 
 - Fix Linux exit-node route parsing (`internal/exitroute`): `parseNetlinkRoute` now passes `Header.Type = unix.RTM_NEWROUTE` to `syscall.ParseNetlinkRouteAttr`, preventing `EINVAL` from silently dropping all dumped IPv4/IPv6 routes and keeping exit-node split/bypass routes from being installed on Linux. Added a netlink message regression test (`TestParseNetlinkRoute`) and tightened `TestDefaultBackendListSmoke` to require at least one IPv4 route on Linux.

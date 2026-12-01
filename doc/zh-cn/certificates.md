@@ -32,7 +32,7 @@ EasyTier 的 MagicDNS 给每台电脑一个名称（`laptop.et.net`），但不�
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `network` | — | 网络 ID，证书包含其运行中内核报告的名称：`<hostname>`、`<hostname>.<zone>`（开启 MagicDNS 时）和虚拟 IPv4 |
+| `network` | — | 网络 ID，证书包含其运行中内核报告的名称：`<hostname>`、`<hostname>.<zone>`（配置开启 MagicDNS 时）、`<host>.<network>.mygo.internal`（MyGo DNS 开启时，[dns.md](dns.md)）和虚拟 IPv4 |
 | `dns_names`、`ips` | — | 额外的名称；DNS 名称可以以一个通配符标签开头（`*.et.net`） |
 | `out_dir` | `<state>/certs/out/<id>` | 绝对路径目录，不存在时自动创建（0755） |
 | `cert_file`、`fullchain_file`、`key_file` | `cert.pem`、`fullchain.pem`、`key.pem` | 纯文件名；`-` 表示不写证书或完整证书链 |

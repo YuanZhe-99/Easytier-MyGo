@@ -23,6 +23,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
@@ -74,7 +75,10 @@ type Options struct {
 	// ExitBackend overrides OS route inspection/management (tests); nil
 	// uses exitroute.DefaultBackend().
 	ExitBackend exitroute.Backend
-	Logf        func(string, ...any)
+	// DNSSystem overrides how a privileged helper routes system DNS
+	// (tests); nil uses dnsmanager.DefaultSystem().
+	DNSSystem dnsmanager.System
+	Logf      func(string, ...any)
 }
 
 type daemonExitLease struct {
@@ -133,6 +137,10 @@ type Daemon struct {
 	// certErr says why).
 	certs   *certmanager.Manager
 	certErr error
+	// dns is MyGo DNS (names of every running network); dnsDocs caches
+	// the running revisions' facts it needs.
+	dns     *dnsmanager.Manager
+	dnsDocs dnsCache
 }
 
 type workerEntry struct {
@@ -196,6 +204,9 @@ func Run(ctx context.Context, opts Options) error {
 			return err
 		}
 	}
+	d.openDNS()
+	d.wg.Add(1)
+	go func() { defer d.wg.Done(); d.dns.Run(ctx) }()
 	for _, p := range store.List() {
 		d.addWorker(p.ID)
 	}
@@ -261,6 +272,7 @@ func (d *Daemon) settingsPath() string { return filepath.Join(d.opts.StateDir, "
 
 // addWorker creates and starts the worker for one stored network.
 func (d *Daemon) addWorker(id string) {
+	d.ensureDNSLabel(id)
 	p, _ := d.store.Get(id)
 	cfg := d.opts.Worker
 	cfg.ID = id
@@ -275,7 +287,13 @@ func (d *Daemon) addWorker(id string) {
 			d.opts.Logf("network %s: record applied revision: %v", id, err)
 		}
 	}
-	cfg.OnChange = d.notify
+	cfg.OnChange = func() {
+		d.notify()
+		d.dnsFeed(id)
+	}
+	if cfg.Project == nil {
+		cfg.Project = d.projectDNS
+	}
 	cfg.Privileged = d.opts.Privileged
 	cfg.ExitAutoRoute = !p.ExitAutoRouteOff
 	if cfg.ExitBackend == nil {

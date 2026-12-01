@@ -1057,5 +1057,201 @@
   "ToastAutoRouteEnabled": "Automatic exit routing enabled",
   "SidebarExitTag": "Exit",
   "SummaryExitAbout": "Exit nodes and forwarding role",
-  "SummaryActingAsExit": "Acting as exit node"
+  "SummaryActingAsExit": "Acting as exit node",
+  "SettingsDNS": "DNS",
+  "SettingsDNSAbout": "Names for the computers on your networks, answered by EasyTier MyGo on this computer.",
+  "DNSLoading": "Reading DNS…",
+  "SectionDNSNames": "Names",
+  "DNSNamesTitle": "Network names",
+  "DNSNamesAbout": "Computers on your networks get names like nas.home.mygo.internal. Off: each network uses EasyTier's own MagicDNS, as its settings say.",
+  "DNSAllTitle": "Handle all DNS",
+  "DNSAllAbout": "Also answer every other name, through the servers below. Off: only your networks' names come here.",
+  "SectionDNSNetworks": "Networks",
+  "DNSNoNetworks": "No network connected",
+  "DNSNoNetworksAbout": "A network's names appear here while it is connected.",
+  "DNSNetworkNames": "Names end in {zone}",
+  "@DNSNetworkNames": {
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSNetworkLegacy": "Names end in {zone}; the older {legacy} names keep working",
+  "@DNSNetworkLegacy": {
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      },
+      "legacy": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSNetworkNoTUN": "Apps on this computer cannot reach these addresses: the network has no virtual device.",
+  "ActionRename": "Rename",
+  "SectionDNSConflicts": "Same names",
+  "DNSConflictAbout": "Not answered: more than one computer uses it ({hosts})",
+  "@DNSConflictAbout": {
+    "placeholders": {
+      "hosts": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSConflictBound": "Stays with {network}",
+  "@DNSConflictBound": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "ActionUseNetwork": "Use {network}",
+  "@ActionUseNetwork": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "SectionDNSForwarding": "Other names",
+  "ActionAddRule": "Add rule",
+  "FieldDNSServers": "DNS servers",
+  "DNSServersAbout": "For names that are not your networks'. Empty: this computer's own.",
+  "DNSServersSystem": "For names that are not your networks'. Empty: this computer's own ({servers}).",
+  "@DNSServersSystem": {
+    "placeholders": {
+      "servers": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSServersPlaceholder": "This computer's",
+  "DNSRuleAbout": "Sent to {servers}",
+  "@DNSRuleAbout": {
+    "placeholders": {
+      "servers": {
+        "type": "String"
+      }
+    }
+  },
+  "SectionDNSLookup": "Look up",
+  "DNSLookupTitle": "Name",
+  "DNSLookupAbout": "What a name resolves to on this computer, and what answered it.",
+  "ActionLookUp": "Look up",
+  "DNSLookupNone": "no address",
+  "DNSStateActive": "Working",
+  "DNSStateActiveAbout": "This computer asks EasyTier MyGo for these names.",
+  "DNSStateIdle": "Waiting for a network",
+  "DNSStateIdleAbout": "Names start working when a network connects.",
+  "DNSStateOff": "Off",
+  "DNSStateOffAbout": "This computer's DNS is as it was.",
+  "DNSStateUnavailable": "Needs the privileged helper",
+  "DNSStateUnavailableAbout": "In No privileges this computer's DNS is not changed; Look up still works.",
+  "DNSStateUnsupported": "Not supported on this computer",
+  "DNSStateUnsupportedAbout": "Nothing was changed: {reason}",
+  "@DNSStateUnsupportedAbout": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSStateFailed": "Not working",
+  "DNSStateFailedAbout": "{reason}. It tries again every minute.",
+  "@DNSStateFailedAbout": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSAnsweredNetwork": "Answered from {network}",
+  "@DNSAnsweredNetwork": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSAnsweredLegacy": "An older MagicDNS name, answered from {network}",
+  "@DNSAnsweredLegacy": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSAnsweredPrivate": "No such name on your networks",
+  "DNSAnsweredRule": "The rule for {suffix}, answered by {server}",
+  "@DNSAnsweredRule": {
+    "placeholders": {
+      "suffix": {
+        "type": "String"
+      },
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSAnsweredNoServer": "No DNS server answered",
+  "DNSAnsweredUpstream": "Answered by {server}",
+  "@DNSAnsweredUpstream": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSAnsweredRefused": "Not a name EasyTier MyGo answers",
+  "DNSOtherNetwork": "another network",
+  "DNSOldService": "The background service is older than the app and has no DNS. Update it first.",
+  "ToastDNSSaved": "DNS settings saved.",
+  "DNSRuleAddTitle": "Add rule",
+  "DNSLabelTitle": "Names of {network}",
+  "@DNSLabelTitle": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "FieldDNSLabel": "Name in addresses",
+  "DNSLabelAbout": "Names become host.{zone}. Letters, digits and hyphens.",
+  "@DNSLabelAbout": {
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "FieldDNSSuffix": "Domain",
+  "DNSSuffixAbout": "Names ending in it, such as a company's or a school's.",
+  "DNSRuleServersAbout": "The servers that answer them, separated by commas.",
+  "SectionDNSAliases": "Aliases",
+  "ActionAddAlias": "Add alias",
+  "DNSAliasesNone": "No aliases",
+  "DNSAliasesNoneAbout": "Give a computer a name of your own, such as files.mygo.internal.",
+  "DNSAliasAbout": "Points at {target}",
+  "@DNSAliasAbout": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSAliasAddTitle": "Add alias",
+  "FieldDNSAlias": "Alias",
+  "DNSAliasFieldAbout": "A name under mygo.internal.",
+  "FieldDNSTarget": "Points at",
+  "DNSTargetAbout": "The name it stands for, such as nas.home.mygo.internal.",
+  "DNSAnsweredAlias": "An alias of {target}",
+  "@DNSAnsweredAlias": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  }
 }

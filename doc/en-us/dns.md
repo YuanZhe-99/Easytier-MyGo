@@ -1,0 +1,148 @@
+# MyGo DNS
+
+The daemon runs one DNS resolver for every network (`internal/dnsmanager`). It gives each
+computer of a running network a name, answers the older EasyTier MagicDNS names of networks that
+used them, forwards every other name, and routes this computer's queries for those names to
+itself. EasyTier's own MagicDNS no longer changes the system's DNS while MyGo DNS does this.
+
+## Names
+
+| Name | Answered when | Example |
+|---|---|---|
+| `<host>.<network>.mygo.internal` | always, for every running network | `nas.home.mygo.internal` |
+| `<host>.<zone>` | the network's document has `[flags] accept_dns = true`; `<zone>` is its `tld_dns_zone`, `et.net` by default | `nas.et.net` |
+| an alias of the user's under `mygo.internal` | always; a `CNAME` to its target, followed by the target's addresses when it is a running network's name | `files.mygo.internal` → `nas.home.mygo.internal` |
+| reverse (`PTR`) of a virtual address | the address belongs to a running network | `2.126.126.10.in-addr.arpa` → `nas.home.mygo.internal` |
+
+- `<host>` is the node's hostname in lower case, every run of characters other than letters and
+  digits replaced by `-`; a name in another script is IDNA-encoded (`dnsmanager.Label`). Legacy
+  `<zone>` names keep EasyTier's rule: the hostname as it is, only when it is one DNS label
+  (`dnsmanager.LegacyLabel`).
+- `<network>` is the network's label (`profiles.Profile.DNSLabel`), made once from its name and
+  unique among the networks (`home`, `home-2`). Renaming the network keeps it; Settings › DNS or
+  `dns label` changes it. `.internal` is reserved by ICANN for private use, so these names never
+  collide with public ones.
+- Answers carry the node's virtual IPv4 (`A`) and IPv6 (`AAAA`), with a TTL of 10 s. This
+  computer's own node is included. Public relay servers are not.
+- **Same names are not merged.** A name two different nodes claim is not answered and is listed
+  as a conflict (Settings › DNS, `dns status`). One node reported twice with the same addresses
+  is one name.
+- **Legacy names are bound to a network.** The first network to claim a legacy name alone keeps
+  it (`<state>/dns/bindings.json`). While that network is stopped the name answers "no such
+  name" and is never forwarded; another network claiming it is a conflict until the user picks a
+  network (`dns.bind`). Deleting a network drops its bindings.
+- Names come only from running networks. A network that stops, fails or is deleted takes its
+  names away at once; nothing is answered from old data.
+
+## What answers a query
+
+In this order:
+
+1. A name under `mygo.internal`: the registry, or "no such name". Never forwarded.
+2. A name in a running network's reverse zone: the registry, or "no such name". Never forwarded.
+3. A name under a forwarding rule's suffix (longest suffix first): the rule's servers.
+4. A name in a legacy zone: the registry when a running network publishes it, "no such name"
+   when it is bound to a network that does not answer now, otherwise this computer's servers. A
+   public name such as `www.et.net` keeps resolving.
+5. Any other name: this computer's servers. Names reach the resolver this way only with "Handle
+   all DNS" on, or for a moment while the routing changes.
+
+Forwarded queries go to the configured servers, else to this computer's own (below), never to
+the resolver itself, `127.0.0.0/8`, Tailscale's `100.100.100.100` or EasyTier's
+`100.100.100.101`. The servers are asked in order; the next one starts when the previous has not
+answered within 300 ms, so a dead server does not fail the query. Answers are cached for their
+TTL (at most 5 minutes; "no such name" at most 1 minute). An answer from this computer's servers
+that points a public name at an address of a running network is dropped (DNS rebinding).
+
+## System DNS
+
+Only the privileged helper routes this computer's DNS. In No privileges mode the names exist
+(Look up and `dns query` answer them), but nothing on the system changes. The resolver serves
+and routes only while MyGo DNS is on and at least one network runs; otherwise everything it set
+is removed.
+
+| System | Mechanism | Resolver | Removed by |
+|---|---|---|---|
+| Linux | systemd-resolved per-link settings on a dummy interface `etmdns`: DNS server, `~zone` routing domains (`~.` and default route for all DNS), LLMNR, mDNS, DNSSEC and DNS over TLS off | `169.254.53.53:53` on `etmdns` | deleting `etmdns`, which drops its settings |
+| Windows | NRPT rules under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`, keys `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}`, at most 50 names each (`.` for all DNS), then `ipconfig /registerdns` and `/flushdns` | `127.0.0.153:53` | deleting the keys with that prefix |
+| macOS | `/etc/resolver/<zone>` files marked with the app's header; for all DNS a supplemental entry in the dynamic store (`scutil`) | `127.0.0.1:53` | deleting the marked files and the entry |
+
+- Linux is supported only when `/etc/resolv.conf` points at resolved's stub (or `nsswitch.conf`
+  asks `resolve` first) and resolved answers; otherwise nothing is changed and the reason is
+  shown. Windows refuses when group policy holds NRPT rules of its own (Windows then ignores the
+  local table).
+- This computer's own servers: resolved's upstreams (`/run/systemd/resolve/resolv.conf`), the DNS
+  servers of the network adapters that are up (Windows), `/etc/resolv.conf` (macOS).
+- **Nothing is left behind.** The daemon removes its routing when it stops. At start it first
+  removes whatever an earlier daemon left. On Linux the helper unit also runs
+  `easytier-mygo-svc dns-cleanup` after every stop (`ExecStopPost`), so a crash cannot leave
+  names routed to a resolver that is gone; `helper uninstall` runs it too. Settings MyGo DNS did
+  not write (other links, other NRPT rules, other resolver files) are never touched.
+- Programs that do their own DNS (browsers with secure DNS, `nslookup` on Windows, `dig` on
+  macOS) do not see these names.
+
+## EasyTier's own MagicDNS
+
+While MyGo DNS takes over (it is on and the system adapter is supported), a network whose
+document turns `accept_dns` on starts with it off: the core starts with a copy of the frozen
+revision, `<state>/run/<id>/core.toml` (0600), in which only `accept_dns` changed
+(`supervisor.Config.Project`). The user's document and its revision stay as they are, and
+`accept_dns = true` keeps the network's legacy names, now answered by MyGo DNS. Turning MyGo DNS
+off, or a computer it cannot route, starts the cores with their documents unchanged. Turning
+MyGo DNS on or off restarts the running networks that use MagicDNS once. EasyTier mini has no
+MagicDNS.
+
+## Certificates
+
+A certificate job for a network carries `<host>.<network>.mygo.internal` while MyGo DNS is on,
+next to the names it already had (`<host>`, `<host>.<zone>`, the virtual IPv4); no name is
+dropped, so an existing `https://nas.et.net` keeps its certificate
+([certificates.md](certificates.md)). A name is changed only in its own certificate; DNS never
+redirects one name to another.
+
+## Settings
+
+Stored in `<state>/dns/settings.json`:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `off` | false | MyGo DNS off: nothing routed, EasyTier's MagicDNS as each document says |
+| `all` | false | Handle all DNS: every query of this computer comes to the resolver |
+| `upstreams` | — | Servers for forwarded names (`ip` or `ip:port`); empty: this computer's own |
+| `rules` | — | `{suffix, servers}`: names under a suffix go to their own servers; `mygo.internal` cannot be forwarded |
+| `aliases` | — | `{alias: target}`: names under `mygo.internal` of the user's own; a network's own name wins over an alias |
+
+## Local API and CLI
+
+All `dns.*` requests are write tier: the status holds the recent queries.
+
+| Request | Arguments (`Request.DNS`) | Answer |
+|---|---|---|
+| `dns.status` | — | `Response.DNS` (`dnsmanager.Status`: state, routed zones, servers, networks, names, conflicts, the last 100 queries) |
+| `dns.set` | `settings` | status, after applying them |
+| `dns.query` | `name`, `type` (`A` by default) | `Response.DNSQuery`: answers, the rule and server that answered |
+| `dns.bind` | `name`, `Request.Network` | status; the legacy name stays with that network |
+| `dns.label` | `label`, `Request.Network` | status; the network's names move to `<label>.mygo.internal` |
+
+`NetworkStatus.DNSZone` and `PeerInfo.DNSName` carry a network's zone and each node's name while
+MyGo DNS answers them; the peer rows copy that name ([gui.md](gui.md)).
+
+```bash
+easytier-mygo-ctl dns status
+easytier-mygo-ctl dns query nas.home.mygo.internal
+easytier-mygo-ctl dns rule-add corp.example 10.8.0.53
+easytier-mygo-ctl dns alias files.mygo.internal nas.home.mygo.internal
+easytier-mygo-ctl dns all on
+easytier-mygo-ctl dns label NETWORK-ID lab
+easytier-mygo-ctl dns bind nas.et.net NETWORK-ID
+easytier-mygo-ctl dns off
+```
+
+## Limits
+
+- IPv6 reverse zones are not routed; a network's reverse zones cover its IPv4 range at octet
+  boundaries (at most 256 zones).
+- Linux needs systemd-resolved; NetworkManager without it, plain `resolv.conf` and other local
+  resolvers are reported as not supported.
+- "Handle all DNS" forwards to this computer's servers directly, so another link's own routing
+  (a VPN's search domain on Windows or macOS) is not followed for names that reach the resolver.

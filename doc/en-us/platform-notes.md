@@ -37,6 +37,7 @@ Verified on the development machine (2026-10-16, EasyTier v2.6.4, isolated ports
 | Helper self-update | Signed bundle accepted without a prompt (binary replaced, helper restarted); unsigned and tampered bundles refused; the bundle signed by `release.yml` with the GitHub secret is accepted too |
 | GUI helper buttons | Remove and install through the real polkit dialog (pkexec), operator recorded |
 | EasyTier 2.7.0 and mini (WSL Debian 13 aarch64, 2026-10-28) | Live adapter test passes on a v2.7.0 core and on mini (queried by the v2.7.0 CLI); the user daemon downloads mini v2.7.0 with its CLI from GitHub (SHA-256 verified), makes "Default Network (mini)" without a QUIC listener and MagicDNS (the original unchanged), runs it beside the full network on v2.7.0 — both connected and peered over TCP — and refuses a second mini network |
+| MyGo DNS (Intel NUC, Debian 13 x86_64, systemd 257 with systemd-resolved, Tailscale 1.104.7 beside it, 2026-11-30) | The development helper on a real TUN network (EasyTier v2.7.1, nine peers, `accept_dns = true`): `etmdns` gets `169.254.53.53` and `~mygo.internal ~et.net` plus the network's 32 reverse zones; `getent` resolves `<host>.default-network.mygo.internal` and `<host>.et.net` to the virtual address, `ping` reaches a peer by name, `resolvectl query` of a virtual address returns its MyGo name, `www.et.net`, `example.com` and Tailscale's MagicDNS names resolve as before; the core runs with `accept_dns = false` while the document keeps `true`; `kill -9` of the helper removes `etmdns` (`ExecStopPost`) and the restarted helper routes again; disconnecting removes it and `et.net` names go back to public DNS; Handle all DNS sets `~.` with the default route and still resolves other names; renaming the label moves the names; turning MyGo DNS off removes the routing and restarts the core with its own MagicDNS, on again restarts it with it off. The 0.3.4 helper was reinstalled afterwards |
 | Certificates (WSL Debian 13 aarch64, 2026-11-27) | `internal/certmanager` tests (CA, SANs, renewal decisions, atomic writes, TLS handshake, hooks with process-group timeout) and the daemon tests (a job follows a running network's names; the helper refuses hooks and output directories) pass; installing into the trust store was not run (needs root) |
 
 ## macOS and Windows
@@ -110,6 +111,14 @@ the app, and the GUI's appearance (no screenshot was taken).
   their ETag and fetched only on request or by the daily check.
 - The `.deb` does not depend on WebKitGTK (`linux.webview: false` in `mygo.json`).
 - Certificates on Windows 11 ARM64 (2026-11-27): the user daemon generated a CA, issued a job with a wildcard and an IP, ran its `cmd` hook, skipped an unchanged job, exported the CA, and `cert trust install` without elevation printed the `certutil` command; the GUI's certificate requests (create a CA, save a certificate with a command, Renew now) ran against the same kind of daemon. Helper approvals: `helper approve-cert` refuses to run unelevated; a daemon in helper mode refused a job with a command (`needs-admin`) and kept one without; `cert job-set` printed the administrator command naming the installed helper's copy; on Linux (WSL) the daemon tests approve, save and run a command and refuse a changed command or a redirected folder. Not run anywhere yet: an approval through a real administrator prompt (pkexec, macOS password, UAC), elevated trust store installs (Windows, macOS, Linux), the certificate views in a native window (only rendered by the view tests), a real Caddy reload.
+- MyGo DNS on Windows 11 ARM64 (2026-11-30): an elevated test of the NRPT adapter served on
+  `127.0.0.153:53` and wrote one rule for `.mygo.internal`, `.et.net` and a reverse zone beside
+  Tailscale's and EasyTier's own rules; `Resolve-DnsName` answered the MyGo, legacy and PTR names
+  from it, `www.et.net` through this computer's servers (after a dead first server, which the
+  staggered forwarder now skips), unknown MyGo names with "no such name", and other names as
+  before; clearing removed only its rule. Not run yet: the whole helper on Windows, macOS
+  (`/etc/resolver`, `scutil`), and NetworkManager without systemd-resolved (reported as not
+  supported).
 - The macOS app is signed but not notarized: Gatekeeper blocks a downloaded copy. Remove its
   quarantine once after copying it to Applications (`xattr -dr com.apple.quarantine
   "/Applications/EasyTier MyGo.app"`), or allow it in System Settings → Privacy & Security.

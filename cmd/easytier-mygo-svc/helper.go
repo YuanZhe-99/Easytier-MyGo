@@ -16,6 +16,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -95,7 +96,12 @@ func helperCmd(args []string) error {
 		fs := flag.NewFlagSet("helper uninstall", flag.ExitOnError)
 		purge := fs.Bool("purge", false, "also delete the helper's networks and state")
 		fs.Parse(args[1:])
-		return helper.Uninstall(*purge)
+		if err := helper.Uninstall(*purge); err != nil {
+			return err
+		}
+		// A helper that stopped cleanly removed its DNS routing; one that
+		// crashed may not have.
+		return dnsmanager.Cleanup()
 	case "status":
 		return json.NewEncoder(os.Stdout).Encode(helper.Inspect())
 	case "socket":

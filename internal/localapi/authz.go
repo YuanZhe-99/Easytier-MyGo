@@ -186,6 +186,12 @@ var writeRequests = map[RequestType]bool{
 	RequestCertJobSet:     true,
 	RequestCertJobRemove:  true,
 	RequestCertRenew:      true,
+	// MyGo DNS: the query log and the settings stay with the operator.
+	RequestDNSStatus: true,
+	RequestDNSSet:    true,
+	RequestDNSQuery:  true,
+	RequestDNSBind:   true,
+	RequestDNSLabel:  true,
 }
 
 // ErrForbidden is returned when a request exceeds the connection's tier.

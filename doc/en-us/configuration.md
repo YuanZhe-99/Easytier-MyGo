@@ -45,7 +45,13 @@ Saving writes the document. Applying is a separate, explicit action that restart
 core with a frozen copy of the saved revision. If the new revision fails during its grace period,
 the daemon returns to the previously applied revision and reports why.
 
+**Projection at start.** While MyGo DNS takes over EasyTier's MagicDNS ([dns.md](dns.md)), a core
+whose revision sets `[flags] accept_dns = true` starts with a copy of it in which only that value
+is `false` (`<state>/run/<id>/core.toml`, 0600, rewritten by `configdoc.SetBool` so the rest of
+the text stays as it is). The revision, the document and what the editor shows do not change.
+
 ## Secrets
 
 `network_secret` and secure-mode private keys are masked in the form, never logged, never put into
-API snapshots or diagnostics, and never persisted outside the user's documents.
+API snapshots or diagnostics, and never persisted outside the user's documents, their frozen
+copies and the copy a core starts with (all 0600 in the state directory).
