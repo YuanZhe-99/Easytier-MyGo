@@ -97,9 +97,12 @@ const (
 
 // NetworkInfo is one running network's part of the names.
 type NetworkInfo struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	Zone       string `json:"zone"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Zone  string `json:"zone"`
+	// LabelAuto: the zone's label follows the network's name (no label of
+	// the user's).
+	LabelAuto  bool   `json:"label_auto,omitempty"`
 	LegacyZone string `json:"legacy_zone,omitempty"`
 	NoTUN      bool   `json:"no_tun,omitempty"`
 	Records    int    `json:"records"`
@@ -469,7 +472,7 @@ func (m *Manager) Status() Status {
 	}
 	for _, s := range m.reg.Sources() {
 		st.Networks = append(st.Networks, NetworkInfo{ID: s.Network, Title: s.Title, Zone: NetworkZone(s.Label),
-			LegacyZone: s.LegacyZone, NoTUN: s.NoTUN, Records: counts[s.Network]})
+			LabelAuto: s.LabelAuto, LegacyZone: s.LegacyZone, NoTUN: s.NoTUN, Records: counts[s.Network]})
 	}
 	st.Records, st.Conflicts = t.Records, t.Conflicts
 	return st

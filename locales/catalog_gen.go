@@ -7054,3 +7054,13 @@ func DNSAnsweredAlias(target string) string { return In(i18n.Locale()).DNSAnswer
 func (msgs Messages) DNSAnsweredAlias(target string) string {
 	return Catalog.Format(msgs.locale, "DNSAnsweredAlias", map[string]any{"target": target})
 }
+
+// DNSLabelAutoAbout says "Leave empty to follow the network's name ({label} now)."
+// in the language the app shows.
+func DNSLabelAutoAbout(label string) string { return In(i18n.Locale()).DNSLabelAutoAbout(label) }
+
+// DNSLabelAutoAbout says "Leave empty to follow the network's name ({label} now)."
+// in the language of msgs.
+func (msgs Messages) DNSLabelAutoAbout(label string) string {
+	return Catalog.Format(msgs.locale, "DNSLabelAutoAbout", map[string]any{"label": label})
+}

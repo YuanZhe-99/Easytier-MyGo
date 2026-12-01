@@ -3,6 +3,18 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.3.6 (2026-12-01)
+
+- Windows: MyGo DNS rules now take effect. The helper wrote its NRPT rule, but the DNS Client
+  did not reread it (`ipconfig` does not reload NRPT), so names resolved only inside the app on
+  some computers. The helper now refreshes machine policy after every change
+  (`RefreshPolicyEx`).
+- A network's label in MyGo DNS follows its name by default, so renaming a network moves its
+  names. A label set in Settings › DNS or with `dns label` stays; clearing it follows the name
+  again. Labels 0.3.5 stored from the name are cleared at start.
+- Tests: the DNS listener picks random ports after the first try, since Windows reserves blocks
+  of TCP ports.
+- MyGo v0.10.0 / EasyTier v2.6.4 (checked 2026-12-01, unchanged).
 ## 0.3.5 (2026-11-30)
 
 - MyGo DNS (`internal/dnsmanager`, [dns.md](dns.md)): one resolver for every running network.

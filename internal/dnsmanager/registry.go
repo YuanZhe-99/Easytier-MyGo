@@ -26,8 +26,10 @@ type Host struct {
 type Source struct {
 	// Network is the network's ID; Title its name as the user sees it.
 	Network, Title string
-	// Label is the network's label in the MyGo zone (<label>.mygo.internal).
-	Label string
+	// Label is the network's label in the MyGo zone (<label>.mygo.internal);
+	// LabelAuto marks one that follows the network's name.
+	Label     string
+	LabelAuto bool
 	// LegacyZone is the zone EasyTier's own MagicDNS used for this network
 	// ("et.net"), empty unless its document turned MagicDNS on.
 	LegacyZone string
@@ -401,7 +403,7 @@ func sortedKeys(m map[string]bool) []string {
 }
 
 func sameSource(a, b Source) bool {
-	return a.Title == b.Title && a.Label == b.Label && a.LegacyZone == b.LegacyZone && a.NoTUN == b.NoTUN &&
+	return a.Title == b.Title && a.Label == b.Label && a.LabelAuto == b.LabelAuto && a.LegacyZone == b.LegacyZone && a.NoTUN == b.NoTUN &&
 		slices.Equal(a.Prefixes, b.Prefixes) && slices.Equal(a.Hosts, b.Hosts)
 }
 

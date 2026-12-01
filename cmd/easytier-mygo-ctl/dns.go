@@ -24,7 +24,7 @@ const dnsUsage = `usage: easytier-mygo-ctl dns status [-json]
        easytier-mygo-ctl dns rule-remove SUFFIX
        easytier-mygo-ctl dns alias NAME TARGET            NAME (under mygo.internal) points at TARGET
        easytier-mygo-ctl dns alias-remove NAME
-       easytier-mygo-ctl dns label NETWORK-ID LABEL       names become <host>.LABEL.mygo.internal
+       easytier-mygo-ctl dns label NETWORK-ID [LABEL]     names become <host>.LABEL.mygo.internal (none: follow the network's name)
        easytier-mygo-ctl dns bind NAME NETWORK-ID         a legacy name (nas.et.net) stays with that network`
 
 // runDNS wraps the dns.* requests.
@@ -121,8 +121,12 @@ func runDNS(ctx context.Context, c *localapi.Client, args []string) error {
 		needDNS(args, 2)
 		return set(func(s *dnsmanager.Settings) { delete(s.Aliases, dnsmanager.Canonical(args[1])) })
 	case "label":
-		needDNS(args, 3)
-		r, err := do(localapi.Request{Type: localapi.RequestDNSLabel, Network: args[1], DNS: &localapi.DNSRequest{Label: args[2]}})
+		needDNS(args, 2)
+		label := ""
+		if len(args) > 2 {
+			label = args[2]
+		}
+		r, err := do(localapi.Request{Type: localapi.RequestDNSLabel, Network: args[1], DNS: &localapi.DNSRequest{Label: label}})
 		if err != nil {
 			return err
 		}

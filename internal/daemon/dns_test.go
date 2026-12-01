@@ -13,6 +13,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 )
 
 // fakeDNSSystem records what the helper routes.
@@ -101,8 +102,9 @@ func TestDNSReplacesMagicDNS(t *testing.T) {
 	}
 }
 
-// TestDNSLabels: networks get unique labels from their names, and a label
-// change moves their names.
+// TestDNSLabels: labels follow the networks' names (unique among them)
+// until the user sets one; a label the user set stays through a rename,
+// and clearing it follows the name again.
 func TestDNSLabels(t *testing.T) {
 	h := start(t, nil)
 	a, b := h.create(noTUN), h.create(noTUN)
@@ -111,15 +113,60 @@ func TestDNSLabels(t *testing.T) {
 	if localapi.CodeOf(err) != localapi.CodeConflict {
 		t.Fatalf("taken label: %v", err)
 	}
-	h.do(localapi.Request{Type: localapi.RequestDNSLabel, Network: b, DNS: &localapi.DNSRequest{Label: "lab"}})
 	h.do(localapi.Request{Type: localapi.RequestConnect, Network: b})
 	detach := h.attach(b)
 	defer detach()
-	h.eventually("lab names", func() bool {
-		q := h.do(localapi.Request{Type: localapi.RequestDNSQuery, DNS: &localapi.DNSRequest{Name: "peer.lab.mygo.internal"}}).DNSQuery
-		return slices.Equal(q.Answers, []string{"10.9.0.2"})
-	})
+	answers := func(label string) func() bool {
+		return func() bool {
+			q := h.do(localapi.Request{Type: localapi.RequestDNSQuery, DNS: &localapi.DNSRequest{Name: "peer." + label + ".mygo.internal"}}).DNSQuery
+			return slices.Equal(q.Answers, []string{"10.9.0.2"})
+		}
+	}
+	h.eventually("net-2 names", answers("net-2"))
+	h.do(localapi.Request{Type: localapi.RequestNetworkRename, Network: b, Name: "Lab"})
+	h.eventually("names follow the rename", answers("lab"))
+	h.do(localapi.Request{Type: localapi.RequestDNSLabel, Network: b, DNS: &localapi.DNSRequest{Label: "office"}})
+	h.eventually("the user's label", answers("office"))
+	h.do(localapi.Request{Type: localapi.RequestNetworkRename, Network: b, Name: "Other"})
+	if st := h.do(localapi.Request{Type: localapi.RequestDNSStatus}).DNS; len(st.Networks) != 1 || st.Networks[0].Zone != "office.mygo.internal" || st.Networks[0].LabelAuto {
+		t.Errorf("the user's label after a rename: %+v", st.Networks)
+	}
+	h.do(localapi.Request{Type: localapi.RequestDNSLabel, Network: b, DNS: &localapi.DNSRequest{}})
+	h.eventually("follows the name again", answers("other"))
 	if _, err := h.client.Do(t.Context(), localapi.Request{Type: localapi.RequestDNSLabel, Network: b, DNS: &localapi.DNSRequest{Label: "Bad Label"}}); localapi.CodeOf(err) != localapi.CodeInvalidConfig {
 		t.Errorf("invalid label: %v", err)
+	}
+}
+
+// TestMigrateDNSLabels: labels 0.3.5 stored from the name are dropped (they
+// follow the name now); a label the user chose stays.
+func TestMigrateDNSLabels(t *testing.T) {
+	store, err := profiles.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{}
+	for _, tc := range []struct{ name, label, keep string }{
+		{"Home", "home", ""},
+		{"Home", "home-2", ""},
+		{"Default", "default-network", "default-network"},
+		{"Lab", "office", "office"},
+		{"Lab", "lab-1", "lab-1"},
+	} {
+		p, err := store.Create(tc.name, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.SetDNSLabel(p.ID, tc.label); err != nil {
+			t.Fatal(err)
+		}
+		want[p.ID] = tc.keep
+	}
+	d := &Daemon{store: store, opts: Options{Logf: t.Logf}}
+	d.migrateDNSLabels()
+	for _, p := range store.List() {
+		if p.DNSLabel != want[p.ID] {
+			t.Errorf("%s: label %q, want %q", p.Name, p.DNSLabel, want[p.ID])
+		}
 	}
 }

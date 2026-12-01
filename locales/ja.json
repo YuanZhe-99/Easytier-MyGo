@@ -733,5 +733,6 @@
   "DNSAliasFieldAbout": "mygo.internal の下の名前。",
   "FieldDNSTarget": "指す先",
   "DNSTargetAbout": "代わりに指す名前。nas.home.mygo.internal など。",
-  "DNSAnsweredAlias": "{target} のエイリアス"
+  "DNSAnsweredAlias": "{target} のエイリアス",
+  "DNSLabelAutoAbout": "空のままにするとネットワーク名に従います（現在は {label}）。"
 }

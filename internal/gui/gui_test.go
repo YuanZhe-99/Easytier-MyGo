@@ -219,7 +219,7 @@ func TestViewsRender(t *testing.T) {
 		},
 		"dns-label": func(a *App) {
 			a.settingsOpen, a.settingsAt = true, setDNS
-			a.dnsDlg = &dnsDialog{network: "n1", title: "Home", label: "home"}
+			a.dnsDlg = &dnsDialog{network: "n1", title: "Home", auto: "home"}
 		},
 		"dns-rule":   func(a *App) { a.settingsOpen, a.settingsAt = true, setDNS; a.dnsDlg = &dnsDialog{} },
 		"dns-alias":  func(a *App) { a.settingsOpen, a.settingsAt = true, setDNS; a.dnsDlg = &dnsDialog{alias: true} },

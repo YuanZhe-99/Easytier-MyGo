@@ -18,9 +18,11 @@ itself. EasyTier's own MagicDNS no longer changes the system's DNS while MyGo DN
   digits replaced by `-`; a name in another script is IDNA-encoded (`dnsmanager.Label`). Legacy
   `<zone>` names keep EasyTier's rule: the hostname as it is, only when it is one DNS label
   (`dnsmanager.LegacyLabel`).
-- `<network>` is the network's label (`profiles.Profile.DNSLabel`), made once from its name and
-  unique among the networks (`home`, `home-2`). Renaming the network keeps it; Settings › DNS or
-  `dns label` changes it. `.internal` is reserved by ICANN for private use, so these names never
+- `<network>` is the network's label. By default it follows the network's name, unique among the
+  networks in creation order (`home`, `home-2`), so renaming the network moves its names. A label
+  set in Settings › DNS or with `dns label` (`profiles.Profile.DNSLabel`) stays through renames;
+  clearing it follows the name again. A label 0.3.5 stored that is what the name gives is
+  dropped at start, so the network follows its name (`migrateDNSLabels`). `.internal` is reserved by ICANN for private use, so these names never
   collide with public ones.
 - Answers carry the node's virtual IPv4 (`A`) and IPv6 (`AAAA`), with a TTL of 10 s. This
   computer's own node is included. Public relay servers are not.
@@ -64,7 +66,7 @@ is removed.
 | System | Mechanism | Resolver | Removed by |
 |---|---|---|---|
 | Linux | systemd-resolved per-link settings on a dummy interface `etmdns`: DNS server, `~zone` routing domains (`~.` and default route for all DNS), LLMNR, mDNS, DNSSEC and DNS over TLS off | `169.254.53.53:53` on `etmdns` | deleting `etmdns`, which drops its settings |
-| Windows | NRPT rules under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`, keys `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}`, at most 50 names each (`.` for all DNS), then `ipconfig /registerdns` and `/flushdns` | `127.0.0.153:53` | deleting the keys with that prefix |
+| Windows | NRPT rules under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`, keys `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}`, at most 50 names each (`.` for all DNS), then a machine policy refresh (`RefreshPolicyEx`, which makes the DNS Client reread NRPT), `ipconfig /registerdns` and `/flushdns` | `127.0.0.153:53` | deleting the keys with that prefix |
 | macOS | `/etc/resolver/<zone>` files marked with the app's header; for all DNS a supplemental entry in the dynamic store (`scutil`) | `127.0.0.1:53` | deleting the marked files and the entry |
 
 - Linux is supported only when `/etc/resolv.conf` points at resolved's stub (or `nsswitch.conf`
@@ -122,7 +124,7 @@ All `dns.*` requests are write tier: the status holds the recent queries.
 | `dns.set` | `settings` | status, after applying them |
 | `dns.query` | `name`, `type` (`A` by default) | `Response.DNSQuery`: answers, the rule and server that answered |
 | `dns.bind` | `name`, `Request.Network` | status; the legacy name stays with that network |
-| `dns.label` | `label`, `Request.Network` | status; the network's names move to `<label>.mygo.internal` |
+| `dns.label` | `label`, `Request.Network` | status; the network's names move to `<label>.mygo.internal`; an empty `label` follows the network's name (`NetworkInfo.LabelAuto`) |
 
 `NetworkStatus.DNSZone` and `PeerInfo.DNSName` carry a network's zone and each node's name while
 MyGo DNS answers them; the peer rows copy that name ([gui.md](gui.md)).
@@ -134,6 +136,7 @@ easytier-mygo-ctl dns rule-add corp.example 10.8.0.53
 easytier-mygo-ctl dns alias files.mygo.internal nas.home.mygo.internal
 easytier-mygo-ctl dns all on
 easytier-mygo-ctl dns label NETWORK-ID lab
+easytier-mygo-ctl dns label NETWORK-ID
 easytier-mygo-ctl dns bind nas.et.net NETWORK-ID
 easytier-mygo-ctl dns off
 ```

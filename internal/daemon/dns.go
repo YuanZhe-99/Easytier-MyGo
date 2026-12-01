@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -43,42 +44,79 @@ func (d *Daemon) openDNS() {
 			sys = dnsmanager.DefaultSystem()
 		}
 	}
+	d.migrateDNSLabels()
 	d.dnsDocs.docs = map[string]dnsDoc{}
 	d.dns = dnsmanager.New(dnsmanager.Options{Dir: dir, System: sys, Logf: d.opts.Logf})
 	d.dns.Registry().OnChange(d.notify)
 }
 
-// ensureDNSLabel gives a network its label in MyGo DNS once, from its
-// name, unique among the networks.
-func (d *Daemon) ensureDNSLabel(id string) {
-	p, err := d.store.Get(id)
-	if err != nil || p.DNSLabel != "" {
-		return
+// nameLabel is the label a network's name gives it ("network" when the
+// name has nothing usable).
+func nameLabel(name string) string {
+	if l := dnsmanager.Label(name); l != "" {
+		return l
 	}
-	base := dnsmanager.Label(p.Name)
-	if base == "" {
-		base = "network"
-	}
-	label := d.uniqueLabel(base, id)
-	if _, err := d.store.SetDNSLabel(id, label); err != nil {
-		d.opts.Logf("network %s: dns label: %v", id, err)
-	}
+	return "network"
 }
 
-// uniqueLabel is base, or base-2, base-3, … when another network has it.
-func (d *Daemon) uniqueLabel(base, id string) string {
+// dnsLabels is every network's label in MyGo DNS. A label the user set is
+// kept as it is; the others follow the network's name, unique among the
+// networks (home, home-2, … in creation order).
+// Returns: labels by network ID, and which of them follow the name.
+func (d *Daemon) dnsLabels() (labels map[string]string, auto map[string]bool) {
+	list := d.store.List()
+	labels, auto = map[string]string{}, map[string]bool{}
 	taken := map[string]bool{}
-	for _, p := range d.store.List() {
-		if p.ID != id {
-			taken[p.DNSLabel] = true
+	for _, p := range list {
+		if p.DNSLabel != "" {
+			labels[p.ID], taken[p.DNSLabel] = p.DNSLabel, true
 		}
 	}
-	label := base
-	for n := 2; taken[label]; n++ {
-		suffix := fmt.Sprintf("-%d", n)
-		label = strings.TrimRight(base[:min(len(base), 63-len(suffix))], "-") + suffix
+	for _, p := range list {
+		if p.DNSLabel != "" {
+			continue
+		}
+		base := nameLabel(p.Name)
+		label := base
+		for n := 2; taken[label]; n++ {
+			suffix := fmt.Sprintf("-%d", n)
+			label = strings.TrimRight(base[:min(len(base), 63-len(suffix))], "-") + suffix
+		}
+		labels[p.ID], auto[p.ID], taken[label] = label, true, true
 	}
-	return label
+	return labels, auto
+}
+
+// dnsLabel is one network's label in MyGo DNS ("" when it does not exist).
+func (d *Daemon) dnsLabel(id string) string {
+	labels, _ := d.dnsLabels()
+	return labels[id]
+}
+
+// migrateDNSLabels turns the labels 0.3.5 stored for every network back
+// into labels that follow the name, when they are what the name gives
+// (home, or home-2 for a second network of that name). A label that
+// differs from the name was set by the user and stays.
+func (d *Daemon) migrateDNSLabels() {
+	for _, p := range d.store.List() {
+		if p.DNSLabel == "" {
+			continue
+		}
+		base := nameLabel(p.Name)
+		rest, ok := strings.CutPrefix(p.DNSLabel, strings.TrimRight(base, "-"))
+		if !ok {
+			continue
+		}
+		if rest != "" {
+			n, err := strconv.Atoi(strings.TrimPrefix(rest, "-"))
+			if !strings.HasPrefix(rest, "-") || err != nil || n < 2 {
+				continue
+			}
+		}
+		if _, err := d.store.SetDNSLabel(p.ID, ""); err != nil {
+			d.opts.Logf("network %s: dns label: %v", p.ID, err)
+		}
+	}
 }
 
 // dnsFeed hands one network's current nodes to the registry, or removes
@@ -108,7 +146,8 @@ func (d *Daemon) dnsFeed(id string) {
 		return
 	}
 	doc := d.runningDoc(id, st.Applied)
-	src := dnsmanager.Source{Network: id, Title: p.Name, Label: p.DNSLabel, NoTUN: doc.noTUN}
+	labels, auto := d.dnsLabels()
+	src := dnsmanager.Source{Network: id, Title: p.Name, Label: labels[id], LabelAuto: auto[id], NoTUN: doc.noTUN}
 	if d.dns.Replaces() {
 		src.LegacyZone = doc.legacyZone
 	}
@@ -270,19 +309,24 @@ func (d *Daemon) handleDNS(ctx context.Context, req localapi.Request) localapi.R
 		if _, err := d.store.Get(req.Network); err != nil {
 			return failOf(err)
 		}
-		label := dnsmanager.Label(args.Label)
-		if label == "" || label != strings.ToLower(strings.TrimSpace(args.Label)) {
-			return localapi.Fail(localapi.CodeInvalidConfig, "use letters, digits and hyphens only")
-		}
-		for _, p := range d.store.List() {
-			if p.ID != req.Network && p.DNSLabel == label {
-				return localapi.Fail(localapi.CodeConflict, "another network already uses %s", dnsmanager.NetworkZone(label))
+		// An empty label follows the network's name again.
+		label := ""
+		if strings.TrimSpace(args.Label) != "" {
+			label = dnsmanager.Label(args.Label)
+			if label == "" || label != strings.ToLower(strings.TrimSpace(args.Label)) {
+				return localapi.Fail(localapi.CodeInvalidConfig, "use letters, digits and hyphens only")
+			}
+			labels, _ := d.dnsLabels()
+			for id, l := range labels {
+				if id != req.Network && l == label {
+					return localapi.Fail(localapi.CodeConflict, "another network already uses %s", dnsmanager.NetworkZone(label))
+				}
 			}
 		}
 		if _, err := d.store.SetDNSLabel(req.Network, label); err != nil {
 			return failOf(err)
 		}
-		d.dnsFeed(req.Network)
+		d.refreshDNS()
 		d.notify()
 		return status()
 	}

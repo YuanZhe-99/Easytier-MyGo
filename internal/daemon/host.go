@@ -272,7 +272,6 @@ func (d *Daemon) settingsPath() string { return filepath.Join(d.opts.StateDir, "
 
 // addWorker creates and starts the worker for one stored network.
 func (d *Daemon) addWorker(id string) {
-	d.ensureDNSLabel(id)
 	p, _ := d.store.Get(id)
 	cfg := d.opts.Worker
 	cfg.ID = id

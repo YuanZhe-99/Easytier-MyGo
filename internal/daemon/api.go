@@ -88,6 +88,8 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if _, err := d.store.Rename(req.Network, req.Name); err != nil {
 			return failOf(err)
 		}
+		// A label that follows the name moves with it.
+		d.refreshDNS()
 		d.notify()
 		return localapi.Response{OK: true, Networks: d.statuses()}
 	case localapi.RequestConnect, localapi.RequestDisconnect:
@@ -500,8 +502,10 @@ func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 	s.ID, s.Name, s.Run = p.ID, p.Name, p.Run
 	s.Mini, s.CoreRelease = p.Mini, d.coreRelease(p)
 	s.ExitAutoRoute = !p.ExitAutoRouteOff
-	if p.DNSLabel != "" && s.State != localapi.StateStopped && d.dnsActive() {
-		s.DNSZone = dnsmanager.NetworkZone(p.DNSLabel)
+	if s.State != localapi.StateStopped && d.dnsActive() {
+		if label := d.dnsLabel(p.ID); label != "" {
+			s.DNSZone = dnsmanager.NetworkZone(label)
+		}
 	}
 	if s.Applied == "" {
 		s.Applied = p.Applied

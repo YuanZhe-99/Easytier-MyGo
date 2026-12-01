@@ -130,7 +130,8 @@ screenshots (`SCREENSHOT_DIR`).
   in No privileges with a Run mode button, not supported on this computer or not working with the
   reason), and the Handle all DNS switch; Networks — each running network with the end of its
   names (and its older `et.net` names when it has them; without a virtual device, that apps here
-  cannot reach the addresses) and Rename (a dialog for the name in its addresses); Same names —
+  cannot reach the addresses) and Rename (a dialog for the name in its addresses; left empty, it
+  follows the network's name, shown as the placeholder); Same names —
   names not answered, with Use <network> when several networks claim an older name; Aliases —
   names of the user's own with Add alias (an alias and the name it points at) and Remove; Other names —
   the DNS servers (empty: this computer's, listed) and the forwarding rules (Add rule: a domain

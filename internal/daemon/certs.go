@@ -67,9 +67,9 @@ func (d *Daemon) certNames(id string) (certmanager.NetworkNames, bool) {
 	// The MyGo name joins the legacy one; neither replaces the other, so
 	// an existing https:// address keeps its certificate name.
 	if d.dns != nil && d.dns.Enabled() {
-		if p, err := d.store.Get(id); err == nil && p.DNSLabel != "" {
+		if label := d.dnsLabel(id); label != "" {
 			if l := dnsmanager.Label(s.Hostname); l != "" {
-				nn.DNS = append(nn.DNS, l+"."+dnsmanager.NetworkZone(p.DNSLabel))
+				nn.DNS = append(nn.DNS, l+"."+dnsmanager.NetworkZone(label))
 			}
 		}
 	}

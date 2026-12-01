@@ -5,7 +5,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net"
+	"strconv"
 	"sync"
 	"time"
 
@@ -49,20 +51,28 @@ func (s *Server) Listen(addr string) (string, error) {
 }
 
 // listenPair opens TCP and UDP on the same address. With port 0 it tries
-// again when the port the system picked for TCP is not free for UDP
-// (Windows reserves port ranges per protocol).
+// again when the port picked for UDP is not free for TCP (Windows
+// reserves port ranges per protocol, often hundreds of ports in a row).
 func listenPair(addr string) (net.Listener, net.PacketConn, error) {
-	_, port, _ := net.SplitHostPort(addr)
+	host, port, _ := net.SplitHostPort(addr)
 	tries := 1
 	if port == "0" {
-		tries = 20
+		tries = 40
 	}
-	// UDP first: its ports are picked at random, where TCP's come in
-	// sequence and may all fall in a range reserved for UDP.
 	var err error
-	for range tries {
+	for i := range tries {
+		// The system's pick first, then random ports in the dynamic range,
+		// since the system's picks come in sequence and may all fall in
+		// one reserved range.
+		try := addr
+		if i > 0 {
+			try = net.JoinHostPort(host, strconv.Itoa(49152+rand.IntN(16384)))
+		}
 		var udp net.PacketConn
-		if udp, err = net.ListenPacket("udp", addr); err != nil {
+		if udp, err = net.ListenPacket("udp", try); err != nil {
+			if i > 0 {
+				continue
+			}
 			return nil, nil, err
 		}
 		var tcp net.Listener

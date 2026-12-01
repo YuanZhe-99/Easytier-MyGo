@@ -1253,5 +1253,13 @@
         "type": "String"
       }
     }
+  },
+  "DNSLabelAutoAbout": "Leave empty to follow the network's name ({label} now).",
+  "@DNSLabelAutoAbout": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
   }
 }

@@ -126,11 +126,24 @@ func (n *nrpt) deleteRules(match func(id string) bool) error {
 }
 
 // refresh makes the DNS Client reread its policy and drop cached answers.
+// Notes: the DNS Client rereads NRPT rules on a machine policy refresh;
+// without one, rules written to the registry may never take effect
+// (seen on a Surface Laptop: the rule was written, the effective policy
+// lacked it). ipconfig alone does not reload them.
 func (n *nrpt) refresh() {
+	if procRefreshPolicyEx.Find() == nil {
+		_, _, _ = procRefreshPolicyEx.Call(1, rpForce)
+	}
 	ctx := context.Background()
 	_, _ = n.run(ctx, "ipconfig", "/registerdns")
 	_, _ = n.run(ctx, "ipconfig", "/flushdns")
 }
+
+// RefreshPolicyEx (userenv.dll) refreshes machine policy; RP_FORCE
+// reapplies it even when nothing changed.
+var procRefreshPolicyEx = windows.NewLazySystemDLL("userenv.dll").NewProc("RefreshPolicyEx")
+
+const rpForce = 1
 
 // Upstreams are the DNS servers of the network adapters that are up.
 func (n *nrpt) Upstreams() []netip.AddrPort {

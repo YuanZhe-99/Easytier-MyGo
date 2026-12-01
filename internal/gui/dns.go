@@ -50,7 +50,8 @@ func (ds *dnsState) setStatus(st *dnsmanager.Status) {
 type dnsDialog struct {
 	network string
 	title   string
-	label   string
+	label   string // the user's label; "" follows the network's name
+	auto    string // the label the network's name gives
 	alias   bool
 	name    string
 	target  string
@@ -133,8 +134,11 @@ func (a *App) dnsPage(c *ui.Context) {
 				}
 				r.rowIn(c, "dns-net-"+n.ID, iconNetwork, n.Title, about, col, func() {
 					if ui.Button(c.Key("dns-label-"+n.ID), L.ActionRename()).Disabled(busy).Clicked() {
-						label := strings.TrimSuffix(n.Zone, "."+dnsmanager.Zone)
-						a.update(func() { a.dnsDlg = &dnsDialog{network: n.ID, title: n.Title, label: label} })
+						label, auto := strings.TrimSuffix(n.Zone, "."+dnsmanager.Zone), dnsmanager.Label(n.Title)
+						if n.LabelAuto {
+							label, auto = "", label
+						}
+						a.update(func() { a.dnsDlg = &dnsDialog{network: n.ID, title: n.Title, label: label, auto: auto} })
 					}
 				})
 			}
@@ -446,8 +450,13 @@ func (a *App) dnsDialogView(c *ui.Context) {
 	a.dialog(c, "dns-dlg", title, func() { a.update(func() { a.dnsDlg = nil }) }, func(r *rows) {
 		r.list(c, "dns-dlg-fields", func(r *rows) {
 			if d.network != "" {
-				r.row(c, "dns-dlg-label", nil, L.FieldDNSLabel(), L.DNSLabelAbout(d.label+"."+dnsmanager.Zone), func() {
-					ui.TextInput(c.Key("dns-dlg-label-in"), &d.label).Width(rowControlW).AutoFocus()
+				label := strings.TrimSpace(d.label)
+				if label == "" {
+					label = d.auto
+				}
+				about := L.DNSLabelAbout(label+"."+dnsmanager.Zone) + " " + L.DNSLabelAutoAbout(d.auto)
+				r.row(c, "dns-dlg-label", nil, L.FieldDNSLabel(), about, func() {
+					ui.TextInput(c.Key("dns-dlg-label-in"), &d.label).Placeholder(d.auto).Width(rowControlW).AutoFocus()
 				})
 				return
 			}

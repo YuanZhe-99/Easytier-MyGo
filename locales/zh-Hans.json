@@ -733,5 +733,6 @@
   "DNSAliasFieldAbout": "mygo.internal 下的名称。",
   "FieldDNSTarget": "指向",
   "DNSTargetAbout": "它代表的名称，例如 nas.home.mygo.internal。",
-  "DNSAnsweredAlias": "{target} 的别名"
+  "DNSAnsweredAlias": "{target} 的别名",
+  "DNSLabelAutoAbout": "留空则跟随网络名称（当前为 {label}）。"
 }

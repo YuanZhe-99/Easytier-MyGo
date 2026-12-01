@@ -91,7 +91,7 @@ const (
 	RequestDNSSet    RequestType = "dns.set"    // DNS.Settings; running networks restart when EasyTier's own DNS turns on or off
 	RequestDNSQuery  RequestType = "dns.query"  // DNS.Name, DNS.Type: answered as the resolver would
 	RequestDNSBind   RequestType = "dns.bind"   // DNS.Name (a legacy name) stays with Network
-	RequestDNSLabel  RequestType = "dns.label"  // Network's names move to <DNS.Label>.mygo.internal
+	RequestDNSLabel  RequestType = "dns.label"  // Network's names move to <DNS.Label>.mygo.internal ("": follow its name)
 )
 
 // ErrorCode classifies a failed request for clients that react to it.
