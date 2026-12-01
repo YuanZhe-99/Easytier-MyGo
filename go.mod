@@ -5,7 +5,7 @@ go 1.27.3
 tool github.com/egoist/mygo/cmd/mygo
 
 require (
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v0.11.0
 	github.com/pelletier/go-toml/v2 v2.4.3
 	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.50.0

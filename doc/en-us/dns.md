@@ -66,7 +66,7 @@ is removed.
 | System | Mechanism | Resolver | Removed by |
 |---|---|---|---|
 | Linux | systemd-resolved per-link settings on a dummy interface `etmdns`: DNS server, `~zone` routing domains (`~.` and default route for all DNS), LLMNR, mDNS, DNSSEC and DNS over TLS off | `169.254.53.53:53` on `etmdns` | deleting `etmdns`, which drops its settings |
-| Windows | NRPT rules under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`, keys `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}`, at most 50 names each (`.` for all DNS), then a machine policy refresh (`RefreshPolicyEx`, which makes the DNS Client reread NRPT), `ipconfig /registerdns` and `/flushdns` | `127.0.0.153:53` | deleting the keys with that prefix |
+| Windows | NRPT rules under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`, keys `{00000000-5b7f-4e2a-9c1d-e7a5…}` (one rule per forward zone and `.` for all DNS so a colliding third-party rule cannot drop unrelated zones, plus reverse zones in chunks of at most 50; leading zeros sort ahead of random GUIDs such as leftover EasyTier MagicDNS rules; legacy `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}` keys are cleaned up too), then a machine policy refresh (`RefreshPolicyEx`, which makes the DNS Client reread NRPT), `ipconfig /registerdns` and `/flushdns` | `127.0.0.153:53` | deleting the keys with that prefix |
 | macOS | `/etc/resolver/<zone>` files marked with the app's header; for all DNS a supplemental entry in the dynamic store (`scutil`) | `127.0.0.1:53` | deleting the marked files and the entry |
 
 - Linux is supported only when `/etc/resolv.conf` points at resolved's stub (or `nsswitch.conf`

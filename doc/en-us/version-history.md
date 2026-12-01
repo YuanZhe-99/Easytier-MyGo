@@ -3,6 +3,16 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.3.7 (2026-12-01)
+
+- Windows: MyGo DNS no longer loses `.mygo.internal` and reverse zones when another NRPT rule (such
+  as a leftover EasyTier MagicDNS rule for `.et.net`) sorts ahead of MyGo's key in
+  `DnsPolicyConfig`. Each forward zone and `.` (Handle all DNS) now get their own NRPT rule key,
+  reverse zones are chunked separately (at most 50 per key), and keys use the leading-zero prefix
+  `{00000000-5b7f-4e2a-9c1d-e7a5…}` while still cleaning up legacy `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}`
+  keys. Verified on a Surface Laptop (Windows 11) beside a leftover EasyTier MagicDNS rule.
+- MyGo v0.11.0 / EasyTier v2.6.4 (checked 2026-12-01).
+
 ## 0.3.6 (2026-12-01)
 
 - Windows: MyGo DNS rules now take effect. The helper wrote its NRPT rule, but the DNS Client

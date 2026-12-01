@@ -37,7 +37,7 @@
 | 系统 | 机制 | 解析器 | 移除方式 |
 |---|---|---|---|
 | Linux | 在虚拟接口 `etmdns` 上设置 systemd-resolved 的链路配置：DNS 服务器、`~zone` 路由域（接管全部 DNS 时为 `~.` 并设为默认路由），关闭 LLMNR、mDNS、DNSSEC 与 DNS over TLS | `etmdns` 上的 `169.254.53.53:53` | 删除 `etmdns`，其配置随之消失 |
-| Windows | `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig` 下的 NRPT 规则，键名为 `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}`，每条最多 50 个名称（接管全部 DNS 时为 `.`），然后刷新计算机策略（`RefreshPolicyEx`，使 DNS 客户端重新读取 NRPT），再执行 `ipconfig /registerdns` 与 `/flushdns` | `127.0.0.153:53` | 删除带此前缀的键 |
+| Windows | `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig` 下的 NRPT 规则，键名为 `{00000000-5b7f-4e2a-9c1d-e7a5…}`（每个正向区域以及接管全部 DNS 的 `.` 各自单独成一条规则，避免其他程序的冲突规则连带丢弃无关区域；反向区域另按最多 50 个分组；前导零排在随机 GUID 之前，例如残留的 EasyTier MagicDNS 规则；旧前缀 `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}` 的键也会一并清理），然后刷新计算机策略（`RefreshPolicyEx`，使 DNS 客户端重新读取 NRPT），再执行 `ipconfig /registerdns` 与 `/flushdns` | `127.0.0.153:53` | 删除带此前缀的键 |
 | macOS | 带本应用标记头的 `/etc/resolver/<zone>` 文件；接管全部 DNS 时在动态存储中加一条补充项（`scutil`） | `127.0.0.1:53` | 删除带标记的文件和该条目 |
 
 - Linux 仅在 `/etc/resolv.conf` 指向 resolved 的存根（或 `nsswitch.conf` 先查询 `resolve`）且 resolved 能应答时受支持；否则不做任何改动并显示原因。若组策略自带 NRPT 规则，Windows 会拒绝（此时 Windows 忽略本地规则表）。
