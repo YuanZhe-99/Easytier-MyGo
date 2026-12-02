@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -71,7 +72,14 @@ type tailscale struct {
 	backedKey string
 	// control is the control URL in tailscaled's preferences, as last read.
 	control string
+	// dnsCfg is the tailnet's DNS config, read every dnsRecheck while the
+	// node runs (nil otherwise); dnsAt is when.
+	dnsCfg *ts.DNSConfig
+	dnsAt  time.Time
 }
+
+// dnsRecheck is how often a running node's DNS config is read again.
+const dnsRecheck = 30 * time.Second
 
 // tsRound is one round's status, kept for Finish.
 type tsRound struct{ st *ts.Status }
@@ -256,6 +264,7 @@ func (e *tailscale) env() []string { return []string{"TS_LOGS_DIR=" + e.ident.Da
 func (e *tailscale) Started(string) {
 	e.settings = e.next
 	e.prefsDue, e.prefsAt = true, time.Time{}
+	e.dnsCfg, e.dnsAt = nil, time.Time{}
 }
 
 // Stopped forgets the revision. tailscaled removes its own routes when it
@@ -285,6 +294,7 @@ func (e *tailscale) Observe(ctx context.Context, starting bool) Round {
 	r.Core.Level = health.LevelHealthy
 	e.enforce(qctx, st, &r.Core)
 	e.backupIfNew(st)
+	e.readDNS(qctx, st)
 	observeTSInstance(&r.Instance, st, e.now())
 	r.Answered, r.Counted = true, true
 	for key, p := range st.Peer {
@@ -394,6 +404,66 @@ func (e *tailscale) enforce(ctx context.Context, st *ts.Status, core *health.Obs
 	e.prefsDue, e.prefsAt = false, now
 }
 
+// readDNS keeps the tailnet's DNS config while the node runs: read when it
+// starts running and every dnsRecheck; gone at once otherwise, so names of
+// a node that signed out or expired never stay.
+func (e *tailscale) readDNS(ctx context.Context, st *ts.Status) {
+	if st.BackendState != ts.StateRunning || st.Self == nil || st.Self.Expired {
+		e.dnsCfg, e.dnsAt = nil, time.Time{}
+		return
+	}
+	now := e.now()
+	if e.dnsCfg != nil && now.Sub(e.dnsAt) < dnsRecheck {
+		return
+	}
+	cfg, err := e.client.DNSConfig(ctx)
+	if err != nil {
+		if ts.KindOf(err) != ts.ErrNoNetmap {
+			e.logf("network %s: read DNS config: %v", e.id, err)
+		}
+		return
+	}
+	e.dnsCfg, e.dnsAt = cfg, now
+}
+
+// tailnetDNS is the detail's view of the DNS config (nil while there is
+// none). Resolvers meant only for use with an exit node wait for the exit
+// node page (PLAN.md M2.7).
+func tailnetDNS(st *ts.Status, cfg *ts.DNSConfig) *localapi.TailnetDNS {
+	if cfg == nil {
+		return nil
+	}
+	d := &localapi.TailnetDNS{Domains: trimDots(cfg.Domains)}
+	if st.CurrentTailnet != nil && st.CurrentTailnet.MagicDNSEnabled {
+		d.Suffix = strings.TrimSuffix(st.CurrentTailnet.MagicDNSSuffix, ".")
+	}
+	servers := func(rs []*ts.Resolver) []string {
+		var out []string
+		for _, r := range rs {
+			if r != nil && r.Addr != "" && !r.UseWithExitNode {
+				out = append(out, r.Addr)
+			}
+		}
+		return out
+	}
+	for _, s := range slices.Sorted(maps.Keys(cfg.Routes)) {
+		d.Routes = append(d.Routes, localapi.TailnetRoute{Suffix: strings.TrimSuffix(s, "."), Servers: servers(cfg.Routes[s])})
+	}
+	d.Resolvers = servers(cfg.Resolvers)
+	for _, r := range cfg.ExtraRecords {
+		d.ExtraRecords = append(d.ExtraRecords, localapi.TailnetRecord{Name: strings.TrimSuffix(r.Name, "."), Type: r.Type, Value: r.Value})
+	}
+	return d
+}
+
+func trimDots(in []string) []string {
+	var out []string
+	for _, s := range in {
+		out = append(out, strings.TrimSuffix(s, "."))
+	}
+	return out
+}
+
 // signedOut reports a backend with no signed-in node.
 func signedOut(s ts.BackendState) bool {
 	return s == ts.StateNeedsLogin || s == ts.StateNoState || s == ""
@@ -453,6 +523,7 @@ func (e *tailscale) Finish(r *Round, run, _ bool) {
 		r.Facts.VirtualIPv4 = netip.PrefixFrom(v4, 32).String()
 	}
 	r.Detail = tsDetail(st)
+	r.Detail.Tailnet = tailnetDNS(st, e.dnsCfg)
 }
 
 // onlinePeers counts the other nodes connected to the control server.
@@ -502,6 +573,7 @@ func tsPeer(p *ts.PeerStatus) localapi.PeerInfo {
 		Hostname: p.HostName,
 		Offline:  !p.Online,
 		OS:       p.OS,
+		NodeName: strings.TrimSuffix(p.DNSName, "."),
 		ExitNode: p.ExitNode,
 		RxBytes:  uint64(max(p.RxBytes, 0)),
 		TxBytes:  uint64(max(p.TxBytes, 0)),

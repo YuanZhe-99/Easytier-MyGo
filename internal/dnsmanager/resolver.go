@@ -29,6 +29,8 @@ const (
 	RulePrivate  Rule = "private"  // a name of ours with no current answer
 	RuleAlias    Rule = "alias"    // an alias of the user's (Result.Suffix: its target)
 	RuleForward  Rule = "forward"  // a forwarding rule's servers
+	RuleTailnet  Rule = "tailnet"  // a tailnet's own name (MagicDNS, extra record)
+	RuleSplit    Rule = "split"    // a tailnet's split DNS (or its global servers)
 	RuleUpstream Rule = "upstream" // this computer's DNS servers
 	RuleRefused  Rule = "refused"  // a malformed query or another class
 )
@@ -55,6 +57,17 @@ type Resolver struct {
 	// Upstreams returns this computer's DNS servers.
 	Upstreams func() []netip.AddrPort
 	Exchange  Exchanger
+	// Instance is a Tailscale network's own resolver (its tailscaled's
+	// dns-query), for tailnets in userspace mode (nil: none).
+	Instance func(network string) Exchanger
+	// TailnetUpstream is the Tailscale network whose global servers answer
+	// all other names ("": this computer's servers).
+	TailnetUpstream string
+}
+
+// DoHExchanger forwards one query over DNS-over-HTTPS.
+type DoHExchanger interface {
+	ExchangeDoH(ctx context.Context, urls []string, q dnsmessage.Message) (dnsmessage.Message, string, error)
 }
 
 // Result is one answered query, with what answered it.
@@ -100,15 +113,121 @@ func (r *Resolver) Resolve(ctx context.Context, q dnsmessage.Message) Result {
 	if rule, ok := r.ruleFor(name); ok {
 		return r.forward(ctx, q, t, rule.Suffix, RuleForward, parseServers(rule.Servers), false)
 	}
+	// A tailnet's own names, then its suffixes: its MagicDNS zone answers
+	// from its names, split DNS goes to its servers.
+	if rt, ok := t.tsRouteFor(name); ok {
+		if a, found := t.lookup(name); (found && a.tailnet) || len(rt.Servers) == 0 {
+			return r.local(q, t, name, rt.Suffix, RuleTailnet)
+		}
+		return r.forwardTailnet(ctx, q, t, rt, false)
+	}
+	if a, ok := t.lookup(name); ok && a.tailnet {
+		return r.local(q, t, name, name, RuleTailnet) // an extra record outside the tailnet's zones
+	}
 	if z := t.LegacyZoneOf(name); z != "" {
 		if _, ok := t.lookup(name); ok || t.private[name] {
 			return r.local(q, t, name, z, RuleLegacy)
 		}
-		return r.forward(ctx, q, t, z, RuleUpstream, r.upstreams(), true)
+		return r.upstream(ctx, q, t, z)
 	}
 	// Any other name reached us through "handle all DNS" (or while the
 	// routing changes): answer it as this computer's servers would.
-	return r.forward(ctx, q, t, ".", RuleUpstream, r.upstreams(), true)
+	return r.upstream(ctx, q, t, ".")
+}
+
+// upstream forwards a name that is not ours: through the tailnet the user
+// picked for all other names while it runs, else to this computer's
+// servers; answers pointing into a running network are dropped.
+func (r *Resolver) upstream(ctx context.Context, q dnsmessage.Message, t *Table, zone string) Result {
+	if g, ok := t.tsGlobal[r.TailnetUpstream]; ok && r.TailnetUpstream != "" {
+		g.Suffix = zone
+		return r.forwardTailnet(ctx, q, t, g, true)
+	}
+	return r.forward(ctx, q, t, zone, RuleUpstream, r.upstreams(), true)
+}
+
+// forwardTailnet forwards to a tailnet: through its own tailscaled
+// (userspace), else to its servers, plain DNS first, then DNS-over-HTTPS.
+// Tailscale's 100.100.100.100 and exit-node proxies (http://) are never
+// used: this computer never depends on them.
+func (r *Resolver) forwardTailnet(ctx context.Context, q dnsmessage.Message, t *Table, rt tsRoute, filter bool) Result {
+	if rt.via {
+		res := Result{Rule: RuleSplit, Suffix: rt.Suffix, Network: rt.network, Upstream: "tailscaled"}
+		if r.Instance == nil {
+			res.Msg = reply(q, dnsmessage.RCodeServerFailure)
+			return res
+		}
+		ex := r.Instance(rt.network)
+		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		m, _, err := ex.Exchange(ctx, nil, q)
+		if err != nil {
+			res.Msg, res.Upstream = reply(q, dnsmessage.RCodeServerFailure), err.Error()
+			return res
+		}
+		res.Msg = finish(m, q, t, filter)
+		return res
+	}
+	addrs, urls := splitServers(rt.Servers)
+	if len(addrs) > 0 {
+		res := r.forward(ctx, q, t, rt.Suffix, RuleSplit, addrs, filter)
+		res.Network = rt.network
+		if res.Msg.Header.RCode != dnsmessage.RCodeServerFailure || len(urls) == 0 {
+			return res
+		}
+	}
+	res := Result{Rule: RuleSplit, Suffix: rt.Suffix, Network: rt.network}
+	doh, ok := r.Exchange.(DoHExchanger)
+	if len(urls) == 0 || !ok {
+		res.Msg, res.Upstream = reply(q, dnsmessage.RCodeServerFailure), errNoUpstream.Error()
+		return res
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	m, from, err := doh.ExchangeDoH(ctx, urls, q)
+	if err != nil {
+		res.Msg, res.Upstream = reply(q, dnsmessage.RCodeServerFailure), err.Error()
+		return res
+	}
+	res.Upstream, res.Msg = from, finish(m, q, t, filter)
+	return res
+}
+
+// finish sets the query's ID and, with filter, drops answers pointing into
+// a running network (rebinding).
+func finish(m, q dnsmessage.Message, t *Table, filter bool) dnsmessage.Message {
+	if filter {
+		kept := m.Answers[:0]
+		for _, a := range m.Answers {
+			if ad, ok := addrOf(a); ok && t.InPrefixes(ad) {
+				continue
+			}
+			kept = append(kept, a)
+		}
+		m.Answers = kept
+	}
+	m.Header.ID = q.Header.ID
+	return m
+}
+
+// quad100 is Tailscale's in-process resolver; the system never depends on
+// it (PLAN.md Phase 2).
+var quad100 = netip.MustParseAddr("100.100.100.100")
+
+// splitServers separates plain DNS servers from DNS-over-HTTPS URLs,
+// leaving out 100.100.100.100, loopback and exit-node proxies (http://).
+func splitServers(list []string) (addrs []netip.AddrPort, urls []string) {
+	for _, s := range list {
+		s = strings.TrimSpace(s)
+		if strings.HasPrefix(s, "https://") {
+			urls = append(urls, s)
+			continue
+		}
+		if ap, ok := ParseServer(s); ok && ap.Addr() != quad100 && !ap.Addr().IsLoopback() {
+			addrs = append(addrs, ap)
+		}
+	}
+	return addrs, urls
 }
 
 func (r *Resolver) upstreams() []netip.AddrPort {

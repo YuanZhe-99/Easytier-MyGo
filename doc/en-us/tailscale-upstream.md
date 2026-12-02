@@ -147,3 +147,12 @@ up; fixtures `status-signedin.json` and `dns-config-signedin.json`, sanitized):
   `NeedsLogin` with its backups deleted and its state file kept.
 - MagicDNS turned off from outside (the live adapter test) was turned back on by the next
   preference check.
+
+MyGo DNS with a signed-in userspace network (WSL, user daemon, 2026-12-02): `dns status` listed
+the tailnet's MagicDNS suffix (answered from its own names) and Tailscale's `ts.net` route (through
+its tailscaled); a peer's MagicDNS name answered `A` and `AAAA` from the registry, an unknown name
+under the suffix "no such name", the peer's `<host>.<network>.mygo.internal` name its tailnet
+address, and a `ts.net` name went through tailscaled's `dns-query` (34 ms). Signed out: before
+the fix in this version the names stayed until the next check; sign-in and sign-out now check at
+once (`Worker.Refresh`, unit-tested). Not run: the TUN network's direct and DNS-over-HTTPS
+forwarding and the system routing of tailnet suffixes (both need the helper).

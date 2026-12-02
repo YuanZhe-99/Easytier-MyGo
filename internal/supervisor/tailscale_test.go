@@ -63,6 +63,10 @@ func (f *fakeTailscaled) serve(t *testing.T) string {
 		}
 		json.NewEncoder(w).Encode(f.prefs)
 	})
+	mux.HandleFunc("/localapi/v0/dns-config", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"Routes":{"tail1.ts.net.":null,"corp.example.":[{"Addr":"10.1.0.53"},{"Addr":"http://100.64.0.9:8080/dns-query","UseWithExitNode":true}]},` +
+			`"Domains":["tail1.ts.net."],"ExtraRecords":[{"Name":"printer.corp.example.","Value":"10.9.0.5"}],"Proxied":true}`))
+	})
 	srv := &http.Server{Handler: mux}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
@@ -219,6 +223,38 @@ func TestTailscaleControlServer(t *testing.T) {
 	if a == nil || a.Tailnet != "example.org" || a.LoginName != "someone@example.org" || a.NodeName != "nas.tail1234.ts.net" ||
 		!a.ControlChanged || a.ControlHost != "" {
 		t.Fatalf("account: %+v", a)
+	}
+}
+
+// A running node's DNS config reaches the detail (exit-node resolvers
+// left for later) and goes away at once when the node signs out.
+func TestTailscaleDNSConfig(t *testing.T) {
+	f := &fakeTailscaled{status: running(true)}
+	f.status.CurrentTailnet = &ts.TailnetStatus{MagicDNSEnabled: true, MagicDNSSuffix: "tail1.ts.net"}
+	f.status.Peer["nodekey:2"].DNSName = "laptop.tail1.ts.net."
+	e := newTestTailscale(t, f.serve(t))
+	ctx := context.Background()
+	r := e.Observe(ctx, false)
+	e.Finish(&r, true, true)
+	d := r.Detail.Tailnet
+	if d == nil || d.Suffix != "tail1.ts.net" || len(d.Routes) != 2 || len(d.ExtraRecords) != 1 || d.Domains[0] != "tail1.ts.net" {
+		t.Fatalf("dns: %+v", d)
+	}
+	for _, rt := range d.Routes {
+		if rt.Suffix == "corp.example" && (len(rt.Servers) != 1 || rt.Servers[0] != "10.1.0.53") {
+			t.Fatalf("split route: %+v", rt)
+		}
+	}
+	if r.Detail.Peers[1].NodeName != "laptop.tail1.ts.net" {
+		t.Fatalf("node name: %+v", r.Detail.Peers[1])
+	}
+	f.mu.Lock()
+	f.status.BackendState = ts.StateNeedsLogin
+	f.mu.Unlock()
+	r = e.Observe(ctx, false)
+	e.Finish(&r, true, true)
+	if r.Detail.Tailnet != nil {
+		t.Fatal("a signed-out node keeps no DNS")
 	}
 }
 

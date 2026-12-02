@@ -173,7 +173,12 @@ From the Tailscale v1.104.7 source and release list:
   a tailnet that requires device approval, signing in on Windows, a Headscale server. D9's
   trust warning and control host on the card come with M2.8, "no Let's Encrypt certificates on a
   custom control server" with Phase 3, "pushed DNS never covers mygo.internal" with M2.6.
-- [ ] M2.6 DNS sources from tailnets (D5).
+- [ ] M2.6 leftovers: a real run of the TUN network's DNS (direct and DNS-over-HTTPS forwarding,
+  system routing of tailnet suffixes; needs the helper) and of `tailnet_upstream`; the exit
+  node's DNS proxy comes with M2.7.
+- Test node: `.dev/ts-dev.sh` (git-ignored) keeps one userspace network, `mygo-test`, signed in
+  to the maintainer's tailnet in WSL across milestones (`up` rebuilds and restarts on the same
+  identity). Do not sign it out until all testing is done (maintainer's request, 2026-12-02).
 - [ ] M2.7 Exit-node page and cross-engine lease (D7).
 - [ ] M2.8 GUI: engine badge, new-network flow, sign-in sheet, accounts page, Tailscale peers,
   cores page per engine; ARB catalogs.
@@ -197,8 +202,6 @@ From the Tailscale v1.104.7 source and release list:
 - [ ] Several accounts and tailnets online at once; one chosen instance uses the system TUN,
   others run in userspace with a proxy, labelled "proxy / app connections only"; a default
   account; tailnet ACLs never bypassed.
-- [ ] `CorpDNS=false`; each tailnet's names, ExtraRecords, split DNS and global nameservers
-  into `dnsmanager` as their own sources; the OS never depends on `100.100.100.100`.
 - [ ] Cards and peer lists shared with EasyTier: engine badge (EasyTier / mini / Tailscale),
   account and tailnet, auth state, addresses, run mode, traffic, peer count; Tailscale peers
   with direct / DERP / peer relay, subnet routes, exit node, version. No invented NAT type,
@@ -243,4 +246,5 @@ From the Tailscale v1.104.7 source and release list:
 
 v0.3.5–v0.3.7 are released. Phase 2: M2.0 (MyGo v0.11.1), M2.1 (engine model), M2.2 (LocalAPI
 client), M2.3 (Tailscale cores), M2.4 (Tailscale worker) and M2.5 (sign-in and accounts,
-signed in on WSL) done, leftovers above; M2.6 (DNS sources from tailnets) next.
+signed in on WSL) and M2.6 (tailnet DNS) done, leftovers above; M2.7 (exit-node page and
+cross-engine lease) next.

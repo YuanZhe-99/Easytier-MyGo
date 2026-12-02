@@ -8,6 +8,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net"
+	"net/http"
 	"net/netip"
 	"strings"
 	"sync"
@@ -25,6 +26,9 @@ type Forwarder struct {
 	MaxEntries int
 	// Dial opens connections (tests); nil uses net.Dialer.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// HTTP is the DNS-over-HTTPS client (tests); nil uses one without
+	// proxies.
+	HTTP *http.Client
 
 	mu    sync.Mutex
 	cache map[cacheKey]cacheEntry

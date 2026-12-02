@@ -3,6 +3,7 @@ package dnsmanager
 import (
 	"fmt"
 	"net/netip"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -40,6 +41,40 @@ type Source struct {
 	// but programs on this computer cannot reach the addresses.
 	NoTUN bool
 	Hosts []Host
+	// Tailnet is a Tailscale network's own DNS (nil for EasyTier).
+	Tailnet *Tailnet
+}
+
+// Tailnet is a Tailscale network's DNS as MyGo DNS answers it (PLAN.md
+// D5): its own names locally, its split DNS forwarded.
+type Tailnet struct {
+	// Names are the tailnet's names (its nodes' MagicDNS names and its
+	// extra records), canonical, with their addresses.
+	Names map[string][]netip.Addr
+	// Routes are suffixes the tailnet answers: its MagicDNS suffix and
+	// split DNS. A route without servers is answered from Names alone
+	// ("no such name" otherwise); servers are "ip", "ip:port" or an
+	// https:// DNS-over-HTTPS URL.
+	Routes []SplitRoute
+	// Resolvers are the tailnet's global servers, used only when the user
+	// picks this tailnet for all other names (Settings.TailnetUpstream).
+	Resolvers []string
+	// ViaInstance forwards through the network's own tailscaled
+	// (userspace mode, where tailscaled resolves split DNS itself).
+	ViaInstance bool
+}
+
+// SplitRoute sends names under Suffix to Servers.
+type SplitRoute struct {
+	Suffix  string   `json:"suffix"`
+	Servers []string `json:"servers,omitempty"`
+}
+
+// tsRoute is a tailnet route in the table.
+type tsRoute struct {
+	SplitRoute
+	network string
+	via     bool
 }
 
 // Record is one answered name, for status and diagnostics.
@@ -51,6 +86,8 @@ type Record struct {
 	Self    bool     `json:"self,omitempty"`
 	// Legacy marks a <host>.<zone> name of EasyTier's own MagicDNS.
 	Legacy bool `json:"legacy,omitempty"`
+	// Tailnet marks a tailnet's own name (MagicDNS or an extra record).
+	Tailnet bool `json:"tailnet,omitempty"`
 }
 
 // Conflict is a name more than one node claims. It is not answered (a
@@ -63,6 +100,8 @@ type Conflict struct {
 	// Bound is the network a legacy name stays with ("" when none).
 	Bound  string `json:"bound,omitempty"`
 	Legacy bool   `json:"legacy,omitempty"`
+	// Suffix marks a DNS suffix two tailnets claim: neither gets it.
+	Suffix bool `json:"suffix,omitempty"`
 }
 
 // answer is one name's addresses.
@@ -70,6 +109,7 @@ type answer struct {
 	v4, v6  []netip.Addr
 	network string
 	self    bool
+	tailnet bool
 }
 
 // Table is an immutable snapshot of every name the resolver answers.
@@ -84,6 +124,10 @@ type Table struct {
 	Zones        []string
 	legacyZones  []string
 	reverseZones []string
+	// tsRoutes are the tailnets' routes, longest suffix first; tsGlobal
+	// their global servers by network.
+	tsRoutes []tsRoute
+	tsGlobal map[string]tsRoute
 	// Prefixes are every running network's virtual address ranges.
 	Prefixes  []netip.Prefix
 	Records   []Record
@@ -225,9 +269,53 @@ func (r *Registry) saveLocked() {
 
 // claim is one node's claim on a name.
 type claim struct {
-	network, host string
-	self, legacy  bool
-	v4, v6        netip.Addr
+	network, host         string
+	self, legacy, tailnet bool
+	v4, v6                netip.Addr
+}
+
+// tailnetName reports whether a tailnet may answer or route a name: a
+// valid domain outside mygo.internal (PLAN.md D9: pushed DNS can never
+// cover it) and outside the reverse tree.
+func tailnetName(s string) bool {
+	return s != "" && ValidZone(s) && !InZone(s, Zone) && !InZone(s, "arpa")
+}
+
+// addTailnet adds one tailnet's names to claims, its routes to routes and
+// its global servers to the table.
+func addTailnet(t *Table, id string, tn *Tailnet, claims map[string][]claim, routes map[string][]tsRoute) {
+	names := make([]string, 0, len(tn.Names))
+	for n := range tn.Names {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, raw := range names {
+		name := Canonical(raw)
+		if !tailnetName(name) {
+			continue
+		}
+		host, _, _ := strings.Cut(name, ".")
+		c := claim{network: id, host: host, tailnet: true}
+		for _, a := range tn.Names[raw] {
+			switch {
+			case a.Is4() && !c.v4.IsValid():
+				c.v4 = a
+			case a.Is6() && !a.Is4In6() && !c.v6.IsValid():
+				c.v6 = a
+			}
+		}
+		claims[name] = append(claims[name], c)
+	}
+	for _, r := range tn.Routes {
+		s := Canonical(r.Suffix)
+		if !tailnetName(s) {
+			continue
+		}
+		routes[s] = append(routes[s], tsRoute{SplitRoute: SplitRoute{Suffix: s, Servers: r.Servers}, network: id, via: tn.ViaInstance})
+	}
+	if len(tn.Resolvers) > 0 {
+		t.tsGlobal[id] = tsRoute{SplitRoute: SplitRoute{Suffix: ".", Servers: tn.Resolvers}, network: id, via: tn.ViaInstance}
+	}
 }
 
 // buildLocked computes the table from the sources and bindings.
@@ -235,8 +323,9 @@ type claim struct {
 // answered; a legacy name goes to the network it is bound to, and the
 // first network to claim an unbound legacy name alone gets bound to it.
 func (r *Registry) buildLocked() *Table {
-	t := &Table{names: map[string]answer{}, private: map[string]bool{}, ptr: map[netip.Addr]string{}}
+	t := &Table{names: map[string]answer{}, private: map[string]bool{}, ptr: map[netip.Addr]string{}, tsGlobal: map[string]tsRoute{}}
 	claims := map[string][]claim{}
+	routes := map[string][]tsRoute{}
 	legacyZones, reverse := map[string]bool{}, map[string]bool{}
 	ids := make([]string, 0, len(r.sources))
 	for id := range r.sources {
@@ -253,6 +342,9 @@ func (r *Registry) buildLocked() *Table {
 		}
 		if s.LegacyZone != "" {
 			legacyZones[s.LegacyZone] = true
+		}
+		if s.Tailnet != nil {
+			addTailnet(t, id, s.Tailnet, claims, routes)
 		}
 		for _, h := range s.Hosts {
 			c := claim{network: id, host: h.Name, self: h.Self, v4: h.IPv4, v6: h.IPv6}
@@ -322,8 +414,8 @@ func (r *Registry) buildLocked() *Table {
 			continue
 		}
 		c := cs[winner]
-		a := answer{network: c.network, self: c.self}
-		rec := Record{Name: name, Network: c.network, Host: c.host, Self: c.self, Legacy: legacy}
+		a := answer{network: c.network, self: c.self, tailnet: c.tailnet}
+		rec := Record{Name: name, Network: c.network, Host: c.host, Self: c.self, Legacy: legacy, Tailnet: c.tailnet}
 		if c.v4.IsValid() {
 			a.v4 = append(a.v4, c.v4)
 			rec.Addrs = append(rec.Addrs, c.v4.String())
@@ -337,6 +429,9 @@ func (r *Registry) buildLocked() *Table {
 		}
 		t.names[name] = a
 		t.Records = append(t.Records, rec)
+		if c.tailnet {
+			continue // tailnet addresses get no reverse names (their zones are not routed)
+		}
 		for _, ad := range append(slices.Clone(a.v4), a.v6...) {
 			// A MyGo name wins the reverse record over a legacy one.
 			if old, ok := t.ptr[ad]; !ok || (!legacy && !InZone(old, Zone)) {
@@ -358,8 +453,49 @@ func (r *Registry) buildLocked() *Table {
 	}
 	t.legacyZones = sortedKeys(legacyZones)
 	t.reverseZones = sortedKeys(reverse)
-	t.Zones = append(append([]string{Zone}, t.legacyZones...), t.reverseZones...)
+	tsZones := buildRoutes(t, routes)
+	t.Zones = append(append(append([]string{Zone}, t.legacyZones...), tsZones...), t.reverseZones...)
 	return t
+}
+
+// buildRoutes keeps the tailnet routes one network claims (a suffix two
+// tailnets claim is a conflict, routed by neither), longest first.
+// Returns: the suffixes to route to the resolver, sorted.
+func buildRoutes(t *Table, routes map[string][]tsRoute) []string {
+	var zones []string
+	for _, s := range sortedKeys(mapKeys(routes)) {
+		rs := slices.CompactFunc(routes[s], func(a, b tsRoute) bool { return a.network == b.network })
+		if len(rs) > 1 {
+			cf := Conflict{Name: s, Suffix: true}
+			for _, r := range rs {
+				cf.Networks = append(cf.Networks, r.network)
+			}
+			t.Conflicts = append(t.Conflicts, cf)
+			continue
+		}
+		t.tsRoutes = append(t.tsRoutes, rs[0])
+		zones = append(zones, s)
+	}
+	sort.SliceStable(t.tsRoutes, func(i, j int) bool { return len(t.tsRoutes[i].Suffix) > len(t.tsRoutes[j].Suffix) })
+	return zones
+}
+
+func mapKeys[V any](m map[string]V) map[string]bool {
+	out := make(map[string]bool, len(m))
+	for k := range m {
+		out[k] = true
+	}
+	return out
+}
+
+// tsRouteFor finds the longest tailnet route covering name.
+func (t *Table) tsRouteFor(name string) (tsRoute, bool) {
+	for _, r := range t.tsRoutes {
+		if InZone(name, r.Suffix) {
+			return r, true
+		}
+	}
+	return tsRoute{}, false
 }
 
 // ReverseZones are the in-addr.arpa zones that cover exactly an IPv4
@@ -404,7 +540,7 @@ func sortedKeys(m map[string]bool) []string {
 
 func sameSource(a, b Source) bool {
 	return a.Title == b.Title && a.Label == b.Label && a.LabelAuto == b.LabelAuto && a.LegacyZone == b.LegacyZone && a.NoTUN == b.NoTUN &&
-		slices.Equal(a.Prefixes, b.Prefixes) && slices.Equal(a.Hosts, b.Hosts)
+		slices.Equal(a.Prefixes, b.Prefixes) && slices.Equal(a.Hosts, b.Hosts) && reflect.DeepEqual(a.Tailnet, b.Tailnet)
 }
 
 // Lookup is the table's answer for one name: its addresses and network,

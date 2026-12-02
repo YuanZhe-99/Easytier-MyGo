@@ -34,6 +34,10 @@ type Settings struct {
 	// pointing at another name (alias → target), answered as a CNAME with
 	// the target's addresses. A network's own name wins over an alias.
 	Aliases map[string]string `json:"aliases,omitempty"`
+	// TailnetUpstream is the Tailscale network whose global DNS servers
+	// answer all other names while it runs ("": this computer's servers;
+	// off by default, PLAN.md D5).
+	TailnetUpstream string `json:"tailnet_upstream,omitempty"`
 }
 
 // Validate checks addresses and suffixes.
@@ -106,6 +110,17 @@ type NetworkInfo struct {
 	LegacyZone string `json:"legacy_zone,omitempty"`
 	NoTUN      bool   `json:"no_tun,omitempty"`
 	Records    int    `json:"records"`
+	// Tailnet is a Tailscale network's DNS: the suffixes it answers or
+	// forwards, its global servers, and whether its own tailscaled
+	// forwards (userspace mode).
+	Tailnet *TailnetInfo `json:"tailnet,omitempty"`
+}
+
+// TailnetInfo is a tailnet's part of MyGo DNS.
+type TailnetInfo struct {
+	Routes      []SplitRoute `json:"routes,omitempty"`
+	Resolvers   []string     `json:"resolvers,omitempty"`
+	ViaInstance bool         `json:"via_instance,omitempty"`
 }
 
 // QueryLog is one recent query (in memory only).
@@ -144,7 +159,9 @@ type Options struct {
 	// System routes this computer's DNS (nil: this daemon cannot, e.g.
 	// without privileges).
 	System System
-	Logf   func(string, ...any)
+	// Instance is a Tailscale network's own resolver (userspace tailnets).
+	Instance func(network string) Exchanger
+	Logf     func(string, ...any)
 }
 
 // Manager owns the registry, the resolver, its server and the system
@@ -393,7 +410,8 @@ func (m *Manager) setState(s State, err string) {
 // resolver builds the resolver for the current settings.
 func (m *Manager) resolver() *Resolver {
 	s := m.Settings()
-	return &Resolver{Table: m.reg.Table, Rules: s.Rules, Aliases: s.Aliases, Upstreams: m.upstreams, Exchange: m.fwd}
+	return &Resolver{Table: m.reg.Table, Rules: s.Rules, Aliases: s.Aliases, Upstreams: m.upstreams, Exchange: m.fwd,
+		Instance: m.opts.Instance, TailnetUpstream: s.TailnetUpstream}
 }
 
 func (m *Manager) resolve(ctx context.Context, q dnsmessage.Message) Result {
@@ -471,8 +489,12 @@ func (m *Manager) Status() Status {
 		counts[r.Network]++
 	}
 	for _, s := range m.reg.Sources() {
-		st.Networks = append(st.Networks, NetworkInfo{ID: s.Network, Title: s.Title, Zone: NetworkZone(s.Label),
-			LabelAuto: s.LabelAuto, LegacyZone: s.LegacyZone, NoTUN: s.NoTUN, Records: counts[s.Network]})
+		ni := NetworkInfo{ID: s.Network, Title: s.Title, Zone: NetworkZone(s.Label),
+			LabelAuto: s.LabelAuto, LegacyZone: s.LegacyZone, NoTUN: s.NoTUN, Records: counts[s.Network]}
+		if tn := s.Tailnet; tn != nil {
+			ni.Tailnet = &TailnetInfo{Routes: tn.Routes, Resolvers: tn.Resolvers, ViaInstance: tn.ViaInstance}
+		}
+		st.Networks = append(st.Networks, ni)
 	}
 	st.Records, st.Conflicts = t.Records, t.Conflicts
 	return st

@@ -13,9 +13,12 @@ itself. EasyTier's own MagicDNS no longer changes the system's DNS while MyGo DN
 | `<host>.<zone>` | the network's document has `[flags] accept_dns = true`; `<zone>` is its `tld_dns_zone`, `et.net` by default | `nas.et.net` |
 | an alias of the user's under `mygo.internal` | always; a `CNAME` to its target, followed by the target's addresses when it is a running network's name | `files.mygo.internal` → `nas.home.mygo.internal` |
 | reverse (`PTR`) of a virtual address | the address belongs to a running network | `2.126.126.10.in-addr.arpa` → `nas.home.mygo.internal` |
+| a tailnet's own names: `<node>.<tailnet>.ts.net` and its extra records | its Tailscale network is signed in and running ([Tailscale networks](#tailscale-networks)) | `nas.tail1234.ts.net` |
 
 - `<host>` is the node's hostname in lower case, every run of characters other than letters and
-  digits replaced by `-`; a name in another script is IDNA-encoded (`dnsmanager.Label`). Legacy
+  digits replaced by `-`; a name in another script is IDNA-encoded (`dnsmanager.Label`). A
+  Tailscale node's `<host>` is the first label of its MagicDNS name, which is unique in its
+  tailnet. Legacy
   `<zone>` names keep EasyTier's rule: the hostname as it is, only when it is one DNS label
   (`dnsmanager.LegacyLabel`).
 - `<network>` is the network's label. By default it follows the network's name, unique among the
@@ -42,12 +45,17 @@ In this order:
 
 1. A name under `mygo.internal`: the registry, or "no such name". Never forwarded.
 2. A name in a running network's reverse zone: the registry, or "no such name". Never forwarded.
-3. A name under a forwarding rule's suffix (longest suffix first): the rule's servers.
-4. A name in a legacy zone: the registry when a running network publishes it, "no such name"
+3. A name under a forwarding rule's suffix (longest suffix first): the rule's servers. The
+   user's rules win over every tailnet.
+4. A name under a tailnet's suffix (longest first): the tailnet's own name, else its split DNS
+   servers; a suffix without servers (the MagicDNS suffix) answers "no such name" for the rest.
+5. A tailnet's extra record outside its suffixes: the registry.
+6. A name in a legacy zone: the registry when a running network publishes it, "no such name"
    when it is bound to a network that does not answer now, otherwise this computer's servers. A
    public name such as `www.et.net` keeps resolving.
-5. Any other name: this computer's servers. Names reach the resolver this way only with "Handle
-   all DNS" on, or for a moment while the routing changes.
+7. Any other name: this computer's servers, or the tailnet chosen for all other names. Names
+   reach the resolver this way only with "Handle all DNS" on, or for a moment while the routing
+   changes.
 
 Forwarded queries go to the configured servers, else to this computer's own (below), never to
 the resolver itself, `127.0.0.0/8`, Tailscale's `100.100.100.100` or EasyTier's
@@ -55,6 +63,37 @@ the resolver itself, `127.0.0.0/8`, Tailscale's `100.100.100.100` or EasyTier's
 answered within 300 ms, so a dead server does not fail the query. Answers are cached for their
 TTL (at most 5 minutes; "no such name" at most 1 minute). An answer from this computer's servers
 that points a public name at an address of a running network is dropped (DNS rebinding).
+
+## Tailscale networks
+
+A Tailscale network contributes while it is signed in and running (`NetworkStatus.Tailscale`
+state `Running`, key not expired). Signing out through this application or stopping takes
+everything away at once; a key that expires, or a sign-out from elsewhere, at the network's next
+check (at most 10 s). Its tailscaled's DNS config (`dns-config`) is read when the node starts running and
+every 30 s (PLAN.md D5):
+
+- **Its nodes** get `<host>.<network>.mygo.internal` names like any network's.
+- **Its own names** (each node's MagicDNS name and the tailnet's extra records, `A`/`AAAA` only)
+  are answered by the resolver; the MagicDNS suffix is routed to it.
+- **Split DNS** suffixes are routed to the resolver and forwarded: a userspace network through
+  its own tailscaled (`dns-query`, which knows the tailnet's servers and reaches them through the
+  tailnet); the TUN network straight to the servers, plain DNS first, then DNS-over-HTTPS.
+  Tailscale's `100.100.100.100`, loopback and exit-node DNS proxies (`http://`) are never used, so
+  this computer never depends on tailscaled for DNS. Answers through a tailnet are not
+  rebinding-filtered: its private servers answer with private addresses by design.
+- **Global servers** ("Override local DNS") are off by default. Settings › DNS or `dns
+  tailnet-upstream` picks one Tailscale network whose global servers answer all other names
+  while it runs (through its tailscaled in userspace mode); when it stops, this computer's servers
+  answer again.
+- **Never**: a tailnet cannot answer or route anything under `mygo.internal` or `arpa` (PLAN.md
+  D9). A suffix or name two tailnets claim is a conflict, listed in `dns status`, and neither
+  gets it. Search domains are shown (`NetworkDetail.Tailnet.Domains`), never applied. Reverse
+  zones of tailnet addresses are not routed, so Tailscale's own app keeps answering them.
+- Tailscale's own app on this computer signed in to the same tailnet routes the same suffix to
+  its resolver; both answer the same names.
+
+The network's DNS as Tailscale sent it is in `NetworkDetail.Tailnet` (suffix, split routes,
+global servers, search domains, extra records); `dns status` lists each tailnet's routes.
 
 ## System DNS
 
@@ -113,6 +152,7 @@ Stored in `<state>/dns/settings.json`:
 | `upstreams` | — | Servers for forwarded names (`ip` or `ip:port`); empty: this computer's own |
 | `rules` | — | `{suffix, servers}`: names under a suffix go to their own servers; `mygo.internal` cannot be forwarded |
 | `aliases` | — | `{alias: target}`: names under `mygo.internal` of the user's own; a network's own name wins over an alias |
+| `tailnet_upstream` | — | A Tailscale network whose global servers answer all other names while it runs; empty: this computer's own |
 
 ## Local API and CLI
 
@@ -138,6 +178,7 @@ easytier-mygo-ctl dns all on
 easytier-mygo-ctl dns label NETWORK-ID lab
 easytier-mygo-ctl dns label NETWORK-ID
 easytier-mygo-ctl dns bind nas.et.net NETWORK-ID
+easytier-mygo-ctl dns tailnet-upstream NETWORK-ID
 easytier-mygo-ctl dns off
 ```
 
@@ -149,3 +190,5 @@ easytier-mygo-ctl dns off
   resolvers are reported as not supported.
 - "Handle all DNS" forwards to this computer's servers directly, so another link's own routing
   (a VPN's search domain on Windows or macOS) is not followed for names that reach the resolver.
+- A tailnet's DNS through its exit node's proxy comes with the exit-node page (PLAN.md M2.7);
+  until then, resolvers meant only for use with an exit node are left out.

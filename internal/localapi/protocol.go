@@ -415,6 +415,37 @@ type NetworkDetail struct {
 	ProxyCIDRs []string      `json:"proxy_cidrs,omitempty"`
 	PublicIPs  []string      `json:"public_ips,omitempty"`
 	SampledAt  time.Time     `json:"sampled_at,omitzero"`
+	// Tailnet is a signed-in Tailscale network's DNS as its control server
+	// sent it (nil otherwise).
+	Tailnet *TailnetDNS `json:"tailnet,omitempty"`
+}
+
+// TailnetDNS is a tailnet's DNS settings.
+type TailnetDNS struct {
+	// Suffix is the MagicDNS suffix ("tail1234.ts.net"; "" with MagicDNS
+	// off).
+	Suffix string `json:"suffix,omitempty"`
+	// Routes are split DNS: names under a suffix go to its servers ("ip",
+	// "ip:port", a DoH URL); no servers means its extra records alone.
+	Routes []TailnetRoute `json:"routes,omitempty"`
+	// Resolvers are the tailnet's global servers ("Override local DNS").
+	Resolvers []string `json:"resolvers,omitempty"`
+	// Domains are search domains: shown, never applied to this computer.
+	Domains      []string        `json:"domains,omitempty"`
+	ExtraRecords []TailnetRecord `json:"extra_records,omitempty"`
+}
+
+// TailnetRoute is one split DNS suffix.
+type TailnetRoute struct {
+	Suffix  string   `json:"suffix"`
+	Servers []string `json:"servers,omitempty"`
+}
+
+// TailnetRecord is a record the tailnet's administrators added.
+type TailnetRecord struct {
+	Name  string `json:"name"`
+	Type  string `json:"type,omitempty"`
+	Value string `json:"value"`
 }
 
 // PeerInfo is one node of the network.
@@ -443,6 +474,8 @@ type PeerInfo struct {
 	// Offline marks a Tailscale peer that is not connected to its control
 	// server (EasyTier lists only reachable peers).
 	Offline bool `json:"offline,omitempty"`
+	// NodeName is a Tailscale node's MagicDNS name ("nas.tail1234.ts.net").
+	NodeName string `json:"node_name,omitempty"`
 	// OS is the peer's operating system as Tailscale reports it.
 	OS      string     `json:"os,omitempty"`
 	RxBytes uint64     `json:"rx_bytes"`

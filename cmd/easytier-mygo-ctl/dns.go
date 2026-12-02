@@ -25,7 +25,8 @@ const dnsUsage = `usage: easytier-mygo-ctl dns status [-json]
        easytier-mygo-ctl dns alias NAME TARGET            NAME (under mygo.internal) points at TARGET
        easytier-mygo-ctl dns alias-remove NAME
        easytier-mygo-ctl dns label NETWORK-ID [LABEL]     names become <host>.LABEL.mygo.internal (none: follow the network's name)
-       easytier-mygo-ctl dns bind NAME NETWORK-ID         a legacy name (nas.et.net) stays with that network`
+       easytier-mygo-ctl dns bind NAME NETWORK-ID         a legacy name (nas.et.net) stays with that network
+       easytier-mygo-ctl dns tailnet-upstream NETWORK-ID|off  a Tailscale network's global DNS servers answer all other names`
 
 // runDNS wraps the dns.* requests.
 func runDNS(ctx context.Context, c *localapi.Client, args []string) error {
@@ -98,6 +99,14 @@ func runDNS(ctx context.Context, c *localapi.Client, args []string) error {
 			return fmt.Errorf("expected on or off, got %q", args[1])
 		}
 		return set(func(s *dnsmanager.Settings) { s.All = args[1] == "on" })
+	case "tailnet-upstream":
+		needDNS(args, 2)
+		return set(func(s *dnsmanager.Settings) {
+			s.TailnetUpstream = args[1]
+			if args[1] == "off" {
+				s.TailnetUpstream = ""
+			}
+		})
 	case "upstreams":
 		return set(func(s *dnsmanager.Settings) { s.Upstreams = args[1:] })
 	case "rule-add":
@@ -183,6 +192,25 @@ func printDNS(st *dnsmanager.Status) {
 	if len(st.Upstreams) > 0 {
 		fmt.Println("upstream:", strings.Join(st.Upstreams, " "))
 	}
+	if st.Settings.TailnetUpstream != "" {
+		fmt.Println("other names through the tailnet of", st.Settings.TailnetUpstream)
+	}
+	for _, n := range st.Networks {
+		if n.Tailnet == nil {
+			continue
+		}
+		via := ""
+		if n.Tailnet.ViaInstance {
+			via = " (through its tailscaled)"
+		}
+		for _, r := range n.Tailnet.Routes {
+			servers := "its own names"
+			if len(r.Servers) > 0 {
+				servers = strings.Join(r.Servers, " ") + via
+			}
+			fmt.Printf("tailnet:  %s %s → %s\n", n.Title, r.Suffix, servers)
+		}
+	}
 	for _, r := range st.Settings.Rules {
 		fmt.Printf("rule:     %s → %s\n", r.Suffix, strings.Join(r.Servers, " "))
 	}
@@ -200,6 +228,10 @@ func printDNS(st *dnsmanager.Status) {
 		bound := ""
 		if c.Bound != "" {
 			bound = " (stays with " + c.Bound + ")"
+		}
+		if c.Suffix {
+			fmt.Fprintf(tw, "conflict %s\tclaimed by networks %s (routed by neither)\n", c.Name, strings.Join(c.Networks, ", "))
+			continue
 		}
 		fmt.Fprintf(tw, "conflict %s\t%s%s\n", c.Name, strings.Join(c.Hosts, ", "), bound)
 	}

@@ -36,6 +36,13 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   HTTPS only) takes effect at the next sign-in. `easytier-mygo-ctl tailscale login | logout |
   accounts | hostname`. Verified on WSL Debian 13 signed in to the maintainer's tailnet;
   sanitized signed-in fixtures.
+- Tailnets in MyGo DNS: a signed-in Tailscale network's nodes get `mygo.internal` names, its
+  MagicDNS names and extra records are answered by MyGo DNS, its split DNS is forwarded (a
+  userspace network through its own tailscaled, the TUN network straight to the servers,
+  DNS-over-HTTPS included), never through `100.100.100.100`; user rules win, a suffix two
+  tailnets claim is a conflict, nothing under `mygo.internal` can be taken. One tailnet may be
+  picked for all other names (`tailnet_upstream`, off by default). Sign-in and sign-out update
+  names at once. Verified with a signed-in userspace network on WSL.
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.104.7 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes).
 

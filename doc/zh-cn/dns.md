@@ -10,8 +10,9 @@
 | `<host>.<zone>` | 网络的配置中有 `[flags] accept_dns = true`；`<zone>` 为其 `tld_dns_zone`，默认 `et.net` | `nas.et.net` |
 | 用户在 `mygo.internal` 下设置的别名 | 始终；以 `CNAME` 指向目标，目标是运行中网络的名称时一并给出其地址 | `files.mygo.internal` → `nas.home.mygo.internal` |
 | 虚拟地址的反向记录（`PTR`） | 地址属于运行中的网络 | `2.126.126.10.in-addr.arpa` → `nas.home.mygo.internal` |
+| tailnet 自己的名称：`<node>.<tailnet>.ts.net` 及其额外记录 | 其 Tailscale 网络已登录并在运行（[Tailscale 网络](#tailscale-网络)） | `nas.tail1234.ts.net` |
 
-- `<host>` 是节点主机名的小写形式，字母和数字以外的连续字符替换为 `-`；其他文字的名称以 IDNA 编码（`dnsmanager.Label`）。旧的 `<zone>` 名称沿用 EasyTier 的规则：主机名保持原样，且只有它是单个 DNS 标签时才发布（`dnsmanager.LegacyLabel`）。
+- `<host>` 是节点主机名的小写形式，字母和数字以外的连续字符替换为 `-`；其他文字的名称以 IDNA 编码（`dnsmanager.Label`）。Tailscale 节点的 `<host>` 是其 MagicDNS 名称的第一个标签，它在所属 tailnet 内唯一。旧的 `<zone>` 名称沿用 EasyTier 的规则：主机名保持原样，且只有它是单个 DNS 标签时才发布（`dnsmanager.LegacyLabel`）。
 - `<network>` 是网络的标签。默认跟随网络名称，按创建顺序在各网络之间保持唯一（`home`、`home-2`），因此重命名网络时其名称随之改变。在“设置 › DNS”或用 `dns label` 设置的标签（`profiles.Profile.DNSLabel`）在重命名后保持不变；清空后重新跟随网络名称。0.3.5 保存的标签若与名称生成的标签相同，会在启动时清除，该网络从此跟随名称（`migrateDNSLabels`）。`.internal` 已由 ICANN 保留给私有用途，因此这些名称不会与公网名称冲突。
 - 应答包含节点的虚拟 IPv4（`A`）和 IPv6（`AAAA`），TTL 为 10 秒。包含本机自己的节点，不包含公共中继服务器。
 - **重名不会合并。** 被两个不同节点占用的名称不予解析，并作为冲突列出（“设置 › DNS”、`dns status`）。同一节点以相同地址出现两次，只算一个名称。
@@ -24,11 +25,26 @@
 
 1. `mygo.internal` 下的名称：由注册表应答，否则“名称不存在”。绝不转发。
 2. 运行中网络的反向区域内的名称：由注册表应答，否则“名称不存在”。绝不转发。
-3. 转发规则后缀下的名称（最长后缀优先）：发往该规则的服务器。
-4. 旧区域内的名称：有运行中的网络发布时由注册表应答；绑定到当前不应答的网络时为“名称不存在”；否则发往本机的服务器。`www.et.net` 这类公网名称照常解析。
-5. 其他名称：发往本机的服务器。只有开启“接管全部 DNS”时，或路由切换的一瞬间，名称才会这样到达解析器。
+3. 转发规则后缀下的名称（最长后缀优先）：发往该规则的服务器。用户的规则优先于任何 tailnet。
+4. tailnet 后缀下的名称（最长优先）：先看是否为该 tailnet 自己的名称，否则发往其分流 DNS 服务器；没有服务器的后缀（MagicDNS 后缀）对其余名称回答“名称不存在”。
+5. tailnet 在其后缀之外的额外记录：由注册表应答。
+6. 旧区域内的名称：有运行中的网络发布时由注册表应答；绑定到当前不应答的网络时为“名称不存在”；否则发往本机的服务器。`www.et.net` 这类公网名称照常解析。
+7. 其他名称：发往本机的服务器，或被选来应答其他所有名称的 tailnet。只有开启“接管全部 DNS”时，或路由切换的一瞬间，名称才会这样到达解析器。
 
 转发的查询发往配置的服务器，否则发往本机自己的服务器（见下文），绝不发往解析器自身、`127.0.0.0/8`、Tailscale 的 `100.100.100.100` 或 EasyTier 的 `100.100.100.101`。服务器按顺序询问；上一个 300 毫秒内未应答时开始询问下一个，因此一台失效的服务器不会让查询失败。应答按其 TTL 缓存（最多 5 分钟；“名称不存在”最多 1 分钟）。本机服务器给出的应答若把公网名称指向运行中网络的地址，会被丢弃（DNS 重绑定）。
+
+## Tailscale 网络
+
+Tailscale 网络在已登录且运行时（`NetworkStatus.Tailscale` 状态为 `Running`，密钥未过期）提供名称。通过本应用登出或停止网络会立刻撤走一切；密钥过期或在别处登出则在该网络的下一次检查时撤走（最多 10 秒）。在节点开始运行时以及之后每 30 秒读取一次其 tailscaled 的 DNS 配置（`dns-config`）（PLAN.md D5）：
+
+- **它的节点**和其他网络的节点一样获得 `<host>.<network>.mygo.internal` 名称。
+- **它自己的名称**（各节点的 MagicDNS 名称和 tailnet 的额外记录，仅 `A`/`AAAA`）由解析器应答；MagicDNS 后缀会路由到解析器。
+- **分流 DNS** 后缀路由到解析器并转发：用户态网络经它自己的 tailscaled（`dns-query`，它知道 tailnet 的服务器，并经 tailnet 访问它们）；TUN 网络直接发往服务器，先普通 DNS，再 DNS-over-HTTPS。从不使用 Tailscale 的 `100.100.100.100`、回环地址或出口节点的 DNS 代理（`http://`），因此本机的 DNS 从不依赖 tailscaled。经 tailnet 得到的应答不做重绑定过滤：其私有服务器本就会返回私有地址。
+- **全局服务器**（“Override local DNS”）默认关闭。可在设置 › DNS 或用 `dns tailnet-upstream` 选一个 Tailscale 网络，在它运行期间由其全局服务器应答其他所有名称（用户态模式下经其 tailscaled）；它停止后改回本机的服务器。
+- **绝不**：tailnet 不能应答或路由 `mygo.internal` 和 `arpa` 下的任何名称（PLAN.md D9）。两个 tailnet 声明同一后缀或名称即为冲突，列在 `dns status` 中，双方都得不到它。搜索域只显示（`NetworkDetail.Tailnet.Domains`），从不应用。不路由 tailnet 地址的反向区域，因此 Tailscale 自己的应用继续应答它们。
+- 本机上的 Tailscale 自带应用若登录了同一 tailnet，也会把同一后缀路由到它的解析器；两边应答的名称相同。
+
+Tailscale 下发的网络 DNS 在 `NetworkDetail.Tailnet` 中（后缀、分流路由、全局服务器、搜索域、额外记录）；`dns status` 会列出每个 tailnet 的路由。
 
 ## 系统 DNS
 
@@ -64,6 +80,7 @@ MyGo DNS 开启时，网络的证书任务会在原有名称（`<host>`、`<host
 | `upstreams` | — | 转发名称使用的服务器（`ip` 或 `ip:port`）；留空则使用本机自己的服务器 |
 | `rules` | — | `{suffix, servers}`：后缀下的名称发往各自的服务器；`mygo.internal` 不能转发 |
 | `aliases` | — | `{alias: target}`：用户自己在 `mygo.internal` 下的名称；网络自己的名称优先于别名 |
+| `tailnet_upstream` | — | 一个 Tailscale 网络，在它运行期间由其全局服务器应答其他所有名称；为空：本机自己的服务器 |
 
 ## 本地 API 与 CLI
 
@@ -88,6 +105,7 @@ easytier-mygo-ctl dns all on
 easytier-mygo-ctl dns label NETWORK-ID lab
 easytier-mygo-ctl dns label NETWORK-ID
 easytier-mygo-ctl dns bind nas.et.net NETWORK-ID
+easytier-mygo-ctl dns tailnet-upstream NETWORK-ID
 easytier-mygo-ctl dns off
 ```
 
@@ -96,3 +114,4 @@ easytier-mygo-ctl dns off
 - 不路由 IPv6 反向区域；网络的反向区域按八位边界覆盖其 IPv4 范围（最多 256 个区域）。
 - Linux 需要 systemd-resolved；没有它的 NetworkManager、普通 `resolv.conf` 与其他本地解析器都会显示为不支持。
 - “接管全部 DNS”直接转发到本机的服务器，因此对到达解析器的名称，不会遵循其他链路自己的路由（例如 Windows 或 macOS 上 VPN 的搜索域）。
+- 经出口节点代理的 tailnet DNS 随出口节点页面一起提供（PLAN.md M2.7）；在此之前，仅供出口节点使用的解析器不予采用。

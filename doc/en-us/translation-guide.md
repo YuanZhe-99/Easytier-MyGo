@@ -89,6 +89,9 @@ and Latin words only where it helps readability.
 | sign out | 登出 |
 | re-authenticate | 重新认证 |
 | control server | 控制服务器 |
+| split DNS | 分流 DNS |
+| extra record (tailnet) | 额外记录 |
+| search domain | 搜索域 |
 
 ## 6. Review checklist
 

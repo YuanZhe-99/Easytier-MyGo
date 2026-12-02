@@ -94,3 +94,5 @@ tailscaled 1.104.7，linux-arm64 官方压缩包，用户态模式，从未登�
 - 对已登录节点应用新的主机名会重启它：地址不变，无需重新登录，也没有新备份（节点密钥未变），其 MagicDNS 名称随新主机名改变。
 - 强制登录在节点继续运行的同时返回新的 URL；登出后节点处于 `NeedsLogin`，备份被删除，状态文件保留。
 - 从外部关闭的 MagicDNS（实机适配器测试所致）在下一次首选项检查时被重新打开。
+
+MyGo DNS 配合已登录的用户态网络（WSL，用户 daemon，2026-12-02）：`dns status` 列出了 tailnet 的 MagicDNS 后缀（由其自己的名称应答）和 Tailscale 的 `ts.net` 路由（经其 tailscaled）；对端的 MagicDNS 名称由注册表应答 `A` 和 `AAAA`，该后缀下不存在的名称返回“名称不存在”，对端的 `<host>.<network>.mygo.internal` 名称返回其 tailnet 地址，`ts.net` 名称经 tailscaled 的 `dns-query` 解析（34 毫秒）。登出：在本版本修复之前，名称会保留到下一次检查；现在登录和登出会立即检查（`Worker.Refresh`，有单元测试）。未运行：TUN 网络的直接转发与 DNS-over-HTTPS 转发，以及 tailnet 后缀的系统路由（都需要助手）。

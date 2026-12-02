@@ -152,6 +152,8 @@ type Worker struct {
 
 	cmds chan command
 	fast chan bool
+	// poke asks for a check now (Refresh).
+	poke chan struct{}
 
 	// Owned by the Run goroutine.
 	run        bool
@@ -191,6 +193,7 @@ func New(cfg Config) *Worker {
 		inst:  health.Component{Kind: health.KindInstance, ID: cfg.ID},
 		cmds:  make(chan command),
 		fast:  make(chan bool, 1),
+		poke:  make(chan struct{}, 1),
 	}
 	w.engine = health.New(cfg.Policy, health.WithClock(cfg.Now))
 	w.engine.SetEventSink(func(e health.Event) {
@@ -227,6 +230,7 @@ func (w *Worker) Run(ctx context.Context) {
 			}
 			w.isFast = f
 		case <-w.proc.exitNotify:
+		case <-w.poke:
 		case <-timer.C:
 		}
 		w.check(ctx)
@@ -327,6 +331,15 @@ func (w *Worker) SetFast(fast bool) {
 		default:
 		}
 		w.fast <- fast
+	}
+}
+
+// Refresh asks for a check now, without waiting for the cadence (after a
+// sign-in or sign-out, so names and status follow at once). Never blocks.
+func (w *Worker) Refresh() {
+	select {
+	case w.poke <- struct{}{}:
+	default:
 	}
 }
 

@@ -47,7 +47,7 @@ func (d *Daemon) openDNS() {
 	}
 	d.migrateDNSLabels()
 	d.dnsDocs.docs = map[string]dnsDoc{}
-	d.dns = dnsmanager.New(dnsmanager.Options{Dir: dir, System: sys, Logf: d.opts.Logf})
+	d.dns = dnsmanager.New(dnsmanager.Options{Dir: dir, System: sys, Logf: d.opts.Logf, Instance: d.tsResolver})
 	d.dns.Registry().OnChange(d.notify)
 }
 
@@ -142,13 +142,20 @@ func (d *Daemon) dnsFeed(id string) {
 		return
 	}
 	p, err := d.store.Get(id)
-	if err != nil || p.EngineKind() == profiles.EngineTailscale {
-		// Tailscale names join MyGo DNS with their own sources (PLAN.md M2.6).
+	if err != nil {
 		reg.Remove(id)
 		return
 	}
-	doc := d.runningDoc(id, st.Applied)
 	labels, auto := d.dnsLabels()
+	if p.EngineKind() == profiles.EngineTailscale {
+		if src, ok := d.tailnetSource(e, st, p, labels[id], auto[id]); ok {
+			reg.Set(src)
+		} else {
+			reg.Remove(id)
+		}
+		return
+	}
+	doc := d.runningDoc(id, st.Applied)
 	src := dnsmanager.Source{Network: id, Title: p.Name, Label: labels[id], LabelAuto: auto[id], NoTUN: doc.noTUN}
 	if d.dns.Replaces() {
 		src.LegacyZone = doc.legacyZone
@@ -235,7 +242,7 @@ func (d *Daemon) decorateDNS(detail *localapi.NetworkDetail, id string) {
 	}
 	names := d.dns.Names(id)
 	for i := range detail.Peers {
-		detail.Peers[i].DNSName = names[detail.Peers[i].Hostname]
+		detail.Peers[i].DNSName = names[hostKey(detail.Peers[i])]
 	}
 }
 
@@ -283,6 +290,11 @@ func (d *Daemon) handleDNS(ctx context.Context, req localapi.Request) localapi.R
 	case localapi.RequestDNSSet:
 		if args.Settings == nil {
 			return localapi.Fail("", "no DNS settings")
+		}
+		if id := args.Settings.TailnetUpstream; id != "" {
+			if p, err := d.store.Get(id); err != nil || p.EngineKind() != profiles.EngineTailscale {
+				return localapi.Fail(localapi.CodeInvalidConfig, "only a Tailscale network can answer all other names")
+			}
 		}
 		before := d.dns.Replaces()
 		if err := d.dns.SetSettings(*args.Settings); err != nil {

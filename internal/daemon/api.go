@@ -468,7 +468,7 @@ func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 	if !tailscale {
 		s.CoreRelease = d.coreRelease(p)
 	}
-	if !tailscale && s.State != localapi.StateStopped && d.dnsActive() {
+	if s.State != localapi.StateStopped && d.dnsActive() && (!tailscale || s.Tailscale != nil && s.Tailscale.State == "Running") {
 		if label := d.dnsLabel(p.ID); label != "" {
 			s.DNSZone = dnsmanager.NetworkZone(label)
 		}

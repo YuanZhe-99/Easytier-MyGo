@@ -243,7 +243,7 @@ func (d *Daemon) tailscaleLogin(ctx context.Context, req localapi.Request) local
 	if err != nil {
 		return failOf(err)
 	}
-	d.notify()
+	d.refreshWorker(req.Network)
 	return localapi.Response{OK: true, Login: &localapi.LoginResult{State: string(res.State), AuthURL: res.AuthURL,
 		NeedsApproval: res.NeedsApproval, Done: res.Done}}
 }
@@ -262,8 +262,20 @@ func (d *Daemon) tailscaleLogout(ctx context.Context, id string) localapi.Respon
 	if err := d.identity(id).ClearBackups(); err != nil {
 		d.opts.Logf("network %s: clear identity backups: %v", id, err)
 	}
-	d.notify()
+	d.refreshWorker(id)
 	return localapi.Response{OK: true, Networks: d.statuses()}
+}
+
+// refreshWorker has a network checked now, so its status and its names in
+// MyGo DNS follow a sign-in or sign-out at once.
+func (d *Daemon) refreshWorker(id string) {
+	d.mu.Lock()
+	e := d.workers[id]
+	d.mu.Unlock()
+	if e != nil {
+		e.w.Refresh()
+	}
+	d.notify()
 }
 
 // tailscaleCoreList reports the installed Tailscale cores.
