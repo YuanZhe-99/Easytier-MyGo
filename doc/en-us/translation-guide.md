@@ -77,6 +77,11 @@ and Latin words only where it helps readability.
 | Handle all DNS | 接管全部 DNS |
 | routing domain | 路由域 |
 | DNS rebinding | DNS 重绑定 |
+| network map (netmap) | 网络映射（netmap） |
+| sign-in URL | 登录 URL |
+| auth key | auth key（登录 key） |
+| device identity (`tailscaled.state`) | 设备身份（`tailscaled.state`） |
+| userspace mode | 用户态模式 |
 
 ## 6. Review checklist
 

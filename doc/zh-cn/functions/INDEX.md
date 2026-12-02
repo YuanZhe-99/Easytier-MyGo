@@ -11,6 +11,7 @@
 | `internal/health` | 健康引擎 | `Engine.Observe`, `Policy`, `DefaultPolicy` |
 | `internal/configdoc` | 原文配置文档 | `Store`, `Extract`, `Changes`, `ApplyValues`, `NewUUID`, `MagicDNSZone`, `ParseExitNodes`, `StripForMini`, `VersionConflicts`, `SetVpnPortal` |
 | `internal/coreadapter` | `easytier-cli` 封装 | `CLI`, `KindOf`, `ErrorKind` |
+| `internal/tailscaleadapter` | tailscaled LocalAPI 客户端 | `Client`, `Client.Status`, `Client.EditPrefs`, `Client.Start`, `Client.WatchIPNBus`, `Client.DNSConfig`, `KindOf`, `Redact` |
 | `internal/telemetry` | 由计数器计算速率、曲线环形缓冲 | `Tracker.Observe`, `Ring` |
 | `internal/localapi` | 本地 API 协议与服务端 | `ProtocolVersion`, `Request`, `ExitNodeStatus`, `Client.Attach`, `Authorizer`, `DNSRequest` |
 | `internal/profiles` | 网络存储 | `Store`, `Profile`, `Engine`, `Profile.EngineKind`, `Store.CreateFor`, `Store.SetExitAutoRoute`, `Store.SetDNSLabel` |

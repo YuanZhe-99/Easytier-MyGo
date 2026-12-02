@@ -8,6 +8,9 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
 - Engine model: each network records its engine (`profiles.Profile.Engine`, EasyTier for
   existing networks), the worker drives it through `supervisor.Engine`, and the local API reports
   it (`NetworkStatus.Engine`). EasyTier networks behave as before.
+- `internal/tailscaleadapter`: a LocalAPI client for tailscaled, verified against tailscaled
+  1.104.7 ([tailscale-upstream.md](tailscale-upstream.md)); Tailscale's BSD notice in
+  `resources/NOTICE`.
 - MyGo v0.11.1 / EasyTier v2.6.4 (checked 2026-12-02; MyGo updated, its UI migration had no
   changes).
 

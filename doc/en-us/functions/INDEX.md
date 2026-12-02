@@ -13,6 +13,7 @@ effects and notes where non-trivial).
 | `internal/health` | Health engine | `Engine.Observe`, `Policy`, `DefaultPolicy` |
 | `internal/configdoc` | Raw config documents | `Store`, `Extract`, `Changes`, `ApplyValues`, `NewUUID`, `MagicDNSZone`, `ParseExitNodes`, `StripForMini`, `VersionConflicts`, `SetVpnPortal` |
 | `internal/coreadapter` | `easytier-cli` wrapper | `CLI`, `KindOf`, `ErrorKind` |
+| `internal/tailscaleadapter` | tailscaled LocalAPI client | `Client`, `Client.Status`, `Client.EditPrefs`, `Client.Start`, `Client.WatchIPNBus`, `Client.DNSConfig`, `KindOf`, `Redact` |
 | `internal/telemetry` | Rates from counters, curve ring | `Tracker.Observe`, `Ring` |
 | `internal/localapi` | Local API protocol and server | `ProtocolVersion`, `Request`, `ExitNodeStatus`, `Client.Attach`, `Authorizer`, `DNSRequest` |
 | `internal/profiles` | Network store | `Store`, `Profile`, `Engine`, `Profile.EngineKind`, `Store.CreateFor`, `Store.SetExitAutoRoute`, `Store.SetDNSLabel` |

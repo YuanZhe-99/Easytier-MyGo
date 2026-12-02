@@ -19,6 +19,7 @@ Windows and macOS backends are experimental and partly verified on real machines
 | [dns.md](dns.md) | MyGo DNS: names of every network, forwarding, system DNS routing, cleanup |
 | [gui.md](gui.md) | Window, sidebar, network pane, editing, Settings, first run, peer rows, wording, charts, tray, languages |
 | [easytier-upstream.md](easytier-upstream.md) | The EasyTier CLI contract, release assets and verified quirks |
+| [tailscale-upstream.md](tailscale-upstream.md) | The Tailscale LocalAPI contract, licensing and verified behavior |
 | [platform-notes.md](platform-notes.md) | What is implemented and verified on each platform |
 | [development.md](development.md) | Environment, commands, the dev loop |
 | [ci-cd.md](ci-cd.md) | Workflows, the upstream update procedure, releases |
@@ -32,5 +33,5 @@ Windows and macOS backends are experimental and partly verified on real machines
 | Component | Version | Source of truth |
 |---|---|---|
 | Go | 1.27.3 | `go.mod` |
-| MyGo | v0.10.0 | `go.mod` |
+| MyGo | v0.11.1 | `go.mod` |
 | EasyTier (bundled) | v2.6.4 | `third_party/easytier.json` |

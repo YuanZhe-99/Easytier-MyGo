@@ -21,6 +21,7 @@ paths and lifetime differ.
 | `internal/health` | Side-effect-free health engine: verdicts, causes, bounded recovery decisions. |
 | `internal/configdoc` | Raw TOML documents: revisions, conflict-checked atomic saves, backups, lossless form projection. |
 | `internal/coreadapter` | Typed, bounded wrapper around `easytier-cli` output with error classification. |
+| `internal/tailscaleadapter` | Thin, bounded client of one tailscaled's LocalAPI with error classification ([tailscale-upstream.md](tailscale-upstream.md)). |
 | `internal/telemetry` | Counter samples to rates and a sequenced ring of curve points; gaps and resets stay visible. |
 | `internal/localapi` | The versioned newline-delimited JSON protocol over a local socket, sessions, peer-credential authorization. |
 | `internal/profiles` | Network store: raw documents, metadata (engine included), run intent, frozen applied revisions. |

@@ -162,14 +162,14 @@ From the Tailscale v1.104.7 source and release list:
 
 ### Phase 2 milestones (each runs, tests and rolls back on its own)
 
-- [ ] M2.2 `internal/tailscaleadapter`: thin LocalAPI client, structs copied under the BSD
-  notice, error classification, fixtures from a live v1.104.x.
 - [ ] M2.3 Tailscale core manager: release JSON, `.sha256` + distsign, `third_party/tailscale.json`
   (tested list, root keys), MSI extraction, pin, roll back.
 - [ ] M2.4 Tailscale worker: per-profile process, socket, state, port, TUN/userspace, health
-  mapping, enforced prefs, documents and apply with rollback, state protection (D3).
+  mapping, enforced prefs, documents and apply with rollback, state protection (D3); the
+  adapter's Windows named-pipe dialer (`tailscaleadapter.dialSocket`, `--windows-mode=dev`).
 - [ ] M2.5 Sign-in and accounts (auth URL, auth key, expiry, approval, cancel, log out,
-  re-authenticate), API and ctl; custom control server (D9).
+  re-authenticate), API and ctl; custom control server (D9); signed-in adapter fixtures
+  (peers, tailnet, `dns-config`) once the maintainer signs in.
 - [ ] M2.6 DNS sources from tailnets (D5).
 - [ ] M2.7 Exit-node page and cross-engine lease (D7).
 - [ ] M2.8 GUI: engine badge, new-network flow, sign-in sheet, accounts page, Tailscale peers,
@@ -243,4 +243,4 @@ From the Tailscale v1.104.7 source and release list:
 
 ## Next step
 
-v0.3.5–v0.3.7 are released. Phase 2: M2.0 (MyGo v0.11.1) and M2.1 (engine model) done; M2.2 next.
+v0.3.5–v0.3.7 are released. Phase 2: M2.0 (MyGo v0.11.1), M2.1 (engine model) and M2.2 (LocalAPI client) done; M2.3 next.

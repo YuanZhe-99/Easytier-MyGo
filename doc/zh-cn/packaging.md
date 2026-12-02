@@ -21,7 +21,7 @@ macOS 签名会改写附带的可执行文件，因此特权助手的构建包�
 
 ## 许可证
 
-EasyTier MyGo 采用 GPL-3.0。内置的 EasyTier 二进制为 LGPL-3.0：每个分发包都附带其许可证文本和 `third_party/easytier.json` 中记录的源码地址。图标来自 EasyTier-iOS（GPL-3.0-or-later）；见 `resources/NOTICE`。内置的 `upx` 为 GPL-2.0-or-later 并带 UPX 例外条款，其许可证以 `upx-COPYING` 随附。界面图标来自 Lucide（ISC）。厂商标志不属于 GPL-3.0 源码；见下文。
+EasyTier MyGo 采用 GPL-3.0。内置的 EasyTier 二进制为 LGPL-3.0：每个分发包都附带其许可证文本和 `third_party/easytier.json` 中记录的源码地址。图标来自 EasyTier-iOS（GPL-3.0-or-later）；见 `resources/NOTICE`。内置的 `upx` 为 GPL-2.0-or-later 并带 UPX 例外条款，其许可证以 `upx-COPYING` 随附。`internal/tailscaleadapter` 中有少量结构体复制自 Tailscale（BSD-3-Clause，`LICENSE.tailscale`）；该声明在 `resources/NOTICE` 中重复。界面图标来自 Lucide（ISC）。厂商标志不属于 GPL-3.0 源码；见下文。
 
 ## 厂商标志
 

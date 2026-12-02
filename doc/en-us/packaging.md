@@ -51,7 +51,9 @@ These directories are build inputs and are not committed.
 EasyTier MyGo is GPL-3.0. The bundled EasyTier binaries are LGPL-3.0: every distribution carries
 their license text and the source location recorded in `third_party/easytier.json`. The icon
 comes from EasyTier-iOS (GPL-3.0-or-later); see `resources/NOTICE`. The bundled `upx` is
-GPL-2.0-or-later with the UPX exception; its license ships as `upx-COPYING`. The interface icons
+GPL-2.0-or-later with the UPX exception; its license ships as `upx-COPYING`. A few structs in
+`internal/tailscaleadapter` are copied from Tailscale (BSD-3-Clause, `LICENSE.tailscale`); the
+notice is repeated in `resources/NOTICE`. The interface icons
 are Lucide (ISC). Vendor logos are not GPL-3.0 source; see below.
 
 ## Vendor logos

@@ -18,6 +18,7 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/health` | 无副作用的健康引擎：判定、归因、有限恢复决策。 |
 | `internal/configdoc` | 原文 TOML 文档：revision、带冲突检查的原子保存、备份、无损表单投影。 |
 | `internal/coreadapter` | 对 `easytier-cli` 输出的类型化、有界封装与错误分类。 |
+| `internal/tailscaleadapter` | 单个 tailscaled 的 LocalAPI 的精简、有界客户端，带错误分类（[tailscale-upstream.md](tailscale-upstream.md)）。 |
 | `internal/telemetry` | 由计数器计算速率，并保存带序号的曲线环形缓冲；缺口与重置保持可见。 |
 | `internal/localapi` | 经本地 socket 传输、带版本的按行 JSON 协议，会话推送，按对端凭据授权。 |
 | `internal/profiles` | 网络存储：原文文档、元数据（含引擎）、运行意图、冻结的已应用 revision。 |

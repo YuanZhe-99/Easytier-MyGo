@@ -14,6 +14,7 @@ EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier) 的原生桌�
 | [dns.md](dns.md) | MyGo DNS：所有网络的名称、转发、系统 DNS 路由、清理 |
 | [gui.md](gui.md) | 窗口、侧边栏、网络小窗、编辑、设置、首次运行、节点行、文案、图表、托盘、语言 |
 | [easytier-upstream.md](easytier-upstream.md) | EasyTier CLI 契约、发布资产与已验证的怪癖 |
+| [tailscale-upstream.md](tailscale-upstream.md) | Tailscale LocalAPI 契约、许可与已验证的行为 |
 | [platform-notes.md](platform-notes.md) | 各平台的实现与验证情况 |
 | [development.md](development.md) | 环境、命令、开发循环 |
 | [ci-cd.md](ci-cd.md) | 工作流、上游升级流程、发布 |
@@ -27,5 +28,5 @@ EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier) 的原生桌�
 | 组件 | 版本 | 唯一来源 |
 |---|---|---|
 | Go | 1.27.3 | `go.mod` |
-| MyGo | v0.10.0 | `go.mod` |
+| MyGo | v0.11.1 | `go.mod` |
 | EasyTier（内置） | v2.6.4 | `third_party/easytier.json` |
