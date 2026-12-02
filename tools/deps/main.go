@@ -100,6 +100,7 @@ func check(args []string) error {
 	}
 	report("MyGo", curMyGo, latestMyGo)
 	report("EasyTier", m.Bundled, rel.TagName)
+	tailscaleCheck()
 	if outdated && *strict {
 		return errors.New("upstream pins are outdated")
 	}

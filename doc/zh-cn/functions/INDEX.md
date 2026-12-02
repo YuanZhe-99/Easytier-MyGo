@@ -21,11 +21,11 @@
 | `internal/daemon` | 宿主、运行方式判断、API | `Run`, `Options`, `Daemon.reconcile`, `Daemon.stopWorkers`, `Daemon.miniCopy`, `Daemon.checkMini`, `Daemon.binariesFor`, `Daemon.certNames`, `Daemon.handleCert`, `Daemon.dnsFeed`, `Daemon.projectDNS`, `Daemon.handleDNS` |
 | `internal/helper` | 特权助手安装与自更新 | `Install`, `Uninstall`, `Inspect`, `SelfUpdate`, `installBundle`, `replaceSigned`（macOS） |
 | `internal/bundlesig` | 用于助手自更新的签名应用包 | `Sign`, `Read`, `Bundle` |
-| `internal/cores` | EasyTier 内核管理 | `Manager.ReleasesOf`, `Manager.Install`, `Manager.NewestMini`, `Core.Binaries`, `Binaries` |
+| `internal/cores` | EasyTier 与 Tailscale 内核管理 | `Manager.ReleasesOf`, `Manager.Install`, `Manager.NewestMini`, `Core.Binaries`, `Binaries`, `Manager.TailscaleLatest`, `Manager.TailscaleReleaseOf`, `Manager.InstallTailscale`, `VerifyTailscalePackage`, `Manager.TailscaleCores`, `TailscaleCore` |
 | `internal/certmanager` | 私有 CA 与 TLS 证书 | `Manager`, `Manager.Check`, `GenerateCA`, `ParseCA`, `Issue`, `Decide`, `WriteOutputs`, `RunHook`, `Trust`, `InstallTrust`, `Job`, `Approve`, `NeedsApproval` |
 | `internal/fsutil` | 原子写入 | `WriteFileAtomic`, `WriteJSON` |
 | `internal/sdnotify` | systemd 通知、socket 激活 | `FromEnv`, `Listeners` |
 | `internal/version` | 产品版本 | `Version` |
-| `third_party` | 内嵌的 EasyTier 清单 | `EasyTier`, `EasyTierPlatformName` |
-| `tools/deps` | 上游固定版本与内核下载 | `check`, `update`, `fetch` |
+| `third_party` | 内嵌的 EasyTier 与 Tailscale 清单 | `EasyTier`, `EasyTierPlatformName`, `Tailscale`, `TailscaleArch` |
+| `tools/deps` | 上游固定版本与内核下载 | `check`, `tailscaleCheck`, `update`, `fetch` |
 | `tools/checkdocs` | 文档镜像检查 | `main` |

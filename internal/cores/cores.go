@@ -13,6 +13,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -126,6 +127,10 @@ type Manager struct {
 	API, MiniAPI string
 	// GOOS/GOARCH select the asset (default: this machine).
 	GOOS, GOARCH string
+	// TailscalePkgs is Tailscale's distribution server and TailscaleRoots
+	// its trusted root keys (tests; default: third_party/tailscale.json).
+	TailscalePkgs  string
+	TailscaleRoots []ed25519.PublicKey
 }
 
 func (m *Manager) client() *http.Client {
@@ -218,7 +223,7 @@ func (m *Manager) NewestMini() (Core, bool) {
 
 // Remove deletes an installed (non-bundled) core.
 func (m *Manager) Remove(tag string) error {
-	if tag == "" || tag == BundledTag || strings.ContainsAny(tag, `/\`) || tag == "." || tag == ".." {
+	if tag == "" || tag == BundledTag || tag == TailscaleDir || strings.ContainsAny(tag, `/\`) || tag == "." || tag == ".." {
 		return fmt.Errorf("cannot remove core %q", tag)
 	}
 	return os.RemoveAll(filepath.Join(m.Dir, tag))
@@ -400,7 +405,7 @@ func (m *Manager) download(ctx context.Context, r Release) ([]byte, error) {
 // AddCustom copies a custom build (a directory with easytier-core and
 // easytier-cli) under a name.
 func (m *Manager) AddCustom(name, from string) (Core, error) {
-	if name == "" || name == BundledTag || strings.ContainsAny(name, `/\ `) || strings.HasPrefix(name, ".") || strings.HasPrefix(name, MiniPrefix) {
+	if name == "" || name == BundledTag || name == TailscaleDir || strings.ContainsAny(name, `/\ `) || strings.HasPrefix(name, ".") || strings.HasPrefix(name, MiniPrefix) {
 		return Core{}, fmt.Errorf("invalid core name %q", name)
 	}
 	srcCore, srcCLI := Binaries(from)
@@ -421,10 +426,22 @@ func (m *Manager) AddCustom(name, from string) (Core, error) {
 
 // place fills a fresh directory for c and swaps it into <Dir>/<tag>.
 func (m *Manager) place(c Core, fill func(dir string) error) error {
-	if err := os.MkdirAll(m.Dir, 0o755); err != nil {
+	return placeIn(m.Dir, c.Tag, c, func(dir string) error {
+		if err := fill(dir); err != nil {
+			return err
+		}
+		return UnpackUPX(dir, m.UPX)
+	})
+}
+
+// placeIn fills a fresh directory under root, writes meta as its
+// core.json and swaps it into root/name, so a failed install leaves the
+// previous copy as it was.
+func placeIn(root, name string, meta any, fill func(dir string) error) error {
+	if err := os.MkdirAll(root, 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.MkdirTemp(m.Dir, ".install-*")
+	tmp, err := os.MkdirTemp(root, ".install-*")
 	if err != nil {
 		return err
 	}
@@ -435,13 +452,10 @@ func (m *Manager) place(c Core, fill func(dir string) error) error {
 	if err := fill(tmp); err != nil {
 		return err
 	}
-	if err := UnpackUPX(tmp, m.UPX); err != nil {
+	if err := fsutil.WriteJSON(filepath.Join(tmp, "core.json"), meta); err != nil {
 		return err
 	}
-	if err := fsutil.WriteJSON(filepath.Join(tmp, "core.json"), c); err != nil {
-		return err
-	}
-	final := filepath.Join(m.Dir, c.Tag)
+	final := filepath.Join(root, name)
 	if err := os.RemoveAll(final); err != nil {
 		return err
 	}

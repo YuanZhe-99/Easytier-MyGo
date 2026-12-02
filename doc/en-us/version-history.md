@@ -11,8 +11,13 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
 - `internal/tailscaleadapter`: a LocalAPI client for tailscaled, verified against tailscaled
   1.104.7 ([tailscale-upstream.md](tailscale-upstream.md)); Tailscale's BSD notice in
   `resources/NOTICE`.
-- MyGo v0.11.1 / EasyTier v2.6.4 (checked 2026-12-02; MyGo updated, its UI migration had no
-  changes).
+- Tailscale cores in the core manager: install a version from pkgs.tailscale.com, verified by its
+  published SHA-256 and its distribution signature (root keys pinned in
+  `third_party/tailscale.json`); Linux tarball, Windows MSI unpacked with `msiexec /a`; versions
+  kept side by side for rollback. Verified with 1.104.7 on Windows (arm64 MSI) and Linux (arm64
+  tarball). `tools/deps check` reports Tailscale.
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.104.7 (checked 2026-12-02; MyGo updated, its UI
+  migration had no changes).
 
 ## 0.3.7 (2026-12-01)
 

@@ -23,11 +23,11 @@ effects and notes where non-trivial).
 | `internal/daemon` | Host, run-mode decisions, API | `Run`, `Options`, `Daemon.reconcile`, `Daemon.stopWorkers`, `Daemon.miniCopy`, `Daemon.checkMini`, `Daemon.binariesFor`, `Daemon.certNames`, `Daemon.handleCert`, `Daemon.dnsFeed`, `Daemon.projectDNS`, `Daemon.handleDNS` |
 | `internal/helper` | Privileged helper installation and self-update | `Install`, `Uninstall`, `Inspect`, `SelfUpdate`, `installBundle`, `replaceSigned` (macOS) |
 | `internal/bundlesig` | Signed app bundles for helper self-update | `Sign`, `Read`, `Bundle` |
-| `internal/cores` | EasyTier core manager | `Manager.ReleasesOf`, `Manager.Install`, `Manager.NewestMini`, `Core.Binaries`, `Binaries` |
+| `internal/cores` | EasyTier and Tailscale core manager | `Manager.ReleasesOf`, `Manager.Install`, `Manager.NewestMini`, `Core.Binaries`, `Binaries`, `Manager.TailscaleLatest`, `Manager.TailscaleReleaseOf`, `Manager.InstallTailscale`, `VerifyTailscalePackage`, `Manager.TailscaleCores`, `TailscaleCore` |
 | `internal/certmanager` | Private CA and TLS certificates | `Manager`, `Manager.Check`, `GenerateCA`, `ParseCA`, `Issue`, `Decide`, `WriteOutputs`, `RunHook`, `Trust`, `InstallTrust`, `Job`, `Approve`, `NeedsApproval` |
 | `internal/fsutil` | Atomic writes | `WriteFileAtomic`, `WriteJSON` |
 | `internal/sdnotify` | systemd notifications, socket activation | `FromEnv`, `Listeners` |
 | `internal/version` | Product version | `Version` |
-| `third_party` | Embedded EasyTier manifest | `EasyTier`, `EasyTierPlatformName` |
-| `tools/deps` | Upstream pins and core download | `check`, `update`, `fetch` |
+| `third_party` | Embedded EasyTier and Tailscale manifests | `EasyTier`, `EasyTierPlatformName`, `Tailscale`, `TailscaleArch` |
+| `tools/deps` | Upstream pins and core download | `check`, `tailscaleCheck`, `update`, `fetch` |
 | `tools/checkdocs` | Documentation mirror check | `main` |

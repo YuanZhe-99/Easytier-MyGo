@@ -6,7 +6,8 @@
 
 - 引擎模型：每个网络记录自己的引擎（`profiles.Profile.Engine`，已有网络为 EasyTier），worker 通过 `supervisor.Engine` 驱动它，本地 API 报告它（`NetworkStatus.Engine`）。EasyTier 网络的行为不变。
 - `internal/tailscaleadapter`：tailscaled 的 LocalAPI 客户端，已在 tailscaled 1.104.7 上验证（[tailscale-upstream.md](tailscale-upstream.md)）；Tailscale 的 BSD 声明写入 `resources/NOTICE`。
-- MyGo v0.11.1 / EasyTier v2.6.4（2026-12-02 检查；MyGo 已更新，其界面迁移无改动）。
+- 内核管理支持 Tailscale 内核：从 pkgs.tailscale.com 安装某个版本，经官方公布的 SHA-256 与分发签名校验（根密钥固定在 `third_party/tailscale.json`）；Linux 用压缩包，Windows 用 MSI 并以 `msiexec /a` 解包；各版本并存以便回滚。已用 1.104.7 在 Windows（arm64 MSI）与 Linux（arm64 压缩包）上验证。`tools/deps check` 会报告 Tailscale。
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.104.7（2026-12-02 检查；MyGo 已更新，其界面迁移无改动）。
 
 ## 0.3.7（2026-12-01）
 

@@ -45,3 +45,8 @@ The bundled core normally follows stable releases (GitHub's "latest"); when upst
 marked as pre-release on GitHub, an explicit `-easytier <tag>` pin is used (`tools/deps check`
 reports `ahead of latest` without failing `-strict`). Pre-releases are otherwise tried through the
 in-app core manager.
+
+`tools/deps check` also reports Tailscale (`third_party/tailscale.json` → `pinned`) against the
+latest stable release. It is informational and never fails `-strict`: Tailscale is not bundled. A
+newer version is added to `tested` (and becomes `pinned`) after the adapter and engine live checks
+pass with it ([tailscale-upstream.md](tailscale-upstream.md)).

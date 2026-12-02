@@ -22,3 +22,5 @@
 5. 在 [version-history.md](version-history.md) 记录“MyGo vX / EasyTier vY（YYYY-MM-DD 检查）”，没有变化也要记录。
 
 内置内核通常跟随稳定版（GitHub 的 “latest”）；上游迟迟未在 GitHub 取消 `2.7.x` 的预发布标记时，可用 `-easytier <tag>` 显式固定版本（`tools/deps check` 会显示 `ahead of latest`，且不会使 `-strict` 失败）。其余预发布版通过应用内的内核管理试用。
+
+`tools/deps check` 还会把 Tailscale（`third_party/tailscale.json` → `pinned`）与最新稳定版对比。这只是提示，绝不会使 `-strict` 失败：Tailscale 不内置。较新的版本在适配器与引擎的实测通过后加入 `tested`（并成为 `pinned`）（[tailscale-upstream.md](tailscale-upstream.md)）。

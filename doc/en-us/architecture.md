@@ -76,6 +76,15 @@ mini, ignore core switches, start with `-c` alone on mini's fixed port 15888, ar
 `configdoc.Parse` instead of `--check-config`, and run one at a time (`Daemon.checkMini`). The
 original network stays as it was.
 
+Tailscale cores ([tailscale-upstream.md](tailscale-upstream.md)) are never bundled either and live
+apart, in `<state>/cores/tailscale/<version>/` (tailscaled, tailscale, and `wintun.dll` on
+Windows), so EasyTier core lists and switches never see them. The core manager installs a version
+on request from pkgs.tailscale.com (`Manager.InstallTailscale`): the package's published SHA-256
+must match and its distribution signature must chain to the root keys pinned in
+`third_party/tailscale.json`. Linux uses the tarball; Windows the MSI, unpacked with
+`msiexec /a` (extraction only); macOS has no official standalone tailscaled. Installing a version
+keeps the others, so a network can be rolled back to one.
+
 ## Local API
 
 - Transport: a Unix domain socket (named pipe on Windows planned); newline-delimited JSON with a

@@ -50,6 +50,8 @@ Daemon 运行设置中所选的内核：内置内核（默认）、按请求下�
 
 EasyTier mini（[easytier-upstream.md](easytier-upstream.md)）是可选的，从不内置：内核管理从 `EasyTier/easytier-mini` 下载它，连同完整版同 tag 的 `easytier-cli`，两者都经校验，放在 `<state>/cores/mini-<tag>/`。它从不是所选内核。只有作为 mini 副本创建的网络（`profiles.Profile.Mini`、`network.mini-copy`）才在其上运行；这些网络总是使用最新安装的 mini，不受内核切换影响，只用 `-c` 在 mini 固定的 15888 端口启动，用 `configdoc.Parse` 代替 `--check-config` 检查，并且同一时间只运行一个（`Daemon.checkMini`）。原网络保持不变。
 
+Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不内置，并单独存放在 `<state>/cores/tailscale/<version>/`（tailscaled、tailscale，Windows 上还有 `wintun.dll`），因此 EasyTier 的内核列表与切换永远看不到它们。内核管理按请求从 pkgs.tailscale.com 安装某个版本（`Manager.InstallTailscale`）：包的 SHA-256 必须与官方公布的一致，其分发签名必须能追溯到 `third_party/tailscale.json` 中固定的根密钥。Linux 使用压缩包；Windows 使用 MSI，以 `msiexec /a` 解包（仅提取）；macOS 没有官方的独立 tailscaled。安装一个版本时保留其他版本，因此网络可以回滚到其中之一。
+
 ## 本地 API
 
 - 传输：Unix 域 socket（Windows 命名管道在计划中）；按行 JSON，带 `version` 字段。每个连接一个请求，会话（`session.attach`）除外：它保持连接并接收推送（网络状态、新的流量点、新事件），最多每 500 ms 一次。错误带代码（`not-found`、`conflict`、`invalid-config`、`needs-helper` 等）。

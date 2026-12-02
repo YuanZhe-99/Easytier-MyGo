@@ -148,7 +148,9 @@ release). When `go run ./tools/deps check` reports an update, move everything to
 commit, following `doc/en-us/ci-cd.md`: `tools/deps update`, `go tool mygo migrate-ui` (review by
 hand), `tools/deps fetch`, re-captured adapter fixtures, the live adapter test, the full local gate,
 and a `version-history.md` line naming both versions. Record "checked, unchanged" too. Add an
-EasyTier tag to `tested` only after its live checks pass.
+EasyTier tag to `tested` only after its live checks pass. Tailscale is never bundled: its line in
+`tools/deps check` is informational, and a version joins `third_party/tailscale.json` → `tested`
+only after the adapter and engine live checks pass with it.
 
 ## Verification
 

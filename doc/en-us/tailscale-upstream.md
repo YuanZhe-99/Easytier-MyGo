@@ -11,6 +11,24 @@ the notice and `LICENSE.tailscale` sits beside them, and `resources/NOTICE` repe
 binary distributions. The name is used only to say what is supported; no logo; EasyTier MyGo is
 not affiliated with Tailscale Inc.
 
+## Releases and verification
+
+`https://pkgs.tailscale.com/{stable,unstable}/?mode=json` names the newest version of a track
+(stable versions have an even minor number). Every package has `<file>.sha256` and `<file>.sig`.
+The signature is ed25519 over blake2s-256 of the file followed by its length (little-endian
+uint64), made by a signing key from `/distsign.pub`, which is itself signed (`/distsign.pub.sig`)
+by one of the root keys pinned in `third_party/tailscale.json` (copied from tailscale.com
+`clientupdate/distsign/roots`). Older versions stay downloadable under their file names.
+
+| Platform | Package | Taken |
+|---|---|---|
+| Linux | `tailscale_<v>_<arch>.tgz` | `tailscaled`, `tailscale` |
+| Windows | `tailscale-setup-<v>-<arch>.msi` (`x86` for 386) | `tailscaled.exe`, `tailscale.exe`, `wintun.dll` from `msiexec /a`, which needs no administrator rights and installs nothing |
+| macOS | only the GUI app with its system extension | none: no standalone tailscaled is published |
+
+`tools/deps check` reports the pinned and latest stable versions; a newer one is informational
+and goes into `tested` after its live checks pass.
+
 ## LocalAPI contract
 
 Each managed tailscaled has its own socket; the daemon talks to it through

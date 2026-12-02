@@ -6,6 +6,18 @@
 
 Tailscale 的代码与二进制采用 BSD-3-Clause，与 GPL-3.0 兼容。`internal/tailscaleadapter` 不导入 tailscale.com（约 550 个模块），而是复制了少量结构体；这些代码带有版权声明，旁边放有 `LICENSE.tailscale`，`resources/NOTICE` 也为二进制发行版重复了该声明。名称仅用于说明支持的对象；不使用其标志；EasyTier MyGo 与 Tailscale Inc. 无关联。
 
+## 发布与校验
+
+`https://pkgs.tailscale.com/{stable,unstable}/?mode=json` 给出某个通道的最新版本（稳定版的次版本号为偶数）。每个包都有 `<file>.sha256` 与 `<file>.sig`。签名是对文件的 blake2s-256 加上文件长度（小端 uint64）所做的 ed25519 签名，签名密钥来自 `/distsign.pub`，而它本身由 `third_party/tailscale.json` 中固定的某个根密钥签名（`/distsign.pub.sig`；根密钥复制自 tailscale.com 的 `clientupdate/distsign/roots`）。旧版本仍可按文件名下载。
+
+| 平台 | 包 | 提取内容 |
+|---|---|---|
+| Linux | `tailscale_<v>_<arch>.tgz` | `tailscaled`、`tailscale` |
+| Windows | `tailscale-setup-<v>-<arch>.msi`（386 为 `x86`） | 经 `msiexec /a` 得到的 `tailscaled.exe`、`tailscale.exe`、`wintun.dll`；该命令不需要管理员权限，也不安装任何东西 |
+| macOS | 只有带系统扩展的图形应用 | 无：官方不发布独立的 tailscaled |
+
+`tools/deps check` 会报告固定版本与最新稳定版本；较新的版本仅作提示，在实测通过后加入 `tested`。
+
 ## LocalAPI 契约
 
 每个受管的 tailscaled 都有自己的 socket；daemon 通过 `tailscaleadapter.Client` 与之通信：`/localapi/v0/` 下的 HTTP/1.1 与 JSON，主机名 `local-tailscaled.sock`，每个请求一个连接（5 秒），IPN bus 为长连接流。

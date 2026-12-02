@@ -1,0 +1,14 @@
+{
+  "repository": "tailscale/tailscale",
+  "license": "BSD-3-Clause",
+  "pkgs": "https://pkgs.tailscale.com",
+  "pinned": "1.104.7",
+  "tested": [
+    "1.104.7"
+  ],
+  "roots_source": "tailscale.com v1.104.7 clientupdate/distsign/roots (BSD-3-Clause)",
+  "roots": [
+    "-----BEGIN ROOT PUBLIC KEY-----\nPsrabv2YNiEDhPlnLVSMtB5EKACm7zxvKxfvYD4i7X8=\n-----END ROOT PUBLIC KEY-----\n",
+    "-----BEGIN ROOT PUBLIC KEY-----\nZjjKhUHBtLNRSO1dhOTjrXJGJ8lDe1594WM2XDuheVQ=\n-----END ROOT PUBLIC KEY-----\n"
+  ]
+}
