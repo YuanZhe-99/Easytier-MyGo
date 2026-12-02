@@ -15,10 +15,10 @@ effects and notes where non-trivial).
 | `internal/coreadapter` | `easytier-cli` wrapper | `CLI`, `KindOf`, `ErrorKind` |
 | `internal/telemetry` | Rates from counters, curve ring | `Tracker.Observe`, `Ring` |
 | `internal/localapi` | Local API protocol and server | `ProtocolVersion`, `Request`, `ExitNodeStatus`, `Client.Attach`, `Authorizer`, `DNSRequest` |
-| `internal/profiles` | Network store | `Store`, `Profile`, `Store.CreateFor`, `Store.SetExitAutoRoute`, `Store.SetDNSLabel` |
+| `internal/profiles` | Network store | `Store`, `Profile`, `Engine`, `Profile.EngineKind`, `Store.CreateFor`, `Store.SetExitAutoRoute`, `Store.SetDNSLabel` |
 | `internal/exitroute` | OS exit-node route inspection and management | `Manager`, `Manager.Sync`, `Manager.Clear`, `CleanupAll`, `Evaluate`, `NeedsBypass`, `ProbeInternet`, `DefaultBackend` |
 | `internal/dnsmanager` | MyGo DNS: names, resolver, forwarder, system DNS routing | `Registry`, `Registry.Set`, `Resolver.Resolve`, `Forwarder`, `Server`, `Manager`, `Manager.Run`, `System`, `DefaultSystem`, `Label`, `ReverseZones`, `Cleanup` |
-| `internal/supervisor` | Per-network worker | `Worker`, `Config`, `Preflight`, `Worker.args`, `Worker.evaluateExitNode`, `Worker.runPath`, `Worker.Restart`, `coreLog` |
+| `internal/supervisor` | Per-network worker | `Worker`, `Config`, `Engine`, `Round`, `Worker.check`, `easyTier`, `easyTier.Args`, `easyTier.evaluateExitNode`, `Preflight`, `Worker.runPath`, `Worker.Restart`, `coreLog` |
 | `internal/daemon` | Host, run-mode decisions, API | `Run`, `Options`, `Daemon.reconcile`, `Daemon.stopWorkers`, `Daemon.miniCopy`, `Daemon.checkMini`, `Daemon.binariesFor`, `Daemon.certNames`, `Daemon.handleCert`, `Daemon.dnsFeed`, `Daemon.projectDNS`, `Daemon.handleDNS` |
 | `internal/helper` | Privileged helper installation and self-update | `Install`, `Uninstall`, `Inspect`, `SelfUpdate`, `installBundle`, `replaceSigned` (macOS) |
 | `internal/bundlesig` | Signed app bundles for helper self-update | `Sign`, `Read`, `Bundle` |

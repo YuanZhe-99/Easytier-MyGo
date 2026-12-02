@@ -7,7 +7,6 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/coreadapter"
@@ -140,7 +139,7 @@ func TestEvaluateExitNodeStates(t *testing.T) {
 			ExitLease:     l,
 		})
 		w.run = true
-		w.appliedSum = sum
+		w.eng.(*easyTier).applied = sum
 		return w
 	}
 
@@ -155,31 +154,31 @@ func TestEvaluateExitNodeStates(t *testing.T) {
 		ipv6Default: true,
 	}
 	w := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}}, false, true, true, fb, &stubLease{})
-	st, activeIP := w.evaluateExitNode(node, onlinePairs)
+	st, activeIP := w.eng.(*easyTier).evaluateExitNode(node, onlinePairs, true)
 	if st == nil || st.State != localapi.ExitNodeActive || activeIP != "10.144.144.1" || st.ActiveHostname != "home-exit" || st.ActivePublicIP != "203.0.113.5" || !st.SystemRouted || !st.IPv6Bypassed {
 		t.Fatalf("active state mismatch: st=%+v activeIP=%q", st, activeIP)
 	}
-	detail := detailOf(node, onlinePairs, time.Now(), activeIP)
+	detail := detailOf(node, onlinePairs, activeIP)
 	if len(detail.Peers) != 2 || !detail.Peers[1].ExitNode {
 		t.Fatalf("expected PeerInfo.ExitNode set on exit peer: %+v", detail.Peers)
 	}
 
 	// 2. Peer offline.
-	st, _ = w.evaluateExitNode(node, nil)
+	st, _ = w.eng.(*easyTier).evaluateExitNode(node, nil, true)
 	if st.State != localapi.ExitNodePeerOffline {
 		t.Fatalf("expected peer-offline, got %+v", st)
 	}
 
 	// 3. NoTUN.
 	wNoTun := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}, NoTun: true}, false, false, true, fb, &stubLease{})
-	st, _ = wNoTun.evaluateExitNode(node, onlinePairs)
+	st, _ = wNoTun.eng.(*easyTier).evaluateExitNode(node, onlinePairs, true)
 	if st.State != localapi.ExitNodeNoTUN {
 		t.Fatalf("expected no-tun, got %+v", st)
 	}
 
 	// 4. Mini.
 	wMini := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}, EnableExitNode: true}, true, true, true, fb, &stubLease{})
-	st, _ = wMini.evaluateExitNode(node, onlinePairs)
+	st, _ = wMini.eng.(*easyTier).evaluateExitNode(node, onlinePairs, true)
 	if st.State != localapi.ExitNodeMini || st.ActingAsExit {
 		t.Fatalf("expected mini with ActingAsExit=false, got %+v", st)
 	}
@@ -192,14 +191,14 @@ func TestEvaluateExitNodeStates(t *testing.T) {
 		routes:  []exitroute.OSRoute{{Prefix: netip.MustParsePrefix("0.0.0.0/0"), Gateway: netip.MustParseAddr("192.168.1.1"), IfIndex: 2, Metric: 25}},
 	}
 	wNoPriv := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}}, false, false, true, fbNoSplit, &stubLease{})
-	st, _ = wNoPriv.evaluateExitNode(node, onlinePairs)
+	st, _ = wNoPriv.eng.(*easyTier).evaluateExitNode(node, onlinePairs, true)
 	if st.State != localapi.ExitNodeNoRoute {
 		t.Fatalf("expected no-route when unprivileged, got %+v", st)
 	}
 
 	// 6. Conflict when another network owns lease.
 	wConflict := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}}, false, true, true, fbNoSplit, &stubLease{owner: "other"})
-	st, _ = wConflict.evaluateExitNode(node, onlinePairs)
+	st, _ = wConflict.eng.(*easyTier).evaluateExitNode(node, onlinePairs, true)
 	if st.State != localapi.ExitNodeConflict {
 		t.Fatalf("expected conflict, got %+v", st)
 	}
@@ -213,14 +212,14 @@ func TestEvaluateExitNodeStates(t *testing.T) {
 		addErr:  errors.New("permission denied"),
 	}
 	wFail := makeWorker(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}}, false, true, true, fbErr, &stubLease{})
-	st, _ = wFail.evaluateExitNode(node, onlinePairs)
+	st, _ = wFail.eng.(*easyTier).evaluateExitNode(node, onlinePairs, true)
 	if st.State != localapi.ExitNodeRouteFailed || st.Error == "" {
 		t.Fatalf("expected route-failed, got %+v", st)
 	}
 
 	// 8. Acting as exit only (no exit_nodes).
 	wAct := makeWorker(configdoc.Summary{EnableExitNode: true}, false, true, true, fbNoSplit, &stubLease{})
-	st, _ = wAct.evaluateExitNode(node, onlinePairs)
+	st, _ = wAct.eng.(*easyTier).evaluateExitNode(node, onlinePairs, true)
 	if st == nil || !st.ActingAsExit || st.State != localapi.ExitNodeNone {
 		t.Fatalf("expected ActingAsExit with State='', got %+v", st)
 	}

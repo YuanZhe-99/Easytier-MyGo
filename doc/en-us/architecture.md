@@ -23,8 +23,8 @@ paths and lifetime differ.
 | `internal/coreadapter` | Typed, bounded wrapper around `easytier-cli` output with error classification. |
 | `internal/telemetry` | Counter samples to rates and a sequenced ring of curve points; gaps and resets stay visible. |
 | `internal/localapi` | The versioned newline-delimited JSON protocol over a local socket, sessions, peer-credential authorization. |
-| `internal/profiles` | Network store: raw documents, metadata, run intent, frozen applied revisions. |
-| `internal/supervisor` | One worker per network: core process, checks, bounded recovery, apply with rollback, traffic. |
+| `internal/profiles` | Network store: raw documents, metadata (engine included), run intent, frozen applied revisions. |
+| `internal/supervisor` | One worker per network: engine process, checks, bounded recovery, apply with rollback, traffic. The engine-specific parts (EasyTier today) sit behind `supervisor.Engine`. |
 | `internal/daemon` | The host: workers, run-mode decisions, sessions, API handlers. |
 | `internal/helper` | Installing, removing and inspecting the privileged helper (Linux: systemd). |
 | `internal/bundlesig` | Signing and verifying the app bundle the helper updates itself from (Linux, Windows; macOS checks the code signature); verified files are returned as bytes, never re-read. |
@@ -85,7 +85,7 @@ original network stays as it was.
 - `localapi.ProtocolVersion` is checked by both sides. Enums cross the socket as names. Changing a
   field's meaning requires a version bump; added fields and requests do not (0.2.4 added
   `network.mini-copy` and the mini fields within version 2, 0.3.5 the `dns.*` requests,
-  `NetworkStatus.DNSZone`, `PeerInfo.DNSName` and `PeerInfo.IPv6`; an older daemon answers a new
+  `NetworkStatus.DNSZone`, `PeerInfo.DNSName` and `PeerInfo.IPv6`, 0.4.0 `NetworkStatus.Engine`; an older daemon answers a new
   request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.
   Read-only and write tiers protect this application's control entry point.

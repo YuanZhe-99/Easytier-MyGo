@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- 引擎模型：每个网络记录自己的引擎（`profiles.Profile.Engine`，已有网络为 EasyTier），worker 通过 `supervisor.Engine` 驱动它，本地 API 报告它（`NetworkStatus.Engine`）。EasyTier 网络的行为不变。
 - MyGo v0.11.1 / EasyTier v2.6.4（2026-12-02 检查；MyGo 已更新，其界面迁移无改动）。
 
 ## 0.3.7（2026-12-01）

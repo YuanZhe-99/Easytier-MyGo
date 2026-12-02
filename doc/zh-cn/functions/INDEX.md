@@ -13,10 +13,10 @@
 | `internal/coreadapter` | `easytier-cli` 封装 | `CLI`, `KindOf`, `ErrorKind` |
 | `internal/telemetry` | 由计数器计算速率、曲线环形缓冲 | `Tracker.Observe`, `Ring` |
 | `internal/localapi` | 本地 API 协议与服务端 | `ProtocolVersion`, `Request`, `ExitNodeStatus`, `Client.Attach`, `Authorizer`, `DNSRequest` |
-| `internal/profiles` | 网络存储 | `Store`, `Profile`, `Store.CreateFor`, `Store.SetExitAutoRoute`, `Store.SetDNSLabel` |
+| `internal/profiles` | 网络存储 | `Store`, `Profile`, `Engine`, `Profile.EngineKind`, `Store.CreateFor`, `Store.SetExitAutoRoute`, `Store.SetDNSLabel` |
 | `internal/exitroute` | 操作系统出口节点路由巡检与管理 | `Manager`, `Manager.Sync`, `Manager.Clear`, `CleanupAll`, `Evaluate`, `NeedsBypass`, `ProbeInternet`, `DefaultBackend` |
 | `internal/dnsmanager` | MyGo DNS：名称、解析器、转发器、系统 DNS 路由 | `Registry`, `Registry.Set`, `Resolver.Resolve`, `Forwarder`, `Server`, `Manager`, `Manager.Run`, `System`, `DefaultSystem`, `Label`, `ReverseZones`, `Cleanup` |
-| `internal/supervisor` | 每网络 worker | `Worker`, `Config`, `Preflight`, `Worker.args`, `Worker.evaluateExitNode`, `Worker.runPath`, `Worker.Restart`, `coreLog` |
+| `internal/supervisor` | 每网络 worker | `Worker`, `Config`, `Engine`, `Round`, `Worker.check`, `easyTier`, `easyTier.Args`, `easyTier.evaluateExitNode`, `Preflight`, `Worker.runPath`, `Worker.Restart`, `coreLog` |
 | `internal/daemon` | 宿主、运行方式判断、API | `Run`, `Options`, `Daemon.reconcile`, `Daemon.stopWorkers`, `Daemon.miniCopy`, `Daemon.checkMini`, `Daemon.binariesFor`, `Daemon.certNames`, `Daemon.handleCert`, `Daemon.dnsFeed`, `Daemon.projectDNS`, `Daemon.handleDNS` |
 | `internal/helper` | 特权助手安装与自更新 | `Install`, `Uninstall`, `Inspect`, `SelfUpdate`, `installBundle`, `replaceSigned`（macOS） |
 | `internal/bundlesig` | 用于助手自更新的签名应用包 | `Sign`, `Read`, `Bundle` |

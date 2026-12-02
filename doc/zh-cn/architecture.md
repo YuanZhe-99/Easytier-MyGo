@@ -20,8 +20,8 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/coreadapter` | 对 `easytier-cli` 输出的类型化、有界封装与错误分类。 |
 | `internal/telemetry` | 由计数器计算速率，并保存带序号的曲线环形缓冲；缺口与重置保持可见。 |
 | `internal/localapi` | 经本地 socket 传输、带版本的按行 JSON 协议，会话推送，按对端凭据授权。 |
-| `internal/profiles` | 网络存储：原文文档、元数据、运行意图、冻结的已应用 revision。 |
-| `internal/supervisor` | 每个网络一个 worker：内核进程、检查、有限恢复、带回滚的应用、流量。 |
+| `internal/profiles` | 网络存储：原文文档、元数据（含引擎）、运行意图、冻结的已应用 revision。 |
+| `internal/supervisor` | 每个网络一个 worker：引擎进程、检查、有限恢复、带回滚的应用、流量。引擎相关部分（目前是 EasyTier）位于 `supervisor.Engine` 之后。 |
 | `internal/daemon` | 宿主：worker、运行方式判断、会话、API 处理。 |
 | `internal/helper` | 安装、卸载与检查特权助手（Linux：systemd）。 |
 | `internal/bundlesig` | 签名并校验助手用来自更新的应用包（Linux、Windows；macOS 校验代码签名）；校验过的文件以字节返回，绝不重新读取。 |
@@ -52,7 +52,7 @@ EasyTier mini（[easytier-upstream.md](easytier-upstream.md)）是可选的，�
 ## 本地 API
 
 - 传输：Unix 域 socket（Windows 命名管道在计划中）；按行 JSON，带 `version` 字段。每个连接一个请求，会话（`session.attach`）除外：它保持连接并接收推送（网络状态、新的流量点、新事件），最多每 500 ms 一次。错误带代码（`not-found`、`conflict`、`invalid-config`、`needs-helper` 等）。
-- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`；旧 daemon 会以 “unknown request” 回应新请求）。
+- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine`；旧 daemon 会以 “unknown request” 回应新请求）。
 - 授权来自操作系统提供的对端凭据，绝不来自请求内容。只读与写入两级保护的是本应用的控制入口。
 - 内核自己的 `--rpc-portal`（回环 TCP）是另一个入口，本机用户都能访问；本应用不声称将其关闭。
 

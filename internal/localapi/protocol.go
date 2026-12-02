@@ -248,10 +248,13 @@ const (
 
 // NetworkStatus is one network's summary.
 type NetworkStatus struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Run   bool   `json:"run"`
-	State State  `json:"state"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Engine is the network's engine ("easytier", mini included, or
+	// "tailscale"); empty from a daemon older than 0.4.0 means easytier.
+	Engine string `json:"engine,omitempty"`
+	Run    bool   `json:"run"`
+	State  State  `json:"state"`
 
 	Level     health.Level         `json:"level"`
 	Cause     health.Cause         `json:"cause"`

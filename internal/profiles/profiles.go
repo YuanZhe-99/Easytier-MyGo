@@ -30,10 +30,24 @@ import (
 // ErrNotFound reports an unknown network ID.
 var ErrNotFound = errors.New("network not found")
 
+// Engine names the network engine a profile runs on.
+type Engine string
+
+const (
+	// EngineEasyTier runs easytier-core (or EasyTier mini, see Mini). An
+	// entry without an engine, written before 0.4.0, is EasyTier.
+	EngineEasyTier Engine = "easytier"
+	// EngineTailscale runs a tailscaled of the network's own.
+	EngineTailscale Engine = "tailscale"
+)
+
 // Profile is one network's metadata.
 type Profile struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Engine is the network's engine; empty reads as EngineEasyTier (see
+	// EngineKind). It is set when the network is created and never changes.
+	Engine Engine `json:"engine,omitempty"`
 	// Run is the user's intent: connected (true) or disconnected.
 	Run bool `json:"run"`
 	// Applied is the revision the core runs (or last ran) with; Previous is
@@ -53,6 +67,15 @@ type Profile struct {
 	// names are <host>.<label>.mygo.internal). Empty: the label follows
 	// the network's name.
 	DNSLabel string `json:"dns_label,omitempty"`
+}
+
+// EngineKind is the profile's engine, EngineEasyTier for entries written
+// before engines existed.
+func (p Profile) EngineKind() Engine {
+	if p.Engine == "" {
+		return EngineEasyTier
+	}
+	return p.Engine
 }
 
 type metaFile struct {
