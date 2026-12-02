@@ -93,4 +93,6 @@ type Facts struct {
 	PeerCount                                   int
 	// Exit is the exit-node state (nil when none is configured or used).
 	Exit *localapi.ExitNodeStatus
+	// Tailscale is a Tailscale network's account (nil for EasyTier).
+	Tailscale *localapi.TailscaleAccount
 }

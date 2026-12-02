@@ -240,6 +240,22 @@ func (i Identity) Import(data []byte, now time.Time) error {
 	return err
 }
 
+// ClearBackups deletes the backups after the node signed out: they hold a
+// node the control server no longer accepts, and restoring one must never
+// look like a working identity.
+func (i Identity) ClearBackups() error {
+	names, err := i.backups()
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		if err := os.Remove(filepath.Join(i.backupDir(), n)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Remove deletes the identity, its backups and any damaged copies. Only
 // deleting the network (or a purge) calls it.
 func (i Identity) Remove() error { return os.RemoveAll(i.Root) }

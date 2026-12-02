@@ -13,5 +13,15 @@ never signed in. The machine's hostname is replaced by `fixture-host`.
 | `dns-query.json` | `GET dns-query?name=example.com&type=A` before sign-in |
 | `watch-initial.jsonl` | `GET watch-ipn-bus` with initial state, prefs, health and status |
 
-Signed-in fixtures (peers, tailnet, DNS config) are captured in PLAN.md M2.5, after the maintainer
-signs in.
+Signed-in fixtures: captured on 2026-12-02 from the same tailscaled run by the daemon (userspace,
+shields up), signed in to the maintainer's tailnet (16 peers, 10 online), then passed through a sanitizer
+that keeps only the backend state, OS names, DERP regions, the version and Tailscale's public
+capability names. Everything else is a placeholder: names (`host-N`, `userN@example.com`,
+`example.ts.net`), Tailscale addresses (`100.64.0.N`, `fd7a:115c:a1e0::N`), other addresses
+(192.0.2.0/24, 198.51.100.0/24, 2001:db8::/32), keys, IDs and times. The sanitizer refuses its
+output if any replaced original is still in it.
+
+| File | Request |
+|---|---|
+| `status-signedin.json` | `GET status` (with peers) |
+| `dns-config-signedin.json` | `GET dns-config` (MagicDNS on, no custom resolvers) |

@@ -188,6 +188,40 @@ func TestTailscaleEnforcesPrefs(t *testing.T) {
 	}
 }
 
+// A custom control server is set only while the node is signed out; a
+// signed-in node keeps its server and reports the pending change.
+func TestTailscaleControlServer(t *testing.T) {
+	f := &fakeTailscaled{status: ts.Status{BackendState: ts.StateNeedsLogin}}
+	e := newTestTailscale(t, f.serve(t))
+	e.settings.ControlURL = "https://hs.example"
+	ctx := context.Background()
+	r := e.Observe(ctx, false)
+	e.Finish(&r, true, true)
+	if len(f.patches) != 1 || !f.patches[0].ControlURLSet || f.patches[0].ControlURL != "https://hs.example" {
+		t.Fatalf("signed out: %+v", f.patches)
+	}
+	if a := r.Facts.Tailscale; a == nil || a.State != "NeedsLogin" || a.LoginName != "" || a.ControlChanged {
+		t.Fatalf("account while signed out: %+v", a)
+	}
+
+	g := &fakeTailscaled{status: running(true)}
+	g.status.CurrentTailnet = &ts.TailnetStatus{Name: "example.org"}
+	g.status.Self.UserID, g.status.Self.DNSName = 9, "nas.tail1234.ts.net."
+	g.status.User = map[int64]ts.UserProfile{9: {LoginName: "someone@example.org"}}
+	e2 := newTestTailscale(t, g.serve(t))
+	e2.settings.ControlURL = "https://hs.example"
+	r = e2.Observe(ctx, false)
+	e2.Finish(&r, true, true)
+	if len(g.patches) != 1 || g.patches[0].ControlURLSet {
+		t.Fatalf("signed in: the control server must not change: %+v", g.patches)
+	}
+	a := r.Facts.Tailscale
+	if a == nil || a.Tailnet != "example.org" || a.LoginName != "someone@example.org" || a.NodeName != "nas.tail1234.ts.net" ||
+		!a.ControlChanged || a.ControlHost != "" {
+		t.Fatalf("account: %+v", a)
+	}
+}
+
 // The identity is backed up the first time a node key runs and again
 // after it changes.
 func TestTailscaleBacksUpIdentity(t *testing.T) {

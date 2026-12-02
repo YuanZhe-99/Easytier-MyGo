@@ -37,6 +37,16 @@ Tailscale 的代码与二进制采用 BSD-3-Clause，与 GPL-3.0 兼容。`inter
 
 机密：auth key 只进入 `start` 请求，绝不进入错误信息；消息都经过 `Redact`（`tskey-…`、`privkey:…`、`nlpriv:…`）。登录 URL 绝不写入日志。偏好中的密钥材料（`"Config"`）不会被解码。
 
+## 登录
+
+`Client.SignIn` 按 `tailscale up` 的方式进行：
+
+1. 没有 auth key 且没有 `Force` 时，待处理的登录 URL（`status` → `AuthURL`）原样返回，正在运行的节点视为已完成，等待批准的节点如实报告；不会重启任何东西，因此再次请求绝不会替换别人正在打开的 URL。
+2. 否则先订阅 IPN bus，设置 `WantRunning` 与控制服务器（`PATCH prefs`），调用 `start`（有 auth key 时带上），没有 key 时再调用 `login-interactive`。
+3. 等待（20 秒）以下最先出现的一项：登录 URL（`BrowseToURL`）、`Running`、`NeedsMachineAuth`（需要管理员批准设备）或错误（`ErrMessage`，去掉 key）。对正在运行的节点强制登录时，等待新的 URL。
+
+拒绝 OAuth 客户端密钥（`tskey-client-…`）：把它换成 auth key 需要 Tailscale 的 API，只有其 CLI 会这样做。登出（`logout`）同时会取消待处理的登录。daemon 以 `tailscale.login` 与 `tailscale.logout`（写入级）提供这些操作；URL 和 key 只出现在该请求及其应答中，绝不进入状态、日志或事件。
+
 ## 运行 tailscaled
 
 Tailscale 引擎（`supervisor.NewTailscale`）以如下参数启动每个网络的 tailscaled：
@@ -76,3 +86,11 @@ tailscaled 1.104.7，linux-arm64 官方压缩包，用户态模式，从未登�
 - 用 Tailscale 自己的 CLI 经网络的 socket 或管道读回的首选项与文档及受管值一致；新的主机名和路由随 revision 生效。没有 `ForceDaemon` 时，Windows 在下一次连接上又显示 Tailscale 的默认值；有了它，修改会保留。
 - `kill -9` 后 worker 会重启 tailscaled；状态文件损坏且没有备份时阻止启动、文件保持原样；有备份时会恢复，损坏的文件被移到一旁。
 - 停止后不留下 tailscaled；删除网络会删除其身份目录。
+
+登录（WSL Debian 13 arm64，2026-12-02，维护者的 tailnet，用户态模式，开启 shields up；夹具 `status-signedin.json` 与 `dns-config-signedin.json`，已脱敏）：
+
+- `tailscale.login` 返回一个 `login.tailscale.com/a/…` URL；再次请求返回同一个 URL。应用新 revision 会重启 tailscaled，之后会生成新的 URL。
+- 维护者登录后：已连接，16 个对端中 10 个在线，经 DERP 中继；状态中带有账户信息（登录名、tailnet、节点名、密钥到期时间），并立即写入一份身份备份（`signed-in`）。
+- 对已登录节点应用新的主机名会重启它：地址不变，无需重新登录，也没有新备份（节点密钥未变），其 MagicDNS 名称随新主机名改变。
+- 强制登录在节点继续运行的同时返回新的 URL；登出后节点处于 `NeedsLogin`，备份被删除，状态文件保留。
+- 从外部关闭的 MagicDNS（实机适配器测试所致）在下一次首选项检查时被重新打开。

@@ -170,6 +170,8 @@ var writeRequests = map[RequestType]bool{
 	RequestExitNodeTest:  true,
 	RequestNetworkCore:   true,
 	RequestIdentity:      true, // returns the node's private keys
+	RequestTSLogin:       true, // carries an auth key, returns a sign-in URL
+	RequestTSLogout:      true,
 	RequestSettingsSet:   true,
 	RequestSessionAttach: true, // a session can stop networks when it ends
 	RequestSessionWatch:  true,

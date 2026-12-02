@@ -45,6 +45,13 @@ func TestTailscaleNetwork(t *testing.T) {
 	if _, err := h.client.Do(ctx, localapi.Request{Type: localapi.RequestApply, Network: id}); localapi.CodeOf(err) != localapi.CodeInvalidConfig {
 		t.Fatalf("apply of an EasyTier key: %v", err)
 	}
+	// Signing in needs a running tailscaled.
+	if _, err := h.client.Do(ctx, localapi.Request{Type: localapi.RequestTSLogin, Network: id}); localapi.CodeOf(err) != localapi.CodeBusy {
+		t.Fatalf("sign-in of a stopped network: %v", err)
+	}
+	if _, err := h.client.Do(ctx, localapi.Request{Type: localapi.RequestTSLogout, Network: id}); localapi.CodeOf(err) != localapi.CodeBusy {
+		t.Fatalf("sign-out of a stopped network: %v", err)
+	}
 	if _, err := h.client.Do(ctx, localapi.Request{Type: localapi.RequestMiniCopy, Network: id}); err == nil {
 		t.Fatal("a Tailscale network has no mini copy")
 	}

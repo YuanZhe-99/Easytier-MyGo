@@ -34,6 +34,10 @@ func TestParseRefuses(t *testing.T) {
 		{`hostname = "a` + strings.Repeat("b", 63) + `"`, "hostname"},
 		{`exit_node = "x"`, "exit_node"},
 		{`network_secret = "x"`, "network_secret"},
+		{`control_url = "http://headscale.example.com"`, "control_url"},
+		{`control_url = "https://user:pw@hs.example"`, "control_url"},
+		{`control_url = "ftp://hs.example"`, "control_url"},
+		{`control_url = "hs.example"`, "control_url"},
 	}
 	for _, tc := range cases {
 		_, err := Parse(tc.doc)
@@ -48,6 +52,48 @@ func TestParseRefuses(t *testing.T) {
 	}
 	if _, err := Parse("mode = "); err == nil || !configdoc.IsInvalid(err) {
 		t.Errorf("broken TOML: %v", err)
+	}
+}
+
+// A custom control server must be HTTPS (plain HTTP only on this
+// computer); Tailscale's own names mean the default.
+func TestControlURL(t *testing.T) {
+	for in, want := range map[string]string{
+		`""`:                                    "",
+		`"https://login.tailscale.com/"`:        "",
+		`"https://controlplane.tailscale.com"`:  "",
+		`"https://hs.example.com/"`:             "https://hs.example.com",
+		`"https://hs.example.com:8443/control"`: "https://hs.example.com:8443/control",
+		`"http://127.0.0.1:8080"`:               "http://127.0.0.1:8080",
+		`"http://localhost:8080"`:               "http://localhost:8080",
+	} {
+		s, err := Parse("control_url = " + in)
+		if err != nil || s.ControlURL != want {
+			t.Errorf("%s: %q, %v", in, s.ControlURL, err)
+		}
+	}
+	if !SameControl("", "https://login.tailscale.com") || SameControl("", "https://hs.example") ||
+		ControlHost("https://hs.example:8443/x") != "hs.example:8443" || ControlHost("") != "" {
+		t.Fatal("control URL comparison")
+	}
+}
+
+// Renaming rewrites only the hostname value, adds the key when missing,
+// and refuses a name tailscaled would not take.
+func TestSetHostname(t *testing.T) {
+	out, err := SetHostname(Template(), "nas-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Replace(Template(), `hostname = ""`, `hostname = "nas-2"`, 1); out != want {
+		t.Fatalf("only the value may change:\n%s", out)
+	}
+	out, err = SetHostname("mode = \"userspace\" # keep\n", "laptop")
+	if s, _ := Parse(out); err != nil || s.Hostname != "laptop" || !strings.Contains(out, "# keep") {
+		t.Fatalf("added key: %q, %v", out, err)
+	}
+	if _, err := SetHostname(Template(), strings.Repeat("x", 64)); !configdoc.IsInvalid(err) {
+		t.Fatalf("too long: %v", err)
 	}
 }
 

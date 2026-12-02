@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -194,6 +195,75 @@ func (d *Daemon) exportIdentity(id string) localapi.Response {
 		return failOf(err)
 	}
 	return localapi.Response{OK: true, Identity: data}
+}
+
+// runningTailscale finds a Tailscale network whose tailscaled runs now and
+// the document of the revision it runs.
+func (d *Daemon) runningTailscale(id string) (*ts.Client, tsdoc.Settings, *localapi.Response) {
+	e, p, fail := d.lookup(id)
+	if fail != nil {
+		return nil, tsdoc.Settings{}, fail
+	}
+	if p.EngineKind() != profiles.EngineTailscale {
+		r := localapi.Fail("", "only a Tailscale network signs in")
+		return nil, tsdoc.Settings{}, &r
+	}
+	st := e.w.Status()
+	if !st.Run || st.State == localapi.StateStopped || st.Lifecycle != health.LifecycleRunning {
+		r := localapi.Fail(localapi.CodeBusy, "connect the network first; it signs in once its Tailscale is running")
+		return nil, tsdoc.Settings{}, &r
+	}
+	text := ""
+	if path, ok := d.store.FrozenPath(id, st.Applied); ok && st.Applied != "" {
+		if b, err := os.ReadFile(path); err == nil {
+			text = string(b)
+		}
+	}
+	if text == "" {
+		text, _, _ = d.store.Config(id)
+	}
+	s, _ := tsdoc.Parse(text)
+	return &ts.Client{Socket: d.tsSocket(id)}, s, nil
+}
+
+// tailscaleLogin signs a running Tailscale network in: with an auth key,
+// or by returning a sign-in URL for the person to open (see
+// ts.Client.SignIn). The URL and the key travel only in this request and
+// its answer, never into a status, a log or an event.
+func (d *Daemon) tailscaleLogin(ctx context.Context, req localapi.Request) localapi.Response {
+	c, s, fail := d.runningTailscale(req.Network)
+	if fail != nil {
+		return *fail
+	}
+	var lr localapi.LoginRequest
+	if req.Login != nil {
+		lr = *req.Login
+	}
+	res, err := c.SignIn(ctx, ts.SignInOptions{AuthKey: lr.AuthKey, ControlURL: s.ControlURL, Force: lr.Force})
+	if err != nil {
+		return failOf(err)
+	}
+	d.notify()
+	return localapi.Response{OK: true, Login: &localapi.LoginResult{State: string(res.State), AuthURL: res.AuthURL,
+		NeedsApproval: res.NeedsApproval, Done: res.Done}}
+}
+
+// tailscaleLogout signs a running Tailscale network out (or cancels a
+// pending sign-in) and deletes its identity backups, which now hold a node
+// the control server no longer accepts.
+func (d *Daemon) tailscaleLogout(ctx context.Context, id string) localapi.Response {
+	c, _, fail := d.runningTailscale(id)
+	if fail != nil {
+		return *fail
+	}
+	if err := c.Logout(ctx); err != nil {
+		return failOf(err)
+	}
+	if err := d.identity(id).ClearBackups(); err != nil {
+		d.opts.Logf("network %s: clear identity backups: %v", id, err)
+	}
+	d.notify()
+	return localapi.Response{OK: true, Networks: d.statuses()}
 }
 
 // tailscaleCoreList reports the installed Tailscale cores.

@@ -629,6 +629,7 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 	if r != nil && r.Answered {
 		f := r.Facts
 		s.Hostname, s.VirtualIPv4, s.CoreVersion, s.NATType, s.PeerCount = f.Hostname, f.VirtualIPv4, f.CoreVersion, f.NATType, f.PeerCount
+		s.Tailscale = f.Tailscale
 		w.snapshot.detail = r.Detail
 		w.snapshot.detail.SampledAt = now
 	}
@@ -641,7 +642,7 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 		}
 		s.Level, s.Cause, s.Reason = health.LevelUnknown, health.CauseNone, ""
 		s.VirtualIPv4, s.PeerCount, s.RxRate, s.TxRate = "", 0, 0, 0
-		s.ExitNode = nil
+		s.ExitNode, s.Tailscale = nil, nil
 		w.snapshot.detail = localapi.NetworkDetail{}
 	}
 	if last, ok := w.ring.Last(); ok {

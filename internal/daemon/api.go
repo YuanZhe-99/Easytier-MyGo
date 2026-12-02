@@ -165,6 +165,10 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		return localapi.Response{OK: true, Networks: d.statuses()}
 	case localapi.RequestIdentity:
 		return d.exportIdentity(req.Network)
+	case localapi.RequestTSLogin:
+		return d.tailscaleLogin(ctx, req)
+	case localapi.RequestTSLogout:
+		return d.tailscaleLogout(ctx, req.Network)
 	case localapi.RequestCores, localapi.RequestReleases, localapi.RequestCoreInstall, localapi.RequestCoreRemove:
 		if req.Engine == string(profiles.EngineTailscale) {
 			return d.handleTailscaleCores(ctx, req)

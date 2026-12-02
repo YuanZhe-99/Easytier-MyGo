@@ -86,6 +86,9 @@ and Latin words only where it helps readability.
 | unattended mode (`ForceDaemon`) | 无人值守模式（`ForceDaemon`） |
 | pin (a core version) | 固定（核心版本） |
 | tailnet | tailnet（Tailscale 网络） |
+| sign out | 登出 |
+| re-authenticate | 重新认证 |
+| control server | 控制服务器 |
 
 ## 6. Review checklist
 

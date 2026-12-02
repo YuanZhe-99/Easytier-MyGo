@@ -69,6 +69,8 @@ type tailscale struct {
 	prefsAt  time.Time
 	// backedKey is the node key of the newest identity backup.
 	backedKey string
+	// control is the control URL in tailscaled's preferences, as last read.
+	control string
 }
 
 // tsRound is one round's status, kept for Finish.
@@ -364,11 +366,17 @@ func (e *tailscale) enforce(ctx context.Context, st *ts.Status, core *health.Obs
 		e.logf("network %s: read preferences: %v", e.id, err)
 		return
 	}
+	e.control = have.ControlURL
 	want := tsdoc.Prefs(e.settings)
 	if stopped && !have.LoggedOut {
 		want.WantRunning, want.WantRunningSet = true, true
 	}
-	if !tsdoc.Holds(*have, want) || want.WantRunningSet {
+	// The control server changes only while the node is signed out; a
+	// signed-in node keeps its server until the next sign-in.
+	if signedOut(st.BackendState) && !tsdoc.SameControl(have.ControlURL, e.settings.ControlURL) {
+		want.ControlURL, want.ControlURLSet = e.settings.ControlURL, true
+	}
+	if !tsdoc.Holds(*have, want) || want.WantRunningSet || want.ControlURLSet {
 		if _, err := e.client.EditPrefs(ctx, &want); err != nil {
 			if ts.KindOf(err) == ts.ErrRejected {
 				core.Level, core.Cause, core.Reason = health.LevelFailed, health.CauseLocalFault, "prefs-rejected"
@@ -379,8 +387,34 @@ func (e *tailscale) enforce(ctx context.Context, st *ts.Status, core *health.Obs
 			e.logf("network %s: set preferences: %v", e.id, err)
 			return
 		}
+		if want.ControlURLSet {
+			e.control = want.ControlURL
+		}
 	}
 	e.prefsDue, e.prefsAt = false, now
+}
+
+// signedOut reports a backend with no signed-in node.
+func signedOut(s ts.BackendState) bool {
+	return s == ts.StateNeedsLogin || s == ts.StateNoState || s == ""
+}
+
+// account is the network's account from a status (no sign-in URL).
+func (e *tailscale) account(st *ts.Status) *localapi.TailscaleAccount {
+	a := &localapi.TailscaleAccount{State: string(st.BackendState), ControlHost: tsdoc.ControlHost(e.control)}
+	a.ControlChanged = !signedOut(st.BackendState) && !tsdoc.SameControl(e.control, e.settings.ControlURL)
+	if st.CurrentTailnet != nil {
+		a.Tailnet = st.CurrentTailnet.Name
+	}
+	if self := st.Self; self != nil && !signedOut(st.BackendState) {
+		if u, ok := st.User[self.UserID]; ok {
+			a.LoginName, a.DisplayName = u.LoginName, u.DisplayName
+		}
+		a.NodeName = strings.TrimSuffix(self.DNSName, ".")
+		a.KeyExpiry = self.KeyExpiry
+		a.Expired = self.Expired || self.KeyExpiry != nil && self.KeyExpiry.Before(e.now())
+	}
+	return a
 }
 
 // backupIfNew backs the identity up the first time a node key is seen
@@ -411,7 +445,7 @@ func (e *tailscale) Finish(r *Round, run, _ bool) {
 		return
 	}
 	st := d.st
-	r.Facts = Facts{CoreVersion: st.Version, PeerCount: onlinePeers(st)}
+	r.Facts = Facts{CoreVersion: st.Version, PeerCount: onlinePeers(st), Tailscale: e.account(st)}
 	if st.Self != nil {
 		r.Facts.Hostname = st.Self.HostName
 	}

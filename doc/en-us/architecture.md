@@ -105,8 +105,9 @@ EasyTier's.
   `network.mini-copy` and the mini fields within version 2, 0.3.5 the `dns.*` requests,
   `NetworkStatus.DNSZone`, `PeerInfo.DNSName` and `PeerInfo.IPv6`, 0.4.0 `NetworkStatus.Engine`
   and `CorePin`, `PeerInfo.Offline` and `OS`, `Request.Engine` (Tailscale networks and cores)
-  and `Request.Identity`, the `network.core` and `network.identity` requests; an older daemon
-  answers a new request with "unknown request").
+  and `Request.Identity`, the `network.core` and `network.identity` requests, `tailscale.login`
+  (`Request.Login`, `Response.Login`), `tailscale.logout` and `NetworkStatus.Tailscale`; an
+  older daemon answers a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.
   Read-only and write tiers protect this application's control entry point.
 - The core's own `--rpc-portal` (TCP on loopback) is a separate entry point reachable by local

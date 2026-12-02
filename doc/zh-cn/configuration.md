@@ -29,15 +29,16 @@ Tailscale 网络（引擎为 `tailscale` 的 `network.create`，或 `easytier-my
 | 键 | 默认值 | 含义 |
 |---|---|---|
 | `mode` | `"userspace"` | `"userspace"`：无需管理员权限，程序经代理访问 tailnet。`"tun"`：给整台电脑一个网络设备；仅特权助手可用，每台电脑一个这样的网络（[run-modes.md](run-modes.md)）。 |
-| `hostname` | `""` | 节点在 tailnet 中的名称（`""`：电脑名）；最多 63 字节。 |
+| `hostname` | `""` | 节点在 tailnet 中的名称（`""`：电脑名）；最多 63 字节。`easytier-mygo-ctl tailscale hostname` 可设置它（只改写这一个值，`tsdoc.SetHostname`）并应用；MagicDNS 名称随之改变，除非设备已在 Tailscale 管理后台中改过名。 |
 | `port` | `0` | 直连所用的 UDP 端口（`0`：每次启动时选一个空闲端口）。 |
 | `socks5`、`http_proxy` | `""` | 供程序使用的代理监听地址；仅用户态模式、仅回环地址，两者不能相同。 |
 | `accept_routes` | `false` | 使用其他节点共享的子网路由。 |
 | `advertise_routes` | `[]` | 本节点共享的网络；不能带主机位，不能是 `/0`。 |
 | `advertise_exit_node` | `false` | 把本节点提供为出口节点（加入 `0.0.0.0/0` 和 `::/0`）。 |
 | `shields_up` | `false` | 拒绝所有入站连接。 |
+| `control_url` | `""` | 高级：自己的控制服务器，例如 Headscale（PLAN.md D9）。只能用 HTTPS（纯 HTTP 仅限本机），不能含用户名、密码或查询参数；Tailscale 自己的地址视为 `""`。只在节点未登录时设置；已登录的节点保留原服务器，并在下次登录前报告 `control_changed`。 |
 
-daemon 在每次启动后、每分钟一次、以及后端被外部停止时，把这些作为 tailscaled 首选项强制执行（`tsdoc.Prefs`），同时强制执行受管的几项：仅在用户态模式下由 tailscaled 内部应答 MagicDNS（`CorpDNS`）、关闭 Tailscale 自带的更新器、打开无人值守模式（`ForceDaemon`）。tailscaled 拒绝的首选项会把内核标记为失败，因此新 revision 会回滚。登录、出口节点和 DNS 来源都不是文档设置。
+daemon 在每次启动后、每分钟一次、以及后端被外部停止时，把这些作为 tailscaled 首选项强制执行（`tsdoc.Prefs`），同时强制执行受管的几项：仅在用户态模式下由 tailscaled 内部应答 MagicDNS（`CorpDNS`）、关闭 Tailscale 自带的更新器、打开无人值守模式（`ForceDaemon`）。tailscaled 拒绝的首选项会把内核标记为失败，因此新 revision 会回滚。登录、出口节点和 DNS 来源都不是文档设置：登录通过 `tailscale.login`（登录 URL 或 auth key）和 `tailscale.logout` 完成，账户（状态、登录名、tailnet、节点名、密钥到期时间、控制服务器）在 `NetworkStatus.Tailscale` 中报告。
 
 ## 保存与应用
 
@@ -49,4 +50,4 @@ daemon 在每次启动后、每分钟一次、以及后端被外部停止时，�
 
 `network_secret` 与安全模式私钥在表单中遮蔽显示，从不写入日志、API 快照或诊断包，也不会持久化到用户文档、其冻结副本和内核启动所用的副本以外的地方（均为状态目录中的 0600 文件）。
 
-Tailscale 文档不含密钥。网络的身份（`tailscaled.state`）位于 `<state>/identities/<id>/`（0700；文件 0600），最多保留五个备份，分别在登录后、密钥变化后和更换内核前生成。缺失、为空或损坏的文件会在 tailscaled 启动前从最新的完好备份恢复，因为空文件会让 tailscaled 创建一个新节点；损坏且没有完好备份时阻止启动，文件保持原样。只有删除网络才会删除身份。
+Tailscale 文档不含密钥。网络的身份（`tailscaled.state`）位于 `<state>/identities/<id>/`（0700；文件 0600），最多保留五个备份，分别在登录后、密钥变化后和更换内核前生成。缺失、为空或损坏的文件会在 tailscaled 启动前从最新的完好备份恢复，因为空文件会让 tailscaled 创建一个新节点；损坏且没有完好备份时阻止启动，文件保持原样。只有删除网络才会删除身份；登出会删除其备份，因为那时备份里的节点已不被控制服务器接受。auth key 只用于一次登录，从不保存、写入日志或放进错误信息。

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 	"unicode"
@@ -50,6 +51,9 @@ type Settings struct {
 	AdvertiseRoutes   []netip.Prefix
 	AdvertiseExitNode bool
 	ShieldsUp         bool
+	// ControlURL is a custom control server such as Headscale ("":
+	// Tailscale's own); it takes effect at the next sign-in (PLAN.md D9).
+	ControlURL string
 }
 
 // raw mirrors the document; pointers tell a missing key from a zero value.
@@ -63,6 +67,7 @@ type raw struct {
 	AdvertiseRoutes   []string `toml:"advertise_routes"`
 	AdvertiseExitNode bool     `toml:"advertise_exit_node"`
 	ShieldsUp         bool     `toml:"shields_up"`
+	ControlURL        string   `toml:"control_url"`
 }
 
 // Parse validates a Tailscale document.
@@ -121,7 +126,78 @@ func Parse(text string) (Settings, error) {
 			s.AdvertiseRoutes = append(s.AdvertiseRoutes, p)
 		}
 	}
+	if s.ControlURL, err = controlURL(r.ControlURL); err != nil {
+		return Settings{}, invalid("control_url", err.Error())
+	}
 	return s, nil
+}
+
+// controlURL validates a custom control server: HTTPS (plain HTTP only on
+// this computer), no user name or password in it, no query. Tailscale's
+// own server names normalize to "".
+func controlURL(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || u.Opaque != "" {
+		return "", errors.New(`must be a URL such as "https://headscale.example.com"`)
+	}
+	switch {
+	case u.User != nil:
+		return "", errors.New("must not contain a user name or password")
+	case u.RawQuery != "" || u.Fragment != "":
+		return "", errors.New("must not have a query or fragment")
+	case u.Scheme == "https":
+	case u.Scheme == "http" && isLoopbackHost(u.Hostname()):
+	case u.Scheme == "http":
+		return "", errors.New("must use https (http only for a server on this computer)")
+	default:
+		return "", errors.New("must start with https://")
+	}
+	out := strings.TrimRight(u.String(), "/")
+	if IsDefaultControl(out) {
+		return "", nil
+	}
+	return out, nil
+}
+
+func isLoopbackHost(h string) bool {
+	if h == "localhost" {
+		return true
+	}
+	a, err := netip.ParseAddr(h)
+	return err == nil && a.IsLoopback()
+}
+
+// defaultControls are Tailscale's own control server names.
+var defaultControls = []string{"https://controlplane.tailscale.com", "https://login.tailscale.com"}
+
+// IsDefaultControl reports whether a control URL from tailscaled's
+// preferences (or a document) means Tailscale's own server.
+func IsDefaultControl(u string) bool {
+	u = strings.TrimRight(strings.TrimSpace(u), "/")
+	return u == "" || slices.Contains(defaultControls, u)
+}
+
+// SameControl reports whether two control URLs name the same server.
+func SameControl(a, b string) bool {
+	if IsDefaultControl(a) || IsDefaultControl(b) {
+		return IsDefaultControl(a) && IsDefaultControl(b)
+	}
+	return strings.TrimRight(a, "/") == strings.TrimRight(b, "/")
+}
+
+// ControlHost is the host a control URL names ("" for Tailscale's own).
+func ControlHost(u string) string {
+	if IsDefaultControl(u) {
+		return ""
+	}
+	if p, err := url.Parse(u); err == nil {
+		return p.Host
+	}
+	return u
 }
 
 func invalid(field, msg string) error {
@@ -162,6 +238,22 @@ func proxyAddr(v string, mode Mode) (netip.AddrPort, error) {
 		return netip.AddrPort{}, errors.New(`is only used in "userspace" mode`)
 	}
 	return ap, nil
+}
+
+// SetHostname sets the node's name in a document ("": the computer's
+// name), rewriting only that value (or adding the key) so the rest of the
+// text stays as it is.
+// Returns: the new text, or a *configdoc.ValidateError for a name
+// tailscaled would not take (the document is left unchanged).
+func SetHostname(text, name string) (string, error) {
+	out, err := configdoc.SetString(text, "hostname", strings.TrimSpace(name))
+	if err != nil {
+		return "", err
+	}
+	if _, err := Parse(out); err != nil {
+		return "", err
+	}
+	return out, nil
 }
 
 // exitRoutes are the routes that offer this node as an exit node.
@@ -259,5 +351,11 @@ advertise_routes = []
 advertise_exit_node = false
 # Refuse every incoming connection.
 shields_up = false
+
+# Advanced: a control server of your own, such as Headscale
+# ("https://headscale.example.com"; "" is Tailscale's own). Whoever runs it
+# decides which devices this computer can reach. Takes effect at the next
+# sign-in.
+control_url = ""
 `
 }

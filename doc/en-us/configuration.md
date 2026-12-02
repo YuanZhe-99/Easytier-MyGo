@@ -49,19 +49,22 @@ EasyTier setting never silently does nothing:
 | Key | Default | Meaning |
 |---|---|---|
 | `mode` | `"userspace"` | `"userspace"`: no administrator rights, programs reach the tailnet through the proxies. `"tun"`: a network device for the whole computer; privileged helper only, one such network per computer ([run-modes.md](run-modes.md)). |
-| `hostname` | `""` | The node's name in the tailnet (`""`: the computer's name); at most 63 bytes. |
+| `hostname` | `""` | The node's name in the tailnet (`""`: the computer's name); at most 63 bytes. `easytier-mygo-ctl tailscale hostname` sets it (only that value is rewritten, `tsdoc.SetHostname`) and applies it; the MagicDNS name follows unless the device was renamed in Tailscale's admin console. |
 | `port` | `0` | UDP port for direct connections (`0`: a free one at each start). |
 | `socks5`, `http_proxy` | `""` | Proxy listen addresses for programs; userspace mode only, loopback only, never the same address. |
 | `accept_routes` | `false` | Use the subnet routes other nodes share. |
 | `advertise_routes` | `[]` | Networks this node shares; no host bits, no `/0`. |
 | `advertise_exit_node` | `false` | Offer this node as an exit node (adds `0.0.0.0/0` and `::/0`). |
 | `shields_up` | `false` | Refuse every incoming connection. |
+| `control_url` | `""` | Advanced: a control server of your own, such as Headscale (PLAN.md D9). HTTPS only (plain HTTP only on this computer), no user name, password or query; Tailscale's own names mean `""`. Set only while the node is signed out; a signed-in node keeps its server and reports `control_changed` until the next sign-in. |
 
 The daemon enforces these as tailscaled preferences (`tsdoc.Prefs`) after each start, every
 minute, and when the backend was stopped from outside, together with the managed ones: MagicDNS
 inside tailscaled only in userspace mode (`CorpDNS`), Tailscale's own updater off, unattended
 mode on (`ForceDaemon`). A preference tailscaled refuses marks the core failed, so a new revision
-rolls back. Signing in, the exit node and DNS sources are not document settings.
+rolls back. Signing in, the exit node and DNS sources are not document settings: signing in is
+`tailscale.login` (a sign-in URL or an auth key) and `tailscale.logout`, and the account (state,
+login, tailnet, node name, key expiry, control server) is reported in `NetworkStatus.Tailscale`.
 
 ## Save and apply
 
@@ -85,4 +88,6 @@ A Tailscale document holds no secret. The network's identity (`tailscaled.state`
 after a key change and before a core change. A missing, empty or damaged file is restored from
 the newest good backup before tailscaled starts, since an empty one would make tailscaled create
 a new node; a damaged file with no good backup blocks the start and is left as it is. Only
-deleting the network removes the identity.
+deleting the network removes the identity; signing out deletes its backups, which then hold a
+node the control server no longer accepts. An auth key is used for one sign-in and never stored,
+logged or put into an error.

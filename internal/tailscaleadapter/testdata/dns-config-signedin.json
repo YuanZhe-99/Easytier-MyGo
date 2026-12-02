@@ -1,0 +1,24 @@
+{
+	"CertDomains": [
+		"host-1.example.ts.net."
+	],
+	"Domains": [
+		"example.ts.net."
+	],
+	"ExitNodeFilteredSet": [
+		".ts.net",
+		".tailscale.net"
+	],
+	"Proxied": true,
+	"Routes": {
+		"example.ts.net.": null,
+		"ts.net.": [
+			{
+				"Addr": "192.0.2.1"
+			},
+			{
+				"Addr": "2001:db8::1"
+			}
+		]
+	}
+}

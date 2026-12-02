@@ -27,6 +27,15 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   per engine; `easytier-mygo-ctl tailscale …`. Windows uses unattended mode, without which
   tailscaled drops its preferences between requests. Verified on WSL Debian 13 and Windows 11
   (arm64), signed out.
+- Tailscale sign-in and accounts: `tailscale.login` (a sign-in URL, or an auth key read from
+  standard input; a pending URL is never replaced; forced re-authentication; waiting for an
+  administrator's approval) and `tailscale.logout` (also cancels a pending sign-in, and deletes
+  the identity backups). The URL and the key never enter a status, log or event; OAuth client
+  secrets are refused. Each network's account (state, login, tailnet, node name, key expiry,
+  control server) is in its status. A custom control server such as Headscale (`control_url`,
+  HTTPS only) takes effect at the next sign-in. `easytier-mygo-ctl tailscale login | logout |
+  accounts | hostname`. Verified on WSL Debian 13 signed in to the maintainer's tailnet;
+  sanitized signed-in fixtures.
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.104.7 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes).
 

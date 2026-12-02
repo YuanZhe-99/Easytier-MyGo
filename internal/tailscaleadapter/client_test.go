@@ -70,6 +70,52 @@ func TestStatusSignedOut(t *testing.T) {
 	}
 }
 
+// A signed-in node's status decodes with its tailnet, account and peers
+// (a real capture, sanitized), and its DNS config with MagicDNS routes.
+func TestSignedInFixtures(t *testing.T) {
+	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/localapi/v0/status":
+			w.Write(fixture(t, "status-signedin.json"))
+		case "/localapi/v0/dns-config":
+			w.Write(fixture(t, "dns-config-signedin.json"))
+		}
+	})
+	st, err := c.Status(context.Background(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.BackendState != StateRunning || st.Self == nil || st.CurrentTailnet == nil || !st.CurrentTailnet.MagicDNSEnabled ||
+		len(st.TailscaleIPs) != 2 || st.Self.KeyExpiry == nil || st.Self.DNSName == "" {
+		t.Fatalf("self: %+v", st)
+	}
+	if u, ok := st.User[st.Self.UserID]; !ok || !strings.HasSuffix(u.LoginName, "@example.com") {
+		t.Fatalf("user of self: %+v", st.User)
+	}
+	online, exits := 0, 0
+	for key, p := range st.Peer {
+		if !strings.HasPrefix(key, "nodekey:") || p.HostName == "" || len(p.TailscaleIPs) == 0 {
+			t.Fatalf("peer %s: %+v", key, p)
+		}
+		if p.Online {
+			online++
+		}
+		if p.ExitNodeOption {
+			exits++
+		}
+	}
+	if len(st.Peer) != 16 || online != 10 || exits == 0 {
+		t.Fatalf("peers %d, online %d, exit options %d", len(st.Peer), online, exits)
+	}
+	d, err := c.DNSConfig(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.Proxied || len(d.Routes["ts.net."]) == 0 || len(d.CertDomains) != 1 {
+		t.Fatalf("dns-config: %+v", d)
+	}
+}
+
 // EditPrefs sends only what is marked, and the answer's key material is
 // never decoded.
 func TestEditPrefsSendsMask(t *testing.T) {

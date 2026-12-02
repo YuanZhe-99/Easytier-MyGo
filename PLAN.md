@@ -167,10 +167,12 @@ From the Tailscale v1.104.7 source and release list:
 
 - [ ] M2.4 leftovers: a real run of TUN mode in the helper (Linux and Windows; needs the
   maintainer's OK to install the helper) and of a run-mode switch moving an identity; the
-  "logout/purge removes it with a warning" parts of D3 come with M2.5 and M2.8.
-- [ ] M2.5 Sign-in and accounts (auth URL, auth key, expiry, approval, cancel, log out,
-  re-authenticate), API and ctl; custom control server (D9); signed-in adapter fixtures
-  (peers, tailnet, `dns-config`) once the maintainer signs in.
+  warnings before deleting a network or signing out come with M2.8; `helper uninstall --purge`
+  removing identities is still to do.
+- [ ] M2.5 leftovers (built and unit-tested, not yet run for real): signing in with an auth key,
+  a tailnet that requires device approval, signing in on Windows, a Headscale server. D9's
+  trust warning and control host on the card come with M2.8, "no Let's Encrypt certificates on a
+  custom control server" with Phase 3, "pushed DNS never covers mygo.internal" with M2.6.
 - [ ] M2.6 DNS sources from tailnets (D5).
 - [ ] M2.7 Exit-node page and cross-engine lease (D7).
 - [ ] M2.8 GUI: engine badge, new-network flow, sign-in sheet, accounts page, Tailscale peers,
@@ -240,5 +242,5 @@ From the Tailscale v1.104.7 source and release list:
 ## Next step
 
 v0.3.5–v0.3.7 are released. Phase 2: M2.0 (MyGo v0.11.1), M2.1 (engine model), M2.2 (LocalAPI
-client), M2.3 (Tailscale cores) and M2.4 (Tailscale worker, signed out; leftovers above) done;
-M2.5 (sign-in and accounts) next.
+client), M2.3 (Tailscale cores), M2.4 (Tailscale worker) and M2.5 (sign-in and accounts,
+signed in on WSL) done, leftovers above; M2.6 (DNS sources from tailnets) next.

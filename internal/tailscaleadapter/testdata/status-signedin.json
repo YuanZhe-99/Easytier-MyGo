@@ -1,0 +1,777 @@
+{
+	"AuthURL": "",
+	"BackendState": "Running",
+	"CertDomains": [
+		"host-1.example.ts.net."
+	],
+	"ClientVersion": null,
+	"CurrentTailnet": {
+		"MagicDNSEnabled": true,
+		"MagicDNSSuffix": "example.ts.net",
+		"Name": "user1@example.com",
+		"StableID": "redacted-1"
+	},
+	"ExtraRecords": null,
+	"HaveNodeKey": true,
+	"Health": [],
+	"MagicDNSSuffix": "example.ts.net",
+	"Peer": {
+		"nodekey:0000000000000000000000000000000000000000000000000000000000000001": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.1/32",
+				"fd7a:115c:a1e0::1/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-2.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-1",
+			"ID": "redacted-2",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "2026-12-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1001,
+			"OS": "android",
+			"Online": false,
+			"PeerAPIURL": [
+				"redacted-3",
+				"redacted-4"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000001",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.1",
+				"fd7a:115c:a1e0::1"
+			],
+			"TxBytes": 0,
+			"UserID": 1002
+		},
+		"nodekey:0000000000000000000000000000000000000000000000000000000000000002": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.2/32",
+				"fd7a:115c:a1e0::2/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-3.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-2",
+			"ID": "redacted-5",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "2026-12-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1003,
+			"OS": "macOS",
+			"Online": false,
+			"PeerAPIURL": [
+				"redacted-6",
+				"redacted-7"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000002",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.2",
+				"fd7a:115c:a1e0::2"
+			],
+			"TxBytes": 0,
+			"UserID": 1002
+		},
+		"nodekey:0000000000000000000000000000000000000000000000000000000000000003": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.3/32",
+				"fd7a:115c:a1e0::3/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-4.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-3",
+			"ID": "redacted-8",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "0001-01-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1004,
+			"OS": "linux",
+			"Online": true,
+			"PeerAPIURL": [
+				"redacted-9",
+				"redacted-10"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000003",
+			"Relay": "hkg",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.3",
+				"fd7a:115c:a1e0::3"
+			],
+			"TxBytes": 0,
+			"UserID": 1002
+		},
+		"nodekey:0000000000000000000000000000000000000000000000000000000000000004": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.4/32",
+				"fd7a:115c:a1e0::4/128",
+				"0.0.0.0/0",
+				"::/0"
+			],
+			"CapMap": {
+				"suggest-exit-node": null
+			},
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-5.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": true,
+			"HostName": "host-4",
+			"ID": "redacted-11",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "0001-01-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1005,
+			"OS": "linux",
+			"Online": true,
+			"PeerAPIURL": [
+				"redacted-12",
+				"redacted-13"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000004",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.4",
+				"fd7a:115c:a1e0::4"
+			],
+			"TxBytes": 0,
+			"UserID": 1002
+		},
+		"nodekey:0000000000000000000000000000000000000000000000000000000000000005": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.5/32",
+				"fd7a:115c:a1e0::5/128",
+				"0.0.0.0/0",
+				"::/0"
+			],
+			"CapMap": {
+				"suggest-exit-node": null
+			},
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-6.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": true,
+			"HostName": "host-5",
+			"ID": "redacted-14",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "0001-01-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1006,
+			"OS": "windows",
+			"Online": true,
+			"PeerAPIURL": [
+				"redacted-15",
+				"redacted-16"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000005",
+			"Relay": "hkg",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.5",
+				"fd7a:115c:a1e0::5"
+			],
+			"TxBytes": 0,
+			"UserID": 1007
+		},
+		"nodekey:0000000000000000000000000000000000000000000000000000000000000006": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.6/32",
+				"fd7a:115c:a1e0::6/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-7.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-6",
+			"ID": "redacted-17",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "2026-12-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1008,
+			"OS": "linux",
+			"Online": false,
+			"PeerAPIURL": [
+				"redacted-18",
+				"redacted-19"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000006",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.6",
+				"fd7a:115c:a1e0::6"
+			],
+			"TxBytes": 0,
+			"UserID": 1002
+		},
+		"nodekey:0000000000000000000000000000000000000000000000000000000000000007": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.7/32",
+				"fd7a:115c:a1e0::7/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-8.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-7",
+			"ID": "redacted-20",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "0001-01-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1009,
+			"OS": "macOS",
+			"Online": true,
+			"PeerAPIURL": [
+				"redacted-21",
+				"redacted-22"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000007",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.7",
+				"fd7a:115c:a1e0::7"
+			],
+			"TxBytes": 0,
+			"UserID": 1007
+		},
+		"nodekey:0000000000000000000000000000000000000000000000000000000000000008": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.8/32",
+				"fd7a:115c:a1e0::8/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-9.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-8",
+			"ID": "redacted-23",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "0001-01-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1010,
+			"OS": "linux",
+			"Online": true,
+			"PeerAPIURL": [
+				"redacted-24",
+				"redacted-25"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000008",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.8",
+				"fd7a:115c:a1e0::8"
+			],
+			"TxBytes": 0,
+			"UserID": 1002
+		},
+		"nodekey:0000000000000000000000000000000000000000000000000000000000000009": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.9/32",
+				"fd7a:115c:a1e0::9/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-10.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-9",
+			"ID": "redacted-26",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "2026-12-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1011,
+			"OS": "linux",
+			"Online": false,
+			"PeerAPIURL": [
+				"redacted-27",
+				"redacted-28"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000009",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.9",
+				"fd7a:115c:a1e0::9"
+			],
+			"TxBytes": 0,
+			"UserID": 1007
+		},
+		"nodekey:000000000000000000000000000000000000000000000000000000000000000a": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.10/32",
+				"fd7a:115c:a1e0::a/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-11.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-10",
+			"ID": "redacted-29",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "0001-01-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1012,
+			"OS": "iOS",
+			"Online": true,
+			"PeerAPIURL": [
+				"redacted-30",
+				"redacted-31"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:000000000000000000000000000000000000000000000000000000000000000a",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.10",
+				"fd7a:115c:a1e0::a"
+			],
+			"TxBytes": 0,
+			"UserID": 1002
+		},
+		"nodekey:000000000000000000000000000000000000000000000000000000000000000b": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.11/32",
+				"fd7a:115c:a1e0::b/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-12.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-11",
+			"ID": "redacted-32",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "0001-01-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1013,
+			"OS": "windows",
+			"Online": true,
+			"PeerAPIURL": [
+				"redacted-33",
+				"redacted-34"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:000000000000000000000000000000000000000000000000000000000000000b",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.11",
+				"fd7a:115c:a1e0::b"
+			],
+			"TxBytes": 0,
+			"UserID": 1002
+		},
+		"nodekey:000000000000000000000000000000000000000000000000000000000000000c": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.12/32",
+				"fd7a:115c:a1e0::c/128",
+				"0.0.0.0/0",
+				"::/0"
+			],
+			"CapMap": {
+				"suggest-exit-node": null
+			},
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-13.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": true,
+			"HostName": "host-12",
+			"ID": "redacted-35",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "0001-01-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1014,
+			"OS": "linux",
+			"Online": true,
+			"PeerAPIURL": [
+				"redacted-36",
+				"redacted-37"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:000000000000000000000000000000000000000000000000000000000000000c",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.12",
+				"fd7a:115c:a1e0::c"
+			],
+			"TxBytes": 0,
+			"UserID": 1007
+		},
+		"nodekey:000000000000000000000000000000000000000000000000000000000000000d": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.13/32",
+				"fd7a:115c:a1e0::d/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-14.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-13",
+			"ID": "redacted-38",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "2026-12-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1015,
+			"OS": "windows",
+			"Online": false,
+			"PeerAPIURL": [
+				"redacted-39",
+				"redacted-40"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:000000000000000000000000000000000000000000000000000000000000000d",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.13",
+				"fd7a:115c:a1e0::d"
+			],
+			"TxBytes": 0,
+			"UserID": 1007
+		},
+		"nodekey:000000000000000000000000000000000000000000000000000000000000000e": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.14/32",
+				"fd7a:115c:a1e0::e/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-15.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-14",
+			"ID": "redacted-41",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "2026-12-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1016,
+			"OS": "linux",
+			"Online": false,
+			"PeerAPIURL": [
+				"redacted-42",
+				"redacted-43"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:000000000000000000000000000000000000000000000000000000000000000e",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.14",
+				"fd7a:115c:a1e0::e"
+			],
+			"TxBytes": 0,
+			"UserID": 1002
+		},
+		"nodekey:000000000000000000000000000000000000000000000000000000000000000f": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.15/32",
+				"fd7a:115c:a1e0::f/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-16.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-15",
+			"ID": "redacted-44",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "0001-01-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1017,
+			"OS": "windows",
+			"Online": true,
+			"PeerAPIURL": [
+				"redacted-45",
+				"redacted-46"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:000000000000000000000000000000000000000000000000000000000000000f",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.15",
+				"fd7a:115c:a1e0::f"
+			],
+			"TxBytes": 0,
+			"UserID": 1002
+		},
+		"nodekey:0000000000000000000000000000000000000000000000000000000000000010": {
+			"Active": false,
+			"Addrs": null,
+			"AllowedIPs": [
+				"100.64.0.16/32",
+				"fd7a:115c:a1e0::10/128"
+			],
+			"Created": "2026-12-01T00:00:00Z",
+			"CurAddr": "",
+			"DNSName": "host-17.example.ts.net.",
+			"ExitNode": false,
+			"ExitNodeOption": false,
+			"HostName": "host-16",
+			"ID": "redacted-47",
+			"InEngine": false,
+			"InMagicSock": true,
+			"InNetworkMap": true,
+			"LastHandshake": "0001-01-01T00:00:00Z",
+			"LastSeen": "0001-01-01T00:00:00Z",
+			"LastWrite": "0001-01-01T00:00:00Z",
+			"NoFileSharingReason": "",
+			"NodeID": 1018,
+			"OS": "linux",
+			"Online": true,
+			"PeerAPIURL": [
+				"redacted-48",
+				"redacted-49"
+			],
+			"PeerRelay": "",
+			"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000010",
+			"Relay": "ord",
+			"RxBytes": 0,
+			"TaildropTarget": 4,
+			"TailscaleIPs": [
+				"100.64.0.16",
+				"fd7a:115c:a1e0::10"
+			],
+			"TxBytes": 0,
+			"UserID": 1007
+		}
+	},
+	"Self": {
+		"Active": false,
+		"Addrs": [
+			"192.0.2.1:41641",
+			"192.0.2.2:41641",
+			"192.0.2.3:41641"
+		],
+		"AllowedIPs": [
+			"100.64.0.17/32",
+			"fd7a:115c:a1e0::11/128"
+		],
+		"CapMap": {
+			"default-auto-update": [
+				false
+			],
+			"funnel": null,
+			"https": null,
+			"https://tailscale.com/cap/funnel-ports?ports=443,8443,10000": null,
+			"https://tailscale.com/cap/is-admin": null,
+			"https://tailscale.com/cap/ssh": null,
+			"https://tailscale.com/cap/tailnet-lock": null,
+			"probe-udp-lifetime": null,
+			"randomize-client-port": null,
+			"ssh-behavior-v1": null,
+			"ssh-env-vars": null,
+			"store-appc-routes": null,
+			"tailnet-display-name": [
+				"user1@example.com"
+			],
+			"tailnet.maxKeyDuration": [
+				15552000
+			]
+		},
+		"Capabilities": [
+			"HTTPS://TAILSCALE.COM/s/DEPRECATED-NODE-CAPS#see-https://github.com/tailscale/tailscale/issues/11508",
+			"default-auto-update",
+			"funnel",
+			"https",
+			"https://tailscale.com/cap/funnel-ports?ports=443,8443,10000",
+			"https://tailscale.com/cap/is-admin",
+			"https://tailscale.com/cap/ssh",
+			"https://tailscale.com/cap/tailnet-lock",
+			"probe-udp-lifetime",
+			"randomize-client-port",
+			"ssh-behavior-v1",
+			"ssh-env-vars",
+			"store-appc-routes",
+			"tailnet-display-name",
+			"tailnet.maxKeyDuration"
+		],
+		"Created": "2026-12-01T00:00:00Z",
+		"CurAddr": "",
+		"DNSName": "host-18.example.ts.net.",
+		"ExitNode": false,
+		"ExitNodeOption": false,
+		"HostName": "host-17",
+		"ID": "redacted-50",
+		"InEngine": false,
+		"InMagicSock": false,
+		"InNetworkMap": true,
+		"KeyExpiry": "2026-12-01T00:00:00Z",
+		"LastHandshake": "0001-01-01T00:00:00Z",
+		"LastSeen": "0001-01-01T00:00:00Z",
+		"LastWrite": "0001-01-01T00:00:00Z",
+		"NoFileSharingReason": "",
+		"NodeID": 1019,
+		"OS": "linux",
+		"Online": true,
+		"PeerAPIURL": [
+			"redacted-51",
+			"redacted-52"
+		],
+		"PeerRelay": "",
+		"PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000011",
+		"Relay": "iad",
+		"RxBytes": 0,
+		"TaildropTarget": 0,
+		"TailscaleIPs": [
+			"100.64.0.17",
+			"fd7a:115c:a1e0::11"
+		],
+		"TxBytes": 0,
+		"UserID": 1002
+	},
+	"TUN": false,
+	"TailscaleIPs": [
+		"100.64.0.17",
+		"fd7a:115c:a1e0::11"
+	],
+	"User": {
+		"1002": {
+			"DisplayName": "redacted-53",
+			"ID": 1002,
+			"LoginName": "user2@example.com"
+		},
+		"1007": {
+			"DisplayName": "redacted-54",
+			"ID": 1007,
+			"LoginName": "user1@example.com"
+		}
+	},
+	"Version": "1.104.7-tfb3b9b296-g0651cc45e"
+}

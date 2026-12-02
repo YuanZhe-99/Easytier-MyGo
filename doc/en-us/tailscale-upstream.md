@@ -56,6 +56,25 @@ Secrets: an auth key goes only into the `start` request and never into an error;
 through `Redact` (`tskey-…`, `privkey:…`, `nlpriv:…`). The sign-in URL is never logged. The
 preferences' key material (`"Config"`) is not decoded.
 
+## Signing in
+
+`Client.SignIn` follows `tailscale up`:
+
+1. Without an auth key and without `Force`, a pending sign-in URL (`status` → `AuthURL`) is
+   returned as it is, a running node is done and one waiting for approval says so; nothing is
+   restarted, so asking again never replaces a URL someone is opening.
+2. Otherwise it subscribes to the IPN bus first, sets `WantRunning` and the control server
+   (`PATCH prefs`), calls `start` (with the auth key, if any) and, without a key,
+   `login-interactive`.
+3. It waits (20 s) for the first of: a sign-in URL (`BrowseToURL`), `Running`, `NeedsMachineAuth`
+   (an administrator must approve the device) or an error (`ErrMessage`, key removed). A forced
+   sign-in of a running node waits for the new URL.
+
+OAuth client secrets (`tskey-client-…`) are refused: turning one into an auth key needs
+Tailscale's API, which only its CLI does. Signing out (`logout`) also cancels a pending sign-in.
+The daemon offers these as `tailscale.login` and `tailscale.logout` (write tier); the URL and the
+key travel only in that request and its answer, never in a status, log or event.
+
 ## Running tailscaled
 
 The Tailscale engine (`supervisor.NewTailscale`) starts each network's tailscaled with:
@@ -114,3 +133,17 @@ arm64 and Windows 11 arm64 (beside a running Tailscale service, left untouched):
 - After `kill -9` the worker restarts tailscaled; a damaged state file with no backup blocks the
   start and stays as it was; with a backup it is restored and the damaged file set aside.
 - Stopping leaves no tailscaled; deleting the network removes its identity directory.
+
+Signing in (WSL Debian 13 arm64, 2026-12-02, the maintainer's tailnet, userspace mode, shields
+up; fixtures `status-signedin.json` and `dns-config-signedin.json`, sanitized):
+
+- `tailscale.login` returned a `login.tailscale.com/a/…` URL; asking again returned the same URL.
+  Applying a new revision restarted tailscaled, after which a new URL was issued.
+- After the maintainer signed in: connected, 10 of 16 peers online over DERP, the account (login,
+  tailnet, node name, key expiry) in the status, an identity backup (`signed-in`) written at once.
+- A new hostname applied to the signed-in node restarted it: same address, no new sign-in, no new
+  backup (same node key), and its MagicDNS name followed the new hostname.
+- A forced sign-in returned a new URL while the node kept running; signing out left it in
+  `NeedsLogin` with its backups deleted and its state file kept.
+- MagicDNS turned off from outside (the live adapter test) was turned back on by the next
+  preference check.

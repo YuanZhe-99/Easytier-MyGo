@@ -67,6 +67,8 @@ const (
 	RequestExitNodeTest  RequestType = "network.exit-test"       // Network: probe internet connectivity
 	RequestNetworkCore   RequestType = "network.core"            // Network + Tag: the Tailscale version it runs on ("": newest installed)
 	RequestIdentity      RequestType = "network.identity"        // Network: a stopped Tailscale network's identity, to move it (Response.Identity)
+	RequestTSLogin       RequestType = "tailscale.login"         // Network + Login: sign a running Tailscale network in (Response.Login)
+	RequestTSLogout      RequestType = "tailscale.logout"        // Network: sign out, or cancel a pending sign-in
 	RequestSettingsGet   RequestType = "settings.get"
 	RequestSettingsSet   RequestType = "settings.set"
 	RequestSessionAttach RequestType = "session.attach" // streaming; see package doc
@@ -134,6 +136,8 @@ type Request struct {
 	// other daemon with network.create (a run-mode change). It holds the
 	// node's private keys: never logged, stored only as the identity.
 	Identity []byte `json:"identity,omitempty"`
+	// Login carries tailscale.login's arguments.
+	Login *LoginRequest `json:"login,omitempty"`
 }
 
 // DNSRequest carries the arguments of the dns.* requests.
@@ -188,6 +192,46 @@ type Response struct {
 	// Identity answers network.identity: a Tailscale network's
 	// tailscaled.state (private keys; see Request.Identity).
 	Identity []byte `json:"identity,omitempty"`
+	// Login answers tailscale.login.
+	Login *LoginResult `json:"login,omitempty"`
+}
+
+// TailscaleAccount is the account and node of a Tailscale network.
+type TailscaleAccount struct {
+	// State is tailscaled's backend state ("NeedsLogin", "Running", …).
+	State string `json:"state"`
+	// LoginName and DisplayName name the signed-in user; Tailnet the
+	// tailnet; NodeName the node's MagicDNS name (no trailing dot).
+	LoginName   string `json:"login_name,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
+	Tailnet     string `json:"tailnet,omitempty"`
+	NodeName    string `json:"node_name,omitempty"`
+	// KeyExpiry is when the node key expires (nil: never, or not signed
+	// in); Expired reports that it has.
+	KeyExpiry *time.Time `json:"key_expiry,omitempty"`
+	Expired   bool       `json:"expired,omitempty"`
+	// ControlHost is the custom control server in use ("": Tailscale's
+	// own). ControlChanged reports that the document names another one,
+	// which takes effect at the next sign-in.
+	ControlHost    string `json:"control_host,omitempty"`
+	ControlChanged bool   `json:"control_changed,omitempty"`
+}
+
+// LoginRequest carries tailscale.login's arguments.
+type LoginRequest struct {
+	// AuthKey signs in without a browser: a secret, used once, never
+	// stored or logged.
+	AuthKey string `json:"auth_key,omitempty"`
+	// Force asks for a new sign-in of a signed-in node.
+	Force bool `json:"force,omitempty"`
+}
+
+// LoginResult answers tailscale.login. AuthURL goes only to the caller.
+type LoginResult struct {
+	State         string `json:"state"`
+	AuthURL       string `json:"auth_url,omitempty"`
+	NeedsApproval bool   `json:"needs_approval,omitempty"`
+	Done          bool   `json:"done,omitempty"`
 }
 
 // CoreInfo is an installed EasyTier core.
@@ -294,6 +338,9 @@ type NetworkStatus struct {
 	// CorePin is the Tailscale version the network is pinned to ("": the
 	// newest installed one, which CoreRelease then names).
 	CorePin string `json:"core_pin,omitempty"`
+	// Tailscale is a Tailscale network's account, from its latest answer
+	// (nil for EasyTier and while stopped). It never holds a sign-in URL.
+	Tailscale *TailscaleAccount `json:"tailscale,omitempty"`
 	// MagicDNSZone is the saved document's MagicDNS zone ("et.net"); empty
 	// when accept_dns is off. Peers resolve as <hostname>.<zone>.
 	MagicDNSZone string `json:"magic_dns_zone,omitempty"`
@@ -480,7 +527,8 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	switch req.Type {
 	case RequestApply, RequestConnect, RequestDisconnect, RequestNetworkDelete, RequestShutdown, RequestCoreInstall, RequestSettingsSet,
 		RequestCertCAGenerate, RequestCertCAImport, RequestCertJobSet, RequestCertRenew, // key generation, hooks
-		RequestDNSSet, RequestDNSLabel: // networks restart
+		RequestDNSSet, RequestDNSLabel, // networks restart
+		RequestNetworkCore, RequestTSLogin: // a restart; waiting for the control server
 		timeout = c.LongTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
