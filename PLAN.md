@@ -162,7 +162,6 @@ From the Tailscale v1.104.7 source and release list:
 
 ### Phase 2 milestones (each runs, tests and rolls back on its own)
 
-- [ ] M2.0 MyGo v0.11.1.
 - [ ] M2.1 Engine model, EasyTier unchanged: `profiles.Profile.Engine`, a generic
   `supervisor.Worker` loop with an engine adapter, `NetworkStatus.Engine`.
 - [ ] M2.2 `internal/tailscaleadapter`: thin LocalAPI client, structs copied under the BSD
@@ -246,4 +245,4 @@ From the Tailscale v1.104.7 source and release list:
 
 ## Next step
 
-v0.3.5–v0.3.7 are released. Phase 2 is under way from M2.0.
+v0.3.5–v0.3.7 are released. Phase 2: M2.0 (MyGo v0.11.1) done; M2.1 next.

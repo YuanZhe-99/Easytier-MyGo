@@ -2,6 +2,10 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 未发布
+
+- MyGo v0.11.1 / EasyTier v2.6.4（2026-12-02 检查；MyGo 已更新，其界面迁移无改动）。
+
 ## 0.3.7（2026-12-01）
 
 - Windows：修复当 `DnsPolicyConfig` 中存在字典序排在 MyGo 之前的冲突 NRPT 规则（例如残留的 EasyTier MagicDNS `.et.net` 规则）时，MyGo DNS 的 `.mygo.internal` 与反向区域被 Windows 整条丢弃的问题。现在每个正向区域与接管全部 DNS 的 `.` 各自单独成一条 NRPT 规则，反向区域另按每条最多 50 个分组，键名前缀改为带前导零的 `{00000000-5b7f-4e2a-9c1d-e7a5…}`，同时继续清理旧前缀 `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}` 的键。已在存在 EasyTier MagicDNS 残留规则的 Surface Laptop（Windows 11）上验证通过。

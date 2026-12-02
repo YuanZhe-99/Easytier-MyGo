@@ -3,6 +3,11 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## Unreleased
+
+- MyGo v0.11.1 / EasyTier v2.6.4 (checked 2026-12-02; MyGo updated, its UI migration had no
+  changes).
+
 ## 0.3.7 (2026-12-01)
 
 - Windows: MyGo DNS no longer loses `.mygo.internal` and reverse zones when another NRPT rule (such
