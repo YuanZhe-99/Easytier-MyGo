@@ -100,6 +100,89 @@ OS split DNS: implemented and verified for Linux (systemd-resolved) and Windows 
 
 ## Phase 2: Tailscale engine, sign-in and accounts (v0.4.0)
 
+### Phase 2 design decisions (decided by the maintainer on 2026-12-02)
+
+From the Tailscale v1.104.7 source and release list:
+
+- **D1 binaries.** Linux: the official tgz. Windows: the official MSI, verified (`.sha256`,
+  `.sig`) and then unpacked with `msiexec /a` (extract only) for `tailscaled.exe`,
+  `tailscale.exe` and `wintun.dll`. macOS: pkgs.tailscale.com ships only the GUI app with its
+  system extension (one per Mac, no standalone `tailscaled`), so release CI builds
+  `tailscaled`/`tailscale` from the pinned tag (`go mod download`, checked by sum.golang.org),
+  signs and notarizes them and signs them with `bundlesig`; labelled "MyGo build". Never bundled;
+  installed from the core manager (or by unattended update, D6).
+- **D2 run modes.** Userspace instances need no privileges anywhere: Linux and macOS
+  `--tun=userspace-networking`; Windows also `--windows-mode=dev` with our own pipe name, which
+  restricts the pipe to the daemon's own account (the default mode opens it to every local user,
+  so the helper uses dev mode too, under `\\.\pipe\ProtectedPrefix\Administrators\`). The
+  system-TUN instance runs only in the helper, at most one per computer. Sockets live in 0700
+  directories. Windows userspace networking still needs a real run.
+- **D3 device identity (`tailscaled.state`) is never lost.** It is the machine and node keys that
+  keep a headless computer online. Persistent 0700/0600 directory per profile; one instance per
+  state directory (lock); `--encrypt-state=false` and `--hardware-attestation=false` so a TPM
+  reset or a restore cannot invalidate it; backups after sign-in, after key changes and before
+  core upgrades (last 5); a state tailscaled cannot read is restored from the newest backup
+  (bounded), never silently replaced by a new identity; only deleting the network, logging out
+  or `helper uninstall --purge` removes it, each with a warning; a run-mode switch moves (never
+  copies) the state between the two daemons over the authorized socket, the source deleting its
+  copy only after the target runs it (AGENTS.md "Secrets never travel" gains this exception).
+  The UI shows key expiry and recommends disabling it (or tagged, non-ephemeral keys) for
+  headless computers. Tailscale's sign-in auth key is used once and never stored.
+- **D4 accounts.** One profile = one `tailscaled` = one node identity; tailscaled's own profile
+  switching is never used. The accounts page aggregates profiles; the default account is the
+  instance holding the system TUN.
+- **D5 DNS.** `CorpDNS=false` drops split DNS and global resolvers inside tailscaled, so:
+  userspace instances run with `CorpDNS=true` (userspace mode creates no OS DNS configurator)
+  and MyGo DNS sends their MagicDNS and split suffixes to that instance's LocalAPI `dns-query`;
+  the TUN instance keeps `CorpDNS=false` and MyGo DNS answers names and ExtraRecords from
+  `dns-config`, forwarding split suffixes to their resolvers (DoH support added to the
+  forwarder). An expired node's names go away at once. A tailnet's global resolvers are off by
+  default, and one tailnet may be chosen for all other names; when the chosen exit node (D7) is a
+  tailnet node, other names go through its DNS proxy. Two tailnets claiming one suffix is a
+  conflict; user rules win. Search domains are shown, not applied.
+- **D6 core updates.** Per engine: channel (stable or pre-release) and an unattended-install
+  switch, off by default. Unattended install takes the newest release of the channel, untested
+  ones labelled, confirms each restarted instance and rolls back binary and state backup on
+  failure. `tools/deps check` reports Tailscale too (informational).
+- **D7 one exit node for the whole computer.** An exit-node page lists every candidate of every
+  running network: Tailscale peers with `ExitNodeOption` (only the TUN instance's are
+  selectable; userspace ones serve their proxy only), EasyTier online peers (EasyTier does not
+  advertise exit capability: "capability unknown", checked by the exit test) and each EasyTier
+  document's `exit_nodes` list as a failover entry. The choice lives in `<state>/exit.json`,
+  never in a document: Tailscale through `ExitNodeID`, EasyTier through the started copy
+  (`exit_nodes` removed from the others, the chosen node only in the chosen one). Cross-engine
+  `exitroute.Lease` enforces it. Migration: exactly one network with `exit_nodes` and auto
+  route becomes the choice; several leave it unset with a notice. "Allow LAN access" is a page
+  option; acting as an exit stays per network. `accept_routes` is off by default.
+- **D8 system Tailscale installs** are detected, never taken over; while one runs with a TUN,
+  our TUN instance is refused (its start-up cleanup would break it); userspace ones still run.
+- **D9 custom control servers (Headscale)** are an advanced option: HTTPS only (loopback
+  excepted), a trust warning, the control host on the card; no Let's Encrypt certificates there;
+  pushed DNS can never cover `mygo.internal`.
+
+### Phase 2 milestones (each runs, tests and rolls back on its own)
+
+- [ ] M2.0 MyGo v0.11.1.
+- [ ] M2.1 Engine model, EasyTier unchanged: `profiles.Profile.Engine`, a generic
+  `supervisor.Worker` loop with an engine adapter, `NetworkStatus.Engine`.
+- [ ] M2.2 `internal/tailscaleadapter`: thin LocalAPI client, structs copied under the BSD
+  notice, error classification, fixtures from a live v1.104.x.
+- [ ] M2.3 Tailscale core manager: release JSON, `.sha256` + distsign, `third_party/tailscale.json`
+  (tested list, root keys), MSI extraction, pin, roll back.
+- [ ] M2.4 Tailscale worker: per-profile process, socket, state, port, TUN/userspace, health
+  mapping, enforced prefs, documents and apply with rollback, state protection (D3).
+- [ ] M2.5 Sign-in and accounts (auth URL, auth key, expiry, approval, cancel, log out,
+  re-authenticate), API and ctl; custom control server (D9).
+- [ ] M2.6 DNS sources from tailnets (D5).
+- [ ] M2.7 Exit-node page and cross-engine lease (D7).
+- [ ] M2.8 GUI: engine badge, new-network flow, sign-in sheet, accounts page, Tailscale peers,
+  cores page per engine; ARB catalogs.
+- [ ] M2.9 Per-engine update channel and unattended install (D6); AGENTS.md "Cores" rewritten.
+- [ ] M2.10 Acceptance on WSL Debian 13 and Windows with two tailnets and EasyTier at once
+  (sign-in by the maintainer).
+
+### Phase 2 requirements
+
 - [ ] Engine model: `profiles.Profile.Engine` (`easytier` for existing entries), the supervisor
   observing through an engine adapter (`coreadapter` for EasyTier, a new `tailscaleadapter`
   over the LocalAPI), `health` components per engine.
@@ -137,7 +220,7 @@ OS split DNS: implemented and verified for Linux (systemd-resolved) and Windows 
   errors, renewal with bounded backoff; CT notice; existing approvals and output rules
   unchanged; never using another account's certificate.
 - [ ] Cross-engine coordination of default routes, exit nodes, subnet routes and underlay
-  bypass (`exitroute.Lease` across engines); overlap detection (EasyTier, tailnets, LAN),
+  bypass (the exit-node choice itself moved to M2.7); overlap detection (EasyTier, tailnets, LAN),
   warning or refusing transparent access.
 - Acceptance: private-CA and Tailscale certificates issue and renew from one page; permission
   tests pass; switching or stopping networks leaves no wrong DNS or routes.
@@ -163,4 +246,4 @@ OS split DNS: implemented and verified for Linux (systemd-resolved) and Windows 
 
 ## Next step
 
-Release v0.3.5 when the maintainer confirms the push; then Phase 2.
+v0.3.5–v0.3.7 are released. Phase 2 is under way from M2.0.
