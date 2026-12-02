@@ -53,11 +53,31 @@ The helper runs cores as root/SYSTEM, so:
   so a file swapped there after the check is not installed. Unsigned (development) builds fall
   back to one administrator prompt.
 
+## Tailscale networks
+
+Each Tailscale network runs a tailscaled of its own in whichever daemon holds it:
+
+- **Userspace mode** runs in every mode without privileges (`--tun=userspace-networking`, on
+  Windows also `--windows-mode=dev`); its tailscaled configures no system DNS or routes.
+- **TUN mode** runs only in the privileged helper, for one network per computer, and is refused
+  while Tailscale's own app runs with its network device (`tailscale0`, `Tailscale`), whose
+  routing state a second TUN instance would reset on start. macOS is not checked for this.
+- The socket is `<state>/run/<id>/tailscaled.sock` in a 0700 directory; on Windows the named pipe
+  `\\.\pipe\easytier-mygo-ts-<id>` (the helper's under `ProtectedPrefix\Administrators\`), which
+  dev mode makes the daemon account's alone; the daemon refuses a pipe another account owns or
+  may serve.
+- A start is refused while an earlier tailscaled of the network still answers on its socket, so
+  one identity never runs twice.
+- A run-mode change moves each Tailscale network with its identity: the source stops it and hands
+  the identity over, the target writes and backs it up, then the source deletes its copy.
+
 ## Isolation from other EasyTier installations
 
 Unit, socket and state names use `easytier-mygo`; TUN device names use the `etm` prefix; the daemon
 always passes an explicit `--rpc-portal`. The EasyTier defaults (RPC 15888, listeners 11010,
-device `easytier0`) are never assumed.
+device `easytier0`) are never assumed. Tailscale's own installation is never used or changed:
+managed instances have their own state, sockets and pipes, the TUN device `tsmygo0` (Linux) or
+`MyGo Tailscale` (Windows), and never the default socket or `tailscale0`.
 
 ## Current implementation
 

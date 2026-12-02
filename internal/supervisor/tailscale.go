@@ -1,0 +1,557 @@
+package supervisor
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"os/exec"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
+	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/telemetry"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsstate"
+)
+
+// prefsRecheck is how often the enforced preferences are read back.
+const prefsRecheck = time.Minute
+
+// TailscaleConfig describes one Tailscale network's engine.
+type TailscaleConfig struct {
+	ID string
+	// Daemon and CLI are the installed core's tailscaled and tailscale
+	// ("" when none is installed: the network cannot start).
+	Daemon, CLI string
+	// Socket is the instance's LocalAPI: a Unix socket path inside a 0700
+	// directory, or a named pipe on Windows (tailscaled runs with
+	// --windows-mode=dev, which makes it this account's alone).
+	Socket string
+	// Identity is the network's tailscaled.state and its backups.
+	Identity tsstate.Identity
+	// Helper reports a privileged daemon, the only one that may run the
+	// TUN mode.
+	Helper bool
+	Logf   func(string, ...any)
+	Now    func() time.Time
+}
+
+// tailscale is the Tailscale engine: a tailscaled of the network's own,
+// observed through its LocalAPI, with the document's preferences enforced
+// and its identity protected (PLAN.md D2, D3).
+type tailscale struct {
+	id     string
+	daemon string
+	cli    string
+	client *ts.Client
+	socket string
+	ident  tsstate.Identity
+	helper bool
+	logf   func(string, ...any)
+	now    func() time.Time
+
+	// next is the revision Prepare read for Args; settings the running one.
+	next, settings tsdoc.Settings
+	flags          daemonFlags
+	// prefsDue asks the next answered round to enforce the preferences;
+	// prefsAt is when they were last confirmed.
+	prefsDue bool
+	prefsAt  time.Time
+	// backedKey is the node key of the newest identity backup.
+	backedKey string
+}
+
+// tsRound is one round's status, kept for Finish.
+type tsRound struct{ st *ts.Status }
+
+// NewTailscale builds the engine of a Tailscale network.
+func NewTailscale(c TailscaleConfig) Engine {
+	if c.Logf == nil {
+		c.Logf = func(string, ...any) {}
+	}
+	if c.Now == nil {
+		c.Now = time.Now
+	}
+	return &tailscale{
+		id: c.ID, daemon: c.Daemon, cli: c.CLI, socket: c.Socket,
+		client: &ts.Client{Socket: c.Socket},
+		ident:  c.Identity, helper: c.Helper, logf: c.Logf, now: c.Now,
+	}
+}
+
+// Kind names the engine.
+func (e *tailscale) Kind() string { return string(profiles.EngineTailscale) }
+
+// Binary is tailscaled.
+func (e *tailscale) Binary() string { return e.daemon }
+
+// SetBinaries switches to another installed Tailscale version.
+// Side effects: backs the identity up first (a newer tailscaled may
+// rewrite the state in a form an older one cannot read).
+func (e *tailscale) SetBinaries(core, cli string) bool {
+	if core == e.daemon && cli == e.cli {
+		return false
+	}
+	if e.daemon != "" {
+		if _, err := e.ident.Backup("before-upgrade", e.now()); err != nil {
+			e.logf("network %s: identity backup before the core change: %v", e.id, err)
+		}
+	}
+	e.daemon, e.cli = core, cli
+	return true
+}
+
+// errNoTailscale refuses a start while no Tailscale core is installed.
+var errNoTailscale = errors.New("no Tailscale core is installed; install one in Settings → Cores")
+
+// Preflight checks a revision: the document, the TUN mode's privilege,
+// an installed tailscaled, and the proxies it can offer.
+func (e *tailscale) Preflight(ctx context.Context, path string) error {
+	s, err := readTSDoc(path)
+	if err != nil {
+		return err
+	}
+	return e.check(ctx, s)
+}
+
+// TailscalePreflight checks a Tailscale revision file without an engine
+// (the daemon's apply): the document alone.
+func TailscalePreflight(path string) error {
+	_, err := readTSDoc(path)
+	return err
+}
+
+func readTSDoc(path string) (tsdoc.Settings, error) {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return tsdoc.Settings{}, err
+	}
+	s, err := tsdoc.Parse(string(text))
+	if err != nil {
+		return tsdoc.Settings{}, &ConfigError{Detail: ScrubDetail(err.Error())}
+	}
+	return s, nil
+}
+
+func (e *tailscale) check(ctx context.Context, s tsdoc.Settings) error {
+	if s.Mode == tsdoc.ModeTUN && !e.helper {
+		return &ConfigError{Detail: `mode "tun" needs the privileged helper; use "userspace"`}
+	}
+	if e.daemon == "" {
+		return errNoTailscale
+	}
+	if _, err := os.Stat(e.daemon); err != nil {
+		return errNoTailscale
+	}
+	f, err := probeFlags(ctx, e.daemon)
+	if err != nil {
+		return fmt.Errorf("tailscaled: %w", err)
+	}
+	if s.SOCKS5.IsValid() && !f.socks5 || s.HTTPProxy.IsValid() && !f.httpProxy {
+		return &ConfigError{Detail: "this tailscaled was built without the proxies"}
+	}
+	e.flags = f
+	return nil
+}
+
+// errStillRunning refuses a start while an earlier tailscaled of this
+// network still answers (left behind by a daemon that crashed): two
+// processes would run one identity.
+var errStillRunning = errors.New("an earlier tailscaled of this network is still running; end it (or restart the computer) before connecting")
+
+// Prepare reads the revision, refuses to run the identity twice, and
+// checks the identity (restoring a missing or damaged file from its
+// newest good backup; tsstate.Check).
+func (e *tailscale) Prepare(path string) error {
+	s, err := readTSDoc(path)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := e.check(ctx, s); err != nil {
+		return err
+	}
+	probe, pcancel := context.WithTimeout(ctx, time.Second)
+	_, err = e.client.Status(probe, false)
+	pcancel()
+	if err == nil {
+		return errStillRunning
+	}
+	restored, err := e.ident.Check(e.now())
+	if err != nil {
+		return err
+	}
+	if restored != "" {
+		e.logf("network %s: Tailscale identity restored from backup %s", e.id, restored)
+	}
+	e.next = s
+	return nil
+}
+
+// Args are tailscaled's arguments: the network's own state, socket, port
+// and mode; the state is never encrypted with or bound to the TPM, so a
+// TPM reset or a restore cannot invalidate the identity (PLAN.md D3).
+func (e *tailscale) Args(string) []string {
+	s := e.next
+	args := []string{
+		"--state=" + e.ident.StateFile(),
+		"--statedir=" + e.ident.DataDir(),
+		"--socket=" + e.socket,
+		"--port=" + strconv.Itoa(int(s.Port)),
+	}
+	if s.Mode == tsdoc.ModeTUN {
+		args = append(args, "--tun="+tunName())
+	} else {
+		args = append(args, "--tun=userspace-networking")
+	}
+	if s.SOCKS5.IsValid() {
+		args = append(args, "--socks5-server="+s.SOCKS5.String())
+	}
+	if s.HTTPProxy.IsValid() {
+		args = append(args, "--outbound-http-proxy-listen="+s.HTTPProxy.String())
+	}
+	if e.flags.encrypt {
+		args = append(args, "--encrypt-state=false")
+	}
+	if e.flags.attest {
+		args = append(args, "--hardware-attestation=false")
+	}
+	if runtime.GOOS == "windows" {
+		args = append(args, "--windows-mode=dev")
+	}
+	return args
+}
+
+// tunName is the TUN device of the one TUN instance per computer; it
+// differs from Tailscale's own ("tailscale0", "Tailscale").
+func tunName() string {
+	switch runtime.GOOS {
+	case "windows":
+		return "MyGo Tailscale"
+	case "darwin":
+		return "utun"
+	default:
+		return "tsmygo0"
+	}
+}
+
+// env keeps tailscaled's own log buffers in the identity's data directory.
+func (e *tailscale) env() []string { return []string{"TS_LOGS_DIR=" + e.ident.DataDir()} }
+
+// Started records the running revision; the next answered round enforces
+// its preferences.
+func (e *tailscale) Started(string) {
+	e.settings = e.next
+	e.prefsDue, e.prefsAt = true, time.Time{}
+}
+
+// Stopped forgets the revision. tailscaled removes its own routes when it
+// exits; the identity stays.
+func (e *tailscale) Stopped() {
+	e.settings, e.prefsDue = tsdoc.Settings{}, false
+}
+
+// Withdraw has no system effects to remove (the exit node and DNS come in
+// later milestones).
+func (e *tailscale) Withdraw() {}
+
+// Observe reads the instance's status once, enforces the preferences when
+// due and backs the identity up when its node key is new.
+func (e *tailscale) Observe(ctx context.Context, starting bool) Round {
+	r := Round{
+		Core:     health.Observation{Lifecycle: health.LifecycleRunning},
+		Instance: health.Observation{Lifecycle: health.LifecycleRunning},
+	}
+	qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	st, err := e.client.Status(qctx, true)
+	if err != nil {
+		observeTSError(&r.Core, &r.Instance, err, starting)
+		return r
+	}
+	r.Core.Level = health.LevelHealthy
+	e.enforce(qctx, st, &r.Core)
+	e.backupIfNew(st)
+	observeTSInstance(&r.Instance, st, e.now())
+	r.Answered, r.Counted = true, true
+	for key, p := range st.Peer {
+		if p == nil {
+			continue
+		}
+		r.Conns = append(r.Conns, telemetry.ConnSample{ConnID: key, PeerID: uint32(p.NodeID),
+			RxBytes: uint64(max(p.RxBytes, 0)), TxBytes: uint64(max(p.TxBytes, 0))})
+	}
+	r.data = tsRound{st: st}
+	return r
+}
+
+// observeTSError maps a failed status request. Inside the startup window
+// a missing or refusing socket means "starting"; afterwards it is a local
+// fault, and a timeout is an unresponsive tailscaled. Anything else blames
+// the collector and restarts nothing.
+func observeTSError(core, inst *health.Observation, err error, starting bool) {
+	kind := ts.KindOf(err)
+	switch {
+	case starting && (kind == ts.ErrUnavailable || kind == ts.ErrUnreachable || kind == ts.ErrTimeout):
+		core.Lifecycle, core.Level, core.Cause, core.Reason = health.LifecycleStarting, health.LevelDegraded, health.CauseAwaiting, "starting"
+		inst.Level, inst.Reason = health.LevelUnknown, "core-starting"
+		return
+	case kind == ts.ErrTimeout:
+		core.Level, core.Cause, core.Reason = health.LevelFailed, health.CauseUnresponsive, "localapi-timeout"
+	case kind == ts.ErrUnavailable || kind == ts.ErrUnreachable:
+		core.Level, core.Cause, core.Reason = health.LevelFailed, health.CauseLocalFault, "localapi-unreachable"
+	default:
+		core.Level, core.Cause, core.Reason = health.LevelUnknown, health.CauseCollector, "collector-"+kind.String()
+	}
+	core.Detail = ScrubDetail(ts.Redact(err.Error()))
+	inst.Level, inst.Reason = health.LevelUnknown, "core-not-answering"
+}
+
+// observeTSInstance maps the backend state: connected with an online peer
+// is healthy; signing in, waiting for approval, an expired key and no
+// online peer are waits (never a restart).
+func observeTSInstance(inst *health.Observation, st *ts.Status, now time.Time) {
+	wait := func(reason string) {
+		inst.Level, inst.Cause, inst.Reason = health.LevelDegraded, health.CauseAwaiting, reason
+	}
+	switch st.BackendState {
+	case ts.StateRunning:
+		switch {
+		case st.Self != nil && (st.Self.Expired || st.Self.KeyExpiry != nil && st.Self.KeyExpiry.Before(now)):
+			wait("key-expired")
+		case onlinePeers(st) == 0:
+			wait("no-peers")
+		default:
+			inst.Level = health.LevelHealthy
+		}
+	case ts.StateNeedsLogin:
+		wait("needs-login")
+	case ts.StateNeedsMachineAuth:
+		wait("needs-approval")
+	case ts.StateInUseOtherUser:
+		inst.Level, inst.Cause, inst.Reason = health.LevelDegraded, health.CauseExternal, "in-use-other-user"
+	case ts.StateStopped:
+		wait("stopped")
+	default:
+		wait("connecting")
+	}
+}
+
+// enforce makes the instance's preferences match the running document
+// (tsdoc.Prefs) at the first answer after a start, every prefsRecheck, and
+// whenever someone stopped the backend behind the daemon's back.
+// Side effects: PATCH prefs; a refused change marks the core failed (a
+// local fault, so a new revision is rolled back).
+func (e *tailscale) enforce(ctx context.Context, st *ts.Status, core *health.Observation) {
+	now := e.now()
+	stopped := st.BackendState == ts.StateStopped
+	if !e.prefsDue && !stopped && now.Sub(e.prefsAt) < prefsRecheck {
+		return
+	}
+	have, err := e.client.Prefs(ctx)
+	if err != nil {
+		e.logf("network %s: read preferences: %v", e.id, err)
+		return
+	}
+	want := tsdoc.Prefs(e.settings)
+	if stopped && !have.LoggedOut {
+		want.WantRunning, want.WantRunningSet = true, true
+	}
+	if !tsdoc.Holds(*have, want) || want.WantRunningSet {
+		if _, err := e.client.EditPrefs(ctx, &want); err != nil {
+			if ts.KindOf(err) == ts.ErrRejected {
+				core.Level, core.Cause, core.Reason = health.LevelFailed, health.CauseLocalFault, "prefs-rejected"
+				core.Detail = ScrubDetail(ts.Redact(err.Error()))
+				e.prefsDue = true
+				return
+			}
+			e.logf("network %s: set preferences: %v", e.id, err)
+			return
+		}
+	}
+	e.prefsDue, e.prefsAt = false, now
+}
+
+// backupIfNew backs the identity up the first time a node key is seen
+// running: after signing in and after every key change.
+func (e *tailscale) backupIfNew(st *ts.Status) {
+	if st.BackendState != ts.StateRunning || st.Self == nil || st.Self.PublicKey == "" || st.Self.PublicKey == e.backedKey {
+		return
+	}
+	why := "key-changed"
+	if e.backedKey == "" {
+		why = "signed-in"
+	}
+	name, err := e.ident.Backup(why, e.now())
+	if err != nil {
+		e.logf("network %s: identity backup: %v", e.id, err)
+		return
+	}
+	e.backedKey = st.Self.PublicKey
+	if name != "" {
+		e.logf("network %s: Tailscale identity backed up (%s)", e.id, why)
+	}
+}
+
+// Finish fills the facts and the peer list of an answered round.
+func (e *tailscale) Finish(r *Round, run, _ bool) {
+	d, _ := r.data.(tsRound)
+	if !run || d.st == nil {
+		return
+	}
+	st := d.st
+	r.Facts = Facts{CoreVersion: st.Version, PeerCount: onlinePeers(st)}
+	if st.Self != nil {
+		r.Facts.Hostname = st.Self.HostName
+	}
+	if v4 := firstAddr(st.TailscaleIPs, true); v4.IsValid() {
+		r.Facts.VirtualIPv4 = netip.PrefixFrom(v4, 32).String()
+	}
+	r.Detail = tsDetail(st)
+}
+
+// onlinePeers counts the other nodes connected to the control server.
+func onlinePeers(st *ts.Status) int {
+	n := 0
+	for _, p := range st.Peer {
+		if p != nil && p.Online {
+			n++
+		}
+	}
+	return n
+}
+
+func firstAddr(addrs []netip.Addr, v4 bool) netip.Addr {
+	for _, a := range addrs {
+		if a.Is4() == v4 {
+			return a
+		}
+	}
+	return netip.Addr{}
+}
+
+// tsDetail is the peer list (this node first, then by name). Tailscale
+// reports no latency, loss, cost or NAT type here, so none is shown.
+func tsDetail(st *ts.Status) localapi.NetworkDetail {
+	var d localapi.NetworkDetail
+	if st.Self != nil {
+		self := tsPeer(st.Self)
+		self.Local, self.Offline = true, false
+		self.Version = st.Version
+		d.ProxyCIDRs = self.Subnets
+		d.Peers = append(d.Peers, self)
+	}
+	var peers []localapi.PeerInfo
+	for _, p := range st.Peer {
+		if p != nil {
+			peers = append(peers, tsPeer(p))
+		}
+	}
+	slices.SortFunc(peers, func(a, b localapi.PeerInfo) int { return strings.Compare(a.Hostname, b.Hostname) })
+	d.Peers = append(d.Peers, peers...)
+	return d
+}
+
+func tsPeer(p *ts.PeerStatus) localapi.PeerInfo {
+	pi := localapi.PeerInfo{
+		Hostname: p.HostName,
+		Offline:  !p.Online,
+		OS:       p.OS,
+		ExitNode: p.ExitNode,
+		RxBytes:  uint64(max(p.RxBytes, 0)),
+		TxBytes:  uint64(max(p.TxBytes, 0)),
+	}
+	if pi.Hostname == "" {
+		pi.Hostname, _, _ = strings.Cut(p.DNSName, ".")
+	}
+	if a := firstAddr(p.TailscaleIPs, true); a.IsValid() {
+		pi.IPv4 = a.String()
+	}
+	if a := firstAddr(p.TailscaleIPs, false); a.IsValid() {
+		pi.IPv6 = a.String()
+	}
+	for _, r := range p.PrimaryRoutes {
+		if r.Bits() > 0 {
+			pi.Subnets = append(pi.Subnets, r.String())
+		}
+	}
+	switch {
+	case p.CurAddr != "":
+		pi.Direct, pi.Tunnel = true, "direct"
+		pi.Conns = []localapi.ConnInfo{{Tunnel: "direct", Remote: p.CurAddr, RxBytes: pi.RxBytes, TxBytes: pi.TxBytes}}
+	case p.PeerRelay != "":
+		pi.Tunnel = "peer-relay"
+	case p.Relay != "":
+		pi.Tunnel = "derp-" + p.Relay
+	}
+	return pi
+}
+
+// signInURL matches sign-in URLs tailscaled prints (Tailscale's /a/…,
+// Headscale's /register/…): whoever opens one can add the node to their
+// tailnet.
+var signInURL = regexp.MustCompile(`https?://\S+/(a|register)/\S+`)
+
+// logFilter keeps tailscaled's output but removes sign-in URLs and
+// anything shaped like a key.
+func (e *tailscale) logFilter() logFilter {
+	return func(line []byte, _ *bool) []byte {
+		out := signInURL.ReplaceAll(line, []byte("[sign-in URL]"))
+		return []byte(ts.Redact(string(out)))
+	}
+}
+
+// daemonFlags are the optional flags a tailscaled build has.
+type daemonFlags struct {
+	encrypt, attest, socks5, httpProxy bool
+}
+
+var flagCache sync.Map // "path|size|mtime" → daemonFlags
+
+// probeFlags reads which optional flags a tailscaled has (`--help`):
+// --encrypt-state and --hardware-attestation exist only in builds with
+// TPM support, and the proxies can be left out of a build.
+func probeFlags(ctx context.Context, bin string) (daemonFlags, error) {
+	fi, err := os.Stat(bin)
+	if err != nil {
+		return daemonFlags{}, err
+	}
+	key := fmt.Sprintf("%s|%d|%d", bin, fi.Size(), fi.ModTime().UnixNano())
+	if f, ok := flagCache.Load(key); ok {
+		return f.(daemonFlags), nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "--help")
+	cmd.SysProcAttr = managedProcessAttrs()
+	out, err := cmd.CombinedOutput()
+	if len(out) == 0 {
+		if err == nil {
+			err = errors.New("--help printed nothing")
+		}
+		return daemonFlags{}, err
+	}
+	help := string(out)
+	has := func(name string) bool {
+		return strings.Contains(help, "-"+name+" ") || strings.Contains(help, "-"+name+"\n") || strings.Contains(help, "-"+name+"\r\n")
+	}
+	f := daemonFlags{
+		encrypt:   has("encrypt-state"),
+		attest:    has("hardware-attestation"),
+		socks5:    has("socks5-server"),
+		httpProxy: has("outbound-http-proxy-listen"),
+	}
+	flagCache.Store(key, f)
+	return f, nil
+}

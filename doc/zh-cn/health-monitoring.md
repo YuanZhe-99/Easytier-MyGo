@@ -23,6 +23,15 @@
 
 只有能明确归因于本机的观察才会推进失败计数。
 
+## Tailscale 网络
+
+内核组件是网络自己的 tailscaled 及其 LocalAPI（`status`，5 s）：
+
+- 没有 socket 或连接被拒绝 → `failed`/`local-fault`（启动窗口内：启动中）；超时 → `failed`/`unresponsive`；其他失败 → `unknown`/`collector`；
+- tailscaled 拒绝的首选项 → `failed`/`local-fault`，因此新 revision 会回滚。
+
+实例是节点在其 tailnet 中的状态：已连接且至少有一个在线对端 → `healthy`；登录中（`needs-login`）、等待管理员批准（`needs-approval`）、密钥过期（`key-expired`）、没有在线对端（`no-peers`）和连接中 → `degraded`/`awaiting`；电脑上的 Tailscale 正被另一个 Windows 用户使用 → `degraded`/`external`。这些都不会重启任何东西。
+
 ## 策略
 
 `internal/health.Policy` 是这些数字的唯一出处（产品决策，不是上游默认值）：

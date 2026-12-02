@@ -33,7 +33,9 @@ and goes into `tested` after its live checks pass.
 
 Each managed tailscaled has its own socket; the daemon talks to it through
 `tailscaleadapter.Client`: HTTP/1.1 and JSON under `/localapi/v0/`, host name
-`local-tailscaled.sock`, one connection per request (5 s), the IPN bus as a long-lived stream.
+`local-tailscaled.sock`, one connection per request (5 s), the IPN bus as a long-lived stream. On
+Windows the client opens the named pipe for overlapped I/O (deadlines work) and refuses it unless
+this account owns it and its access list admits no one else.
 
 | Endpoint | Use | Client |
 |---|---|---|
@@ -54,6 +56,35 @@ Secrets: an auth key goes only into the `start` request and never into an error;
 through `Redact` (`tskey-…`, `privkey:…`, `nlpriv:…`). The sign-in URL is never logged. The
 preferences' key material (`"Config"`) is not decoded.
 
+## Running tailscaled
+
+The Tailscale engine (`supervisor.NewTailscale`) starts each network's tailscaled with:
+
+| Flag | Value |
+|---|---|
+| `--state`, `--statedir` | `<state>/identities/<id>/data/tailscaled.state` and its directory |
+| `--socket` | the network's socket or named pipe ([run-modes.md](run-modes.md)) |
+| `--port` | the document's `port` (`0`: any free port) |
+| `--tun` | `userspace-networking`, or `tsmygo0` / `MyGo Tailscale` / `utun` in TUN mode |
+| `--socks5-server`, `--outbound-http-proxy-listen` | the document's proxies, when set |
+| `--encrypt-state=false`, `--hardware-attestation=false` | when the build has them (TPM builds), so a TPM reset or a restore never invalidates the identity |
+| `--windows-mode=dev` | Windows: a socket of our own, the pipe restricted to the daemon's account |
+
+`TS_LOGS_DIR` keeps tailscaled's own log buffers in the identity's data directory. Optional flags
+are read once per binary from `tailscaled --help`. The daemon never passes an auth key on the
+command line.
+
+Facts the engine relies on (1.104.7 source):
+
+- An empty or missing state file makes tailscaled start as a new node (`store.NewFileStore`); a
+  file that is not JSON makes it exit. The daemon restores either from a backup first.
+- On Windows, when no LocalAPI client is connected tailscaled switches to the "background
+  profile": without unattended mode (`ForceDaemon`) it disconnects and forgets an unsaved
+  profile's preferences. The daemon's requests use one connection each, so every managed
+  instance runs with `ForceDaemon` on (no effect on other systems).
+- On Windows, Tailscale's system policies (`HKLM\SOFTWARE\Policies\Tailscale`) apply to every
+  tailscaled on the computer, managed instances included.
+
 ## Verified behavior
 
 tailscaled 1.104.7, linux-arm64 official tarball, userspace mode, never signed in (2026-12-02;
@@ -70,3 +101,16 @@ fixtures in `internal/tailscaleadapter/testdata`):
 - The socket is created with mode 0666, so managed sockets live in 0700 directories; the state
   file is 0600 and its directory (`--statedir`) holds `tailscaled.state` and a DNS cache.
 - Userspace mode configures no system DNS (`dns: OScfg: {}`).
+
+The engine with tailscaled 1.104.7, userspace mode, never signed in (2026-12-02), on WSL Debian 13
+arm64 and Windows 11 arm64 (beside a running Tailscale service, left untouched):
+
+- The user daemon installs 1.104.7 itself (verified), starts each network's tailscaled with the
+  flags above (two at once on Linux, no clash), and reports `needs-login`.
+- The preferences read back with Tailscale's own CLI over the network's socket or pipe match the
+  document and the managed values; a new hostname and route are applied with the revision.
+  Without `ForceDaemon`, Windows showed Tailscale's defaults again on the next connection; with
+  it the edit stays.
+- After `kill -9` the worker restarts tailscaled; a damaged state file with no backup blocks the
+  start and stays as it was; with a backup it is restored and the damaged file set aside.
+- Stopping leaves no tailscaled; deleting the network removes its identity directory.

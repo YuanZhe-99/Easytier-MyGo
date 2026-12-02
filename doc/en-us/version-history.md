@@ -16,6 +16,17 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   `third_party/tailscale.json`); Linux tarball, Windows MSI unpacked with `msiexec /a`; versions
   kept side by side for rollback. Verified with 1.104.7 on Windows (arm64 MSI) and Linux (arm64
   tarball). `tools/deps check` reports Tailscale.
+- Tailscale networks (engine `tailscale`, not yet in the GUI): a tailscaled of each network's own
+  with its own state, socket or pipe and port, userspace mode without privileges, TUN mode in the
+  helper only (one per computer, not beside Tailscale's own app); a small TOML document
+  (`internal/tsdoc`) whose preferences the daemon enforces, with apply and rollback; health per
+  backend state (signing in never restarts anything). The identity is protected
+  (`internal/tsstate`): never encrypted with the TPM, backed up after sign-in and key changes and
+  before core changes, restored from a backup instead of becoming a new node, moved (not copied)
+  on a run-mode change. Networks run on a pinned or the newest Tailscale version; core requests
+  per engine; `easytier-mygo-ctl tailscale …`. Windows uses unattended mode, without which
+  tailscaled drops its preferences between requests. Verified on WSL Debian 13 and Windows 11
+  (arm64), signed out.
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.104.7 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes).
 

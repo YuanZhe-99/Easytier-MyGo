@@ -13,6 +13,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 )
 
 // dnsDoc is what MyGo DNS needs from a running revision's document.
@@ -141,7 +142,8 @@ func (d *Daemon) dnsFeed(id string) {
 		return
 	}
 	p, err := d.store.Get(id)
-	if err != nil {
+	if err != nil || p.EngineKind() == profiles.EngineTailscale {
+		// Tailscale names join MyGo DNS with their own sources (PLAN.md M2.6).
 		reg.Remove(id)
 		return
 	}
@@ -247,7 +249,7 @@ func (d *Daemon) restartForDNS(ctx context.Context) {
 	}
 	var items []item
 	for id, e := range d.workers {
-		if e.running && !e.mini {
+		if e.running && !e.mini && e.engine != profiles.EngineTailscale {
 			items = append(items, item{id, e})
 		}
 	}

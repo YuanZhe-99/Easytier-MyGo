@@ -83,6 +83,9 @@ func (e *easyTier) Preflight(ctx context.Context, path string) error {
 	return Preflight(ctx, e.core, path, e.mini)
 }
 
+// Prepare has nothing to do for EasyTier.
+func (e *easyTier) Prepare(string) error { return nil }
+
 // Args are the core's arguments for a run file: EasyTier mini takes the
 // file alone; the full core gets its explicit portal, error-only console
 // logging and the extra arguments.

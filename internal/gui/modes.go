@@ -250,15 +250,55 @@ func copyNetworks(ctx context.Context, srcSock, dstSock string) ([]string, error
 		if err != nil {
 			return nil, err
 		}
-		created, err := dst.Do(ctx, localapi.Request{Type: localapi.RequestNetworkCreate, Name: n.Name, Text: doc.Config.Text})
+		req := localapi.Request{Type: localapi.RequestNetworkCreate, Name: n.Name, Text: doc.Config.Text, Engine: n.Engine}
+		if n.Engine == "tailscale" {
+			if req.Identity, err = takeIdentity(ctx, src, n); err != nil {
+				return nil, err
+			}
+		}
+		created, err := dst.Do(ctx, req)
 		if err != nil {
 			return nil, err
+		}
+		if n.Engine == "tailscale" {
+			// The target wrote and backed up the identity: the source's copy
+			// goes, so one node never runs from two places.
+			if _, err := src.Do(ctx, localapi.Request{Type: localapi.RequestNetworkDelete, Network: n.ID}); err != nil {
+				return nil, err
+			}
 		}
 		if n.Run && len(created.Networks) > 0 {
 			ids = append(ids, created.Networks[len(created.Networks)-1].ID)
 		}
 	}
 	return ids, nil
+}
+
+// takeIdentity stops a Tailscale network at the source and reads its
+// identity (tailscaled.state), so it moves rather than being copied.
+// Returns: nil when the network never had one.
+func takeIdentity(ctx context.Context, src *localapi.Client, n localapi.NetworkStatus) ([]byte, error) {
+	if n.Run {
+		if _, err := src.Do(ctx, localapi.Request{Type: localapi.RequestDisconnect, Network: n.ID}); err != nil {
+			return nil, err
+		}
+	}
+	for {
+		r, err := src.Do(ctx, localapi.Request{Type: localapi.RequestIdentity, Network: n.ID})
+		if localapi.CodeOf(err) == localapi.CodeBusy {
+			// Still stopping.
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(200 * time.Millisecond):
+				continue
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		return r.Identity, nil
+	}
 }
 
 // bundleDir is where the daemon binary and the bundled core live.

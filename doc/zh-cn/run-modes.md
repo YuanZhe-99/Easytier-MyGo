@@ -31,9 +31,19 @@ GUI 与助手保持一条长连接会话。会话关闭且当前为随界面方�
 - 证书只有在管理员的批准恰好涵盖其设置时，才会写入自选文件夹或（以 root/SYSTEM 身份）运行命令；批准只能通过 `easytier-mygo-svc helper approve-cert` 给出，绝不经由 API；助手从不修改系统信任库（[certificates.md](certificates.md)）；
 - 助手二进制位于 root 拥有的位置；只会用带有效发布签名的构建替换自身：发布构建会写出 `bundle.json`（`easytier-mygo-svc`、内核、CLI 与 `upx` 的 SHA-256）和 `bundle.sig`（ed25519，`internal/bundlesig`）。助手只读取每个文件一次，用内嵌的公钥（`internal/bundlesig/release.pub`）校验签名、每个哈希，并确认版本不更旧，然后写入它所校验的那些字节并重启。它不会再次读取用户可写的应用文件夹，因此校验之后在那里被替换的文件不会被安装。未签名的（开发）构建回退为一次管理员授权。
 
+## Tailscale 网络
+
+每个 Tailscale 网络都在持有它的 daemon 中运行一个自己的 tailscaled：
+
+- **用户态模式**在任何运行方式下都无需权限（`--tun=userspace-networking`，Windows 上还加 `--windows-mode=dev`）；它的 tailscaled 不配置系统 DNS 或路由。
+- **TUN 模式**只在特权助手中运行，每台电脑只有一个网络能用；Tailscale 自己的应用带着网络设备（`tailscale0`、`Tailscale`）运行时会被拒绝，因为第二个 TUN 实例启动时会重置它的路由状态。macOS 上不做此检查。
+- socket 为 0700 目录中的 `<state>/run/<id>/tailscaled.sock`；Windows 上是命名管道 `\\.\pipe\easytier-mygo-ts-<id>`（助手的位于 `ProtectedPrefix\Administrators\` 之下），dev 模式使其只属于 daemon 的账户；属于其他账户或其他账户也能提供服务的管道会被 daemon 拒绝。
+- 网络之前的 tailscaled 仍在其 socket 上应答时拒绝启动，因此同一身份绝不会同时运行两份。
+- 切换运行方式时，每个 Tailscale 网络连同身份一起迁移：源端停止它并交出身份，目标端写入并备份，然后源端删除自己的副本。
+
 ## 与其他 EasyTier 安装隔离
 
-单元、socket 与状态名都使用 `easytier-mygo`；TUN 设备名使用 `etm` 前缀；daemon 始终显式传入 `--rpc-portal`。绝不假定 EasyTier 默认值（RPC 15888、监听 11010、设备 `easytier0`）。
+单元、socket 与状态名都使用 `easytier-mygo`；TUN 设备名使用 `etm` 前缀；daemon 始终显式传入 `--rpc-portal`。绝不假定 EasyTier 默认值（RPC 15888、监听 11010、设备 `easytier0`）。从不使用或改动 Tailscale 自己的安装：受管实例有自己的状态、socket 和管道，TUN 设备为 `tsmygo0`（Linux）或 `MyGo Tailscale`（Windows），从不使用默认 socket 或 `tailscale0`。
 
 ## 当前实现
 

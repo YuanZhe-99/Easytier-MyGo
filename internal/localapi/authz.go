@@ -168,6 +168,8 @@ var writeRequests = map[RequestType]bool{
 	RequestRetry:         true,
 	RequestExitAutoRoute: true,
 	RequestExitNodeTest:  true,
+	RequestNetworkCore:   true,
+	RequestIdentity:      true, // returns the node's private keys
 	RequestSettingsSet:   true,
 	RequestSessionAttach: true, // a session can stop networks when it ends
 	RequestSessionWatch:  true,

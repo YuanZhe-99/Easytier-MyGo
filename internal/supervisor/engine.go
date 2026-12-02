@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"path/filepath"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -27,6 +28,11 @@ type Engine interface {
 	// Preflight checks a revision file before it is started.
 	// Returns: a *ConfigError when the engine refuses it.
 	Preflight(ctx context.Context, path string) error
+	// Prepare runs right before the process starts, after any earlier one
+	// stopped (Tailscale checks the network's identity here).
+	// Inputs: path is the frozen revision file.
+	// Returns: an error that keeps the process from starting.
+	Prepare(path string) error
 	// Args are the process arguments for a run file.
 	Args(path string) []string
 	// Started tells the engine that a revision's process started (path is
@@ -47,6 +53,21 @@ type Engine interface {
 	// it applies the round's system effects and fills Facts and Detail.
 	// Inputs: run is the user's intent, alive whether the process runs.
 	Finish(r *Round, run, alive bool)
+}
+
+// newEngineProcess prepares the engine's process with its log filter
+// (errors only unless the engine has its own) and extra environment, its
+// output going to core.log in the network's directory.
+func newEngineProcess(e Engine, dir string) *coreProcess {
+	var filter logFilter
+	if f, ok := e.(interface{ logFilter() logFilter }); ok {
+		filter = f.logFilter()
+	}
+	p := newCoreProcess(e.Binary(), filepath.Join(dir, "core.log"), filter)
+	if f, ok := e.(interface{ env() []string }); ok {
+		p.env = f.env()
+	}
+	return p
 }
 
 // Round is one observation round of an engine.

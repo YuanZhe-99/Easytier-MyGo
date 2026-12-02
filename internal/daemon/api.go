@@ -64,7 +64,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		p, _ := d.store.Get(req.Network)
 		return localapi.Response{OK: true, Config: &localapi.ConfigDoc{Revision: entry.Revision, Applied: p.Applied}}
 	case localapi.RequestNetworkCreate:
-		p, err := d.store.Create(req.Name, req.Text)
+		p, err := d.createNetwork(req)
 		if err != nil {
 			return failOf(err)
 		}
@@ -79,8 +79,12 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if err := d.store.Delete(req.Network); err != nil {
 			return failOf(err)
 		}
-		// The network's run state (core log, recovery budget) goes with it.
+		// The network's run state (core log, recovery budget) goes with it,
+		// and so does a Tailscale identity with its backups.
 		_ = os.RemoveAll(filepath.Join(d.opts.StateDir, "run", req.Network))
+		if err := d.identity(req.Network).Remove(); err != nil {
+			d.opts.Logf("network %s: remove identity: %v", req.Network, err)
+		}
 		d.dns.Registry().Forget(req.Network)
 		d.notify()
 		return localapi.Response{OK: true, Networks: d.statuses()}
@@ -153,6 +157,19 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 				TestedAt:  res.TestedAt,
 			},
 		}
+	case localapi.RequestNetworkCore:
+		if err := d.pinTailscale(ctx, req.Network, req.Tag); err != nil {
+			return failOf(err)
+		}
+		d.notify()
+		return localapi.Response{OK: true, Networks: d.statuses()}
+	case localapi.RequestIdentity:
+		return d.exportIdentity(req.Network)
+	case localapi.RequestCores, localapi.RequestReleases, localapi.RequestCoreInstall, localapi.RequestCoreRemove:
+		if req.Engine == string(profiles.EngineTailscale) {
+			return d.handleTailscaleCores(ctx, req)
+		}
+		return d.handleCores(ctx, req)
 	case localapi.RequestSettingsGet:
 		d.mu.Lock()
 		s := d.settings
@@ -197,58 +214,6 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		}
 		d.reconcile()
 		return localapi.Response{OK: true, Settings: &s}
-	case localapi.RequestCores:
-		return localapi.Response{OK: true, Cores: d.coreList()}
-	case localapi.RequestReleases:
-		if d.opts.Cores == nil {
-			return localapi.Fail("", "core management is not available")
-		}
-		kind, prefix := cores.KindFull, ""
-		if req.Mini {
-			kind, prefix = cores.KindMini, cores.MiniPrefix
-		}
-		rels, err := d.opts.Cores.ReleasesOf(ctx, kind, req.Pre)
-		if err != nil {
-			return failOf(err)
-		}
-		installed := map[string]bool{}
-		for _, c := range d.opts.Cores.List() {
-			installed[c.Tag] = true
-		}
-		man, _ := third_party.EasyTier()
-		tested := man.Tested
-		if req.Mini {
-			tested = man.MiniTested
-		}
-		var out []localapi.ReleaseInfo
-		for _, r := range rels {
-			out = append(out, localapi.ReleaseInfo{Tag: r.Tag, Prerelease: r.Prerelease, Published: r.Published,
-				Size: r.Size, Installed: installed[prefix+r.Tag], Tested: slices.Contains(tested, r.Tag), Mini: req.Mini})
-		}
-		return localapi.Response{OK: true, Releases: out}
-	case localapi.RequestCoreInstall:
-		if d.opts.Cores == nil {
-			return localapi.Fail("", "core management is not available")
-		}
-		kind := cores.KindFull
-		if req.Mini {
-			kind = cores.KindMini
-		}
-		rels, err := d.opts.Cores.ReleasesOf(ctx, kind, true)
-		if err != nil {
-			return failOf(err)
-		}
-		i := slices.IndexFunc(rels, func(r cores.Release) bool { return r.Tag == req.Tag })
-		if i < 0 {
-			return localapi.Fail(localapi.CodeNotFound, "no release %q for this platform", req.Tag)
-		}
-		if _, err := d.opts.Cores.Install(ctx, rels[i]); err != nil {
-			return failOf(err)
-		}
-		if req.Mini {
-			d.refreshMini(ctx)
-		}
-		return localapi.Response{OK: true, Cores: d.coreList()}
 	case localapi.RequestCoreAdd:
 		if d.opts.Cores == nil {
 			return localapi.Fail("", "core management is not available")
@@ -260,26 +225,6 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		}
 		if _, err := d.opts.Cores.AddCustom(req.Name, req.Text); err != nil {
 			return failOf(err)
-		}
-		return localapi.Response{OK: true, Cores: d.coreList()}
-	case localapi.RequestCoreRemove:
-		if d.opts.Cores == nil {
-			return localapi.Fail("", "core management is not available")
-		}
-		d.mu.Lock()
-		selected := d.settings.Core
-		d.mu.Unlock()
-		if req.Tag == selected {
-			return localapi.Fail(localapi.CodeBusy, "the selected core cannot be removed")
-		}
-		if mc, ok := d.miniCore(); ok && mc.Tag == req.Tag && d.miniRunning() {
-			return localapi.Fail(localapi.CodeBusy, "a network is running on this EasyTier mini; disconnect it first")
-		}
-		if err := d.opts.Cores.Remove(req.Tag); err != nil {
-			return failOf(err)
-		}
-		if strings.HasPrefix(req.Tag, cores.MiniPrefix) {
-			d.refreshMini(ctx)
 		}
 		return localapi.Response{OK: true, Cores: d.coreList()}
 	case localapi.RequestMiniCopy:
@@ -368,7 +313,7 @@ func (d *Daemon) switchWorkers(ctx context.Context, mini bool, core, cli string)
 	d.mu.Lock()
 	var ws []*supervisor.Worker
 	for _, e := range d.workers {
-		if e.mini == mini {
+		if e.mini == mini && e.engine != profiles.EngineTailscale {
 			ws = append(ws, e.w)
 		}
 	}
@@ -421,24 +366,37 @@ func (d *Daemon) apply(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := configdoc.Parse(text); err != nil {
-		return &supervisor.ConfigError{Detail: supervisor.ScrubDetail(err.Error())}
-	}
-	if d.opts.Host == localapi.HostHelper {
-		if err := checkHelperSafety(text); err != nil {
-			return &supervisor.ConfigError{Detail: err.Error()}
+	tailscale := p.EngineKind() == profiles.EngineTailscale
+	if tailscale {
+		if err := d.checkTailscale(id, text); err != nil {
+			return err
+		}
+	} else {
+		if _, err := configdoc.Parse(text); err != nil {
+			return &supervisor.ConfigError{Detail: supervisor.ScrubDetail(err.Error())}
+		}
+		if d.opts.Host == localapi.HostHelper {
+			if err := checkHelperSafety(text); err != nil {
+				return &supervisor.ConfigError{Detail: err.Error()}
+			}
 		}
 	}
 	path, rev, err := d.store.Freeze(id)
 	if err != nil {
 		return err
 	}
-	// The network's own core judges it: a 2.7 document fails the 2.6 core.
-	coreBin, _ := d.binariesFor(p)
-	if p.Mini && coreBin == "" {
-		return errNoMini
+	if tailscale {
+		// The worker checks the installed tailscaled before it restarts.
+		err = supervisor.TailscalePreflight(path)
+	} else {
+		// The network's own core judges it: a 2.7 document fails the 2.6 core.
+		coreBin, _ := d.binariesFor(p)
+		if p.Mini && coreBin == "" {
+			return errNoMini
+		}
+		err = supervisor.Preflight(ctx, coreBin, path, p.Mini)
 	}
-	if err := supervisor.Preflight(ctx, coreBin, path, p.Mini); err != nil {
+	if err != nil {
 		return err
 	}
 	d.mu.Lock()
@@ -500,9 +458,13 @@ func (d *Daemon) statuses() []localapi.NetworkStatus {
 // facts) to a worker status.
 func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 	s.ID, s.Name, s.Run = p.ID, p.Name, p.Run
-	s.Mini, s.CoreRelease = p.Mini, d.coreRelease(p)
-	s.ExitAutoRoute = !p.ExitAutoRouteOff
-	if s.State != localapi.StateStopped && d.dnsActive() {
+	tailscale := p.EngineKind() == profiles.EngineTailscale
+	s.Engine = string(p.EngineKind())
+	s.Mini, s.ExitAutoRoute = p.Mini, !p.ExitAutoRouteOff
+	if !tailscale {
+		s.CoreRelease = d.coreRelease(p)
+	}
+	if !tailscale && s.State != localapi.StateStopped && d.dnsActive() {
 		if label := d.dnsLabel(p.ID); label != "" {
 			s.DNSZone = dnsmanager.NetworkZone(label)
 		}
@@ -512,7 +474,9 @@ func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 	}
 	if text, entry, err := d.store.Config(p.ID); err == nil {
 		s.Saved = entry.Revision
-		if sum, err := configdoc.Parse(text); err == nil {
+		if tailscale {
+			d.decorateTailscale(s, p, text)
+		} else if sum, err := configdoc.Parse(text); err == nil {
 			s.NetworkName, s.NoTUN, s.MagicDNSZone = sum.NetworkName, sum.NoTun, sum.MagicDNSZone
 		}
 	}
@@ -553,4 +517,84 @@ func failOf(err error) localapi.Response {
 		msg = supervisor.ScrubDetail(msg)
 	}
 	return localapi.Fail("", "%s", msg)
+}
+
+// handleCores answers the cores.* requests for EasyTier cores (full and
+// mini).
+func (d *Daemon) handleCores(ctx context.Context, req localapi.Request) localapi.Response {
+	switch req.Type {
+	case localapi.RequestCores:
+		return localapi.Response{OK: true, Cores: d.coreList()}
+	case localapi.RequestReleases:
+		if d.opts.Cores == nil {
+			return localapi.Fail("", "core management is not available")
+		}
+		kind, prefix := cores.KindFull, ""
+		if req.Mini {
+			kind, prefix = cores.KindMini, cores.MiniPrefix
+		}
+		rels, err := d.opts.Cores.ReleasesOf(ctx, kind, req.Pre)
+		if err != nil {
+			return failOf(err)
+		}
+		installed := map[string]bool{}
+		for _, c := range d.opts.Cores.List() {
+			installed[c.Tag] = true
+		}
+		man, _ := third_party.EasyTier()
+		tested := man.Tested
+		if req.Mini {
+			tested = man.MiniTested
+		}
+		var out []localapi.ReleaseInfo
+		for _, r := range rels {
+			out = append(out, localapi.ReleaseInfo{Tag: r.Tag, Prerelease: r.Prerelease, Published: r.Published,
+				Size: r.Size, Installed: installed[prefix+r.Tag], Tested: slices.Contains(tested, r.Tag), Mini: req.Mini})
+		}
+		return localapi.Response{OK: true, Releases: out}
+	case localapi.RequestCoreInstall:
+		if d.opts.Cores == nil {
+			return localapi.Fail("", "core management is not available")
+		}
+		kind := cores.KindFull
+		if req.Mini {
+			kind = cores.KindMini
+		}
+		rels, err := d.opts.Cores.ReleasesOf(ctx, kind, true)
+		if err != nil {
+			return failOf(err)
+		}
+		i := slices.IndexFunc(rels, func(r cores.Release) bool { return r.Tag == req.Tag })
+		if i < 0 {
+			return localapi.Fail(localapi.CodeNotFound, "no release %q for this platform", req.Tag)
+		}
+		if _, err := d.opts.Cores.Install(ctx, rels[i]); err != nil {
+			return failOf(err)
+		}
+		if req.Mini {
+			d.refreshMini(ctx)
+		}
+		return localapi.Response{OK: true, Cores: d.coreList()}
+	case localapi.RequestCoreRemove:
+		if d.opts.Cores == nil {
+			return localapi.Fail("", "core management is not available")
+		}
+		d.mu.Lock()
+		selected := d.settings.Core
+		d.mu.Unlock()
+		if req.Tag == selected {
+			return localapi.Fail(localapi.CodeBusy, "the selected core cannot be removed")
+		}
+		if mc, ok := d.miniCore(); ok && mc.Tag == req.Tag && d.miniRunning() {
+			return localapi.Fail(localapi.CodeBusy, "a network is running on this EasyTier mini; disconnect it first")
+		}
+		if err := d.opts.Cores.Remove(req.Tag); err != nil {
+			return failOf(err)
+		}
+		if strings.HasPrefix(req.Tag, cores.MiniPrefix) {
+			d.refreshMini(ctx)
+		}
+		return localapi.Response{OK: true, Cores: d.coreList()}
+	}
+	return localapi.Fail("", "unknown request %q", req.Type)
 }

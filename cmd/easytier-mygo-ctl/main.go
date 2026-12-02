@@ -36,7 +36,7 @@ import (
 func main() {
 	socket := flag.String("socket", "", "daemon socket")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|apply|retry|delete|detail|config|save|watch|background|cert|dns ...")
+		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|apply|retry|delete|detail|config|save|watch|background|cert|dns|tailscale ...")
 	}
 	flag.Parse()
 	args := flag.Args()
@@ -226,6 +226,8 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 		return runCert(ctx, c, args[1:])
 	case "dns":
 		return runDNS(ctx, c, args[1:])
+	case "tailscale":
+		return runTailscale(ctx, c, args[1:])
 	case "watch":
 		return c.Attach(ctx, args[1:], func(p *localapi.Push) error {
 			if p.Session != "" {
@@ -250,7 +252,7 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 
 func printNetworks(ns []localapi.NetworkStatus) {
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tNAME\tSTATE\tVIRTUAL IP\tPEERS\tRX/TX B/s\tNOTE")
+	fmt.Fprintln(tw, "ID\tNAME\tENGINE\tSTATE\tVIRTUAL IP\tPEERS\tRX/TX B/s\tNOTE")
 	for _, n := range ns {
 		note := n.Error
 		if note == "" && n.Reason != "" {
@@ -259,7 +261,14 @@ func printNetworks(ns []localapi.NetworkStatus) {
 		if note == "" && n.ExitNode != nil && n.ExitNode.State != "" {
 			note = "exit:" + string(n.ExitNode.State)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%.0f/%.0f\t%s\n", n.ID, n.Name, n.State, n.VirtualIPv4, n.PeerCount, n.RxRate, n.TxRate, note)
+		engine := n.Engine
+		if engine == "" {
+			engine = "easytier"
+		}
+		if n.Mini {
+			engine = "easytier-mini"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%.0f/%.0f\t%s\n", n.ID, n.Name, engine, n.State, n.VirtualIPv4, n.PeerCount, n.RxRate, n.TxRate, note)
 	}
 	tw.Flush()
 }

@@ -149,6 +149,8 @@ type workerEntry struct {
 	port   int // 0 for mini, whose port is fixed (cores.MiniRPC)
 	// mini runs the network on EasyTier mini; global core switches skip it.
 	mini bool
+	// engine is the network's engine; EasyTier core switches skip Tailscale.
+	engine profiles.Engine
 	// running is the daemon's decision: whether the worker should run now.
 	running bool
 }
@@ -302,9 +304,15 @@ func (d *Daemon) addWorker(id string) {
 		cfg.ExitLease = &d.exitLease
 	}
 	port := 0
-	if p.Mini {
+	switch {
+	case p.EngineKind() == profiles.EngineTailscale:
+		// tailscaled has its own socket and picks its own UDP port; MyGo
+		// DNS's EasyTier projection does not apply.
+		cfg.Engine = d.tailscaleEngine(p)
+		cfg.Project = nil
+	case p.Mini:
 		cfg.RPC = cores.MiniRPC
-	} else {
+	default:
 		d.mu.Lock()
 		port = d.allocPortLocked(id)
 		d.mu.Unlock()
@@ -313,7 +321,7 @@ func (d *Daemon) addWorker(id string) {
 	w := supervisor.New(cfg)
 	wctx, wcancel := context.WithCancel(d.ctx)
 	d.mu.Lock()
-	d.workers[id] = &workerEntry{w: w, cancel: wcancel, port: port, mini: p.Mini}
+	d.workers[id] = &workerEntry{w: w, cancel: wcancel, port: port, mini: p.Mini, engine: p.EngineKind()}
 	d.mu.Unlock()
 	d.wg.Add(1)
 	go func() { defer d.wg.Done(); w.Run(wctx) }()
@@ -549,6 +557,9 @@ func (d *Daemon) checkPrivilege(id string) error {
 	text, _, err := d.store.Config(id)
 	if err != nil {
 		return err
+	}
+	if p, err := d.store.Get(id); err == nil && p.EngineKind() == profiles.EngineTailscale {
+		return d.checkTailscale(id, text)
 	}
 	if d.opts.Host == localapi.HostHelper {
 		if err := checkHelperSafety(text); err != nil {

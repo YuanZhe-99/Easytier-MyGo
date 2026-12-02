@@ -1,0 +1,298 @@
+package supervisor
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
+	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsstate"
+)
+
+// fakeTailscaled answers status and prefs on a Unix socket.
+type fakeTailscaled struct {
+	mu      sync.Mutex
+	status  ts.Status
+	prefs   ts.Prefs
+	reject  bool
+	patches []ts.MaskedPrefs
+}
+
+func (f *fakeTailscaled) serve(t *testing.T) string {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "ts.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Skipf("unix sockets: %v", err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/localapi/v0/status", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		json.NewEncoder(w).Encode(f.status)
+	})
+	mux.HandleFunc("/localapi/v0/prefs", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.Method == http.MethodPatch {
+			var mp ts.MaskedPrefs
+			b, _ := io.ReadAll(r.Body)
+			json.Unmarshal(b, &mp)
+			if f.reject {
+				w.WriteHeader(400)
+				w.Write([]byte(`{"Error":"bad route"}`))
+				return
+			}
+			f.patches = append(f.patches, mp)
+			f.prefs = mp.Prefs
+		}
+		json.NewEncoder(w).Encode(f.prefs)
+	})
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	return sock
+}
+
+func newTestTailscale(t *testing.T, sock string) *tailscale {
+	t.Helper()
+	e := NewTailscale(TailscaleConfig{ID: "n1", Daemon: "tailscaled", Socket: sock,
+		Identity: tsstate.Identity{Root: t.TempDir()}}).(*tailscale)
+	s, err := tsdoc.Parse("hostname = \"nas\"\nadvertise_routes = [\"10.0.0.0/24\"]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.next = s
+	e.Started("")
+	return e
+}
+
+func running(online bool) ts.Status {
+	return ts.Status{BackendState: ts.StateRunning, Version: "1.104.7-t0",
+		TailscaleIPs: []netip.Addr{netip.MustParseAddr("100.64.0.1"), netip.MustParseAddr("fd7a:115c:a1e0::1")},
+		Self:         &ts.PeerStatus{HostName: "nas", PublicKey: "nodekey:1", Online: true},
+		Peer: map[string]*ts.PeerStatus{"nodekey:2": {HostName: "laptop", NodeID: 7, Online: online, CurAddr: "192.0.2.1:41641",
+			TailscaleIPs: []netip.Addr{netip.MustParseAddr("100.64.0.2")}, RxBytes: 10, TxBytes: 20}}}
+}
+
+// The backend state maps to waits (never a restart) except a connected
+// node with an online peer, which is healthy.
+func TestTailscaleInstanceStates(t *testing.T) {
+	now := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	past := now.Add(-time.Hour)
+	expired := running(true)
+	expired.Self = &ts.PeerStatus{KeyExpiry: &past}
+	cases := []struct {
+		st     ts.Status
+		level  health.Level
+		cause  health.Cause
+		reason string
+	}{
+		{running(true), health.LevelHealthy, health.CauseNone, ""},
+		{running(false), health.LevelDegraded, health.CauseAwaiting, "no-peers"},
+		{expired, health.LevelDegraded, health.CauseAwaiting, "key-expired"},
+		{ts.Status{BackendState: ts.StateNeedsLogin}, health.LevelDegraded, health.CauseAwaiting, "needs-login"},
+		{ts.Status{BackendState: ts.StateNeedsMachineAuth}, health.LevelDegraded, health.CauseAwaiting, "needs-approval"},
+		{ts.Status{BackendState: ts.StateInUseOtherUser}, health.LevelDegraded, health.CauseExternal, "in-use-other-user"},
+		{ts.Status{BackendState: ts.StateStarting}, health.LevelDegraded, health.CauseAwaiting, "connecting"},
+	}
+	for _, tc := range cases {
+		var inst health.Observation
+		observeTSInstance(&inst, &tc.st, now)
+		if inst.Level != tc.level || inst.Cause != tc.cause || inst.Reason != tc.reason {
+			t.Errorf("%s: got %v/%v/%q", tc.st.BackendState, inst.Level, inst.Cause, inst.Reason)
+		}
+		if inst.Cause == health.CauseLocalFault || inst.Cause == health.CauseUnresponsive {
+			t.Errorf("%s: an instance state must never cause a restart", tc.st.BackendState)
+		}
+	}
+}
+
+// A socket that is missing during the startup window is "starting"; after
+// it, a local fault; a timeout is an unresponsive tailscaled; other
+// failures blame the collector.
+func TestTailscaleCoreErrors(t *testing.T) {
+	cases := []struct {
+		kind     ts.ErrorKind
+		starting bool
+		level    health.Level
+		cause    health.Cause
+	}{
+		{ts.ErrUnavailable, true, health.LevelDegraded, health.CauseAwaiting},
+		{ts.ErrUnavailable, false, health.LevelFailed, health.CauseLocalFault},
+		{ts.ErrUnreachable, false, health.LevelFailed, health.CauseLocalFault},
+		{ts.ErrTimeout, false, health.LevelFailed, health.CauseUnresponsive},
+		{ts.ErrDenied, false, health.LevelUnknown, health.CauseCollector},
+		{ts.ErrParse, true, health.LevelUnknown, health.CauseCollector},
+	}
+	for _, tc := range cases {
+		var core, inst health.Observation
+		observeTSError(&core, &inst, &ts.Error{Kind: tc.kind, Op: "status", Err: errors.New("x tskey-auth-SECRET")}, tc.starting)
+		if core.Level != tc.level || core.Cause != tc.cause {
+			t.Errorf("%v starting=%v: %v/%v", tc.kind, tc.starting, core.Level, core.Cause)
+		}
+		if strings.Contains(core.Detail, "SECRET") {
+			t.Errorf("detail leaks a key: %q", core.Detail)
+		}
+	}
+}
+
+// The enforced preferences are written once after a start and only when
+// they drift; a refused change marks the core failed (a local fault, so a
+// new revision rolls back).
+func TestTailscaleEnforcesPrefs(t *testing.T) {
+	f := &fakeTailscaled{status: running(true)}
+	e := newTestTailscale(t, f.serve(t))
+	ctx := context.Background()
+	r := e.Observe(ctx, false)
+	if !r.Answered || r.Core.Level != health.LevelHealthy || len(f.patches) != 1 {
+		t.Fatalf("first round: %+v, %d patches", r.Core, len(f.patches))
+	}
+	p := f.patches[0]
+	if !p.HostnameSet || p.Hostname != "nas" || !p.CorpDNS || p.AutoUpdate.Check || !slices.Contains(p.AdvertiseRoutes, netip.MustParsePrefix("10.0.0.0/24")) {
+		t.Fatalf("patch: %+v", p)
+	}
+	e.Observe(ctx, false)
+	if len(f.patches) != 1 {
+		t.Fatal("prefs that hold are not written again")
+	}
+	// Someone ran `tailscale down` on the instance: it comes back up.
+	f.mu.Lock()
+	f.status.BackendState = ts.StateStopped
+	f.mu.Unlock()
+	e.Observe(ctx, false)
+	if len(f.patches) != 2 || !f.patches[1].WantRunningSet || !f.patches[1].WantRunning {
+		t.Fatalf("stopped backend: %+v", f.patches)
+	}
+
+	g := &fakeTailscaled{status: running(true), reject: true}
+	e2 := newTestTailscale(t, g.serve(t))
+	r = e2.Observe(ctx, false)
+	if r.Core.Level != health.LevelFailed || r.Core.Cause != health.CauseLocalFault || r.Core.Reason != "prefs-rejected" {
+		t.Fatalf("refused prefs: %+v", r.Core)
+	}
+}
+
+// The identity is backed up the first time a node key runs and again
+// after it changes.
+func TestTailscaleBacksUpIdentity(t *testing.T) {
+	f := &fakeTailscaled{status: ts.Status{BackendState: ts.StateNeedsLogin}}
+	e := newTestTailscale(t, f.serve(t))
+	_ = e.ident.Ensure()
+	os.WriteFile(e.ident.StateFile(), []byte(`{"_machinekey":"YQ=="}`), 0o600)
+	ctx := context.Background()
+	e.Observe(ctx, false)
+	if names, _ := e.ident.Backups(); len(names) != 0 {
+		t.Fatalf("no backup before sign-in: %v", names)
+	}
+	f.mu.Lock()
+	f.status = running(true)
+	f.mu.Unlock()
+	os.WriteFile(e.ident.StateFile(), []byte(`{"_machinekey":"YQ==","profile-1":"Yg=="}`), 0o600)
+	e.Observe(ctx, false)
+	e.Observe(ctx, false)
+	names, _ := e.ident.Backups()
+	if len(names) != 1 || !strings.Contains(names[0], "signed-in") {
+		t.Fatalf("after sign-in: %v", names)
+	}
+	f.mu.Lock()
+	f.status.Self.PublicKey = "nodekey:new"
+	f.mu.Unlock()
+	os.WriteFile(e.ident.StateFile(), []byte(`{"_machinekey":"YQ==","profile-1":"Yw=="}`), 0o600)
+	e.Observe(ctx, false)
+	if names, _ := e.ident.Backups(); len(names) != 2 || !strings.Contains(names[0], "key-changed") {
+		t.Fatalf("after a key change: %v", names)
+	}
+}
+
+func TestTailscaleFacts(t *testing.T) {
+	f := &fakeTailscaled{status: running(true)}
+	e := newTestTailscale(t, f.serve(t))
+	r := e.Observe(context.Background(), false)
+	e.Finish(&r, true, true)
+	if r.Facts.VirtualIPv4 != "100.64.0.1/32" || r.Facts.PeerCount != 1 || r.Facts.Hostname != "nas" || r.Facts.NATType != "" {
+		t.Fatalf("facts: %+v", r.Facts)
+	}
+	if len(r.Detail.Peers) != 2 || !r.Detail.Peers[0].Local || r.Detail.Peers[1].Tunnel != "direct" || r.Detail.Peers[1].IPv4 != "100.64.0.2" {
+		t.Fatalf("peers: %+v", r.Detail.Peers)
+	}
+	if len(r.Conns) != 1 || r.Conns[0].RxBytes != 10 {
+		t.Fatalf("traffic: %+v", r.Conns)
+	}
+}
+
+// tailscaled runs with the network's own state, socket and port, never
+// with an encrypted or TPM-bound state.
+func TestTailscaleArgs(t *testing.T) {
+	e := newTestTailscale(t, "/run/ts.sock")
+	s, _ := tsdoc.Parse("port = 41700\nsocks5 = \"127.0.0.1:1055\"")
+	e.next = s
+	e.flags = daemonFlags{encrypt: true, attest: true, socks5: true}
+	args := e.Args("")
+	for _, want := range []string{"--state=" + e.ident.StateFile(), "--statedir=" + e.ident.DataDir(), "--socket=/run/ts.sock",
+		"--port=41700", "--tun=userspace-networking", "--socks5-server=127.0.0.1:1055", "--encrypt-state=false", "--hardware-attestation=false"} {
+		if !slices.Contains(args, want) {
+			t.Errorf("missing %s in %v", want, args)
+		}
+	}
+	if slices.Contains(args, "--windows-mode=dev") != (runtime.GOOS == "windows") {
+		t.Errorf("--windows-mode=dev only on Windows: %v", args)
+	}
+}
+
+// A second tailscaled must never run the same identity: a start is refused
+// while an earlier one still answers on the network's socket.
+func TestTailscalePrepareRefusesSecondInstance(t *testing.T) {
+	f := &fakeTailscaled{status: running(true)}
+	e := newTestTailscale(t, f.serve(t))
+	bin, _ := os.Executable()
+	e.daemon = bin
+	flagCache.Store(flagKey(t, bin), daemonFlags{})
+	doc := filepath.Join(t.TempDir(), "rev.toml")
+	os.WriteFile(doc, []byte(tsdoc.Template()), 0o600)
+	if err := e.Prepare(doc); !errors.Is(err, errStillRunning) {
+		t.Fatalf("Prepare with a live socket: %v", err)
+	}
+	e.socket = filepath.Join(t.TempDir(), "none.sock")
+	e.client = &ts.Client{Socket: e.socket}
+	if err := e.Prepare(doc); err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+}
+
+func flagKey(t *testing.T, bin string) string {
+	fi, err := os.Stat(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("%s|%d|%d", bin, fi.Size(), fi.ModTime().UnixNano())
+}
+
+// Sign-in URLs and keys never reach the log file.
+func TestTailscaleLogFilter(t *testing.T) {
+	f := (&tailscale{}).logFilter()
+	in := "To authenticate, visit:\n\thttps://login.tailscale.com/a/1a2b3c4d\nkey tskey-auth-kX1-SECRET used\nhttps://hs.example/register/nodekey:abc\n"
+	var out []byte
+	for _, line := range strings.SplitAfter(in, "\n") {
+		out = append(out, f([]byte(line), nil)...)
+	}
+	s := string(out)
+	if strings.Contains(s, "1a2b3c4d") || strings.Contains(s, "SECRET") || strings.Contains(s, "nodekey:abc") || !strings.Contains(s, "To authenticate") {
+		t.Fatalf("filtered log: %q", s)
+	}
+}

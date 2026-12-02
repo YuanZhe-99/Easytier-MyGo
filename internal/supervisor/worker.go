@@ -1,6 +1,6 @@
 // Package supervisor runs one network: it owns the network's engine
-// process, checks it on a cadence through the engine (Engine; EasyTier's
-// easytier-core and easytier-cli today), feeds the health engine, performs
+// process, checks it on a cadence through the engine (Engine: EasyTier's
+// easytier-core and easytier-cli, or a tailscaled), feeds the health engine, performs
 // the bounded recovery actions, applies new configuration revisions with
 // rollback, and keeps the traffic curve. The daemon holds one Worker per
 // network.
@@ -184,7 +184,7 @@ func New(cfg Config) *Worker {
 	w := &Worker{
 		cfg:   cfg,
 		eng:   eng,
-		proc:  newCoreProcess(eng.Binary(), filepath.Join(cfg.Dir, "core.log")),
+		proc:  newEngineProcess(eng, cfg.Dir),
 		ring:  telemetry.NewRing(cfg.TrafficPoints),
 		track: telemetry.NewTracker(cfg.FastInterval, 2),
 		core:  health.Component{Kind: health.KindCore, ID: cfg.ID},
@@ -393,7 +393,7 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 		}
 		alive, _ := w.proc.Alive()
 		_ = w.proc.Stop(10 * time.Second)
-		w.proc = newCoreProcess(w.eng.Binary(), filepath.Join(w.cfg.Dir, "core.log"))
+		w.proc = newEngineProcess(w.eng, w.cfg.Dir)
 		if w.run && alive && w.current.Path != "" {
 			if err := w.eng.Preflight(ctx, w.current.Path); err != nil {
 				w.setError(err.Error())
@@ -439,6 +439,9 @@ func (w *Worker) start(rev, prev revision) error {
 	w.eng.Withdraw()
 	_ = w.proc.Stop(10 * time.Second)
 	path, err := w.runPath(rev.Path)
+	if err == nil {
+		err = w.eng.Prepare(rev.Path)
+	}
 	if err == nil {
 		err = w.proc.Start(w.eng.Args(path))
 	}
@@ -561,6 +564,9 @@ func (w *Worker) recover() {
 	w.saveAttempts()
 	_ = w.proc.Stop(10 * time.Second)
 	path, err := w.runPath(w.current.Path)
+	if err == nil {
+		err = w.eng.Prepare(w.current.Path)
+	}
 	if err == nil {
 		err = w.proc.Start(w.eng.Args(path))
 	}

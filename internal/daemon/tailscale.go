@@ -1,0 +1,345 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
+	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsstate"
+	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
+)
+
+// identity is a Tailscale network's identity directory
+// (<state>/identities/<id>); it outlives restarts and core changes and goes
+// only with the network.
+func (d *Daemon) identity(id string) tsstate.Identity {
+	return tsstate.Identity{Root: filepath.Join(d.opts.StateDir, "identities", id)}
+}
+
+// tsSocket is a Tailscale network's LocalAPI: a Unix socket in the
+// network's 0700 run directory, or on Windows a named pipe that
+// tailscaled --windows-mode=dev makes this account's alone (the helper's
+// under the prefix only administrators can create pipes in).
+func (d *Daemon) tsSocket(id string) string {
+	if runtime.GOOS == "windows" {
+		if d.opts.Host == localapi.HostHelper {
+			return ts.PipePrefix + `ProtectedPrefix\Administrators\easytier-mygo-ts-` + id
+		}
+		return ts.PipePrefix + "easytier-mygo-ts-" + id
+	}
+	return filepath.Join(d.opts.StateDir, "run", id, "tailscaled.sock")
+}
+
+// maxSocketPath keeps Unix socket paths within sun_path on every system.
+const maxSocketPath = 100
+
+// tailscaleCore is the installed Tailscale core a network runs on: its
+// pinned version, else the newest installed one.
+func (d *Daemon) tailscaleCore(p profiles.Profile) (cores.TailscaleCore, bool) {
+	if d.opts.Cores == nil {
+		return cores.TailscaleCore{}, false
+	}
+	if p.TailscaleCore != "" {
+		return d.opts.Cores.FindTailscale(p.TailscaleCore)
+	}
+	all := d.opts.Cores.TailscaleCores()
+	if len(all) == 0 {
+		return cores.TailscaleCore{}, false
+	}
+	return all[0], true
+}
+
+// tailscaleEngine builds the engine of a Tailscale network.
+func (d *Daemon) tailscaleEngine(p profiles.Profile) supervisor.Engine {
+	c, _ := d.tailscaleCore(p)
+	daemon, cli := "", ""
+	if c.Dir != "" {
+		daemon, cli = c.Binaries()
+	}
+	return supervisor.NewTailscale(supervisor.TailscaleConfig{
+		ID: p.ID, Daemon: daemon, CLI: cli, Socket: d.tsSocket(p.ID), Identity: d.identity(p.ID),
+		Helper: d.opts.Host == localapi.HostHelper && d.opts.Privileged, Logf: d.opts.Logf,
+	})
+}
+
+var (
+	// errOneTUN refuses a second Tailscale network in TUN mode.
+	errOneTUN = errors.New(`another Tailscale network already uses "tun" mode; only one can run at a time, use "userspace" for this one`)
+	// errSystemTailscale refuses the TUN mode next to a running Tailscale
+	// installation: tailscaled's start-up cleanup would break it (PLAN.md D8).
+	errSystemTailscale = errors.New(`Tailscale's own app is running with its network device on this computer; use "userspace" mode for this network`)
+	// errLongSocket refuses a state directory too deep for a Unix socket.
+	errLongSocket = errors.New("the state directory's path is too long for tailscaled's socket")
+)
+
+// checkTailscale lets a Tailscale network start: its document parses, the
+// TUN mode runs only in the privileged helper, once per computer and not
+// next to Tailscale's own TUN, and the socket path fits.
+func (d *Daemon) checkTailscale(id, text string) error {
+	s, err := tsdoc.Parse(text)
+	if err != nil {
+		return &supervisor.ConfigError{Detail: supervisor.ScrubDetail(err.Error())}
+	}
+	if sock := d.tsSocket(id); runtime.GOOS != "windows" && len(sock) > maxSocketPath {
+		return errLongSocket
+	}
+	if s.Mode != tsdoc.ModeTUN {
+		return nil
+	}
+	if !d.opts.Privileged || d.opts.Host != localapi.HostHelper {
+		return errNeedsHelper
+	}
+	if systemTailscaleTUN() {
+		return errSystemTailscale
+	}
+	d.mu.Lock()
+	var others []string
+	for oid, e := range d.workers {
+		if oid != id && e.engine == profiles.EngineTailscale && e.running {
+			others = append(others, oid)
+		}
+	}
+	d.mu.Unlock()
+	for _, oid := range others {
+		if t, _, err := d.store.Config(oid); err == nil {
+			if o, err := tsdoc.Parse(t); err == nil && o.Mode == tsdoc.ModeTUN {
+				return errOneTUN
+			}
+		}
+	}
+	return nil
+}
+
+// systemTailscaleTUN reports Tailscale's own network device: "tailscale0"
+// on Linux, "Tailscale" on Windows. macOS's utun devices carry no name to
+// tell (not detected there).
+func systemTailscaleTUN() bool {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return false
+	}
+	for _, i := range ifs {
+		if i.Flags&net.FlagUp != 0 && (i.Name == "tailscale0" || i.Name == "Tailscale") {
+			return true
+		}
+	}
+	return false
+}
+
+// createNetwork adds a network of the requested engine; a Tailscale one
+// may bring the identity it had in the other daemon (a run-mode change).
+func (d *Daemon) createNetwork(req localapi.Request) (profiles.Profile, error) {
+	engine := profiles.Engine(req.Engine)
+	switch engine {
+	case "", profiles.EngineEasyTier:
+		if len(req.Identity) > 0 {
+			return profiles.Profile{}, errors.New("only a Tailscale network has an identity to bring")
+		}
+		return d.store.Create(req.Name, req.Text)
+	case profiles.EngineTailscale:
+	default:
+		return profiles.Profile{}, fmt.Errorf("unknown engine %q", req.Engine)
+	}
+	text := req.Text
+	if text == "" {
+		text = tsdoc.Template()
+	}
+	if _, err := tsdoc.Parse(text); err != nil {
+		return profiles.Profile{}, err
+	}
+	p, err := d.store.CreateEngine(req.Name, text, profiles.EngineTailscale)
+	if err != nil {
+		return p, err
+	}
+	if len(req.Identity) > 0 {
+		if err := d.identity(p.ID).Import(req.Identity, time.Now()); err != nil {
+			_ = d.store.Delete(p.ID)
+			_ = d.identity(p.ID).Remove()
+			return profiles.Profile{}, fmt.Errorf("bring the Tailscale identity: %w", err)
+		}
+	}
+	return p, nil
+}
+
+// exportIdentity returns a stopped Tailscale network's identity, so the
+// other daemon can take it over (the caller then deletes this copy).
+func (d *Daemon) exportIdentity(id string) localapi.Response {
+	e, p, fail := d.lookup(id)
+	if fail != nil {
+		return *fail
+	}
+	if p.EngineKind() != profiles.EngineTailscale {
+		return localapi.Fail("", "only a Tailscale network has an identity")
+	}
+	if st := e.w.Status(); st.State != localapi.StateStopped || st.Lifecycle == health.LifecycleStopping {
+		return localapi.Fail(localapi.CodeBusy, "disconnect the network before moving its identity")
+	}
+	data, err := d.identity(id).Export()
+	if errors.Is(err, tsstate.ErrNone) {
+		return localapi.Response{OK: true}
+	}
+	if err != nil {
+		return failOf(err)
+	}
+	return localapi.Response{OK: true, Identity: data}
+}
+
+// tailscaleCoreList reports the installed Tailscale cores.
+func (d *Daemon) tailscaleCoreList() []localapi.CoreInfo {
+	if d.opts.Cores == nil {
+		return nil
+	}
+	inUse := map[string]bool{}
+	for _, p := range d.store.List() {
+		if p.EngineKind() == profiles.EngineTailscale {
+			if c, ok := d.tailscaleCore(p); ok {
+				inUse[c.Version] = true
+			}
+		}
+	}
+	var out []localapi.CoreInfo
+	for _, c := range d.opts.Cores.TailscaleCores() {
+		out = append(out, localapi.CoreInfo{Tag: c.Version, Source: string(cores.SourceOfficial), Tested: c.Tested,
+			Pre: c.Track == cores.TrackUnstable, InUse: inUse[c.Version], Engine: string(profiles.EngineTailscale)})
+	}
+	return out
+}
+
+// handleTailscaleCores answers the cores.* requests for Tailscale: the
+// installed versions, the newest of each track, installing a version
+// (downloaded and verified by this daemon itself, the helper included)
+// and removing one no network uses.
+func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request) localapi.Response {
+	if d.opts.Cores == nil {
+		return localapi.Fail("", "core management is not available")
+	}
+	m := d.opts.Cores
+	switch req.Type {
+	case localapi.RequestCores:
+		return localapi.Response{OK: true, Cores: d.tailscaleCoreList()}
+	case localapi.RequestReleases:
+		man, _ := third_party.Tailscale()
+		tracks := []string{cores.TrackStable}
+		if req.Pre {
+			tracks = append(tracks, cores.TrackUnstable)
+		}
+		var out []localapi.ReleaseInfo
+		seen := map[string]bool{}
+		add := func(v string) {
+			if seen[v] {
+				return
+			}
+			seen[v] = true
+			_, installed := m.FindTailscale(v)
+			out = append(out, localapi.ReleaseInfo{Tag: v, Prerelease: cores.TrackOf(v) == cores.TrackUnstable,
+				Installed: installed, Tested: slices.Contains(man.Tested, v), Engine: string(profiles.EngineTailscale)})
+		}
+		for _, tr := range tracks {
+			r, err := m.TailscaleLatest(ctx, tr)
+			if err != nil {
+				return failOf(err)
+			}
+			add(r.Version)
+		}
+		if man.Pinned != "" {
+			add(man.Pinned)
+		}
+		return localapi.Response{OK: true, Releases: out}
+	case localapi.RequestCoreInstall:
+		r, err := m.TailscaleReleaseOf(req.Tag)
+		if err != nil {
+			return failOf(err)
+		}
+		if _, err := m.InstallTailscale(ctx, r); err != nil {
+			return failOf(err)
+		}
+		d.moveTailscale(ctx)
+		return localapi.Response{OK: true, Cores: d.tailscaleCoreList()}
+	case localapi.RequestCoreRemove:
+		for _, c := range d.tailscaleCoreList() {
+			if c.Tag == req.Tag && c.InUse {
+				return localapi.Fail(localapi.CodeBusy, "a Tailscale network runs on or is pinned to this version; change it first")
+			}
+		}
+		if err := m.RemoveTailscale(req.Tag); err != nil {
+			return failOf(err)
+		}
+		return localapi.Response{OK: true, Cores: d.tailscaleCoreList()}
+	}
+	return localapi.Fail("", "unknown request %q", req.Type)
+}
+
+// pinTailscale runs a Tailscale network on an installed version ("": the
+// newest installed one); a running network restarts on it, its identity
+// backed up first.
+func (d *Daemon) pinTailscale(ctx context.Context, id, version string) error {
+	e, p, fail := d.lookup(id)
+	if fail != nil {
+		return errors.New(fail.Error)
+	}
+	if p.EngineKind() != profiles.EngineTailscale {
+		return errors.New("only a Tailscale network runs on a Tailscale core")
+	}
+	if version != "" {
+		if d.opts.Cores == nil {
+			return errors.New("core management is not available")
+		}
+		if _, ok := d.opts.Cores.FindTailscale(version); !ok {
+			return fmt.Errorf("Tailscale %s is not installed", version)
+		}
+	}
+	p, err := d.store.SetTailscaleCore(id, version)
+	if err != nil {
+		return err
+	}
+	if c, ok := d.tailscaleCore(p); ok {
+		daemon, cli := c.Binaries()
+		return e.w.SetBinaries(ctx, daemon, cli)
+	}
+	return nil
+}
+
+// moveTailscale moves every unpinned Tailscale network to the newest
+// installed version, one at a time (each running one restarts).
+func (d *Daemon) moveTailscale(ctx context.Context) {
+	for _, p := range d.store.List() {
+		if p.EngineKind() != profiles.EngineTailscale || p.TailscaleCore != "" {
+			continue
+		}
+		c, ok := d.tailscaleCore(p)
+		d.mu.Lock()
+		e := d.workers[p.ID]
+		d.mu.Unlock()
+		if !ok || e == nil {
+			continue
+		}
+		daemon, cli := c.Binaries()
+		if err := e.w.SetBinaries(ctx, daemon, cli); err != nil {
+			d.opts.Logf("network %s: move to Tailscale %s: %v", p.ID, c.Version, err)
+		}
+	}
+	d.notify()
+}
+
+// decorateTailscale adds a Tailscale network's document facts and core.
+func (d *Daemon) decorateTailscale(s *localapi.NetworkStatus, p profiles.Profile, text string) {
+	s.CorePin = p.TailscaleCore
+	if c, ok := d.tailscaleCore(p); ok {
+		s.CoreRelease = c.Version
+	}
+	if st, err := tsdoc.Parse(text); err == nil {
+		s.NoTUN = st.Mode != tsdoc.ModeTUN
+	}
+}

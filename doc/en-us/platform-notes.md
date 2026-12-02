@@ -38,6 +38,7 @@ Verified on the development machine (2026-10-16, EasyTier v2.6.4, isolated ports
 | GUI helper buttons | Remove and install through the real polkit dialog (pkexec), operator recorded |
 | EasyTier 2.7.0 and mini (WSL Debian 13 aarch64, 2026-10-28) | Live adapter test passes on a v2.7.0 core and on mini (queried by the v2.7.0 CLI); the user daemon downloads mini v2.7.0 with its CLI from GitHub (SHA-256 verified), makes "Default Network (mini)" without a QUIC listener and MagicDNS (the original unchanged), runs it beside the full network on v2.7.0 — both connected and peered over TCP — and refuses a second mini network |
 | MyGo DNS (Intel NUC, Debian 13 x86_64, systemd 257 with systemd-resolved, Tailscale 1.104.7 beside it, 2026-11-30) | The development helper on a real TUN network (EasyTier v2.7.1, nine peers, `accept_dns = true`): `etmdns` gets `169.254.53.53` and `~mygo.internal ~et.net` plus the network's 32 reverse zones; `getent` resolves `<host>.default-network.mygo.internal` and `<host>.et.net` to the virtual address, `ping` reaches a peer by name, `resolvectl query` of a virtual address returns its MyGo name, `www.et.net`, `example.com` and Tailscale's MagicDNS names resolve as before; the core runs with `accept_dns = false` while the document keeps `true`; `kill -9` of the helper removes `etmdns` (`ExecStopPost`) and the restarted helper routes again; disconnecting removes it and `et.net` names go back to public DNS; Handle all DNS sets `~.` with the default route and still resolves other names; renaming the label moves the names; turning MyGo DNS off removes the routing and restarts the core with its own MagicDNS, on again restarts it with it off. The 0.3.4 helper was reinstalled afterwards |
+| Tailscale networks (WSL Debian 13 aarch64, 2026-12-02) | The user daemon installs tailscaled 1.104.7 (signature and SHA-256 verified) and runs two userspace networks at once, each with its own state, socket and port; preferences enforced and read back with Tailscale's CLI; a revision with a new hostname and route applied; `kill -9` → restarted; a damaged identity without a backup blocks the start, with one it is restored; never signed in ([tailscale-upstream.md](tailscale-upstream.md)) |
 | Certificates (WSL Debian 13 aarch64, 2026-11-27) | `internal/certmanager` tests (CA, SANs, renewal decisions, atomic writes, TLS handshake, hooks with process-group timeout) and the daemon tests (a job follows a running network's names; the helper refuses hooks and output directories) pass; installing into the trust store was not run (needs root) |
 
 ## macOS and Windows
@@ -58,6 +59,11 @@ Verified on the development machine (2026-10-16, EasyTier v2.6.4, isolated ports
   child, and is stopped through `RequestShutdown` on mode switches; cores run in a kill-on-close
   job object. A self-update renames the running executable aside and exits so the service manager
   restarts it.
+- **Tailscale networks:** verified on Windows 11 arm64 (2026-12-02, user daemon, beside a running
+  Tailscale service it left untouched): the MSI of 1.104.7 unpacked without administrator rights,
+  a userspace network's tailscaled in dev mode on its own pipe, preferences enforced (they hold
+  only with unattended mode, [tailscale-upstream.md](tailscale-upstream.md)), a killed tailscaled
+  restarted. Not run: TUN mode in the helper, signing in. macOS has no tailscaled yet (PLAN.md D1).
 
 Until verified on real machines, these are designs that compile and pass vet, not results.
 Verified so far on Windows 11 ARM64 (Go 1.27.2 / 1.27.3, no C compiler): the local gate passes, and

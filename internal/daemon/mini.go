@@ -28,6 +28,9 @@ func (d *Daemon) miniCopy(id string) (profiles.Profile, []string, error) {
 	if p.Mini {
 		return profiles.Profile{}, nil, errAlreadyMini
 	}
+	if p.EngineKind() != profiles.EngineEasyTier {
+		return profiles.Profile{}, nil, errors.New("only an EasyTier network can be copied for EasyTier mini")
+	}
 	text, _, err := d.store.Config(id)
 	if err != nil {
 		return profiles.Profile{}, nil, err

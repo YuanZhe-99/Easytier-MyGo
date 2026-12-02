@@ -5,8 +5,9 @@
 | 进程 | 二进制 | 运行身份 | 职责 |
 |---|---|---|---|
 | GUI | `easytier-mygo` | 当前用户，永不提权 | 窗口、托盘、设置。是 daemon 的客户端，自身不持有网络状态。 |
-| Daemon | `easytier-mygo-svc` | 当前用户（免授权方式）或 root/SYSTEM（特权助手） | 管理网络配置，为每个运行中的网络启动一个 `easytier-core`，监测健康，执行有限恢复，解析各网络的名称（MyGo DNS），提供本地 API。 |
+| Daemon | `easytier-mygo-svc` | 当前用户（免授权方式）或 root/SYSTEM（特权助手） | 管理网络配置，为每个运行中的网络启动一个引擎进程（`easytier-core` 或 `tailscaled`），监测健康，执行有限恢复，解析各网络的名称（MyGo DNS），提供本地 API。 |
 | 内核 | `easytier-core` + `easytier-cli` | 继承 daemon | EasyTier 网络本身及其管理 CLI，始终是同一 release 的配套组合。 |
+| Tailscale | `tailscaled`（+ `tailscale`） | 继承 daemon | 每个 Tailscale 网络一个，有自己的 socket、状态与端口；从不使用 Tailscale 自己的安装（[tailscale-upstream.md](tailscale-upstream.md)）。 |
 | 控制 CLI | `easytier-mygo-ctl` | 当前用户 | 可脚本化的本地 API 客户端。 |
 
 Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环境之一：GUI 的用户态子进程，或在系统中一次性注册的特权助手。两者的 API 与行为相同，只有授权、路径和生命周期不同。
@@ -21,8 +22,10 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/tailscaleadapter` | 单个 tailscaled 的 LocalAPI 的精简、有界客户端，带错误分类（[tailscale-upstream.md](tailscale-upstream.md)）。 |
 | `internal/telemetry` | 由计数器计算速率，并保存带序号的曲线环形缓冲；缺口与重置保持可见。 |
 | `internal/localapi` | 经本地 socket 传输、带版本的按行 JSON 协议，会话推送，按对端凭据授权。 |
-| `internal/profiles` | 网络存储：原文文档、元数据（含引擎）、运行意图、冻结的已应用 revision。 |
-| `internal/supervisor` | 每个网络一个 worker：引擎进程、检查、有限恢复、带回滚的应用、流量。引擎相关部分（目前是 EasyTier）位于 `supervisor.Engine` 之后。 |
+| `internal/tsdoc` | Tailscale 网络文档：校验，以及 daemon 强制执行的首选项（[configuration.md](configuration.md)）。 |
+| `internal/tsstate` | Tailscale 网络的设备身份：备份、启动前恢复、在两个 daemon 之间迁移。 |
+| `internal/profiles` | 网络存储：原文文档、元数据（含引擎与 Tailscale 版本固定）、运行意图、冻结的已应用 revision。 |
+| `internal/supervisor` | 每个网络一个 worker：引擎进程、检查、有限恢复、带回滚的应用、流量。引擎相关部分位于 `supervisor.Engine` 之后：EasyTier（完整版与 mini）和 Tailscale。 |
 | `internal/daemon` | 宿主：worker、运行方式判断、会话、API 处理。 |
 | `internal/helper` | 安装、卸载与检查特权助手（Linux：systemd）。 |
 | `internal/bundlesig` | 签名并校验助手用来自更新的应用包（Linux、Windows；macOS 校验代码签名）；校验过的文件以字节返回，绝不重新读取。 |
@@ -50,12 +53,12 @@ Daemon 运行设置中所选的内核：内置内核（默认）、按请求下�
 
 EasyTier mini（[easytier-upstream.md](easytier-upstream.md)）是可选的，从不内置：内核管理从 `EasyTier/easytier-mini` 下载它，连同完整版同 tag 的 `easytier-cli`，两者都经校验，放在 `<state>/cores/mini-<tag>/`。它从不是所选内核。只有作为 mini 副本创建的网络（`profiles.Profile.Mini`、`network.mini-copy`）才在其上运行；这些网络总是使用最新安装的 mini，不受内核切换影响，只用 `-c` 在 mini 固定的 15888 端口启动，用 `configdoc.Parse` 代替 `--check-config` 检查，并且同一时间只运行一个（`Daemon.checkMini`）。原网络保持不变。
 
-Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不内置，并单独存放在 `<state>/cores/tailscale/<version>/`（tailscaled、tailscale，Windows 上还有 `wintun.dll`），因此 EasyTier 的内核列表与切换永远看不到它们。内核管理按请求从 pkgs.tailscale.com 安装某个版本（`Manager.InstallTailscale`）：包的 SHA-256 必须与官方公布的一致，其分发签名必须能追溯到 `third_party/tailscale.json` 中固定的根密钥。Linux 使用压缩包；Windows 使用 MSI，以 `msiexec /a` 解包（仅提取）；macOS 没有官方的独立 tailscaled。安装一个版本时保留其他版本，因此网络可以回滚到其中之一。
+Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不内置，并单独存放在 `<state>/cores/tailscale/<version>/`（tailscaled、tailscale，Windows 上还有 `wintun.dll`），因此 EasyTier 的内核列表与切换永远看不到它们。内核管理按请求从 pkgs.tailscale.com 安装某个版本（`Manager.InstallTailscale`）：包的 SHA-256 必须与官方公布的一致，其分发签名必须能追溯到 `third_party/tailscale.json` 中固定的根密钥。Linux 使用压缩包；Windows 使用 MSI，以 `msiexec /a` 解包（仅提取）；macOS 没有官方的独立 tailscaled。安装一个版本时保留其他版本，因此网络可以回滚到其中之一。Tailscale 网络运行在它固定的版本上（`network.core`、`profiles.Profile.TailscaleCore`），否则运行在已安装的最新版本上；安装新版本会把未固定的网络逐个迁移过去，迁移前先备份各自的身份；有网络在用的版本不能删除。EasyTier 的内核切换从不影响 Tailscale 网络。特权助手自行下载并校验 Tailscale 内核，与 EasyTier 内核相同。
 
 ## 本地 API
 
 - 传输：Unix 域 socket（Windows 命名管道在计划中）；按行 JSON，带 `version` 字段。每个连接一个请求，会话（`session.attach`）除外：它保持连接并接收推送（网络状态、新的流量点、新事件），最多每 500 ms 一次。错误带代码（`not-found`、`conflict`、`invalid-config`、`needs-helper` 等）。
-- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine`；旧 daemon 会以 “unknown request” 回应新请求）。
+- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine` 与 `CorePin`、`PeerInfo.Offline` 与 `OS`、`Request.Engine`（Tailscale 网络与内核）与 `Request.Identity`，以及 `network.core` 和 `network.identity` 请求；旧 daemon 会以 “unknown request” 回应新请求）。
 - 授权来自操作系统提供的对端凭据，绝不来自请求内容。只读与写入两级保护的是本应用的控制入口。
 - 内核自己的 `--rpc-portal`（回环 TCP）是另一个入口，本机用户都能访问；本应用不声称将其关闭。
 
@@ -63,6 +66,6 @@ Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不
 
 - **健康语义是产品契约**——见 [health-monitoring.md](health-monitoring.md)。
 - **绝不把陈旧数据当作当前状态。** 每个快照都带采样时间；GUI 会标出过期数据和断开的连接。
-- **密钥绝不外传。** `easytier-cli node` 返回含 `network_secret` 的完整 TOML；在缓存、记录日志或经 API 发送之前就被清空。事件详情在存储前脱敏。
+- **密钥绝不外传。** `easytier-cli node` 返回含 `network_secret` 的完整 TOML；在缓存、记录日志或经 API 发送之前就被清空。事件详情在存储前脱敏。Tailscale 网络的身份（`tailscaled.state`，含私钥）留在它自己的目录里；唯一的例外是切换运行方式：经授权的本地 API 把它迁移到另一个 daemon（先 `network.identity`，再带着它 `network.create`），之后源端删除自己的副本。tailscaled 的输出在写入 `core.log` 之前去掉登录 URL 和密钥。
 - **配置是原文文档**——见 [configuration.md](configuration.md)。
 - **一个内核一个实例。** 多实例的 CLI 输出报告为 `ErrMultiInstance`，绝不误解析。

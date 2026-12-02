@@ -5,8 +5,9 @@
 | Process | Binary | Runs as | Role |
 |---|---|---|---|
 | GUI | `easytier-mygo` | the user, never elevated | Window, tray, settings. A client of the daemon; holds no network state of its own. |
-| Daemon | `easytier-mygo-svc` | the user (no-privilege mode) or root/SYSTEM (privileged helper) | Owns network profiles, starts one `easytier-core` per running network, monitors health, performs bounded recovery, answers the networks' names (MyGo DNS), serves the local API. |
+| Daemon | `easytier-mygo-svc` | the user (no-privilege mode) or root/SYSTEM (privileged helper) | Owns network profiles, starts one engine process (`easytier-core` or `tailscaled`) per running network, monitors health, performs bounded recovery, answers the networks' names (MyGo DNS), serves the local API. |
 | Core | `easytier-core` + `easytier-cli` | inherited from the daemon | The EasyTier network itself and its management CLI, always a matching pair from one release. |
+| Tailscale | `tailscaled` (+ `tailscale`) | inherited from the daemon | One per Tailscale network, with its own socket, state and port; never Tailscale's own installation ([tailscale-upstream.md](tailscale-upstream.md)). |
 | Control CLI | `easytier-mygo-ctl` | the user | Scriptable client of the local API. |
 
 The daemon runs in one of two privilege contexts, chosen by the run mode
@@ -24,8 +25,10 @@ paths and lifetime differ.
 | `internal/tailscaleadapter` | Thin, bounded client of one tailscaled's LocalAPI with error classification ([tailscale-upstream.md](tailscale-upstream.md)). |
 | `internal/telemetry` | Counter samples to rates and a sequenced ring of curve points; gaps and resets stay visible. |
 | `internal/localapi` | The versioned newline-delimited JSON protocol over a local socket, sessions, peer-credential authorization. |
-| `internal/profiles` | Network store: raw documents, metadata (engine included), run intent, frozen applied revisions. |
-| `internal/supervisor` | One worker per network: engine process, checks, bounded recovery, apply with rollback, traffic. The engine-specific parts (EasyTier today) sit behind `supervisor.Engine`. |
+| `internal/tsdoc` | Tailscale network documents: validation, the preferences the daemon enforces ([configuration.md](configuration.md)). |
+| `internal/tsstate` | A Tailscale network's device identity: backups, restore before a start, moves between the daemons. |
+| `internal/profiles` | Network store: raw documents, metadata (engine and Tailscale version pin included), run intent, frozen applied revisions. |
+| `internal/supervisor` | One worker per network: engine process, checks, bounded recovery, apply with rollback, traffic. The engine-specific parts sit behind `supervisor.Engine`: EasyTier (full and mini) and Tailscale. |
 | `internal/daemon` | The host: workers, run-mode decisions, sessions, API handlers. |
 | `internal/helper` | Installing, removing and inspecting the privileged helper (Linux: systemd). |
 | `internal/bundlesig` | Signing and verifying the app bundle the helper updates itself from (Linux, Windows; macOS checks the code signature); verified files are returned as bytes, never re-read. |
@@ -83,7 +86,12 @@ on request from pkgs.tailscale.com (`Manager.InstallTailscale`): the package's p
 must match and its distribution signature must chain to the root keys pinned in
 `third_party/tailscale.json`. Linux uses the tarball; Windows the MSI, unpacked with
 `msiexec /a` (extraction only); macOS has no official standalone tailscaled. Installing a version
-keeps the others, so a network can be rolled back to one.
+keeps the others, so a network can be rolled back to one. A Tailscale network runs on the version
+it is pinned to (`network.core`, `profiles.Profile.TailscaleCore`) or else on the newest installed
+one; installing a version moves the unpinned networks to it one at a time, each identity backed up
+first, and a version a network uses cannot be removed. EasyTier core switches never touch
+Tailscale networks. The helper downloads and verifies Tailscale cores itself, as it does
+EasyTier's.
 
 ## Local API
 
@@ -95,8 +103,10 @@ keeps the others, so a network can be rolled back to one.
 - `localapi.ProtocolVersion` is checked by both sides. Enums cross the socket as names. Changing a
   field's meaning requires a version bump; added fields and requests do not (0.2.4 added
   `network.mini-copy` and the mini fields within version 2, 0.3.5 the `dns.*` requests,
-  `NetworkStatus.DNSZone`, `PeerInfo.DNSName` and `PeerInfo.IPv6`, 0.4.0 `NetworkStatus.Engine`; an older daemon answers a new
-  request with "unknown request").
+  `NetworkStatus.DNSZone`, `PeerInfo.DNSName` and `PeerInfo.IPv6`, 0.4.0 `NetworkStatus.Engine`
+  and `CorePin`, `PeerInfo.Offline` and `OS`, `Request.Engine` (Tailscale networks and cores)
+  and `Request.Identity`, the `network.core` and `network.identity` requests; an older daemon
+  answers a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.
   Read-only and write tiers protect this application's control entry point.
 - The core's own `--rpc-portal` (TCP on loopback) is a separate entry point reachable by local
@@ -109,7 +119,11 @@ keeps the others, so a network can be rolled back to one.
   stale data and lost connections.
 - **Secrets never travel.** `easytier-cli node` returns the raw TOML including `network_secret`;
   it is blanked before anything is cached, logged or sent over the API. Event details are scrubbed
-  before they are stored.
+  before they are stored. A Tailscale network's identity (`tailscaled.state`, private keys) stays
+  in its directory; the only exception is a run-mode change, which moves it to the other daemon
+  over the authorized local API (`network.identity`, then `network.create` with it), after which
+  the source deletes its copy. tailscaled's output has sign-in URLs and keys removed before it
+  reaches `core.log`.
 - **Configs are raw documents** — see [configuration.md](configuration.md).
 - **One instance per core.** Multi-instance CLI output is reported as `ErrMultiInstance`, never
   misparsed.

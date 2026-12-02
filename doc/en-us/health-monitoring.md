@@ -29,6 +29,20 @@ machine.
 
 Failure counters move only on attributably local observations.
 
+## Tailscale networks
+
+The core component is the network's tailscaled and its LocalAPI (`status`, 5 s):
+
+- no socket or a refused connection → `failed`/`local-fault` (inside the startup window:
+  starting); a timeout → `failed`/`unresponsive`; any other failure → `unknown`/`collector`;
+- a preference tailscaled refuses → `failed`/`local-fault`, so a new revision rolls back.
+
+The instance is the node in its tailnet: connected with at least one online peer → `healthy`;
+signing in (`needs-login`), waiting for an administrator's approval (`needs-approval`), an
+expired key (`key-expired`), no online peer (`no-peers`) and connecting → `degraded`/`awaiting`;
+the computer's Tailscale in use by another Windows user → `degraded`/`external`. None of these
+restarts anything.
+
 ## Policy
 
 `internal/health.Policy` is the single place for the numbers (product decisions, not upstream

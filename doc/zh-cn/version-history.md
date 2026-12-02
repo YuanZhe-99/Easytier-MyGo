@@ -7,6 +7,7 @@
 - 引擎模型：每个网络记录自己的引擎（`profiles.Profile.Engine`，已有网络为 EasyTier），worker 通过 `supervisor.Engine` 驱动它，本地 API 报告它（`NetworkStatus.Engine`）。EasyTier 网络的行为不变。
 - `internal/tailscaleadapter`：tailscaled 的 LocalAPI 客户端，已在 tailscaled 1.104.7 上验证（[tailscale-upstream.md](tailscale-upstream.md)）；Tailscale 的 BSD 声明写入 `resources/NOTICE`。
 - 内核管理支持 Tailscale 内核：从 pkgs.tailscale.com 安装某个版本，经官方公布的 SHA-256 与分发签名校验（根密钥固定在 `third_party/tailscale.json`）；Linux 用压缩包，Windows 用 MSI 并以 `msiexec /a` 解包；各版本并存以便回滚。已用 1.104.7 在 Windows（arm64 MSI）与 Linux（arm64 压缩包）上验证。`tools/deps check` 会报告 Tailscale。
+- Tailscale 网络（引擎 `tailscale`，尚未进入 GUI）：每个网络一个自己的 tailscaled，有自己的状态、socket 或管道以及端口；用户态模式无需权限，TUN 模式仅在助手中（每台电脑一个，不与 Tailscale 自己的应用并存）；一份小的 TOML 文档（`internal/tsdoc`），其首选项由 daemon 强制执行，支持应用与回滚；按后端状态判断健康（登录过程绝不触发重启）。身份受到保护（`internal/tsstate`）：从不用 TPM 加密，登录后、密钥变化后和更换内核前备份，从备份恢复而不会变成新节点，切换运行方式时迁移（而不是复制）。网络运行在固定的或最新的 Tailscale 版本上；内核请求按引擎区分；`easytier-mygo-ctl tailscale …`。Windows 上使用无人值守模式，否则 tailscaled 会在请求之间丢掉首选项。已在 WSL Debian 13 与 Windows 11（arm64）上验证，未登录。
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.104.7（2026-12-02 检查；MyGo 已更新，其界面迁移无改动）。
 
 ## 0.3.7（2026-12-01）

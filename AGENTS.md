@@ -116,7 +116,9 @@ Do not change these without the user explicitly deciding to:
 - **Never show stale data as current.** A green state must not outlive its evidence.
 - **Secrets never travel.** `NodeInfo.Config` (raw TOML with `network_secret`) is never logged,
   cached into API snapshots, sent in diagnostics or persisted. Event details are scrubbed before
-  they are stored.
+  they are stored. The one exception: a run-mode change moves a Tailscale network's identity
+  (`tailscaled.state`) to the other daemon over the authorized local API, and the source deletes
+  its copy. A Tailscale identity is never silently replaced by a new node.
 - **Configs are raw documents.** Edits rewrite only changed spans; saves are conflict-checked and
   backed up; applying is a separate explicit action; invalid drafts may be saved but never
   activated.

@@ -14,12 +14,30 @@ import (
 
 const coreLogMax = 10 << 20 // 10 MiB hard cap on core.log
 
-// coreProcess runs one easytier-core child. Its stdout/stderr go to a
-// bounded error-only log file in the network's state directory (they can
-// contain configuration fragments; the file stays local, mode 0600).
+// logFilter decides what of one output line reaches the log file.
+// Returns: the line to write (possibly rewritten), or nil to drop it.
+// Inputs: dropping carries state across lines (a dropped record's
+// continuation lines).
+type logFilter func(line []byte, dropping *bool) []byte
+
+// errorsOnly is EasyTier's filter: error records only (keepLogLine).
+func errorsOnly(line []byte, dropping *bool) []byte {
+	if keepLogLine(line, dropping) {
+		return line
+	}
+	return nil
+}
+
+// coreProcess runs one engine child (easytier-core, tailscaled). Its
+// stdout/stderr go through the engine's filter (default: errors only) to a
+// bounded log file in the network's state directory (they can contain
+// configuration fragments; the file stays local, mode 0600).
 type coreProcess struct {
 	bin     string
 	logPath string
+	filter  logFilter
+	// env is added to the daemon's environment for the child.
+	env []string
 
 	mu        sync.Mutex
 	cmd       *exec.Cmd
@@ -32,8 +50,12 @@ type coreProcess struct {
 	exitNotify chan struct{}
 }
 
-func newCoreProcess(bin, logPath string) *coreProcess {
-	return &coreProcess{bin: bin, logPath: logPath, exitNotify: make(chan struct{}, 1)}
+// newCoreProcess prepares a process; filter nil keeps errors only.
+func newCoreProcess(bin, logPath string, filter logFilter) *coreProcess {
+	if filter == nil {
+		filter = errorsOnly
+	}
+	return &coreProcess{bin: bin, logPath: logPath, filter: filter, exitNotify: make(chan struct{}, 1)}
 }
 
 // Start launches the core with args. It fails if a process is running.
@@ -43,12 +65,15 @@ func (p *coreProcess) Start(args []string) error {
 	if p.cmd != nil && !p.exited {
 		return errors.New("core already running")
 	}
-	logWriter, err := newCoreLog(p.logPath, coreLogMax)
+	logWriter, err := newCoreLogWith(p.logPath, coreLogMax, p.filter)
 	if err != nil {
 		return fmt.Errorf("open core log: %w", err)
 	}
 	cmd := exec.Command(p.bin, args...)
 	cmd.Stdout, cmd.Stderr = logWriter, logWriter
+	if len(p.env) > 0 {
+		cmd.Env = append(os.Environ(), p.env...)
+	}
 	cmd.SysProcAttr = managedProcessAttrs()
 	if err := cmd.Start(); err != nil {
 		_ = logWriter.Close()
@@ -81,16 +106,22 @@ type coreLog struct {
 	mu       sync.Mutex
 	path     string
 	max      int64
+	filter   logFilter
 	f        *os.File
 	size     int64
 	buf      []byte
 	dropping bool
 }
 
-// newCoreLog opens path (creating it mode 0600), removes any legacy ".1"
-// backup, and immediately shrinks an oversized existing log to <= max/2
-// (keeping only error lines from its tail).
+// newCoreLog opens an errors-only log (newCoreLogWith).
 func newCoreLog(path string, max int64) (*coreLog, error) {
+	return newCoreLogWith(path, max, errorsOnly)
+}
+
+// newCoreLogWith opens path (creating it mode 0600), removes any legacy
+// ".1" backup, and immediately shrinks an oversized existing log to
+// <= max/2 (keeping only what filter keeps from its tail).
+func newCoreLogWith(path string, max int64, filter logFilter) (*coreLog, error) {
 	_ = os.Remove(path + ".1")
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -101,7 +132,7 @@ func newCoreLog(path string, max int64) (*coreLog, error) {
 		_ = f.Close()
 		return nil, err
 	}
-	w := &coreLog{path: path, max: max, f: f, size: info.Size()}
+	w := &coreLog{path: path, max: max, filter: filter, f: f, size: info.Size()}
 	if max > 0 && w.size > max {
 		if err := w.shrinkOversized(); err != nil {
 			_ = f.Close()
@@ -135,11 +166,11 @@ func (w *coreLog) shrinkOversized() error {
 			tail = nil
 		}
 	}
-	filtered := filterErrorLines(tail)
+	filtered := filterLines(tail, w.filter)
 	return w.rewrite(filtered)
 }
 
-func filterErrorLines(data []byte) []byte {
+func filterLines(data []byte, filter logFilter) []byte {
 	var out []byte
 	dropping := false
 	for len(data) > 0 {
@@ -151,9 +182,7 @@ func filterErrorLines(data []byte) []byte {
 			line = data
 			data = nil
 		}
-		if keepLogLine(line, &dropping) {
-			out = append(out, line...)
-		}
+		out = append(out, filter(line, &dropping)...)
 	}
 	return out
 }
@@ -216,8 +245,8 @@ func (w *coreLog) Write(p []byte) (int, error) {
 			break
 		}
 		line := w.buf[:i+1]
-		if keepLogLine(line, &w.dropping) {
-			if err := w.writeBounded(line); err != nil {
+		if out := w.filter(line, &w.dropping); out != nil {
+			if err := w.writeBounded(out); err != nil {
 				return 0, err
 			}
 		}
@@ -225,8 +254,8 @@ func (w *coreLog) Write(p []byte) (int, error) {
 	}
 	// Bound buffered partial line if a huge single line arrives without '\n'.
 	if w.max > 0 && int64(len(w.buf)) > w.max {
-		if keepLogLine(w.buf, &w.dropping) {
-			if err := w.writeBounded(w.buf); err != nil {
+		if out := w.filter(w.buf, &w.dropping); out != nil {
+			if err := w.writeBounded(out); err != nil {
 				return 0, err
 			}
 		}
@@ -292,8 +321,8 @@ func (w *coreLog) Close() error {
 		return nil
 	}
 	if len(w.buf) > 0 {
-		if keepLogLine(w.buf, &w.dropping) {
-			_ = w.writeBounded(w.buf)
+		if out := w.filter(w.buf, &w.dropping); out != nil {
+			_ = w.writeBounded(out)
 		}
 		w.buf = nil
 	}

@@ -1,7 +1,7 @@
-// Package profiles stores the daemon's networks: each network is a raw
-// EasyTier TOML document (internal/configdoc) plus metadata — a stable ID, a
-// display name, the user's run/stop intent, and the revisions that were
-// applied. Applied revisions are frozen copies, so editing a document never
+// Package profiles stores the daemon's networks: each network is a raw TOML
+// document (EasyTier's, internal/configdoc, or a Tailscale one,
+// internal/tsdoc) plus metadata — a stable ID, a display name, its engine,
+// the user's run/stop intent, and the revisions that were applied. Applied revisions are frozen copies, so editing a document never
 // changes what a running core was started with.
 //
 // Layout under the store's root:
@@ -67,6 +67,9 @@ type Profile struct {
 	// names are <host>.<label>.mygo.internal). Empty: the label follows
 	// the network's name.
 	DNSLabel string `json:"dns_label,omitempty"`
+	// TailscaleCore pins a Tailscale network to an installed Tailscale
+	// version ("": the newest installed one), so it can be rolled back.
+	TailscaleCore string `json:"tailscale_core,omitempty"`
 }
 
 // EngineKind is the profile's engine, EngineEasyTier for entries written
@@ -144,6 +147,20 @@ func (s *Store) Create(name, text string) (Profile, error) {
 
 // CreateFor is Create for the full core or, with mini, for EasyTier mini.
 func (s *Store) CreateFor(name, text string, mini bool) (Profile, error) {
+	return s.create(name, text, Profile{Mini: mini})
+}
+
+// CreateEngine adds a network of an engine (EngineEasyTier or
+// EngineTailscale); the caller validates text for that engine.
+func (s *Store) CreateEngine(name, text string, engine Engine) (Profile, error) {
+	if engine == EngineEasyTier {
+		engine = "" // older readers see an EasyTier entry as before
+	}
+	return s.create(name, text, Profile{Engine: engine})
+}
+
+// create stores a new network from a template of its fixed fields.
+func (s *Store) create(name, text string, tmpl Profile) (Profile, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Profile{}, errors.New("network name is empty")
@@ -157,7 +174,8 @@ func (s *Store) CreateFor(name, text string, mini bool) (Profile, error) {
 	if _, err := s.docs.Create(id, text); err != nil {
 		return Profile{}, err
 	}
-	p := Profile{ID: id, Name: name, Created: time.Now().UTC(), Mini: mini}
+	p := tmpl
+	p.ID, p.Name, p.Created = id, name, time.Now().UTC()
 	s.metas = append(s.metas, p)
 	if err := s.saveLocked(); err != nil {
 		s.metas = s.metas[:len(s.metas)-1]
@@ -209,6 +227,11 @@ func (s *Store) SetExitAutoRoute(id string, autoRoute bool) (Profile, error) {
 // Notes: the caller validates the label and keeps labels unique.
 func (s *Store) SetDNSLabel(id, label string) (Profile, error) {
 	return s.update(id, func(p *Profile) { p.DNSLabel = label })
+}
+
+// SetTailscaleCore pins a Tailscale network to a version ("": newest).
+func (s *Store) SetTailscaleCore(id, version string) (Profile, error) {
+	return s.update(id, func(p *Profile) { p.TailscaleCore = version })
 }
 
 // Delete removes a network, its document, backups excepted, and its frozen

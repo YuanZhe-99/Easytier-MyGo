@@ -78,6 +78,10 @@
 | auth key | auth key（登录 key） |
 | device identity (`tailscaled.state`) | 设备身份（`tailscaled.state`） |
 | userspace mode | 用户态模式 |
+| TUN mode | TUN 模式 |
+| unattended mode (`ForceDaemon`) | 无人值守模式（`ForceDaemon`） |
+| pin (a core version) | 固定（核心版本） |
+| tailnet | tailnet（Tailscale 网络） |
 
 ## 6. 审阅清单
 

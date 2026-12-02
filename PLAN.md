@@ -116,7 +116,8 @@ From the Tailscale v1.104.7 source and release list:
   restricts the pipe to the daemon's own account (the default mode opens it to every local user,
   so the helper uses dev mode too, under `\\.\pipe\ProtectedPrefix\Administrators\`). The
   system-TUN instance runs only in the helper, at most one per computer. Sockets live in 0700
-  directories. Windows userspace networking still needs a real run.
+  directories. (Windows userspace verified in M2.4; it also needs unattended mode, see
+  tailscale-upstream.md.)
 - **D3 device identity (`tailscaled.state`) is never lost.** It is the machine and node keys that
   keep a headless computer online. Persistent 0700/0600 directory per profile; one instance per
   state directory (lock); `--encrypt-state=false` and `--hardware-attestation=false` so a TPM
@@ -124,8 +125,10 @@ From the Tailscale v1.104.7 source and release list:
   core upgrades (last 5); a state tailscaled cannot read is restored from the newest backup
   (bounded), never silently replaced by a new identity; only deleting the network, logging out
   or `helper uninstall --purge` removes it, each with a warning; a run-mode switch moves (never
-  copies) the state between the two daemons over the authorized socket, the source deleting its
-  copy only after the target runs it (AGENTS.md "Secrets never travel" gains this exception).
+  copies) the state between the two daemons over the authorized socket (AGENTS.md "Secrets never
+  travel" gains this exception). As built in M2.4: the source deletes its copy once the target
+  has written and backed it up, not after the target runs it, because a Follow GUI helper runs
+  nothing until the GUI attaches after the switch.
   The UI shows key expiry and recommends disabling it (or tagged, non-ephemeral keys) for
   headless computers. Tailscale's sign-in auth key is used once and never stored.
 - **D4 accounts.** One profile = one `tailscaled` = one node identity; tailscaled's own profile
@@ -162,11 +165,9 @@ From the Tailscale v1.104.7 source and release list:
 
 ### Phase 2 milestones (each runs, tests and rolls back on its own)
 
-- [ ] M2.4 Tailscale worker: per-profile process, socket, state, port, TUN/userspace, health
-  mapping, enforced prefs, documents and apply with rollback, state protection (D3); the
-  adapter's Windows named-pipe dialer (`tailscaleadapter.dialSocket`, `--windows-mode=dev`);
-  which installed Tailscale core a network runs on (pin, roll back), the core API requests and
-  the helper installing Tailscale cores itself.
+- [ ] M2.4 leftovers: a real run of TUN mode in the helper (Linux and Windows; needs the
+  maintainer's OK to install the helper) and of a run-mode switch moving an identity; the
+  "logout/purge removes it with a warning" parts of D3 come with M2.5 and M2.8.
 - [ ] M2.5 Sign-in and accounts (auth URL, auth key, expiry, approval, cancel, log out,
   re-authenticate), API and ctl; custom control server (D9); signed-in adapter fixtures
   (peers, tailnet, `dns-config`) once the maintainer signs in.
@@ -180,18 +181,13 @@ From the Tailscale v1.104.7 source and release list:
 
 ### Phase 2 requirements
 
-- [ ] Engine model: `profiles.Profile.Engine` (`easytier` for existing entries), the supervisor
-  observing through an engine adapter (`coreadapter` for EasyTier, a new `tailscaleadapter`
-  over the LocalAPI), `health` components per engine.
-- [ ] `tailscaled` supervised per profile with its own socket, state directory, TUN name or
-  userspace mode and port; never sharing a `tailscaled.state`; never taking over a third-party
-  instance (a read-only view of a system install may be offered).
-- [ ] Core manager for Tailscale: versions, tested labels, verified downloads, check, update,
-  pin, roll back; stable channel by default, pre-release opt-in; notify by default, unattended
-  install only when switched on (decision 1, which also gives EasyTier the same per-engine
-  switch and channel); one shared binary, instances restarted one at a time; state backed up
-  before an upgrade and limits of downgrades stated; the native updater stays off for managed
-  instances and untouched for a system install. Android updates come with the APK.
+- [ ] A read-only view of a system Tailscale install (optional).
+- [ ] Core manager for Tailscale, what is left after M2.3/M2.4 (versions, tested labels,
+  verified downloads, pin and roll back, one shared binary with instances moved one at a time,
+  state backed up before a change, native updater off are done): stable channel by default,
+  pre-release opt-in; notify by default, unattended install only when switched on (decision 1,
+  which also gives EasyTier the same per-engine switch and channel); limits of downgrades
+  stated. Android updates come with the APK.
 - [ ] Sign-in: auth URL (copy, wait), open in browser (reopen while pending), auth key (never
   logged, persisted in plain text, or put into snapshots or errors); expiry, pending approval,
   failure, cancel, log out, re-authenticate, reconnect; optional custom control server
@@ -243,4 +239,6 @@ From the Tailscale v1.104.7 source and release list:
 
 ## Next step
 
-v0.3.5–v0.3.7 are released. Phase 2: M2.0 (MyGo v0.11.1), M2.1 (engine model) and M2.2 (LocalAPI client) and M2.3 (Tailscale cores) done; M2.4 next.
+v0.3.5–v0.3.7 are released. Phase 2: M2.0 (MyGo v0.11.1), M2.1 (engine model), M2.2 (LocalAPI
+client), M2.3 (Tailscale cores) and M2.4 (Tailscale worker, signed out; leftovers above) done;
+M2.5 (sign-in and accounts) next.

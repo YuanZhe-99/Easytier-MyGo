@@ -137,11 +137,15 @@ type Prefs struct {
 	WantRunning            bool
 	LoggedOut              bool
 	ShieldsUp              bool
-	AdvertiseTags          []string
-	Hostname               string
-	AdvertiseRoutes        []netip.Prefix
-	NoSNAT                 bool
-	AutoUpdate             AutoUpdatePrefs
+	// ForceDaemon is "unattended mode": on Windows, without it tailscaled
+	// disconnects (and forgets an unsaved profile's preferences) whenever
+	// no LocalAPI client is connected. No effect on other systems.
+	ForceDaemon     bool
+	AdvertiseTags   []string
+	Hostname        string
+	AdvertiseRoutes []netip.Prefix
+	NoSNAT          bool
+	AutoUpdate      AutoUpdatePrefs
 }
 
 // AutoUpdatePrefs is ipn.AutoUpdatePrefs; Apply is unset when nil.
@@ -163,6 +167,7 @@ type MaskedPrefs struct {
 	RunSSHSet                 bool                `json:",omitempty"`
 	WantRunningSet            bool                `json:",omitempty"`
 	ShieldsUpSet              bool                `json:",omitempty"`
+	ForceDaemonSet            bool                `json:",omitempty"`
 	AdvertiseTagsSet          bool                `json:",omitempty"`
 	HostnameSet               bool                `json:",omitempty"`
 	AdvertiseRoutesSet        bool                `json:",omitempty"`

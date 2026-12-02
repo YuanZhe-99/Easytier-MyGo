@@ -2,7 +2,7 @@
 
 ## 原文文档
 
-每个网络都是一份 EasyTier TOML 原文。原文是唯一事实：任何地方都不会解析出模型再序列化覆盖用户的文件，因此注释、未知字段和格式都会保留。
+每个网络都是一份 TOML 原文：EasyTier 自己的格式，或者 Tailscale 网络所用的本应用的小格式（[Tailscale 文档](#tailscale-文档)）。原文是唯一事实：任何地方都不会解析出模型再序列化覆盖用户的文件，因此注释、未知字段和格式都会保留。
 
 - **Revision** 是文本的 SHA-256。保存时要写明编辑所基于的 revision；不一致则以冲突失败，文件保持不变。
 - **写入**是原子的，并会先备份之前的内容（每份文档保留十个备份）。
@@ -22,6 +22,23 @@ ACL 规则在 TOML 编辑器中编辑；结构化 ACL 编辑器会在后续版�
 
 **mini 副本。** EasyTier mini 会静默忽略文档中的许多设置。“创建 mini 副本”（`network.mini-copy`）不修改原网络，而是根据其已保存的文档新增一个名为 “<名称> (mini)” 的网络（名称已被占用时为 “(mini 2)” 等），移除 mini 会忽略的设置（`configdoc.StripForMini`）并换上新的 `instance_id`；原网络保留，作为备份。在 mini 副本的编辑器里，提示会列出 mini 仍会忽略的设置，mini 不支持的行也会注明。
 
+## Tailscale 文档
+
+Tailscale 网络（引擎为 `tailscale` 的 `network.create`，或 `easytier-mygo-ctl tailscale create`）从 `tsdoc.Template()` 开始。`tsdoc.Parse` 拒绝未知键，因此拼写错误或 EasyTier 的设置绝不会悄无声息地不起作用：
+
+| 键 | 默认值 | 含义 |
+|---|---|---|
+| `mode` | `"userspace"` | `"userspace"`：无需管理员权限，程序经代理访问 tailnet。`"tun"`：给整台电脑一个网络设备；仅特权助手可用，每台电脑一个这样的网络（[run-modes.md](run-modes.md)）。 |
+| `hostname` | `""` | 节点在 tailnet 中的名称（`""`：电脑名）；最多 63 字节。 |
+| `port` | `0` | 直连所用的 UDP 端口（`0`：每次启动时选一个空闲端口）。 |
+| `socks5`、`http_proxy` | `""` | 供程序使用的代理监听地址；仅用户态模式、仅回环地址，两者不能相同。 |
+| `accept_routes` | `false` | 使用其他节点共享的子网路由。 |
+| `advertise_routes` | `[]` | 本节点共享的网络；不能带主机位，不能是 `/0`。 |
+| `advertise_exit_node` | `false` | 把本节点提供为出口节点（加入 `0.0.0.0/0` 和 `::/0`）。 |
+| `shields_up` | `false` | 拒绝所有入站连接。 |
+
+daemon 在每次启动后、每分钟一次、以及后端被外部停止时，把这些作为 tailscaled 首选项强制执行（`tsdoc.Prefs`），同时强制执行受管的几项：仅在用户态模式下由 tailscaled 内部应答 MagicDNS（`CorpDNS`）、关闭 Tailscale 自带的更新器、打开无人值守模式（`ForceDaemon`）。tailscaled 拒绝的首选项会把内核标记为失败，因此新 revision 会回滚。登录、出口节点和 DNS 来源都不是文档设置。
+
 ## 保存与应用
 
 保存只写入文档。应用是单独的显式操作：用已保存 revision 的冻结副本重启该网络的内核。如果新 revision 在宽限期内失败，daemon 会回到上一个已应用的 revision 并说明原因。
@@ -31,3 +48,5 @@ ACL 规则在 TOML 编辑器中编辑；结构化 ACL 编辑器会在后续版�
 ## 密钥
 
 `network_secret` 与安全模式私钥在表单中遮蔽显示，从不写入日志、API 快照或诊断包，也不会持久化到用户文档、其冻结副本和内核启动所用的副本以外的地方（均为状态目录中的 0600 文件）。
+
+Tailscale 文档不含密钥。网络的身份（`tailscaled.state`）位于 `<state>/identities/<id>/`（0700；文件 0600），最多保留五个备份，分别在登录后、密钥变化后和更换内核前生成。缺失、为空或损坏的文件会在 tailscaled 启动前从最新的完好备份恢复，因为空文件会让 tailscaled 创建一个新节点；损坏且没有完好备份时阻止启动，文件保持原样。只有删除网络才会删除身份。

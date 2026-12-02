@@ -65,6 +65,8 @@ const (
 	RequestRetry         RequestType = "network.retry"           // re-authorize automatic recovery
 	RequestExitAutoRoute RequestType = "network.exit-auto-route" // Network + AutoRoute
 	RequestExitNodeTest  RequestType = "network.exit-test"       // Network: probe internet connectivity
+	RequestNetworkCore   RequestType = "network.core"            // Network + Tag: the Tailscale version it runs on ("": newest installed)
+	RequestIdentity      RequestType = "network.identity"        // Network: a stopped Tailscale network's identity, to move it (Response.Identity)
 	RequestSettingsGet   RequestType = "settings.get"
 	RequestSettingsSet   RequestType = "settings.set"
 	RequestSessionAttach RequestType = "session.attach" // streaming; see package doc
@@ -125,6 +127,13 @@ type Request struct {
 	Settings  *Settings    `json:"settings,omitempty"`
 	Cert      *CertRequest `json:"cert,omitempty"`
 	DNS       *DNSRequest  `json:"dns,omitempty"`
+	// Engine selects the engine of network.create ("": easytier) and the
+	// cores.* requests ("tailscale": Tailscale cores, Tag a version).
+	Engine string `json:"engine,omitempty"`
+	// Identity is a Tailscale network's tailscaled.state moved from the
+	// other daemon with network.create (a run-mode change). It holds the
+	// node's private keys: never logged, stored only as the identity.
+	Identity []byte `json:"identity,omitempty"`
 }
 
 // DNSRequest carries the arguments of the dns.* requests.
@@ -176,6 +185,9 @@ type Response struct {
 	// DNS answers the dns.* requests; DNSQuery answers dns.query.
 	DNS      *dnsmanager.Status   `json:"dns,omitempty"`
 	DNSQuery *dnsmanager.QueryLog `json:"dns_query,omitempty"`
+	// Identity answers network.identity: a Tailscale network's
+	// tailscaled.state (private keys; see Request.Identity).
+	Identity []byte `json:"identity,omitempty"`
 }
 
 // CoreInfo is an installed EasyTier core.
@@ -189,6 +201,9 @@ type CoreInfo struct {
 	// newest one (InUse), never on the selected core.
 	Mini  bool `json:"mini,omitempty"`
 	InUse bool `json:"in_use,omitempty"`
+	// Engine is "tailscale" for a Tailscale core (Tag is its version, Pre
+	// marks the unstable track, InUse a network running on it).
+	Engine string `json:"engine,omitempty"`
 }
 
 // ReleaseInfo is an official EasyTier release available for download.
@@ -200,6 +215,8 @@ type ReleaseInfo struct {
 	Installed  bool      `json:"installed"`
 	Mini       bool      `json:"mini,omitempty"`
 	Tested     bool      `json:"tested"`
+	// Engine is "tailscale" for a Tailscale version (no date or size).
+	Engine string `json:"engine,omitempty"`
 }
 
 // Host names where a daemon runs.
@@ -274,6 +291,9 @@ type NetworkStatus struct {
 	// build or a missing mini core), which decides the settings it runs.
 	Mini        bool   `json:"mini,omitempty"`
 	CoreRelease string `json:"core_release,omitempty"`
+	// CorePin is the Tailscale version the network is pinned to ("": the
+	// newest installed one, which CoreRelease then names).
+	CorePin string `json:"core_pin,omitempty"`
 	// MagicDNSZone is the saved document's MagicDNS zone ("et.net"); empty
 	// when accept_dns is off. Peers resolve as <hostname>.<zone>.
 	MagicDNSZone string `json:"magic_dns_zone,omitempty"`
@@ -372,7 +392,12 @@ type PeerInfo struct {
 	// ExitNode marks the active or selected exit-node peer.
 	ExitNode bool `json:"exit_node,omitempty"`
 	// Subnets are the local networks the node shares.
-	Subnets []string   `json:"subnets,omitempty"`
+	Subnets []string `json:"subnets,omitempty"`
+	// Offline marks a Tailscale peer that is not connected to its control
+	// server (EasyTier lists only reachable peers).
+	Offline bool `json:"offline,omitempty"`
+	// OS is the peer's operating system as Tailscale reports it.
+	OS      string     `json:"os,omitempty"`
 	RxBytes uint64     `json:"rx_bytes"`
 	TxBytes uint64     `json:"tx_bytes"`
 	Conns   []ConnInfo `json:"conns,omitempty"`

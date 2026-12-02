@@ -2,9 +2,10 @@
 
 ## Raw documents
 
-Each network is a raw EasyTier TOML document. The raw text is the source of truth: nothing parses a
-model and re-serializes it over the user's file, so comments, unknown fields and formatting
-survive.
+Each network is a raw TOML document: EasyTier's own format, or for a Tailscale network this
+application's small format ([Tailscale documents](#tailscale-documents)). The raw text is the
+source of truth: nothing parses a model and re-serializes it over the user's file, so comments,
+unknown fields and formatting survive.
 
 - **Revisions** are SHA-256 hashes of the text. A save names the revision it edited from; a
   mismatch fails with a conflict and leaves the file untouched.
@@ -39,6 +40,29 @@ taken) from its saved document with what mini ignores removed (`configdoc.StripF
 fresh `instance_id`; the original stays as its backup. In a mini copy's editor a notice lists
 what mini would still ignore, and rows mini does not run say so.
 
+## Tailscale documents
+
+A Tailscale network (`network.create` with engine `tailscale`, `easytier-mygo-ctl tailscale
+create`) starts from `tsdoc.Template()`. `tsdoc.Parse` refuses unknown keys, so a typo or an
+EasyTier setting never silently does nothing:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `mode` | `"userspace"` | `"userspace"`: no administrator rights, programs reach the tailnet through the proxies. `"tun"`: a network device for the whole computer; privileged helper only, one such network per computer ([run-modes.md](run-modes.md)). |
+| `hostname` | `""` | The node's name in the tailnet (`""`: the computer's name); at most 63 bytes. |
+| `port` | `0` | UDP port for direct connections (`0`: a free one at each start). |
+| `socks5`, `http_proxy` | `""` | Proxy listen addresses for programs; userspace mode only, loopback only, never the same address. |
+| `accept_routes` | `false` | Use the subnet routes other nodes share. |
+| `advertise_routes` | `[]` | Networks this node shares; no host bits, no `/0`. |
+| `advertise_exit_node` | `false` | Offer this node as an exit node (adds `0.0.0.0/0` and `::/0`). |
+| `shields_up` | `false` | Refuse every incoming connection. |
+
+The daemon enforces these as tailscaled preferences (`tsdoc.Prefs`) after each start, every
+minute, and when the backend was stopped from outside, together with the managed ones: MagicDNS
+inside tailscaled only in userspace mode (`CorpDNS`), Tailscale's own updater off, unattended
+mode on (`ForceDaemon`). A preference tailscaled refuses marks the core failed, so a new revision
+rolls back. Signing in, the exit node and DNS sources are not document settings.
+
 ## Save and apply
 
 Saving writes the document. Applying is a separate, explicit action that restarts that network's
@@ -55,3 +79,10 @@ the text stays as it is). The revision, the document and what the editor shows d
 `network_secret` and secure-mode private keys are masked in the form, never logged, never put into
 API snapshots or diagnostics, and never persisted outside the user's documents, their frozen
 copies and the copy a core starts with (all 0600 in the state directory).
+
+A Tailscale document holds no secret. The network's identity (`tailscaled.state`) lives in
+`<state>/identities/<id>/` (0700; the file 0600) with up to five backups, taken after signing in,
+after a key change and before a core change. A missing, empty or damaged file is restored from
+the newest good backup before tailscaled starts, since an empty one would make tailscaled create
+a new node; a damaged file with no good backup blocks the start and is left as it is. Only
+deleting the network removes the identity.

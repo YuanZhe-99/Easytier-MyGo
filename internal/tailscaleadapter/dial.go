@@ -10,19 +10,19 @@ import (
 	"strings"
 )
 
-// errPipesLater reports a Windows named pipe, which this client reaches
-// only once the Windows instance support lands (PLAN.md M2.4).
-var errPipesLater = errors.New("named-pipe sockets are not supported yet")
+// PipePrefix starts every Windows named-pipe path.
+const PipePrefix = `\\.\pipe\`
 
-// dialSocket connects to a tailscaled socket.
-// Returns: an error wrapping fs.ErrNotExist when the socket file is
+// dialSocket connects to a tailscaled socket: a Unix socket path, or on
+// Windows a named pipe (dialPipe).
+// Returns: an error wrapping fs.ErrNotExist when the socket or pipe is
 // missing (tailscaled not running), so it classifies as ErrUnavailable.
 func dialSocket(ctx context.Context, path string) (net.Conn, error) {
 	if path == "" {
 		return nil, errors.New("no tailscaled socket configured")
 	}
-	if strings.HasPrefix(path, `\\.\pipe\`) {
-		return nil, errPipesLater
+	if strings.HasPrefix(path, PipePrefix) {
+		return dialPipe(ctx, path)
 	}
 	if _, err := os.Stat(path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

@@ -25,15 +25,25 @@ func TestLiveLocalAPI(t *testing.T) {
 	t.Logf("tailscaled %s, state %s", st.Version, st.BackendState)
 	off := false
 	p, err := c.EditPrefs(ctx, &MaskedPrefs{
-		Prefs:         Prefs{AutoUpdate: AutoUpdatePrefs{Apply: &off}},
-		CorpDNSSet:    true,
-		AutoUpdateSet: AutoUpdatePrefsMask{CheckSet: true, ApplySet: true},
+		Prefs:          Prefs{ForceDaemon: true, AutoUpdate: AutoUpdatePrefs{Apply: &off}},
+		CorpDNSSet:     true,
+		ForceDaemonSet: true,
+		AutoUpdateSet:  AutoUpdatePrefsMask{CheckSet: true, ApplySet: true},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.CorpDNS || p.AutoUpdate.Check || p.AutoUpdate.Apply == nil || *p.AutoUpdate.Apply {
+	if p.CorpDNS || p.AutoUpdate.Check || p.AutoUpdate.Apply == nil || *p.AutoUpdate.Apply || !p.ForceDaemon {
 		t.Fatalf("prefs after edit: %+v", p)
+	}
+	// Every request is its own connection: the edit must outlive the
+	// client that made it (on Windows only unattended mode keeps it).
+	again, err := c.Prefs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.CorpDNS || again.AutoUpdate.Check || !again.ForceDaemon {
+		t.Fatalf("prefs on a new connection: %+v", again)
 	}
 	if _, err := c.DNSConfig(ctx); err != nil && (st.BackendState == StateRunning || KindOf(err) != ErrNoNetmap) {
 		t.Fatalf("dns-config in %s: %v", st.BackendState, err)
