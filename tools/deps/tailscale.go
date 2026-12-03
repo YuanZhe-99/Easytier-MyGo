@@ -1,40 +1,86 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
 )
 
-// tailscaleCheck prints the pinned Tailscale version (third_party/tailscale.json)
-// against the latest stable release. It is informational: Tailscale is never
-// bundled, so a newer release never fails -strict; it is added to "tested"
-// after its live checks pass.
+const tailscaleManifestPath = "third_party/tailscale.json"
+
+// tailscaleLatest is the latest stable Tailscale release.
 // Side effects: one request to pkgs.tailscale.com.
-func tailscaleCheck() {
-	m, err := third_party.Tailscale()
-	if err != nil {
-		fmt.Printf("%-9s %v\n", "Tailscale", err)
-		return
-	}
+func tailscaleLatest() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	// The track's index is the same for every platform; ask as linux/amd64
 	// so the check also runs on a Mac.
 	r, err := (&cores.Manager{GOOS: "linux", GOARCH: "amd64"}).TailscaleLatest(ctx, cores.TrackStable)
 	if err != nil {
-		fmt.Printf("%-9s pinned %-10s latest unknown (%v)\n", "Tailscale", m.Pinned, err)
-		return
+		return "", err
 	}
-	state := "current"
+	return r.Version, nil
+}
+
+// tailscaleCheck prints the pinned Tailscale version (third_party/tailscale.json)
+// against the latest stable release.
+// Returns: true when a newer stable release exists (Tailscale follows its
+// releases like MyGo and EasyTier, so -strict fails); an unreachable server
+// is reported, not an error.
+// Side effects: one request to pkgs.tailscale.com.
+func tailscaleCheck() bool {
+	m, err := third_party.Tailscale()
+	if err != nil {
+		fmt.Printf("%-9s %v\n", "Tailscale", err)
+		return false
+	}
+	latest, err := tailscaleLatest()
+	if err != nil {
+		fmt.Printf("%-9s pinned %-10s latest unknown (%v)\n", "Tailscale", m.Pinned, err)
+		return false
+	}
+	state, outdated := "current", false
 	switch {
-	case newerTag(r.Version, m.Pinned):
-		state = "newer release (not bundled; test, then add to tested)"
-	case newerTag(m.Pinned, r.Version):
+	case newerTag(latest, m.Pinned):
+		state, outdated = "UPDATE AVAILABLE", true
+	case newerTag(m.Pinned, latest):
 		state = "ahead of latest"
 	}
-	fmt.Printf("%-9s pinned %-10s latest %-10s %s\n", "Tailscale", m.Pinned, r.Version, state)
+	fmt.Printf("%-9s pinned %-10s latest %-10s %s\n", "Tailscale", m.Pinned, latest, state)
+	return outdated
+}
+
+// tailscaleUpdate pins version (latest stable when "") in
+// third_party/tailscale.json.
+// Side effects: rewrites the manifest; "tested" and the root keys are kept
+// (a version joins "tested" only after its live checks pass).
+func tailscaleUpdate(version string) error {
+	m, err := third_party.Tailscale()
+	if err != nil {
+		return err
+	}
+	if version == "" {
+		if version, err = tailscaleLatest(); err != nil {
+			return err
+		}
+	}
+	m.Pinned = version
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(m); err != nil {
+		return err
+	}
+	if err := os.WriteFile(tailscaleManifestPath, buf.Bytes(), 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("Tailscale pinned to %s (tested: %v)\n", m.Pinned, m.Tested)
+	return nil
 }

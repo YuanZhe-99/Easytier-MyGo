@@ -46,7 +46,13 @@ marked as pre-release on GitHub, an explicit `-easytier <tag>` pin is used (`too
 reports `ahead of latest` without failing `-strict`). Pre-releases are otherwise tried through the
 in-app core manager.
 
-`tools/deps check` also reports Tailscale (`third_party/tailscale.json` → `pinned`) against the
-latest stable release. It is informational and never fails `-strict`: Tailscale is not bundled. A
-newer version is added to `tested` (and becomes `pinned`) after the adapter and engine live checks
-pass with it ([tailscale-upstream.md](tailscale-upstream.md)).
+Tailscale follows its stable releases the same way, though it is never bundled:
+`tools/deps check` compares `third_party/tailscale.json` → `pinned` (the version a network
+installs by default) with the latest stable release, and a newer one fails `-strict`.
+`tools/deps update` pins it (or `-tailscale <version>`); the same commit compares the upstream
+source the adapter copies or relies on (LocalAPI handlers, preferences, status, the IPN bus,
+tailscaled's flags, the signing root keys), re-captures the signed-out fixtures in
+`internal/tailscaleadapter/testdata` from a throwaway tailscaled, runs `TestLiveLocalAPI`
+(`TAILSCALE_LOCALAPI`) and `TestLiveTailscaleInstall` (`TAILSCALE_PKGS_LIVE`, Linux and Windows),
+moves a signed-in test network to it and checks it, and only then adds it to `tested`
+([tailscale-upstream.md](tailscale-upstream.md)).

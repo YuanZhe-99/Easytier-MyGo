@@ -11,7 +11,8 @@
 - Tailscale 登录与账户：`tailscale.login`（登录 URL，或从标准输入读取的 auth key；不会替换待处理的 URL；支持强制重新认证；等待管理员批准）和 `tailscale.logout`（同时取消待处理的登录，并删除身份备份）。URL 和 key 绝不进入状态、日志或事件；拒绝 OAuth 客户端密钥。每个网络的账户（状态、登录名、tailnet、节点名、密钥到期时间、控制服务器）都在其状态中。自定义控制服务器（例如 Headscale，`control_url`，仅 HTTPS）在下次登录时生效。`easytier-mygo-ctl tailscale login | logout | accounts | hostname`。已在 WSL Debian 13 上登录维护者的 tailnet 验证；已登录的夹具已脱敏。
 - tailnet 接入 MyGo DNS：已登录的 Tailscale 网络的节点获得 `mygo.internal` 名称，其 MagicDNS 名称和额外记录由 MyGo DNS 应答，其分流 DNS 被转发（用户态网络经它自己的 tailscaled，TUN 网络直接发往服务器，含 DNS-over-HTTPS），从不经过 `100.100.100.100`；用户规则优先，两个 tailnet 声明同一后缀即为冲突，`mygo.internal` 下的名称不会被占用。可选一个 tailnet 应答其他所有名称（`tailnet_upstream`，默认关闭）。登录和登出会立即更新名称。已用 WSL 上已登录的用户态网络验证。
 - 整台计算机只用一个出口节点，跨引擎：这个选择保存在 `<state>/exit.json`，从不写进文档。Tailscale 网络通过出口节点首选项获得它（仅 TUN 网络），EasyTier 网络通过其内核启动用的副本获得它（其他网络启动时都不带 `exit_nodes`）；只有被选中的网络可以掌管出口路由。0.3.x 中恰好一个网络经出口节点路由时保留它；有多个时交给用户选择，并给出说明。当 tailnet 出口节点承载流量时，其他名称经它的 DNS 代理解析。`exit.list` / `exit.set`，`easytier-mygo-ctl exit list | use | off`；GUI 的“用作出口节点”设置这个选择。已在 WSL 上用已登录的用户态网络验证（列出候选、选择其中一个因仅代理被拒绝、清除选择）；经出口节点的实际路由尚未运行。
-- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.104.7（2026-12-02 检查；MyGo 已更新，其界面迁移无改动）。
+- Tailscale 与 MyGo、EasyTier 一样跟随稳定版：有较新版本时 `tools/deps check` 的 `-strict` 失败，`tools/deps update` 固定到它。已迁到 1.106.3（已测试：重新采集 LocalAPI fixture，Linux 与 Windows 上的适配器与安装实测，已登录的测试网络迁到该版本）。
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3（2026-12-02 检查；MyGo 已更新，其界面迁移无改动）。
 
 ## 0.3.7（2026-12-01）
 

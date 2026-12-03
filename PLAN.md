@@ -146,7 +146,8 @@ From the Tailscale v1.104.7 source and release list:
 - **D6 core updates.** Per engine: channel (stable or pre-release) and an unattended-install
   switch, off by default. Unattended install takes the newest release of the channel, untested
   ones labelled, confirms each restarted instance and rolls back binary and state backup on
-  failure. `tools/deps check` reports Tailscale too (informational).
+  failure. `tools/deps check` reports Tailscale too and `tools/deps update` pins its latest
+  stable release (maintainer, 2026-12-02: Tailscale is updated, not held back).
 - **D7 one exit node for the whole computer.** An exit-node page lists every candidate of every
   running network: Tailscale peers with `ExitNodeOption` (only the TUN instance's are
   selectable; userspace ones serve their proxy only), EasyTier online peers (EasyTier does not

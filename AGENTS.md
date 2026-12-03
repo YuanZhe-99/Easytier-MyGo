@@ -145,14 +145,15 @@ Do not change these without the user explicitly deciding to:
 
 ## Upstream versions
 
-Every change set keeps MyGo and EasyTier current (latest MyGo tag; latest **stable** EasyTier
-release). When `go run ./tools/deps check` reports an update, move everything together in one
-commit, following `doc/en-us/ci-cd.md`: `tools/deps update`, `go tool mygo migrate-ui` (review by
-hand), `tools/deps fetch`, re-captured adapter fixtures, the live adapter test, the full local gate,
-and a `version-history.md` line naming both versions. Record "checked, unchanged" too. Add an
-EasyTier tag to `tested` only after its live checks pass. Tailscale is never bundled: its line in
-`tools/deps check` is informational, and a version joins `third_party/tailscale.json` → `tested`
-only after the adapter and engine live checks pass with it.
+Every change set keeps MyGo, EasyTier and Tailscale current (latest MyGo tag; latest **stable**
+EasyTier and Tailscale releases). When `go run ./tools/deps check` reports an update, move
+everything together in one commit, following `doc/en-us/ci-cd.md`: `tools/deps update`,
+`go tool mygo migrate-ui` (review by hand), `tools/deps fetch`, re-captured adapter fixtures, the
+live adapter tests, the full local gate, and a `version-history.md` line naming all three
+versions. Record "checked, unchanged" too. Add an EasyTier tag to `tested` only after its live
+checks pass. Tailscale is never bundled: `tools/deps update` pins its latest stable release as the
+version installed by default (`third_party/tailscale.json` → `pinned`), and that version joins
+`tested` only after the adapter and engine live checks pass with it.
 
 ## Verification
 

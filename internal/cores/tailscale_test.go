@@ -19,6 +19,8 @@ import (
 	"testing"
 
 	"golang.org/x/crypto/blake2s"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
 )
 
 // distKeys is a root key and a signing key in Tailscale's distsign layout.
@@ -209,8 +211,12 @@ func TestLiveTailscaleInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("latest stable: %s", latest.Version)
-	r, err := m.TailscaleReleaseOf("1.104.7")
+	man, err := third_party.Tailscale()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("latest stable: %s, pinned: %s", latest.Version, man.Pinned)
+	r, err := m.TailscaleReleaseOf(man.Pinned)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +226,7 @@ func TestLiveTailscaleInstall(t *testing.T) {
 	}
 	daemon, _ := c.Binaries()
 	out, err := exec.Command(daemon, "--version").Output()
-	if err != nil || !strings.HasPrefix(string(out), "1.104.7") {
+	if err != nil || !strings.HasPrefix(string(out), man.Pinned) {
 		t.Fatalf("tailscaled --version: %q, %v", out, err)
 	}
 	t.Logf("installed %s from %s (sha256 %s) into %s", c.Version, c.Package, c.SHA256[:12], c.Dir)

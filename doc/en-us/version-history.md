@@ -52,7 +52,11 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   `exit.list` / `exit.set`, `easytier-mygo-ctl exit list | use | off`; the GUI's "Use as exit
   node" sets the choice. Verified on WSL with the signed-in userspace network (candidates listed,
   choosing one refused as proxy-only, clearing it); routing through an exit node not yet run.
-- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.104.7 (checked 2026-12-02; MyGo updated, its UI
+- Tailscale follows its stable releases like MyGo and EasyTier: `tools/deps check` fails
+  `-strict` on a newer one and `tools/deps update` pins it. Moved to 1.106.3 (tested: LocalAPI
+  fixtures re-captured, adapter and install live tests on Linux and Windows, the signed-in test
+  network moved to it).
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes).
 
 ## 0.3.7 (2026-12-01)

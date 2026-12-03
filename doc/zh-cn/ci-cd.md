@@ -23,4 +23,4 @@
 
 内置内核通常跟随稳定版（GitHub 的 “latest”）；上游迟迟未在 GitHub 取消 `2.7.x` 的预发布标记时，可用 `-easytier <tag>` 显式固定版本（`tools/deps check` 会显示 `ahead of latest`，且不会使 `-strict` 失败）。其余预发布版通过应用内的内核管理试用。
 
-`tools/deps check` 还会把 Tailscale（`third_party/tailscale.json` → `pinned`）与最新稳定版对比。这只是提示，绝不会使 `-strict` 失败：Tailscale 不内置。较新的版本在适配器与引擎的实测通过后加入 `tested`（并成为 `pinned`）（[tailscale-upstream.md](tailscale-upstream.md)）。
+Tailscale 同样跟随其稳定版，只是从不内置：`tools/deps check` 把 `third_party/tailscale.json` → `pinned`（网络默认安装的版本）与最新稳定版对比，有较新版本时 `-strict` 失败。`tools/deps update` 固定到它（或 `-tailscale <version>`）；同一提交还要对比适配器复制或依赖的上游源码（LocalAPI 处理器、首选项、状态、IPN 总线、tailscaled 的参数、签名根密钥），用一个临时 tailscaled 重新采集 `internal/tailscaleadapter/testdata` 中未登录的 fixture，运行 `TestLiveLocalAPI`（`TAILSCALE_LOCALAPI`）和 `TestLiveTailscaleInstall`（`TAILSCALE_PKGS_LIVE`，Linux 与 Windows），把一个已登录的测试网络迁到该版本并检查，之后才把它加入 `tested`（[tailscale-upstream.md](tailscale-upstream.md)）。

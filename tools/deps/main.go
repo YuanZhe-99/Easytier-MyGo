@@ -1,8 +1,10 @@
-// Command deps keeps the two upstream pins current: the MyGo module and the
-// bundled EasyTier release (third_party/easytier.json).
+// Command deps keeps the upstream pins current: the MyGo module, the
+// bundled EasyTier release (third_party/easytier.json) and the Tailscale
+// version installed by default (third_party/tailscale.json).
 //
 //	go run ./tools/deps check [-strict]          compare pins with the latest releases
-//	go run ./tools/deps update [-easytier TAG]   move both pins (EasyTier: latest stable unless TAG)
+//	go run ./tools/deps update [-easytier TAG] [-tailscale VER]
+//	                                             move the pins (latest stable unless given)
 //	go run ./tools/deps fetch [-platform P]      download, verify and unpack the bundled core
 //
 // fetch unpacks into resources/<goos>-<goarch>/bin, where `mygo build`
@@ -62,12 +64,13 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: go run ./tools/deps check [-strict] | update [-easytier TAG] | fetch [-platform goos-goarch] [-out dir]")
+	fmt.Fprintln(os.Stderr, "usage: go run ./tools/deps check [-strict] | update [-easytier TAG] [-tailscale VER] | fetch [-platform goos-goarch] [-out dir]")
 	os.Exit(2)
 }
 
 // check prints the pinned and latest versions.
-// Side effects: network requests to the Go proxy and the GitHub API.
+// Side effects: network requests to the Go proxy, the GitHub API and
+// pkgs.tailscale.com.
 // Notes: with -strict a newer upstream version is an error (CI uses it).
 func check(args []string) error {
 	fs := flag.NewFlagSet("check", flag.ExitOnError)
@@ -100,7 +103,9 @@ func check(args []string) error {
 	}
 	report("MyGo", curMyGo, latestMyGo)
 	report("EasyTier", m.Bundled, rel.TagName)
-	tailscaleCheck()
+	if tailscaleCheck() {
+		outdated = true
+	}
 	if outdated && *strict {
 		return errors.New("upstream pins are outdated")
 	}
@@ -127,15 +132,22 @@ func tagParts(tag string) [3]int {
 	return out
 }
 
-// update moves MyGo to its latest version and rewrites the EasyTier
-// manifest for the latest stable release (or -easytier TAG).
-// Side effects: runs `go get`/`go mod tidy`, rewrites third_party/easytier.json.
-// Notes: "tested" is kept as is; add a tag only after the live checks pass.
+// update moves MyGo to its latest version, rewrites the EasyTier manifest
+// for the latest stable release (or -easytier TAG) and pins the latest
+// stable Tailscale (or -tailscale VER).
+// Side effects: runs `go get`/`go mod tidy`, rewrites third_party/easytier.json
+// and third_party/tailscale.json.
+// Notes: "tested" is kept as is; add a version only after the live checks pass.
 func update(args []string) error {
 	fs := flag.NewFlagSet("update", flag.ExitOnError)
 	tag := fs.String("easytier", "", "EasyTier tag (default: latest stable)")
 	skipMyGo := fs.Bool("skip-mygo", false, "leave the MyGo pin alone")
+	tsVersion := fs.String("tailscale", "", "Tailscale version (default: latest stable)")
 	fs.Parse(args)
+
+	if err := tailscaleUpdate(*tsVersion); err != nil {
+		return err
+	}
 
 	if !*skipMyGo {
 		for _, cmd := range [][]string{{"go", "get", mygoModule + "@latest"}, {"go", "mod", "tidy"}} {

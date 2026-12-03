@@ -93,7 +93,7 @@ The Tailscale engine (`supervisor.NewTailscale`) starts each network's tailscale
 are read once per binary from `tailscaled --help`. The daemon never passes an auth key on the
 command line.
 
-Facts the engine relies on (1.104.7 source):
+Facts the engine relies on (1.104.7 source, unchanged in 1.106.3):
 
 - An empty or missing state file makes tailscaled start as a new node (`store.NewFileStore`); a
   file that is not JSON makes it exit. The daemon restores either from a backup first.
@@ -106,8 +106,8 @@ Facts the engine relies on (1.104.7 source):
 
 ## Verified behavior
 
-tailscaled 1.104.7, linux-arm64 official tarball, userspace mode, never signed in (2026-12-02;
-fixtures in `internal/tailscaleadapter/testdata`):
+tailscaled 1.104.7 and 1.106.3, linux-arm64 official tarball, userspace mode, never signed in
+(2026-12-02; fixtures in `internal/tailscaleadapter/testdata`, re-captured from 1.106.3):
 
 - A request with another host name is refused with 403; unknown endpoints answer 404.
 - Without a network map, `dns-config` answers 503 with the text `no netmap`; `dns-query` still
@@ -133,6 +133,13 @@ arm64 and Windows 11 arm64 (beside a running Tailscale service, left untouched):
 - After `kill -9` the worker restarts tailscaled; a damaged state file with no backup blocks the
   start and stays as it was; with a backup it is restored and the damaged file set aside.
 - Stopping leaves no tailscaled; deleting the network removes its identity directory.
+
+Moving to 1.106.3 (2026-12-02): between 1.104.7 and 1.106.3 the LocalAPI handlers, tailscaled's
+flags and the signing root keys are unchanged; preferences gained `Tailnet` (a sign-in hint, not
+used) and the IPN bus `NodeGUIVisibility` (not requested). Installing 1.106.3 in the WSL test
+daemon moved the signed-in network to it with its identity backed up: same node, still signed
+in, its peers, MagicDNS names, split DNS route, exit-node candidates and enforced preferences as
+before. The MSI (Windows arm64) and the tarball (Linux arm64) install verified.
 
 Signing in (WSL Debian 13 arm64, 2026-12-02, the maintainer's tailnet, userspace mode, shields
 up; fixtures `status-signedin.json` and `dns-config-signedin.json`, sanitized):

@@ -1,8 +1,8 @@
 # LocalAPI fixtures
 
-Captured on 2026-12-02 from tailscaled 1.104.7 (linux-arm64, official tarball, SHA-256 checked),
-run as a normal user with `--tun=userspace-networking --no-logs-no-support --encrypt-state=false`,
-never signed in. The machine's hostname is replaced by `fixture-host`.
+Captured on 2026-12-02 from tailscaled 1.106.3 (linux-arm64, official tarball, SHA-256 and
+signature checked), run as a normal user with `--tun=userspace-networking --no-logs-no-support
+--encrypt-state=false`, never signed in. The machine's hostname is replaced by `fixture-host`.
 
 | File | Request |
 |---|---|
@@ -13,7 +13,7 @@ never signed in. The machine's hostname is replaced by `fixture-host`.
 | `dns-query.json` | `GET dns-query?name=example.com&type=A` before sign-in |
 | `watch-initial.jsonl` | `GET watch-ipn-bus` with initial state, prefs, health and status |
 
-Signed-in fixtures: captured on 2026-12-02 from the same tailscaled run by the daemon (userspace,
+Signed-in fixtures: captured on 2026-12-02 from tailscaled 1.104.7 run by the daemon (userspace,
 shields up), signed in to the maintainer's tailnet (16 peers, 10 online), then passed through a sanitizer
 that keeps only the backend state, OS names, DERP regions, the version and Tailscale's public
 capability names. Everything else is a placeholder: names (`host-N`, `userN@example.com`,
