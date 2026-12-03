@@ -77,6 +77,7 @@
   "CoresWorking": "処理中…",
   "CreateBody": "ネットワークの他のメンバーと同じ情報を入力するか、EasyTier の TOML ファイルを読み込みます。",
   "CreateMissing": "名前とネットワーク名を入力してください。",
+  "CreateMissingName": "名前を入力してください。",
   "CreateNamePlaceholder": "自宅",
   "CreatePeer": "最初のピア（任意）",
   "CreateTitle": "ネットワークを追加",

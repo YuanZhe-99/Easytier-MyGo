@@ -18,6 +18,7 @@ Decided by the maintainer on 2026-11-30:
 |---|---|---|
 | v0.3.5 | Phase 0 and Phase 1, tested | done (MyGo DNS, `doc/en-us/dns.md`) |
 | v0.4.0 | Phase 2 (Tailscale, labelled Beta) and Phase 3 as far as built | released 2026-12-03 (the maintainer chose to release here) |
+| v0.4.1 | Phase 2 and 3 work after 0.4.0 (macOS Tailscale cores, system Tailscale view, M2.8) | released 2026-12-03 |
 | v0.4.x | Phase 2 and 3 leftovers below, Phase 4 | next |
 | v0.5.0 | Phase 5, tested | |
 
@@ -183,7 +184,6 @@ beside the helper's TUN network); the exit-node page listing candidates of both 
 - [ ] M2.6 leftover: `tailnet_upstream` (needs a tailnet with global DNS servers).
 - [ ] M2.7 leftovers: an EasyTier exit node (needs a peer on another machine offering one), and
   choosing and clearing on the exit-node page across engines.
-- [ ] M2.8 leftover: Add network with the Tailscale download (no Tailscale core installed yet).
 - [ ] M2.9 leftover: Tailscale's unattended update installing inside the helper (its policy was
   checked there; no newer release has appeared since).
 - [ ] macOS Tailscale cores on a real Mac: install a MyGo build from the first `tailscale-macos.yml`
@@ -246,5 +246,5 @@ Tailscale network; the overlap check reporting a real EasyTier network against a
 
 ## Next step
 
-v0.4.0 is released (Phases 2 and 3 built). Left: the run-only leftovers above, the `etm` naming
+v0.4.1 is released. Left: the run-only leftovers above, the `etm` naming
 decision, then Phase 4.

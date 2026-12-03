@@ -809,6 +809,16 @@ func (msgs Messages) CreateMissing() string {
 	return Catalog.Format(msgs.locale, "CreateMissing", nil)
 }
 
+// CreateMissingName says "Enter a name."
+// in the language the app shows.
+func CreateMissingName() string { return In(i18n.Locale()).CreateMissingName() }
+
+// CreateMissingName says "Enter a name."
+// in the language of msgs.
+func (msgs Messages) CreateMissingName() string {
+	return Catalog.Format(msgs.locale, "CreateMissingName", nil)
+}
+
 // CreateNamePlaceholder says "Home"
 // in the language the app shows.
 func CreateNamePlaceholder() string { return In(i18n.Locale()).CreateNamePlaceholder() }

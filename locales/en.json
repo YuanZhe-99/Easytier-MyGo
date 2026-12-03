@@ -146,6 +146,7 @@
   "CoresWorking": "Working…",
   "CreateBody": "Enter the details your network's other members use, or import an EasyTier TOML file.",
   "CreateMissing": "Enter a name and a network name.",
+  "CreateMissingName": "Enter a name.",
   "CreateNamePlaceholder": "Home",
   "CreatePeer": "First peer (optional)",
   "CreateTitle": "Add a network",

@@ -749,7 +749,7 @@ func (a *App) createNetwork() {
 	a.mu.Unlock()
 	if d.engine == 1 {
 		if strings.TrimSpace(d.name) == "" {
-			a.update(func() { a.createDlg.err = L.CreateMissing() })
+			a.update(func() { a.createDlg.err = L.CreateMissingName() })
 			return
 		}
 		a.createTailscale(d)

@@ -2,11 +2,14 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
-## 未发布
+## 0.4.1（2026-12-03）
 
 - Tailscale（Beta）设置：本机装有 Tailscale 自己的应用时，一行只读信息显示它的版本、是否在运行以及它的网络设备是否启用（`internal/systs`：Windows 服务及其卸载项，Linux 的软件包、程序和默认 socket，macOS 的应用、其网络扩展和 Homebrew 的 tailscaled；不运行、不启动、不改动任何东西）。比正在使用的版本更旧的发布版本会说明降级的限制。检测器的解析已有单元测试，该行已在所有语言下渲染；在 Windows 11 和 WSL Debian 上运行（都没有安装 Tailscale 自己的程序）时正确报告未安装（不会把助手的 `MyGo Tailscale` 适配器当成它）；macOS 检测已交叉编译，未实际运行。
 - CI：Windows 管道检查接受由账户默认所有者拥有的管道（提升权限的进程为 Administrators 组，CI 运行器就是这样）；daemon 测试把状态放在短路径目录中，以满足 macOS 的 socket 长度限制；冒烟测试改为读取 0.4.0 新增 ENGINE 列之后的状态列。用户模式冒烟测试已在 WSL 上通过。
 - macOS 上的 Tailscale（PLAN.md D1）：Tailscale 没有为 macOS 发布独立的 tailscaled，因此内核现在来自以下三处之一（[tailscale-upstream.md](tailscale-upstream.md)）：MyGo 构建（工作流 `tailscale-macos.yml` 每天用 Tailscale 打了标签的源码构建固定版本与最新稳定版本，进行代码签名并用发布密钥为包签名；“安装”会下载并校验它）、在本机构建（由 `internal/tsbuild` 用它自己下载的 Go 工具链在 Mac 上编译同一份源码；所有内容都放在一个临时目录中，结束后删除），以及复制 Homebrew 的 tailscaled（助手只能由管理员通过 `easytier-mygo-svc helper add-tailscale` 完成）。自动更新跟随正在使用的来源。本地 API：`Request.Build`、用于 Tailscale 的 `cores.add`；命令行：`ts-cores`、`ts-releases`、`ts-install`、`ts-build`、`ts-homebrew`、`ts-remove`。已验证：单元测试（签名、未构建的版本、来源、隔离环境）；`tools/tsbuild` 在 WSL 上为两种 Mac 架构构建了 1.106.3，用临时密钥签名的包按 macOS 的方式通过内核管理器安装成功，换用其他密钥时被拒绝；“在本机构建”通过一个临时 Linux daemon 的 API 运行（3 到 4.5 分钟，Go 由 daemon 下载，`tailscale version` 为 1.106.3 并带 Tailscale 的提交号，没有留下临时目录，daemon 状态目录之外没有写入任何东西）；macOS 页面按各来源渲染正常。尚未在 Mac 上运行，工作流也尚未在 GitHub 上运行。
+- 未安装 Tailscale 内核时用 Tailscale 添加网络（M2.8）：在 WSL 中对一个没有内核的临时 daemon 运行；“创建”下载了 1.106.3，校验后启动网络，显示“需要登录”。已修复：Tailscale 标签页名称为空时提示填写“网络名称”，而该页并没有这一项；现在只提示填写名称。
+- 测试中编造的 Tailscale 密钥分成两段书写，密钥扫描不再报告它们；GitHub 关于它们的四条报告已按“用于测试”关闭。
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3（2026-12-03 检查，未变）。
 
 ## 0.4.0（2026-12-03）
 

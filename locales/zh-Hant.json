@@ -77,6 +77,7 @@
   "CoresWorking": "處理中…",
   "CreateBody": "填寫與網路中其他成員相同的資訊，或匯入 EasyTier TOML 檔案。",
   "CreateMissing": "請填寫名稱和網路名稱。",
+  "CreateMissingName": "請填寫名稱。",
   "CreateNamePlaceholder": "家",
   "CreatePeer": "第一個節點（選填）",
   "CreateTitle": "新增網路",

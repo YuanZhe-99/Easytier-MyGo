@@ -3,7 +3,7 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
-## Unreleased
+## 0.4.1 (2026-12-03)
 
 - Tailscale (Beta) settings: when Tailscale's own app is installed on this computer, a read-only
   row shows its version, whether it runs and whether its network device is up (`internal/systs`:
@@ -34,6 +34,13 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   1.106.3 with Tailscale's commit, no scratch directory left, nothing written outside the
   daemon's state); the macOS page renders with each source. Not run on a Mac yet, and the
   workflow has not run on GitHub yet.
+- Add network with Tailscale when no Tailscale core is installed (M2.8): run in WSL against a
+  scratch daemon with no core; Create downloaded 1.106.3, verified it and started the network at
+  "Sign-in needed". Fixed: an empty name on the Tailscale tab asked for "a network name", which
+  that tab does not have; it now asks for a name.
+- Tests write their made-up Tailscale keys in two parts so secret scanners do not report them;
+  GitHub's four reports about them were closed as used in tests.
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-03, unchanged).
 
 ## 0.4.0 (2026-12-03)
 
