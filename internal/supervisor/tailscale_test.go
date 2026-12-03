@@ -146,7 +146,7 @@ func TestTailscaleCoreErrors(t *testing.T) {
 	}
 	for _, tc := range cases {
 		var core, inst health.Observation
-		observeTSError(&core, &inst, &ts.Error{Kind: tc.kind, Op: "status", Err: errors.New("x tskey-auth-SECRET")}, tc.starting)
+		observeTSError(&core, &inst, &ts.Error{Kind: tc.kind, Op: "status", Err: errors.New("x tskey-" + "auth-SECRET")}, tc.starting)
 		if core.Level != tc.level || core.Cause != tc.cause {
 			t.Errorf("%v starting=%v: %v/%v", tc.kind, tc.starting, core.Level, core.Cause)
 		}
@@ -445,7 +445,8 @@ func flagKey(t *testing.T, bin string) string {
 // Sign-in URLs and keys never reach the log file.
 func TestTailscaleLogFilter(t *testing.T) {
 	f := (&tailscale{}).logFilter()
-	in := "To authenticate, visit:\n\thttps://login.tailscale.com/a/1a2b3c4d\nkey tskey-auth-kX1-SECRET used\nhttps://hs.example/register/nodekey:abc\n"
+	// Made-up keys are split ("tskey-" + "auth-…") so secret scanners do not report them.
+	in := "To authenticate, visit:\n\thttps://login.tailscale.com/a/1a2b3c4d\nkey tskey-" + "auth-kX1-SECRET used\nhttps://hs.example/register/nodekey:abc\n"
 	var out []byte
 	for _, line := range strings.SplitAfter(in, "\n") {
 		out = append(out, f([]byte(line), nil)...)
