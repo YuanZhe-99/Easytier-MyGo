@@ -3,6 +3,14 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## Unreleased
+
+- Windows: the pipe check also accepts a pipe owned by the Administrators group while the
+  process itself runs as a full administrator (elevated, or with UAC off as on CI runners, where
+  the default-owner check of 0.4.1 still refused the test pipe). Administrators can already
+  control such a process, so no one new gets in; a limited token never accepts it. Unit-tested;
+  the administrator case runs on CI.
+
 ## 0.4.1 (2026-12-03)
 
 - Tailscale (Beta) settings: when Tailscale's own app is installed on this computer, a read-only

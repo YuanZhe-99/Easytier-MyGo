@@ -81,7 +81,7 @@ func pipeExclusiveToMe(h windows.Handle) error {
 	if err != nil {
 		return err
 	}
-	if do := defaultOwner(tok); !owner.Equals(me) && (do == nil || !owner.Equals(do)) {
+	if !ownerTrusted(tok, owner, me) {
 		return fmt.Errorf("the pipe belongs to %v, not to this account; refusing to use it", owner)
 	}
 	dacl, _, err := sd.DACL()
@@ -104,6 +104,31 @@ func pipeExclusiveToMe(h windows.Handle) error {
 		}
 	}
 	return nil
+}
+
+// ownerTrusted reports whether a pipe owned by owner can only have been
+// created by this account or by someone who already controls it: the
+// account itself, the token's default owner, or the Administrators group
+// while this process runs as a full administrator (elevated, or with UAC
+// off, as on CI runners). Administrators can already take over such a
+// process, so trusting their pipe lets no one new in; a process with a
+// limited token never accepts it.
+func ownerTrusted(tok windows.Token, owner, me *windows.SID) bool {
+	if owner.Equals(me) {
+		return true
+	}
+	if do := defaultOwner(tok); do != nil && owner.Equals(do) {
+		return true
+	}
+	admins, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil || !owner.Equals(admins) {
+		return false
+	}
+	// A zero token checks the calling thread's own token; the
+	// Administrators group counts only while it is enabled, never when
+	// UAC left it deny-only.
+	member, err := windows.Token(0).IsMember(admins)
+	return err == nil && member
 }
 
 // defaultOwner is the owner the token gives the objects it creates: the

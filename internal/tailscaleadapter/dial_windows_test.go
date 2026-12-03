@@ -77,3 +77,41 @@ func TestDialPipe(t *testing.T) {
 		t.Fatalf("missing pipe: %v", err)
 	}
 }
+
+// A pipe's owner is trusted only when it is this account, its default
+// owner, or the Administrators group while this process is a full
+// administrator (CI runners run tests that way); another group never is.
+func TestOwnerTrusted(t *testing.T) {
+	tok := windows.GetCurrentProcessToken()
+	u, err := tok.GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := u.User.Sid
+	sid := func(k windows.WELL_KNOWN_SID_TYPE) *windows.SID {
+		s, err := windows.CreateWellKnownSid(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	admins := sid(windows.WinBuiltinAdministratorsSid)
+	isAdmin, err := windows.Token(0).IsMember(admins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name  string
+		owner *windows.SID
+		want  bool
+	}{
+		{"this account", me, true},
+		{"Users group", sid(windows.WinBuiltinUsersSid), false},
+		{"Everyone", sid(windows.WinWorldSid), false},
+		{"Administrators", admins, isAdmin},
+	} {
+		if got := ownerTrusted(tok, c.owner, me); got != c.want {
+			t.Errorf("%s: trusted = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
