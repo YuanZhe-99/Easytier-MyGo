@@ -232,3 +232,65 @@ func TestEvaluateExitNodeStates(t *testing.T) {
 		t.Fatalf("SetExitAutoRoute: %v", err)
 	}
 }
+
+// While this network routes the computer through its exit node, the other
+// running networks' underlay addresses get /32 routes on the physical path
+// like its own peers (PLAN.md M3.3): their remote addresses and resolved
+// peer host names; one inside a more specific route (a LAN or another
+// network's range) keeps that route. A network without an exit node does
+// not ask for them.
+func TestExitBypassesOtherNetworks(t *testing.T) {
+	node := &coreadapter.NodeInfo{PeerID: 1, IPv4Addr: "10.144.144.2/24"}
+	pairs := []coreadapter.PeerRoutePair{{
+		Route: coreadapter.PeerRoute{PeerID: 2, IPv4Addr: &coreadapter.IPCIDR{
+			Address: coreadapter.IPAddr{Addr: 10<<24 | 144<<16 | 144<<8 | 1}, NetworkLength: 24}},
+		Peer: coreadapter.PeerConnInfo{Conns: []coreadapter.PeerConn{
+			{Tunnel: coreadapter.TunnelInfo{ResolvedRemoteAddr: &coreadapter.URLBox{URL: "udp://203.0.113.5:11010"}}}}},
+	}}
+	fb := &stubBackend{
+		tunIP: netip.MustParseAddr("10.144.144.2"), tunIdx: 5, tunName: "etm0",
+		routes: []exitroute.OSRoute{
+			{Prefix: netip.MustParsePrefix("0.0.0.0/0"), Gateway: netip.MustParseAddr("192.168.1.1"), IfIndex: 2, Metric: 25},
+			{Prefix: netip.MustParsePrefix("192.168.1.0/24"), IfIndex: 2},
+			{Prefix: netip.MustParsePrefix("10.88.0.0/24"), IfIndex: 7}, // another network's TUN
+		},
+	}
+	calls := 0
+	underlay := func() ([]string, []string) {
+		calls++
+		return []string{"tcp://relay.example:11010"},
+			[]string{"tcp://198.51.100.7:11010", "198.51.100.8:41641", "tcp://192.168.1.20:11010", "tcp://10.88.0.9:11010"}
+	}
+	resolved := map[string][]netip.Addr{"relay.example": {netip.MustParseAddr("198.51.100.9")}}
+	mk := func(sum configdoc.Summary) *easyTier {
+		w := New(Config{ID: "net1", Dir: t.TempDir(), Privileged: true, ExitAutoRoute: true,
+			ExitBackend: fb, ExitLease: &stubLease{}, Underlay: underlay})
+		w.run = true
+		e := w.eng.(*easyTier)
+		e.applied = sum
+		e.exitMgr = exitroute.NewManager(exitroute.ManagerConfig{NetworkID: "net1", Dir: t.TempDir(), Backend: fb, Lease: &stubLease{},
+			Resolve: func(h string) ([]netip.Addr, error) { return resolved[h], nil }})
+		return e
+	}
+
+	mk(configdoc.Summary{}).evaluateExitNode(node, pairs, true)
+	if calls != 0 {
+		t.Fatalf("a network without an exit node asked for the others' addresses")
+	}
+
+	st, _ := mk(configdoc.Summary{ExitNodes: []string{"10.144.144.1"}}).evaluateExitNode(node, pairs, true)
+	if st == nil || st.State != localapi.ExitNodeActive {
+		t.Fatalf("exit not active: %+v", st)
+	}
+	var hosts []string
+	for _, r := range fb.routes {
+		if r.Prefix.Bits() == 32 {
+			hosts = append(hosts, r.Prefix.Addr().String())
+		}
+	}
+	slices.Sort(hosts)
+	want := []string{"198.51.100.7", "198.51.100.8", "198.51.100.9", "203.0.113.5"}
+	if !slices.Equal(hosts, want) {
+		t.Fatalf("bypass routes %v, want %v", hosts, want)
+	}
+}

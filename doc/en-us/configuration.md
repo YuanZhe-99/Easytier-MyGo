@@ -103,6 +103,13 @@ network, `exit.set` changes it, and `easytier-mygo-ctl exit list | use NETWORK N
 - **Routes.** Only the chosen network may own this computer's exit routes (`daemonExitLease`); a
   network that is no longer chosen loses them. Offering this node as an exit node stays a
   per-network setting.
+- **Underlay.** While an EasyTier exit node routes this computer, the `/32` routes that keep its
+  own peers on the physical path also cover the other running networks (`Daemon.underlayFor`):
+  their configured peers (host names resolved), the remote ends of their open connections and
+  Tailscale networks' direct peer endpoints, unless a more specific route (a local network,
+  another network's range) already covers the address. A Tailscale network's DERP relays are not
+  known and go through the exit node, like the other networks' traffic does while a tailnet exit
+  node is chosen (tailscaled installs those routes itself).
 - **From 0.3.x.** The first start creates `exit.json` from the documents: exactly one EasyTier
   network with `exit_nodes` and automatic routing becomes the choice; when several have them,
   none is chosen and a notice (`ExitPage.Notice`) names them until the user chooses.

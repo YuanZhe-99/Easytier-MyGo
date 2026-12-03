@@ -3,6 +3,7 @@ package daemon
 import (
 	"net/netip"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -35,6 +36,8 @@ type routeDoc struct {
 	tun bool
 	// acceptRoutes is a Tailscale network's accept_routes.
 	acceptRoutes bool
+	// peerURIs are an EasyTier network's configured peers.
+	peerURIs []string
 }
 
 // routeDocOf reads the routing facts of the revision a network runs
@@ -61,7 +64,7 @@ func (d *Daemon) routeDocOf(p profiles.Profile, rev string) routeDoc {
 			doc.tun, doc.acceptRoutes = s.Mode == tsdoc.ModeTUN, s.AcceptRoutes
 		}
 	} else if sum, err := configdoc.Parse(text); err == nil {
-		doc.tun = !sum.NoTun
+		doc.tun, doc.peerURIs = !sum.NoTun, sum.PeerURIs
 	}
 	d.routes.mu.Lock()
 	if d.routes.docs == nil {
@@ -186,4 +189,44 @@ func (d *Daemon) decorateOverlaps(statuses []localapi.NetworkStatus) {
 	for i := range statuses {
 		statuses[i].Overlaps = byID[statuses[i].ID]
 	}
+}
+
+// underlayFor returns the underlay addresses of every running network but
+// one (supervisor.Config.Underlay): an EasyTier network's configured peers
+// and the remote ends of its open connections, a Tailscale network's
+// direct peer endpoints. The exit network keeps them on the physical path.
+// Returns: URIs to resolve and literal addresses, both sorted and unique.
+// Notes: a Tailscale network's DERP relays are not known here and go
+// through the exit node like other traffic.
+func (d *Daemon) underlayFor(id string) (peerURIs, remoteAddrs []string) {
+	for _, p := range d.store.List() {
+		if p.ID == id {
+			continue
+		}
+		d.mu.Lock()
+		e := d.workers[p.ID]
+		d.mu.Unlock()
+		if e == nil {
+			continue
+		}
+		st := e.w.Status()
+		switch st.State {
+		case localapi.StateConnected, localapi.StateConnecting, localapi.StateDegraded:
+		default:
+			continue
+		}
+		if p.EngineKind() != profiles.EngineTailscale {
+			peerURIs = append(peerURIs, d.routeDocOf(p, st.Applied).peerURIs...)
+		}
+		for _, peer := range e.w.Detail().Peers {
+			for _, c := range peer.Conns {
+				if c.Remote != "" {
+					remoteAddrs = append(remoteAddrs, c.Remote)
+				}
+			}
+		}
+	}
+	slices.Sort(peerURIs)
+	slices.Sort(remoteAddrs)
+	return slices.Compact(peerURIs), slices.Compact(remoteAddrs)
 }

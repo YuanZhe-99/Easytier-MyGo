@@ -322,6 +322,9 @@ func (d *Daemon) addWorker(id string) {
 	if cfg.ExitLease == nil {
 		cfg.ExitLease = &d.exitLease
 	}
+	if cfg.Underlay == nil {
+		cfg.Underlay = func() ([]string, []string) { return d.underlayFor(id) }
+	}
 	port := 0
 	switch {
 	case p.EngineKind() == profiles.EngineTailscale:

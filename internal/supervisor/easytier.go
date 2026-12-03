@@ -30,7 +30,9 @@ type easyTier struct {
 	privileged bool
 	autoRoute  bool
 	exitMgr    *exitroute.Manager
-	logf       func(string, ...any)
+	// underlay is Config.Underlay: other networks' addresses to bypass.
+	underlay func() (peerURIs, remoteAddrs []string)
+	logf     func(string, ...any)
 
 	// applied is the running revision's summary (zero when stopped).
 	applied configdoc.Summary
@@ -52,6 +54,7 @@ func newEasyTier(cfg Config) *easyTier {
 		extraArgs:  cfg.ExtraArgs,
 		privileged: cfg.Privileged,
 		autoRoute:  cfg.ExitAutoRoute,
+		underlay:   cfg.Underlay,
 		exitMgr: exitroute.NewManager(exitroute.ManagerConfig{
 			NetworkID: cfg.ID,
 			Dir:       cfg.Dir,
@@ -304,6 +307,13 @@ func (e *easyTier) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadap
 		}
 	}
 
+	peerURIs := e.applied.PeerURIs
+	if e.underlay != nil && len(cfgExits) > 0 && e.autoRoute && e.privileged {
+		uris, addrs := e.underlay()
+		peerURIs = append(slices.Clone(peerURIs), uris...)
+		remoteAddrs = append(remoteAddrs, addrs...)
+	}
+
 	tunPfx, _ := netip.ParsePrefix(node.IPv4Addr)
 	syncOut := e.exitMgr.Sync(exitroute.SyncInput{
 		Active:          run && !e.mini && !noTUN && len(cfgExits) > 0,
@@ -314,7 +324,7 @@ func (e *easyTier) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadap
 		TUNPrefix:       tunPfx,
 		ConfiguredExits: cfgExits,
 		ExitPeerOnline:  activePeer != nil,
-		PeerURIs:        e.applied.PeerURIs,
+		PeerURIs:        peerURIs,
 		RemoteAddrs:     remoteAddrs,
 	})
 

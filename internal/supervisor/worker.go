@@ -76,6 +76,12 @@ type Config struct {
 	ExitBackend exitroute.Backend
 	// ExitLease coordinates single-network ownership of OS exit routes.
 	ExitLease exitroute.Lease
+	// Underlay, when set, returns the other running networks' underlay
+	// addresses (PLAN.md M3.3): peer URIs from their documents (host
+	// names are resolved) and the remote addresses of their open
+	// connections. While this network routes the computer through its
+	// exit node, they keep the physical path like its own peers.
+	Underlay func() (peerURIs, remoteAddrs []string)
 
 	// Project, when set, rewrites the frozen revision for the core at each
 	// start (MyGo DNS turns EasyTier's own MagicDNS off); changed=false

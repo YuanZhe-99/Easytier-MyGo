@@ -113,6 +113,10 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   fixed there: the sign-in title right after Add network, "Signed in" before the account is
   known (now Finishing sign-in), key-expiry advice for a key that does not expire, and the
   control-server field now says loopback is allowed without HTTPS.
+- Underlay bypass across networks (M3.3): while an EasyTier exit node routes the computer, the
+  other running networks' peers and direct connections keep the physical path, like the exit
+  network's own ([configuration.md](configuration.md)). Unit-tested; not run (needs an EasyTier
+  exit node).
 - Route overlaps (M3.3): a running TUN network's ranges (its own, Tailscale's, subnets other nodes
   share) that overlap a local network or another running network are reported in its status
   (`NetworkStatus.Overlaps`), on the network page and by `easytier-mygo-ctl list`; nothing is

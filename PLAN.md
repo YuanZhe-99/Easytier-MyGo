@@ -232,11 +232,10 @@ From the Tailscale v1.104.7 source and release list:
 - [ ] M3.2 leftover (built and screenshot-checked): drive the certificate dialog against a live
   daemon with a Tailscale network.
 - [ ] M3.3 leftovers (overlap detection built: reported, never refused, as the maintainer left
-  the choice open, 2026-12-03; run on WSL with EasyTier TUN networks): underlay bypass across
-  engines (while an EasyTier exit node routes the computer, other networks' direct peer
-  addresses keep the physical path; needs an EasyTier exit node to run), and a Tailscale TUN
-  network with `accept_routes` in the overlap check (needs the helper and a tailnet subnet
-  router).
+  the choice open, 2026-12-03; run on WSL with EasyTier TUN networks; the underlay bypass across
+  networks built and unit-tested, 2026-12-03): run the bypass with an EasyTier exit node (with
+  M2.7's EasyTier exit node), and a Tailscale TUN network with `accept_routes` in the overlap
+  check (needs the helper and a tailnet subnet router).
 - Acceptance: private-CA and Tailscale certificates issue and renew from one page; permission
   tests pass; switching or stopping networks leaves no wrong DNS or routes.
 
@@ -269,5 +268,5 @@ done; TUN in the helper ran on WSL. Left in Phase 2: TUN on Windows (M2.4; the m
 helper and Tailscale's app run there), the smaller leftovers above, driving the GUI against a live
 daemon (M2.8), device approval (M2.5), and the
 `etm` naming decision. Phase 3 started (maintainer, 2026-12-03): M3.1 built and run against
-Let's Encrypt, M3.2 (GUI) built, Headscale run (M2.5), M3.3 overlap detection built and run;
-next the M3.3 underlay bypass.
+Let's Encrypt, M3.2 (GUI) built, Headscale run (M2.5), M3.3 overlap detection built and run, its underlay
+bypass built (not run).
