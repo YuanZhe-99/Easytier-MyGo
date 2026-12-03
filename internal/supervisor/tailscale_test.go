@@ -258,6 +258,58 @@ func TestTailscaleDNSConfig(t *testing.T) {
 	}
 }
 
+// The computer's exit node reaches tailscaled only in TUN mode (a
+// userspace instance's is cleared: it would carry the proxy alone); in use,
+// its DNS proxy is offered for other names.
+func TestTailscaleExitNode(t *testing.T) {
+	f := &fakeTailscaled{status: running(true)}
+	f.prefs.ExitNodeID = "nStray" // set by hand from outside
+	exitPeer := f.status.Peer["nodekey:2"]
+	exitPeer.ID, exitPeer.ExitNodeOption = "nExit", true
+	exitPeer.PeerAPIURL = []string{"http://100.64.0.2:41000", "http://198.51.100.7:41000"}
+	f.status.ExitNodeStatus = &ts.ExitNodeStatus{ID: "nExit", Online: true}
+	e := newTestTailscale(t, f.serve(t))
+	e.SetExitNode("nExit", true)
+	ctx := context.Background()
+	e.Observe(ctx, false)
+	if n := len(f.patches); n != 1 || !f.patches[0].ExitNodeIDSet || f.patches[0].ExitNodeID != "" {
+		t.Fatalf("userspace: the exit node must be cleared, got %+v", f.patches)
+	}
+	e.settings.Mode = tsdoc.ModeTUN
+	e.SetExitNode("nExit", true)
+	r := e.Observe(ctx, false)
+	e.Finish(&r, true, true)
+	last := f.patches[len(f.patches)-1]
+	if last.ExitNodeID != "nExit" || !last.ExitNodeAllowLANAccess || !last.ExitNodeIPSet {
+		t.Fatalf("TUN: %+v", last.Prefs)
+	}
+	ex := r.Facts.Exit
+	if ex == nil || ex.State != "active" || ex.ActiveIP != "100.64.0.2" || !ex.SystemRouted {
+		t.Fatalf("exit status: %+v", ex)
+	}
+	if r.Detail.Tailnet == nil {
+		// No DNS config in this fake round: the proxy rides on it.
+		f.mu.Lock()
+		f.status.CurrentTailnet = &ts.TailnetStatus{MagicDNSEnabled: true, MagicDNSSuffix: "tail1.ts.net"}
+		f.mu.Unlock()
+	}
+	e.dnsAt = time.Time{}
+	r = e.Observe(ctx, false)
+	e.Finish(&r, true, true)
+	if r.Detail.Tailnet == nil || !slices.Equal(r.Detail.Tailnet.ExitDNS, []string{"http://100.64.0.2:41000/dns-query"}) {
+		t.Fatalf("exit DNS (tailnet addresses only): %+v", r.Detail.Tailnet)
+	}
+	// The exit node goes offline: no longer active, no DNS proxy.
+	f.mu.Lock()
+	f.status.ExitNodeStatus.Online = false
+	f.mu.Unlock()
+	r = e.Observe(ctx, false)
+	e.Finish(&r, true, true)
+	if r.Facts.Exit.State != "peer-offline" || len(r.Detail.Tailnet.ExitDNS) != 0 {
+		t.Fatalf("offline exit: %+v %+v", r.Facts.Exit, r.Detail.Tailnet)
+	}
+}
+
 // The identity is backed up the first time a node key runs and again
 // after it changes.
 func TestTailscaleBacksUpIdentity(t *testing.T) {

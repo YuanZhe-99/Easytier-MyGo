@@ -31,6 +31,7 @@ const (
 	RuleForward  Rule = "forward"  // a forwarding rule's servers
 	RuleTailnet  Rule = "tailnet"  // a tailnet's own name (MagicDNS, extra record)
 	RuleSplit    Rule = "split"    // a tailnet's split DNS (or its global servers)
+	RuleExit     Rule = "exit"     // the exit node's DNS proxy
 	RuleUpstream Rule = "upstream" // this computer's DNS servers
 	RuleRefused  Rule = "refused"  // a malformed query or another class
 )
@@ -136,12 +137,26 @@ func (r *Resolver) Resolve(ctx context.Context, q dnsmessage.Message) Result {
 }
 
 // upstream forwards a name that is not ours: through the tailnet the user
-// picked for all other names while it runs, else to this computer's
-// servers; answers pointing into a running network are dropped.
+// picked for all other names while it runs, else through the DNS proxy of
+// the tailnet exit node carrying this computer's traffic, else to this
+// computer's servers; answers pointing into a running network are
+// dropped.
 func (r *Resolver) upstream(ctx context.Context, q dnsmessage.Message, t *Table, zone string) Result {
 	if g, ok := t.tsGlobal[r.TailnetUpstream]; ok && r.TailnetUpstream != "" {
 		g.Suffix = zone
 		return r.forwardTailnet(ctx, q, t, g, true)
+	}
+	if doh, ok := r.Exchange.(DoHExchanger); ok && len(t.exitDNS) > 0 {
+		res := Result{Rule: RuleExit, Suffix: zone, Network: t.exitNet}
+		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		m, from, err := doh.ExchangeDoH(ctx, t.exitDNS, q)
+		if err != nil {
+			res.Msg, res.Upstream = reply(q, dnsmessage.RCodeServerFailure), err.Error()
+			return res
+		}
+		res.Upstream, res.Msg = from, finish(m, q, t, true)
+		return res
 	}
 	return r.forward(ctx, q, t, zone, RuleUpstream, r.upstreams(), true)
 }

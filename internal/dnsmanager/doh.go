@@ -26,6 +26,9 @@ var dohClient = sync.OnceValue(func() *http.Client {
 
 // ExchangeDoH asks DNS-over-HTTPS servers (RFC 8484, POST) in order until
 // one answers; answers are cached like plain ones.
+// Notes: a plain http:// URL is accepted for an exit node's DNS proxy,
+// which is reached through the tailnet's own encryption; routes never
+// pass one (splitServers leaves them out).
 // Returns: the answer and the URL that gave it.
 func (f *Forwarder) ExchangeDoH(ctx context.Context, urls []string, q dnsmessage.Message) (dnsmessage.Message, string, error) {
 	if len(q.Questions) != 1 || len(urls) == 0 {

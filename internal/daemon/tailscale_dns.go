@@ -77,6 +77,7 @@ func (d *Daemon) tailnetSource(e *workerEntry, st localapi.NetworkStatus, p prof
 			tn.Routes = append(tn.Routes, dnsmanager.SplitRoute{Suffix: dns.Suffix})
 		}
 		tn.Resolvers = dns.Resolvers
+		tn.ExitDNS = dns.ExitDNS
 	}
 	src.Tailnet = tn
 	return src, true

@@ -165,6 +165,18 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		return localapi.Response{OK: true, Networks: d.statuses()}
 	case localapi.RequestIdentity:
 		return d.exportIdentity(req.Network)
+	case localapi.RequestExitList:
+		return localapi.Response{OK: true, Exit: d.exitPage()}
+	case localapi.RequestExitSet:
+		var ch localapi.ExitChoice
+		if req.Exit != nil {
+			ch = *req.Exit
+		}
+		page, err := d.setExit(ctx, ch)
+		if err != nil {
+			return failOf(err)
+		}
+		return localapi.Response{OK: true, Exit: page, Networks: d.statuses()}
 	case localapi.RequestTSLogin:
 		return d.tailscaleLogin(ctx, req)
 	case localapi.RequestTSLogout:

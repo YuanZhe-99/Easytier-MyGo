@@ -136,6 +136,7 @@ type command struct {
 	core      string
 	cli       string
 	autoRoute bool
+	exitNode  string
 	result    chan error
 }
 
@@ -321,6 +322,13 @@ func (w *Worker) SetExitAutoRoute(ctx context.Context, on bool) error {
 	return w.send(ctx, command{kind: "exit-auto-route", autoRoute: on})
 }
 
+// SetExitNode hands a Tailscale network the computer's exit node ("": not
+// this network's); allowLAN keeps the local network reachable. EasyTier
+// networks take theirs from the copy their core starts with instead.
+func (w *Worker) SetExitNode(ctx context.Context, node string, allowLAN bool) error {
+	return w.send(ctx, command{kind: "exit-node", exitNode: node, autoRoute: allowLAN})
+}
+
 // SetFast switches between the fast (displayed) and slow cadence.
 func (w *Worker) SetFast(fast bool) {
 	select {
@@ -420,6 +428,11 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 		w.engine.GrantRetry(w.inst)
 		w.saveAttempts()
 		return nil
+	case "exit-node":
+		if e, ok := w.eng.(interface{ SetExitNode(string, bool) }); ok {
+			e.SetExitNode(cmd.exitNode, cmd.autoRoute)
+		}
+		return nil
 	case "exit-auto-route":
 		if e, ok := w.eng.(interface{ SetExitAutoRoute(bool) }); ok {
 			e.SetExitAutoRoute(cmd.autoRoute)
@@ -463,7 +476,9 @@ func (w *Worker) start(rev, prev revision) error {
 		return err
 	}
 	w.current = rev
-	w.eng.Started(rev.Path)
+	// The engine learns what the core runs: the started copy, which may
+	// differ from the revision (MyGo DNS, the computer's exit node).
+	w.eng.Started(path)
 	w.rawCore, w.rawInst = health.Observation{}, health.Observation{}
 	w.pending = &candidate{revision: rev, previous: prev, deadline: w.cfg.Now().Add(w.cfg.ConfirmWindow)}
 	w.engine.Grace(w.core)

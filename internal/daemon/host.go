@@ -81,12 +81,21 @@ type Options struct {
 	Logf      func(string, ...any)
 }
 
+// daemonExitLease lets one network at a time own the computer's exit
+// routes, and only the network of the computer's chosen exit node
+// (PLAN.md D7), whatever its engine.
 type daemonExitLease struct {
 	mu    sync.Mutex
 	owner string
+	// allowed reports whether a network may own them (nil: any).
+	allowed func(id string) bool
 }
 
 func (l *daemonExitLease) Acquire(id string) bool {
+	if l.allowed != nil && !l.allowed(id) {
+		l.Release(id)
+		return false
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.owner == "" || l.owner == id {
@@ -141,6 +150,8 @@ type Daemon struct {
 	// the running revisions' facts it needs.
 	dns     *dnsmanager.Manager
 	dnsDocs dnsCache
+	// exit is the computer's exit node (exit.json).
+	exit exitState
 }
 
 type workerEntry struct {
@@ -206,6 +217,7 @@ func Run(ctx context.Context, opts Options) error {
 			return err
 		}
 	}
+	d.loadExit()
 	d.openDNS()
 	d.wg.Add(1)
 	go func() { defer d.wg.Done(); d.dns.Run(ctx) }()
@@ -293,7 +305,7 @@ func (d *Daemon) addWorker(id string) {
 		d.dnsFeed(id)
 	}
 	if cfg.Project == nil {
-		cfg.Project = d.projectDNS
+		cfg.Project = func(text string) (string, bool, error) { return d.project(id, text) }
 	}
 	cfg.Privileged = d.opts.Privileged
 	cfg.ExitAutoRoute = !p.ExitAutoRouteOff

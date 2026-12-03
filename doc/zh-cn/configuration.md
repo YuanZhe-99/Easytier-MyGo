@@ -38,13 +38,24 @@ Tailscale 网络（引擎为 `tailscale` 的 `network.create`，或 `easytier-my
 | `shields_up` | `false` | 拒绝所有入站连接。 |
 | `control_url` | `""` | 高级：自己的控制服务器，例如 Headscale（PLAN.md D9）。只能用 HTTPS（纯 HTTP 仅限本机），不能含用户名、密码或查询参数；Tailscale 自己的地址视为 `""`。只在节点未登录时设置；已登录的节点保留原服务器，并在下次登录前报告 `control_changed`。 |
 
-daemon 在每次启动后、每分钟一次、以及后端被外部停止时，把这些作为 tailscaled 首选项强制执行（`tsdoc.Prefs`），同时强制执行受管的几项：仅在用户态模式下由 tailscaled 内部应答 MagicDNS（`CorpDNS`）、关闭 Tailscale 自带的更新器、打开无人值守模式（`ForceDaemon`）。tailscaled 拒绝的首选项会把内核标记为失败，因此新 revision 会回滚。登录、出口节点和 DNS 来源都不是文档设置：登录通过 `tailscale.login`（登录 URL 或 auth key）和 `tailscale.logout` 完成，账户（状态、登录名、tailnet、节点名、密钥到期时间、控制服务器）在 `NetworkStatus.Tailscale` 中报告。
+daemon 在每次启动后、每分钟一次、以及后端被外部停止时，把这些作为 tailscaled 首选项强制执行（`tsdoc.Prefs`），同时强制执行受管的几项：仅在用户态模式下由 tailscaled 内部应答 MagicDNS（`CorpDNS`）、关闭 Tailscale 自带的更新器、打开无人值守模式（`ForceDaemon`）。tailscaled 拒绝的首选项会把内核标记为失败，因此新 revision 会回滚。登录、出口节点和 DNS 来源都不是文档设置：登录通过 `tailscale.login`（登录 URL 或 auth key）和 `tailscale.logout` 完成，账户（状态、登录名、tailnet、节点名、密钥到期时间、控制服务器）在 `NetworkStatus.Tailscale` 中报告；出口节点是整台计算机的选择（见下文“出口节点”）。
 
 ## 保存与应用
 
 保存只写入文档。应用是单独的显式操作：用已保存 revision 的冻结副本重启该网络的内核。如果新 revision 在宽限期内失败，daemon 会回到上一个已应用的 revision 并说明原因。
 
-**启动时的投影。** MyGo DNS 接管 EasyTier 的 MagicDNS 期间（[dns.md](dns.md)），revision 中设置了 `[flags] accept_dns = true` 的内核会用一份副本启动，副本中只有该值改为 `false`（`<state>/run/<id>/core.toml`，0600，由 `configdoc.SetBool` 改写，其余文本保持原样）。revision、文档以及编辑器显示的内容都不变。
+**启动时的投影。** MyGo DNS 接管 EasyTier 的 MagicDNS 期间（[dns.md](dns.md)），revision 中设置了 `[flags] accept_dns = true` 的内核会用一份副本启动，副本中只有该值改为 `false`（`<state>/run/<id>/core.toml`，0600，由 `configdoc.SetBool` 改写，其余文本保持原样）。出口节点也以同样方式投影（见下文“出口节点”）。revision、文档以及编辑器显示的内容都不变。
+
+## 出口节点
+
+本机同一时间只使用一个出口节点，跨所有网络和引擎（PLAN.md D7）。这个选择保存在 `<state>/exit.json`（`localapi.ExitChoice`：网络、节点、节点名称、“允许访问局域网”），从不写进文档。`exit.list` 返回它以及每个运行中网络的所有候选，`exit.set` 修改它，`easytier-mygo-ctl exit list | use NETWORK NODE|list [--allow-lan] | off` 两者都能做。
+
+- **候选。** Tailscale 网络中自荐为出口节点的节点（`PeerInfo.ExitOption`，按 `PeerInfo.NodeID` 选择）；只有 TUN 网络的可以选，用户态网络的列为 `proxy-only`。EasyTier 网络的在线对端（能力未知，因为 EasyTier 不通告它；由 `network.exit-test` 检测），以及其文档的 `exit_nodes` 作为一个故障切换条目（节点 `list`）。mini 内核（`mini`）或没有虚拟网卡的网络（`no-tun`）不能被选择。
+- **Tailscale** 网络通过 tailscaled 的出口节点首选项（`ExitNodeID`、“允许访问局域网”）获得这个选择，与其他首选项一起强制执行；用户态网络的出口节点一律清空。修改立即生效。
+- **EasyTier** 网络通过其内核启动用的副本获得它：被选中的网络保留其文档的 `exit_nodes`（节点 `list`）或换成选中的对端；其他网络启动时都不带 `exit_nodes`。修改涉及的网络会重启；文档从不改变。“允许访问局域网”只对 Tailscale 有效。
+- **路由。** 只有被选中的网络可以掌管本机的出口路由（`daemonExitLease`）；不再被选中的网络会失去它们。把本节点提供为出口节点仍是每个网络自己的设置。
+- **从 0.3.x 升级。** 首次启动时根据文档创建 `exit.json`：恰好一个 EasyTier 网络带 `exit_nodes` 且开启自动路由时，它成为这个选择；有多个时不做选择，并由一条说明（`ExitPage.Notice`）列出它们，直到用户选择。
+- **DNS。** 当 tailnet 出口节点承载本机流量时，其他名称经该节点的 DNS 代理解析（[dns.md](dns.md)）。
 
 ## 密钥
 

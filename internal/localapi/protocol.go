@@ -69,6 +69,8 @@ const (
 	RequestIdentity      RequestType = "network.identity"        // Network: a stopped Tailscale network's identity, to move it (Response.Identity)
 	RequestTSLogin       RequestType = "tailscale.login"         // Network + Login: sign a running Tailscale network in (Response.Login)
 	RequestTSLogout      RequestType = "tailscale.logout"        // Network: sign out, or cancel a pending sign-in
+	RequestExitList      RequestType = "exit.list"               // the computer's exit node and every candidate (Response.Exit)
+	RequestExitSet       RequestType = "exit.set"                // Exit: choose the computer's exit node (Network "": none)
 	RequestSettingsGet   RequestType = "settings.get"
 	RequestSettingsSet   RequestType = "settings.set"
 	RequestSessionAttach RequestType = "session.attach" // streaming; see package doc
@@ -138,6 +140,8 @@ type Request struct {
 	Identity []byte `json:"identity,omitempty"`
 	// Login carries tailscale.login's arguments.
 	Login *LoginRequest `json:"login,omitempty"`
+	// Exit carries exit.set's choice (Network "" clears it).
+	Exit *ExitChoice `json:"exit,omitempty"`
 }
 
 // DNSRequest carries the arguments of the dns.* requests.
@@ -194,6 +198,8 @@ type Response struct {
 	Identity []byte `json:"identity,omitempty"`
 	// Login answers tailscale.login.
 	Login *LoginResult `json:"login,omitempty"`
+	// Exit answers exit.list and exit.set.
+	Exit *ExitPage `json:"exit,omitempty"`
 }
 
 // TailscaleAccount is the account and node of a Tailscale network.
@@ -397,6 +403,53 @@ type ExitNodeStatus struct {
 	Error          string        `json:"error,omitempty"`
 }
 
+// ExitChoice is the computer's one exit node (PLAN.md D7), kept in
+// <state>/exit.json and never in a document.
+type ExitChoice struct {
+	// Network is the network the exit node belongs to ("": none).
+	Network string `json:"network,omitempty"`
+	// Node is a Tailscale node's stable ID, or an EasyTier peer's virtual
+	// IPv4; "" with an EasyTier network means its document's exit_nodes
+	// list (EasyTier tries them in order).
+	Node string `json:"node,omitempty"`
+	// Name is the node's name when it was chosen (for display).
+	Name string `json:"name,omitempty"`
+	// AllowLAN keeps this computer's local network reachable while a
+	// Tailscale exit node is used.
+	AllowLAN bool `json:"allow_lan,omitempty"`
+}
+
+// ExitCandidate is one possible exit node of a running network.
+type ExitCandidate struct {
+	Network     string `json:"network"`
+	NetworkName string `json:"network_name"`
+	Engine      string `json:"engine"`
+	// Node is what exit.set takes (see ExitChoice.Node).
+	Node     string `json:"node"`
+	Hostname string `json:"hostname,omitempty"`
+	Addr     string `json:"addr,omitempty"`
+	Online   bool   `json:"online"`
+	// Capability is "offered" (a Tailscale node advertising itself),
+	// "unknown" (an EasyTier peer: EasyTier does not advertise it; the
+	// exit test tells) or "list" (an EasyTier document's exit_nodes).
+	Capability string `json:"capability"`
+	// Selectable is false when this computer cannot route through it;
+	// Reason says why ("proxy-only", "no-tun", "mini").
+	Selectable bool   `json:"selectable"`
+	Reason     string `json:"reason,omitempty"`
+	Chosen     bool   `json:"chosen,omitempty"`
+	Active     bool   `json:"active,omitempty"`
+}
+
+// ExitPage answers exit.list and exit.set.
+type ExitPage struct {
+	Choice     ExitChoice      `json:"choice"`
+	Candidates []ExitCandidate `json:"candidates,omitempty"`
+	// Notice explains a choice the daemon could not carry over (several
+	// networks had exit nodes when exit.json was created).
+	Notice string `json:"notice,omitempty"`
+}
+
 // ExitTestResult answers RequestExitNodeTest: the detected public IPv4
 // address and round-trip latency from probing the internet.
 type ExitTestResult struct {
@@ -433,6 +486,10 @@ type TailnetDNS struct {
 	// Domains are search domains: shown, never applied to this computer.
 	Domains      []string        `json:"domains,omitempty"`
 	ExtraRecords []TailnetRecord `json:"extra_records,omitempty"`
+	// ExitDNS is the exit node's DNS proxy (DNS-over-HTTP through the
+	// tailnet) while this network's exit node carries the computer's
+	// traffic: other names go there.
+	ExitDNS []string `json:"exit_dns,omitempty"`
 }
 
 // TailnetRoute is one split DNS suffix.
@@ -476,6 +533,10 @@ type PeerInfo struct {
 	Offline bool `json:"offline,omitempty"`
 	// NodeName is a Tailscale node's MagicDNS name ("nas.tail1234.ts.net").
 	NodeName string `json:"node_name,omitempty"`
+	// NodeID is a Tailscale node's stable ID (what exit.set takes);
+	// ExitOption marks a node that offers itself as an exit node.
+	NodeID     string `json:"node_id,omitempty"`
+	ExitOption bool   `json:"exit_option,omitempty"`
 	// OS is the peer's operating system as Tailscale reports it.
 	OS      string     `json:"os,omitempty"`
 	RxBytes uint64     `json:"rx_bytes"`
@@ -561,7 +622,8 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	case RequestApply, RequestConnect, RequestDisconnect, RequestNetworkDelete, RequestShutdown, RequestCoreInstall, RequestSettingsSet,
 		RequestCertCAGenerate, RequestCertCAImport, RequestCertJobSet, RequestCertRenew, // key generation, hooks
 		RequestDNSSet, RequestDNSLabel, // networks restart
-		RequestNetworkCore, RequestTSLogin: // a restart; waiting for the control server
+		RequestNetworkCore, RequestTSLogin, // a restart; waiting for the control server
+		RequestExitSet: // restarts the EasyTier networks involved
 		timeout = c.LongTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)

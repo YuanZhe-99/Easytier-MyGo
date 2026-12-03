@@ -36,7 +36,7 @@ type Engine interface {
 	// Args are the process arguments for a run file.
 	Args(path string) []string
 	// Started tells the engine that a revision's process started (path is
-	// the frozen revision file, not the projected run file).
+	// the file it started with: the projected run file when there is one).
 	Started(path string)
 	// Stopped tells the engine the network stopped: it withdraws its
 	// system effects and forgets the running revision.

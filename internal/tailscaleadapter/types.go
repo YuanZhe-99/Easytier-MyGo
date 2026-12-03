@@ -116,6 +116,9 @@ type PeerStatus struct {
 	InEngine       bool
 	Expired        bool       `json:",omitempty"`
 	KeyExpiry      *time.Time `json:",omitempty"`
+	// PeerAPIURL are the node's peer API addresses ("http://ip:port"); an
+	// exit node answers DNS at <url>/dns-query.
+	PeerAPIURL []string `json:",omitempty"`
 }
 
 // UserProfile is tailcfg.UserProfile.

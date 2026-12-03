@@ -64,7 +64,8 @@ inside tailscaled only in userspace mode (`CorpDNS`), Tailscale's own updater of
 mode on (`ForceDaemon`). A preference tailscaled refuses marks the core failed, so a new revision
 rolls back. Signing in, the exit node and DNS sources are not document settings: signing in is
 `tailscale.login` (a sign-in URL or an auth key) and `tailscale.logout`, and the account (state,
-login, tailnet, node name, key expiry, control server) is reported in `NetworkStatus.Tailscale`.
+login, tailnet, node name, key expiry, control server) is reported in `NetworkStatus.Tailscale`;
+the exit node is the computer's choice (see Exit node below).
 
 ## Save and apply
 
@@ -75,7 +76,38 @@ the daemon returns to the previously applied revision and reports why.
 **Projection at start.** While MyGo DNS takes over EasyTier's MagicDNS ([dns.md](dns.md)), a core
 whose revision sets `[flags] accept_dns = true` starts with a copy of it in which only that value
 is `false` (`<state>/run/<id>/core.toml`, 0600, rewritten by `configdoc.SetBool` so the rest of
-the text stays as it is). The revision, the document and what the editor shows do not change.
+the text stays as it is). The exit node is projected the same way (see Exit node below). The
+revision, the document and what the editor shows do not change.
+
+## Exit node
+
+This computer uses one exit node at a time, across every network and engine (PLAN.md D7). The
+choice lives in `<state>/exit.json` (`localapi.ExitChoice`: network, node, its name, "allow LAN
+access"), never in a document. `exit.list` returns it with every candidate of every running
+network, `exit.set` changes it, and `easytier-mygo-ctl exit list | use NETWORK NODE|list
+[--allow-lan] | off` does both.
+
+- **Candidates.** A Tailscale network's nodes that offer themselves as exit nodes
+  (`PeerInfo.ExitOption`, chosen by `PeerInfo.NodeID`); only the TUN network's can be chosen, a
+  userspace network's are listed as `proxy-only`. An EasyTier network's online peers (capability
+  unknown, since EasyTier does not advertise it; `network.exit-test` tells) and its document's
+  `exit_nodes` as one failover entry (node `list`). A mini core (`mini`) or a network without a
+  virtual device (`no-tun`) cannot be chosen.
+- **Tailscale** networks get the choice through tailscaled's exit-node preference (`ExitNodeID`,
+  "allow LAN access"), enforced with the other preferences; a userspace network's is always
+  cleared. A change takes effect at once.
+- **EasyTier** networks get it through the copy their core starts with: the chosen network keeps
+  its document's `exit_nodes` (node `list`) or gets the chosen peer; every other network starts
+  without `exit_nodes`. The networks a change concerns restart; documents never change. "Allow
+  LAN access" applies to Tailscale only.
+- **Routes.** Only the chosen network may own this computer's exit routes (`daemonExitLease`); a
+  network that is no longer chosen loses them. Offering this node as an exit node stays a
+  per-network setting.
+- **From 0.3.x.** The first start creates `exit.json` from the documents: exactly one EasyTier
+  network with `exit_nodes` and automatic routing becomes the choice; when several have them,
+  none is chosen and a notice (`ExitPage.Notice`) names them until the user chooses.
+- **DNS.** While a tailnet exit node carries this computer's traffic, other names go through
+  that node's DNS proxy ([dns.md](dns.md)).
 
 ## Secrets
 

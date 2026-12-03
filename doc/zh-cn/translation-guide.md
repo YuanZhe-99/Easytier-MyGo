@@ -62,6 +62,8 @@
 | hook | Hook |
 | administrator approval | 管理员授权（批准） |
 | exit node | 出口节点 |
+| allow LAN access | 允许访问局域网 |
+| proxy-only | 仅代理 |
 | split default routes | 双半段默认路由 |
 | bypass route | 绕行路由 |
 | fail-open | 失效回退本地（fail-open） |

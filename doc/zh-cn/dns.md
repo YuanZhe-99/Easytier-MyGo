@@ -41,6 +41,7 @@ Tailscale 网络在已登录且运行时（`NetworkStatus.Tailscale` 状态为 `
 - **它自己的名称**（各节点的 MagicDNS 名称和 tailnet 的额外记录，仅 `A`/`AAAA`）由解析器应答；MagicDNS 后缀会路由到解析器。
 - **分流 DNS** 后缀路由到解析器并转发：用户态网络经它自己的 tailscaled（`dns-query`，它知道 tailnet 的服务器，并经 tailnet 访问它们）；TUN 网络直接发往服务器，先普通 DNS，再 DNS-over-HTTPS。从不使用 Tailscale 的 `100.100.100.100`、回环地址或出口节点的 DNS 代理（`http://`），因此本机的 DNS 从不依赖 tailscaled。经 tailnet 得到的应答不做重绑定过滤：其私有服务器本就会返回私有地址。
 - **全局服务器**（“Override local DNS”）默认关闭。可在设置 › DNS 或用 `dns tailnet-upstream` 选一个 Tailscale 网络，在它运行期间由其全局服务器应答其他所有名称（用户态模式下经其 tailscaled）；它停止后改回本机的服务器。
+- **出口节点。** 当本机的出口节点是承载本机流量的 tailnet 节点时（[configuration.md](configuration.md)），其他所有名称经该节点的 DNS 代理解析（`NetworkDetail.Tailnet.ExitDNS`：经 HTTP 发往该节点 tailnet 地址的 DNS，规则 `exit`），而不是本机的服务器，这样查询与流量从同一处离开；失败时应答 `SERVFAIL`，不会回退。`tailnet_upstream` 的选择仍然优先。
 - **绝不**：tailnet 不能应答或路由 `mygo.internal` 和 `arpa` 下的任何名称（PLAN.md D9）。两个 tailnet 声明同一后缀或名称即为冲突，列在 `dns status` 中，双方都得不到它。搜索域只显示（`NetworkDetail.Tailnet.Domains`），从不应用。不路由 tailnet 地址的反向区域，因此 Tailscale 自己的应用继续应答它们。
 - 本机上的 Tailscale 自带应用若登录了同一 tailnet，也会把同一后缀路由到它的解析器；两边应答的名称相同。
 
@@ -114,4 +115,4 @@ easytier-mygo-ctl dns off
 - 不路由 IPv6 反向区域；网络的反向区域按八位边界覆盖其 IPv4 范围（最多 256 个区域）。
 - Linux 需要 systemd-resolved；没有它的 NetworkManager、普通 `resolv.conf` 与其他本地解析器都会显示为不支持。
 - “接管全部 DNS”直接转发到本机的服务器，因此对到达解析器的名称，不会遵循其他链路自己的路由（例如 Windows 或 macOS 上 VPN 的搜索域）。
-- 经出口节点代理的 tailnet DNS 随出口节点页面一起提供（PLAN.md M2.7）；在此之前，仅供出口节点使用的解析器不予采用。
+- tailnet 中仅供出口节点使用的解析器不予采用；出口节点承载本机流量期间使用它自己的 DNS 代理。

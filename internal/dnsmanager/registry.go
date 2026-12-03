@@ -62,6 +62,11 @@ type Tailnet struct {
 	// ViaInstance forwards through the network's own tailscaled
 	// (userspace mode, where tailscaled resolves split DNS itself).
 	ViaInstance bool
+	// ExitDNS is the DNS proxy of the exit node carrying this computer's
+	// traffic (http://<tailnet address>:<port>/dns-query): other names go
+	// there, since this computer's own servers may be unreachable through
+	// the exit node.
+	ExitDNS []string
 }
 
 // SplitRoute sends names under Suffix to Servers.
@@ -128,6 +133,10 @@ type Table struct {
 	// their global servers by network.
 	tsRoutes []tsRoute
 	tsGlobal map[string]tsRoute
+	// exitDNS is the exit node's DNS proxy, while one carries this
+	// computer's traffic; exitNet its network.
+	exitDNS []string
+	exitNet string
 	// Prefixes are every running network's virtual address ranges.
 	Prefixes  []netip.Prefix
 	Records   []Record
@@ -312,6 +321,9 @@ func addTailnet(t *Table, id string, tn *Tailnet, claims map[string][]claim, rou
 			continue
 		}
 		routes[s] = append(routes[s], tsRoute{SplitRoute: SplitRoute{Suffix: s, Servers: r.Servers}, network: id, via: tn.ViaInstance})
+	}
+	if len(tn.ExitDNS) > 0 && t.exitNet == "" {
+		t.exitDNS, t.exitNet = tn.ExitDNS, id
 	}
 	if len(tn.Resolvers) > 0 {
 		t.tsGlobal[id] = tsRoute{SplitRoute: SplitRoute{Suffix: ".", Servers: tn.Resolvers}, network: id, via: tn.ViaInstance}

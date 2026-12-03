@@ -107,8 +107,10 @@ EasyTier's.
   and `CorePin`, `PeerInfo.Offline` and `OS`, `Request.Engine` (Tailscale networks and cores)
   and `Request.Identity`, the `network.core` and `network.identity` requests, `tailscale.login`
   (`Request.Login`, `Response.Login`), `tailscale.logout` and `NetworkStatus.Tailscale`,
-  `PeerInfo.NodeName`, `NetworkDetail.Tailnet` and the DNS setting `tailnet_upstream`; an older
-  daemon answers a new request with "unknown request").
+  `PeerInfo.NodeName`, `NetworkDetail.Tailnet` and the DNS setting `tailnet_upstream`, the
+  `exit.list` and `exit.set` requests (`Request.Exit`, `Response.Exit`), `PeerInfo.NodeID` and
+  `ExitOption` and `TailnetDNS.ExitDNS`; an older daemon answers a new request with "unknown
+  request").
 - Authorization comes from the operating system's peer credentials, never from the request body.
   Read-only and write tiers protect this application's control entry point.
 - The core's own `--rpc-portal` (TCP on loopback) is a separate entry point reachable by local

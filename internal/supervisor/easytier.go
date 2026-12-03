@@ -96,7 +96,8 @@ func (e *easyTier) Args(path string) []string {
 	return append([]string{"-c", path, "--rpc-portal", e.cli.RPC, "--console-log-level", "error"}, e.extraArgs...)
 }
 
-// Started records the started revision's summary (exit nodes, no_tun).
+// Started records the summary of what the core runs (exit nodes as the
+// computer's choice projected them, no_tun).
 func (e *easyTier) Started(path string) {
 	e.applied = configdoc.Summary{}
 	if text, err := os.ReadFile(path); err == nil {

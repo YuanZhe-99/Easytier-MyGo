@@ -85,6 +85,11 @@ every 30 s (PLAN.md D5):
   tailnet-upstream` picks one Tailscale network whose global servers answer all other names
   while it runs (through its tailscaled in userspace mode); when it stops, this computer's servers
   answer again.
+- **Exit node.** While the computer's exit node is a tailnet node that carries this computer's
+  traffic ([configuration.md](configuration.md)), all other names go through that node's DNS
+  proxy (`NetworkDetail.Tailnet.ExitDNS`: DNS over HTTP to the node's tailnet address, rule
+  `exit`) instead of this computer's servers, so lookups leave where the traffic does; a failure
+  answers `SERVFAIL` rather than falling back. A `tailnet_upstream` choice still comes first.
 - **Never**: a tailnet cannot answer or route anything under `mygo.internal` or `arpa` (PLAN.md
   D9). A suffix or name two tailnets claim is a conflict, listed in `dns status`, and neither
   gets it. Search domains are shown (`NetworkDetail.Tailnet.Domains`), never applied. Reverse
@@ -190,5 +195,5 @@ easytier-mygo-ctl dns off
   resolvers are reported as not supported.
 - "Handle all DNS" forwards to this computer's servers directly, so another link's own routing
   (a VPN's search domain on Windows or macOS) is not followed for names that reach the resolver.
-- A tailnet's DNS through its exit node's proxy comes with the exit-node page (PLAN.md M2.7);
-  until then, resolvers meant only for use with an exit node are left out.
+- A tailnet's resolvers meant only for use with an exit node are left out; the exit node's own
+  DNS proxy is used while it carries this computer's traffic.

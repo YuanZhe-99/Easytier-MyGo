@@ -168,7 +168,47 @@ func TestTailnetServers(t *testing.T) {
 	if len(plain) != 1 || plain[0].String() != "10.0.0.53:53" || !slices.Equal(urls, []string{"https://dns.example/dns-query"}) {
 		t.Fatalf("%v %v", plain, urls)
 	}
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(dohHandler())
+	defer srv.Close()
+	f := &Forwarder{HTTP: srv.Client()}
+	reg := NewRegistry("", nil)
+	reg.Set(Source{Network: "n", Label: "n", Tailnet: &Tailnet{Routes: []SplitRoute{{Suffix: "corp.example", Servers: []string{srv.URL + "/dns-query"}}}}})
+	r := &Resolver{Table: reg.Table, Exchange: f}
+	res := r.Resolve(context.Background(), query("db.corp.example", dnsmessage.TypeA))
+	if res.Rule != RuleSplit || !slices.Equal(addrs(res.Msg), []string{"10.5.5.5"}) || res.Msg.Header.ID != 7 {
+		t.Fatalf("DoH: %s %v %+v (%s)", res.Rule, addrs(res.Msg), res.Msg.Header, res.Upstream)
+	}
+}
+
+// While a tailnet exit node carries this computer's traffic, other names
+// go to its DNS proxy; a tailnet the user picked for all names still wins.
+func TestExitNodeDNS(t *testing.T) {
+	srv := httptest.NewServer(dohHandler()) // the proxy speaks plain HTTP inside the tailnet
+	defer srv.Close()
+	var asked []string
+	f := &Forwarder{HTTP: srv.Client()}
+	reg := NewRegistry("", nil)
+	reg.Set(Source{Network: "ts", Label: "ts", Tailnet: &Tailnet{ExitDNS: []string{srv.URL + "/dns-query"}}})
+	reg.Set(tailnetSource("other", "tail9.ts.net", false))
+	r := &Resolver{Table: reg.Table, Exchange: f,
+		Upstreams: func() []netip.AddrPort { return []netip.AddrPort{netip.MustParseAddrPort("192.0.2.1:53")} }}
+	res := r.Resolve(context.Background(), query("example.com", dnsmessage.TypeA))
+	if res.Rule != RuleExit || res.Network != "ts" || !slices.Equal(addrs(res.Msg), []string{"10.5.5.5"}) {
+		t.Fatalf("exit DNS: %s %s %v (%s)", res.Rule, res.Network, addrs(res.Msg), res.Upstream)
+	}
+	r.Exchange = struct {
+		Exchanger
+		DoHExchanger
+	}{recorder{name: "net", asked: &asked, addr: a("10.1.2.3")}, f}
+	r.TailnetUpstream = "other"
+	if res := r.Resolve(context.Background(), query("example.com", dnsmessage.TypeA)); res.Rule != RuleSplit || res.Network != "other" {
+		t.Fatalf("picked tailnet: %s %s", res.Rule, res.Network)
+	}
+}
+
+// dohHandler answers every DNS-over-HTTPS query with 10.5.5.5.
+func dohHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Header.Get("Content-Type") != "application/dns-message" {
 			http.Error(w, "bad", 400)
 			return
@@ -188,14 +228,5 @@ func TestTailnetServers(t *testing.T) {
 		b, _ := m.Pack()
 		w.Header().Set("Content-Type", "application/dns-message")
 		w.Write(b)
-	}))
-	defer srv.Close()
-	f := &Forwarder{HTTP: srv.Client()}
-	reg := NewRegistry("", nil)
-	reg.Set(Source{Network: "n", Label: "n", Tailnet: &Tailnet{Routes: []SplitRoute{{Suffix: "corp.example", Servers: []string{srv.URL + "/dns-query"}}}}})
-	r := &Resolver{Table: reg.Table, Exchange: f}
-	res := r.Resolve(context.Background(), query("db.corp.example", dnsmessage.TypeA))
-	if res.Rule != RuleSplit || !slices.Equal(addrs(res.Msg), []string{"10.5.5.5"}) || res.Msg.Header.ID != 7 {
-		t.Fatalf("DoH: %s %v %+v (%s)", res.Rule, addrs(res.Msg), res.Msg.Header, res.Upstream)
-	}
+	})
 }

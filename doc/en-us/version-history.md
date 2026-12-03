@@ -43,6 +43,15 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   tailnets claim is a conflict, nothing under `mygo.internal` can be taken. One tailnet may be
   picked for all other names (`tailnet_upstream`, off by default). Sign-in and sign-out update
   names at once. Verified with a signed-in userspace network on WSL.
+- One exit node for the whole computer, across engines: the choice lives in `<state>/exit.json`,
+  never in a document. Tailscale networks get it through the exit-node preference (TUN network
+  only), EasyTier networks through the copy their core starts with (every other network starts
+  without `exit_nodes`); only the chosen network may own exit routes. A 0.3.x setup where exactly
+  one network routed through exit nodes keeps it; several leave the choice to the user with a
+  notice. While a tailnet exit node carries the traffic, other names go through its DNS proxy.
+  `exit.list` / `exit.set`, `easytier-mygo-ctl exit list | use | off`; the GUI's "Use as exit
+  node" sets the choice. Verified on WSL with the signed-in userspace network (candidates listed,
+  choosing one refused as proxy-only, clearing it); routing through an exit node not yet run.
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.104.7 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes).
 

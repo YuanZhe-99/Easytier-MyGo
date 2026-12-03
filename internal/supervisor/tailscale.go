@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
+	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
@@ -43,8 +44,13 @@ type TailscaleConfig struct {
 	// Helper reports a privileged daemon, the only one that may run the
 	// TUN mode.
 	Helper bool
-	Logf   func(string, ...any)
-	Now    func() time.Time
+	// ExitNode is the computer's exit node when it belongs to this network
+	// (a stable node ID; "": none); ExitAllowLAN keeps the local network
+	// reachable while it is used.
+	ExitNode     string
+	ExitAllowLAN bool
+	Logf         func(string, ...any)
+	Now          func() time.Time
 }
 
 // tailscale is the Tailscale engine: a tailscaled of the network's own,
@@ -76,6 +82,10 @@ type tailscale struct {
 	// node runs (nil otherwise); dnsAt is when.
 	dnsCfg *ts.DNSConfig
 	dnsAt  time.Time
+	// exitNode and exitLAN are the computer's exit node when it is this
+	// network's (PLAN.md D7).
+	exitNode string
+	exitLAN  bool
 }
 
 // dnsRecheck is how often a running node's DNS config is read again.
@@ -96,7 +106,25 @@ func NewTailscale(c TailscaleConfig) Engine {
 		id: c.ID, daemon: c.Daemon, cli: c.CLI, socket: c.Socket,
 		client: &ts.Client{Socket: c.Socket},
 		ident:  c.Identity, helper: c.Helper, logf: c.Logf, now: c.Now,
+		exitNode: c.ExitNode, exitLAN: c.ExitAllowLAN,
 	}
+}
+
+// SetExitNode makes a node of this network the computer's exit node ("":
+// none here); the next answered round writes it.
+func (e *tailscale) SetExitNode(node string, allowLAN bool) {
+	e.exitNode, e.exitLAN = node, allowLAN
+	e.prefsDue = true
+}
+
+// wantExit is the exit node tailscaled should use: the chosen one in TUN
+// mode; never in userspace mode, where it would carry the proxy's traffic
+// only (one exit node for the whole computer, PLAN.md D7).
+func (e *tailscale) wantExit() string {
+	if e.settings.Mode != tsdoc.ModeTUN {
+		return ""
+	}
+	return e.exitNode
 }
 
 // Kind names the engine.
@@ -386,7 +414,15 @@ func (e *tailscale) enforce(ctx context.Context, st *ts.Status, core *health.Obs
 	if signedOut(st.BackendState) && !tsdoc.SameControl(have.ControlURL, e.settings.ControlURL) {
 		want.ControlURL, want.ControlURLSet = e.settings.ControlURL, true
 	}
-	if !tsdoc.Holds(*have, want) || want.WantRunningSet || want.ControlURLSet {
+	exit := e.wantExit()
+	lan := exit != "" && e.exitLAN
+	exitDrift := have.ExitNodeID != exit || have.ExitNodeIP.IsValid() || have.ExitNodeAllowLANAccess != lan
+	if exitDrift {
+		want.ExitNodeID, want.ExitNodeIDSet = exit, true
+		want.ExitNodeIP, want.ExitNodeIPSet = netip.Addr{}, true
+		want.ExitNodeAllowLANAccess, want.ExitNodeAllowLANAccessSet = lan, true
+	}
+	if !tsdoc.Holds(*have, want) || want.WantRunningSet || want.ControlURLSet || exitDrift {
 		if _, err := e.client.EditPrefs(ctx, &want); err != nil {
 			if ts.KindOf(err) == ts.ErrRejected {
 				core.Level, core.Cause, core.Reason = health.LevelFailed, health.CauseLocalFault, "prefs-rejected"
@@ -522,8 +558,63 @@ func (e *tailscale) Finish(r *Round, run, _ bool) {
 	if v4 := firstAddr(st.TailscaleIPs, true); v4.IsValid() {
 		r.Facts.VirtualIPv4 = netip.PrefixFrom(v4, 32).String()
 	}
+	exit, exitDNS := e.exitStatus(st)
+	r.Facts.Exit = exit
 	r.Detail = tsDetail(st)
 	r.Detail.Tailnet = tailnetDNS(st, e.dnsCfg)
+	if r.Detail.Tailnet != nil {
+		r.Detail.Tailnet.ExitDNS = exitDNS
+	}
+	for i := range r.Detail.Peers {
+		if id := r.Detail.Peers[i].NodeID; id != "" && id == e.wantExit() && exit != nil && exit.State == localapi.ExitNodeActive {
+			r.Detail.Peers[i].ExitNode = true
+		}
+	}
+}
+
+// tailnetIP are Tailscale's address ranges (an exit node's DNS proxy must
+// be inside them: it is reached through the tailnet).
+var tailnetIP = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
+
+// exitStatus reports the exit node this network uses, or offers as one.
+// Returns: the status (nil when neither) and, while the exit node carries
+// the computer's traffic, its DNS proxy URLs.
+func (e *tailscale) exitStatus(st *ts.Status) (*localapi.ExitNodeStatus, []string) {
+	exit := e.wantExit()
+	if exit == "" && !e.settings.AdvertiseExitNode {
+		return nil, nil
+	}
+	s := &localapi.ExitNodeStatus{ActingAsExit: e.settings.AdvertiseExitNode, AutoRoute: true}
+	if exit == "" {
+		return s, nil
+	}
+	s.State = localapi.ExitNodePeerOffline
+	for _, p := range st.Peer {
+		if p == nil || p.ID != exit {
+			continue
+		}
+		s.Configured = []string{p.HostName}
+		s.ActiveHostname = p.HostName
+		if a := firstAddr(p.TailscaleIPs, true); a.IsValid() {
+			s.ActiveIP = a.String()
+		}
+		if !p.Online || st.ExitNodeStatus == nil || !st.ExitNodeStatus.Online {
+			return s, nil
+		}
+		s.State, s.SystemRouted = localapi.ExitNodeActive, true
+		var dns []string
+		for _, u := range p.PeerAPIURL {
+			pu, err := url.Parse(u)
+			if err != nil || pu.Scheme != "http" {
+				continue
+			}
+			if a, err := netip.ParseAddr(pu.Hostname()); err == nil && slices.ContainsFunc(tailnetIP, func(p netip.Prefix) bool { return p.Contains(a) }) {
+				dns = append(dns, strings.TrimRight(u, "/")+"/dns-query")
+			}
+		}
+		return s, dns
+	}
+	return s, nil
 }
 
 // onlinePeers counts the other nodes connected to the control server.
@@ -570,13 +661,15 @@ func tsDetail(st *ts.Status) localapi.NetworkDetail {
 
 func tsPeer(p *ts.PeerStatus) localapi.PeerInfo {
 	pi := localapi.PeerInfo{
-		Hostname: p.HostName,
-		Offline:  !p.Online,
-		OS:       p.OS,
-		NodeName: strings.TrimSuffix(p.DNSName, "."),
-		ExitNode: p.ExitNode,
-		RxBytes:  uint64(max(p.RxBytes, 0)),
-		TxBytes:  uint64(max(p.TxBytes, 0)),
+		Hostname:   p.HostName,
+		Offline:    !p.Online,
+		OS:         p.OS,
+		NodeName:   strings.TrimSuffix(p.DNSName, "."),
+		NodeID:     p.ID,
+		ExitOption: p.ExitNodeOption,
+		ExitNode:   p.ExitNode,
+		RxBytes:    uint64(max(p.RxBytes, 0)),
+		TxBytes:    uint64(max(p.TxBytes, 0)),
 	}
 	if pi.Hostname == "" {
 		pi.Hostname, _, _ = strings.Cut(p.DNSName, ".")

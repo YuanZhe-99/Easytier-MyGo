@@ -292,9 +292,54 @@ func (a *App) testExitNode(id string) {
 	}()
 }
 
-// setExitNodePeer saves and applies an updated exit_nodes list from the peer
-// list context menu.
+// setExitNodePeer makes a peer the computer's exit node (ip "": none) from
+// the peer list context menu (exit.set; the documents stay as they are).
+// A daemon older than 0.4.0 has no exit.set: its document's exit_nodes is
+// edited and applied instead (setExitNodeDoc).
 func (a *App) setExitNodePeer(id, ip, peerName string) {
+	c := a.client()
+	if c == nil {
+		a.showToast(msgNotConnected(), true)
+		return
+	}
+	key := "exit-set-" + id
+	a.mu.Lock()
+	if a.busy[key] {
+		a.mu.Unlock()
+		return
+	}
+	a.busy[key] = true
+	a.mu.Unlock()
+	go func() {
+		ch := &localapi.ExitChoice{}
+		if ip != "" {
+			ch = &localapi.ExitChoice{Network: id, Node: ip}
+		}
+		_, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestExitSet, Exit: ch})
+		if err != nil && strings.Contains(err.Error(), "unknown request") {
+			a.update(func() { delete(a.busy, key) })
+			a.setExitNodeDoc(id, ip, peerName)
+			return
+		}
+		defer a.update(func() { delete(a.busy, key) })
+		if err != nil {
+			a.showToast(describeError(err), true)
+			return
+		}
+		a.update(func() {
+			delete(a.exitTests, id)
+			if ip == "" {
+				a.setToast(L.ToastExitNodeCleared(), false)
+			} else {
+				a.setToast(L.ToastExitNodeSet(peerName), false)
+			}
+		})
+	}()
+}
+
+// setExitNodeDoc saves and applies an updated exit_nodes list (a daemon
+// older than 0.4.0).
+func (a *App) setExitNodeDoc(id, ip, peerName string) {
 	c := a.client()
 	if c == nil {
 		a.showToast(msgNotConnected(), true)
@@ -652,7 +697,13 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 				if m.Item(L.PeerCopyHostname()).Chosen() {
 					copyText(p.Hostname)
 				}
-				if !p.Local && !p.PublicServer && ip != "" {
+				// A Tailscale peer is chosen by its node ID, and only when it
+				// offers itself as an exit node.
+				node := ip
+				if p.NodeID != "" {
+					node = p.NodeID
+				}
+				if !p.Local && !p.PublicServer && ip != "" && (p.NodeID == "" || p.ExitOption) {
 					m.Separator()
 					isExit := p.ExitNode || (ex != nil && slices.Contains(ex.Configured, ip))
 					if isExit {
@@ -660,7 +711,7 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 							a.setExitNodePeer(n.ID, "", "")
 						}
 					} else if m.Item(L.PeerSetExitNode()).Chosen() {
-						a.setExitNodePeer(n.ID, ip, name)
+						a.setExitNodePeer(n.ID, node, name)
 					}
 				}
 			})

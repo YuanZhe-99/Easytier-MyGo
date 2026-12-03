@@ -69,9 +69,11 @@ func (d *Daemon) tailscaleEngine(p profiles.Profile) supervisor.Engine {
 	if c.Dir != "" {
 		daemon, cli = c.Binaries()
 	}
+	exit, lan := d.tailscaleExit(p.ID)
 	return supervisor.NewTailscale(supervisor.TailscaleConfig{
 		ID: p.ID, Daemon: daemon, CLI: cli, Socket: d.tsSocket(p.ID), Identity: d.identity(p.ID),
 		Helper: d.opts.Host == localapi.HostHelper && d.opts.Privileged, Logf: d.opts.Logf,
+		ExitNode: exit, ExitAllowLAN: lan,
 	})
 }
 
