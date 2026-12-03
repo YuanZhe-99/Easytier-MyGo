@@ -308,7 +308,8 @@ func (w *Worker) SetBinaries(ctx context.Context, core, cli string) error {
 // RollBackBinaries returns to earlier executables after a failed core
 // update: like SetBinaries, but an engine that keeps state across versions
 // (Tailscale's identity) restores what it backed up before the change,
-// with the core stopped.
+// with the core stopped. A network that should run starts again even when
+// its process had already exited (the usual way a new version fails).
 func (w *Worker) RollBackBinaries(ctx context.Context, core, cli string) error {
 	return w.send(ctx, command{kind: "rollback", core: core, cli: cli})
 }
@@ -431,7 +432,11 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 			}
 		}
 		w.proc = newEngineProcess(w.eng, w.cfg.Dir)
-		if w.run && alive && w.current.Path != "" {
+		// A rollback starts the earlier version whenever the network should
+		// run: the failed version has usually exited, and waiting for a
+		// recovery restart would leave the network failed meanwhile.
+		if w.run && (alive || cmd.kind == "rollback") && w.current.Path != "" {
+			w.recoveryAt = time.Time{}
 			if err := w.eng.Preflight(ctx, w.current.Path); err != nil {
 				w.setError(err.Error())
 				return err

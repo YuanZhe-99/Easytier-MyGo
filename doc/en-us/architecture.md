@@ -106,7 +106,8 @@ EasyTier mini is not updated this way. Tailscale (only while a version is instal
 unpinned networks move to it one at a time, each confirmed; when one fails, every moved network
 goes back to the previous version with the identity backed up before the change
 (`Worker.RollBackBinaries`, `tsstate.Identity.Restore`) and the new version is removed. A
-version that was rolled back is skipped until a newer one appears; a failed download is tried
+rollback of either engine starts every network that should run on the previous version at once,
+also one whose process the failed version left exited. A version that was rolled back is skipped until a newer one appears; a failed download is tried
 again the next day. What each engine last did is in `<state>/core-updates.json` (`cores.updates`).
 
 ## Local API

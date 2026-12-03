@@ -170,25 +170,24 @@ From the Tailscale v1.104.7 source and release list:
   maintainer's OK to install the helper) and of a run-mode switch moving an identity;
   `helper uninstall --purge` removing identities is still to do.
 - [ ] M2.5 leftovers (built and unit-tested, not yet run for real): signing in with an auth key,
-  a tailnet that requires device approval, signing in on Windows, a Headscale server. "No Let's
+  a tailnet that requires device approval, a Headscale server. "No Let's
   Encrypt certificates on a custom control server" comes with Phase 3.
 - [ ] M2.6 leftovers: a real run of the TUN network's DNS (direct and DNS-over-HTTPS forwarding,
   system routing of tailnet suffixes; needs the helper) and of `tailnet_upstream`.
 - [ ] M2.7 leftovers (built and unit-tested; listing, refusal and clearing run on the WSL test
   node): a real run of routing and DNS through a chosen exit node, Tailscale and EasyTier (TUN in
   the helper), and of switching between engines.
-- Test node: `.dev/ts-dev.sh` (git-ignored) keeps one userspace network, `mygo-test`, signed in
-  to the maintainer's tailnet in WSL across milestones (`up` rebuilds and restarts on the same
-  identity). Do not sign it out until all testing is done (maintainer's request, 2026-12-02).
 - [ ] M2.8 leftovers (every view renders in all languages and both themes in `TestViewsRender`,
   screenshots reviewed): driving the running app against a live daemon — Add network with the
   Tailscale download, sign-in by browser and by auth key, sign-out, the exit-node page choosing
   and clearing.
-- [ ] M2.9 leftovers (built; unit tests cover the decision, confirmation and rollback order and
-  the identity restore; the success path ran on a scratch WSL daemon for both engines): a real
-  rollback after a network fails on a new core, and unattended updates in the helper.
-- [ ] M2.10 Acceptance on WSL Debian 13 and Windows with two tailnets and EasyTier at once
-  (sign-in by the maintainer).
+- [ ] M2.9 leftovers (success and rollback ran on a scratch WSL daemon for both engines):
+  unattended updates in the helper.
+- Test nodes (git-ignored scripts; `up` rebuilds and restarts on the same identities): WSL
+  `mygo-test` (tailnet A) and `mygo-test-b` (tailnet B) in `.dev/ts-dev.sh`'s daemon
+  (`.dev/m210.sh`); Windows `mygo-win-a` and `mygo-win-b` in `.dev/m210-win.ps1`'s daemon
+  (`%USERPROFILE%\mygo-m210`). Do not sign them out until all testing is done (maintainer's
+  request, 2026-12-02).
 
 ### Phase 2 requirements
 
@@ -211,7 +210,9 @@ From the Tailscale v1.104.7 source and release list:
 - Acceptance: several tailnets stay signed in and connected in parallel; no socket, state or
   TUN clashes; DNS per tailnet does not mix; network loss loses no account; default route not
   overwritten; an update verifies its assets and a simulated failure restores the old binary
-  and the identities.
+  and the identities. Met in userspace on WSL and Windows (M2.10, 2026-12-03; killed processes
+  and a daemon restart, not a real loss of the network). Still to run: everything with TUN (one
+  per computer, in the helper) and a real network loss.
 
 ## Phase 3: certificates and route coordination (v0.4.0)
 
@@ -248,6 +249,8 @@ From the Tailscale v1.104.7 source and release list:
 
 v0.3.5–v0.3.7 are released. Phase 2: M2.0 (MyGo v0.11.1), M2.1 (engine model), M2.2 (LocalAPI
 client), M2.3 (Tailscale cores), M2.4 (Tailscale worker) and M2.5 (sign-in and accounts,
-signed in on WSL), M2.6 (tailnet DNS), M2.7 (one exit node across engines), M2.8 (GUI) and M2.9
-(per-engine core updates) done, leftovers above; M2.10 (acceptance with two tailnets, needs the
-maintainer's sign-in) next.
+signed in on WSL), M2.6 (tailnet DNS), M2.7 (one exit node across engines), M2.8 (GUI), M2.9
+(per-engine core updates) and M2.10 (userspace acceptance with two tailnets on WSL and Windows)
+done. Left in Phase 2: the TUN runs in the helper (M2.4, M2.6, M2.7; need the maintainer's OK to
+install it), driving the GUI against a live daemon (M2.8) and the remaining sign-in paths (M2.5).
+Then Phase 3 (Tailscale certificates publish names to CT logs: ask first).

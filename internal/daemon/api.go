@@ -312,7 +312,7 @@ func (d *Daemon) coreList() []localapi.CoreInfo {
 // running ones restart on it.
 func (d *Daemon) switchCore(ctx context.Context) {
 	core, cli := d.binaries()
-	d.switchWorkers(ctx, false, core, cli)
+	d.switchWorkers(ctx, false, core, cli, false)
 }
 
 // refreshMini moves the mini networks to the newest installed EasyTier
@@ -320,7 +320,7 @@ func (d *Daemon) switchCore(ctx context.Context) {
 func (d *Daemon) refreshMini(ctx context.Context) {
 	if c, ok := d.miniCore(); ok {
 		core, cli := c.Binaries()
-		d.switchWorkers(ctx, true, core, cli)
+		d.switchWorkers(ctx, true, core, cli, false)
 	}
 }
 
@@ -337,7 +337,10 @@ func (d *Daemon) miniRunning() bool {
 }
 
 // switchWorkers sets the binaries of the mini (or the other) workers.
-func (d *Daemon) switchWorkers(ctx context.Context, mini bool, core, cli string) {
+// Inputs: rollBack returns from a failed core update, which also starts
+// the networks that should run but whose process the failed core left
+// exited (Worker.RollBackBinaries).
+func (d *Daemon) switchWorkers(ctx context.Context, mini bool, core, cli string, rollBack bool) {
 	d.mu.Lock()
 	var ws []*supervisor.Worker
 	for _, e := range d.workers {
@@ -347,7 +350,11 @@ func (d *Daemon) switchWorkers(ctx context.Context, mini bool, core, cli string)
 	}
 	d.mu.Unlock()
 	for _, w := range ws {
-		if err := w.SetBinaries(ctx, core, cli); err != nil {
+		move := w.SetBinaries
+		if rollBack {
+			move = w.RollBackBinaries
+		}
+		if err := move(ctx, core, cli); err != nil {
 			d.opts.Logf("switch core: %v", err)
 		}
 	}

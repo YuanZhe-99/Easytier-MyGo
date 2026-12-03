@@ -68,13 +68,21 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   tells about a newer Tailscale too. Settings › EasyTier core and Settings › Tailscale show the
   policy and the last automatic update; `cores.updates`, `easytier-mygo-ctl updates | auto-update`.
   Verified with a scratch daemon on WSL (Tailscale 1.104.7 → 1.106.3, EasyTier v2.7.1 from the
-  pre-release channel); rollback by unit tests.
+  pre-release channel); a real rollback too (M2.10, below).
 - Tailscale follows its stable releases like MyGo and EasyTier: `tools/deps check` fails
   `-strict` on a newer one and `tools/deps update` pins it. Moved to 1.106.3 (tested: LocalAPI
   fixtures re-captured, adapter and install live tests on Linux and Windows, the signed-in test
   network moved to it).
+- Phase 2 acceptance (M2.10) on WSL Debian 13 and Windows 11 arm64: two Tailscale networks
+  signed in to two different tailnets beside two EasyTier networks, all connected; separate state,
+  sockets or pipes and ports; DNS names per tailnet not mixed; killed tailscaled processes and a
+  daemon restart keep the accounts; routes unchanged. A real failed update rolls back both
+  engines (Tailscale with its identity). Fix: after a failed core update the previous version now
+  starts at once even when the failed one had exited; before, the network stayed failed until a
+  recovery restart, which also used up one of its attempts. TUN mode in the helper is still to
+  run ([platform-notes.md](platform-notes.md)).
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-02; MyGo updated, its UI
-  migration had no changes).
+  migration had no changes; checked again 2026-12-03, unchanged).
 
 ## 0.3.7 (2026-12-01)
 

@@ -193,11 +193,11 @@ func (d *Daemon) updateEasyTier(ctx context.Context, pol localapi.CoreUpdatePoli
 	err = rollout([]step{{
 		apply: func() error {
 			since = time.Now().Add(-time.Second)
-			return d.selectCore(ctx, r.Tag)
+			return d.selectCore(ctx, r.Tag, false)
 		},
 		confirm: func() error { return d.confirmUp(ctx, ids, since) },
 		undo: func() {
-			if err := d.selectCore(ctx, old); err != nil {
+			if err := d.selectCore(ctx, old, true); err != nil {
 				d.opts.Logf("core updates: roll back to EasyTier %q: %v", old, err)
 			}
 		},
@@ -316,7 +316,9 @@ func (d *Daemon) finish(engine profiles.Engine, version string, tested bool, err
 
 // selectCore makes tag the selected EasyTier core, saved like a choice in
 // Settings, and moves the networks to it.
-func (d *Daemon) selectCore(ctx context.Context, tag string) error {
+// Inputs: rollBack returns to tag after a failed update: networks that
+// should run start on it even when the failed core had exited.
+func (d *Daemon) selectCore(ctx context.Context, tag string, rollBack bool) error {
 	d.mu.Lock()
 	d.settings.Core = tag
 	s := d.settings
@@ -324,7 +326,8 @@ func (d *Daemon) selectCore(ctx context.Context, tag string) error {
 	if err := fsutil.WriteJSON(d.settingsPath(), s); err != nil {
 		return err
 	}
-	d.switchCore(ctx)
+	core, cli := d.binaries()
+	d.switchWorkers(ctx, false, core, cli, rollBack)
 	return nil
 }
 
