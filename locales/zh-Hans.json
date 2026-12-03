@@ -70,7 +70,7 @@
   "CorePrerelease": "预发布",
   "CoreTested": "已测试",
   "CoreUntested": "未测试",
-  "CoreUpdateAvailable": "EasyTier {tag} 已发布，可在“设置 → EasyTier 内核”中下载。",
+  "CoreUpdateAvailable": "EasyTier {tag} 已发布，可在“设置 → EasyTier”中下载。",
   "CoresAvailable": "官方版本",
   "CoresNone": "此平台没有可用版本。",
   "CoresShowPre": "显示预发布版",
@@ -229,7 +229,7 @@
   "SettingsCloseButton": "关闭按钮",
   "SettingsHideDock": "关闭窗口后隐藏程序坞图标",
   "SettingsHideDockHint": "最小化时图标仍保留在程序坞中。",
-  "SettingsCores": "EasyTier 内核",
+  "SettingsCores": "EasyTier",
   "SettingsCoresHint": "选择网络使用的 EasyTier 版本。未测试的版本可能与本应用不兼容。",
   "SettingsGeneral": "常规",
   "SettingsLanguage": "语言",
@@ -816,7 +816,7 @@
   "SectionTSVersions": "版本",
   "SettingsExit": "出口节点",
   "SettingsExitAbout": "本机同一时间只经一个出口节点发送互联网流量，可来自任一网络。",
-  "SettingsTailscale": "Tailscale",
+  "SettingsTailscale": "Tailscale（Beta）",
   "SettingsTailscaleAbout": "本机上的 Tailscale 网络：它们的账户以及所运行的 Tailscale 版本。",
   "SignInAbout": "登录后，本机以独立设备的身份加入 tailnet。",
   "SignInApproval": "管理员需要先在 tailnet 的管理控制台中批准本设备，它才能连接。",
@@ -883,5 +883,8 @@
   "PeerSortAddress": "地址",
   "PeerSortLatency": "延迟",
   "PeerHideOffline": "隐藏离线节点",
-  "PeersOfflineHidden": "已隐藏 {count} 个离线节点"
+  "PeersOfflineHidden": "已隐藏 {count} 个离线节点",
+  "CoreInstallAnyTime": "任意时间",
+  "CoreInstallTimeAbout": "在这一小时内（本地时间）检查并安装；如果届时 EasyTier MyGo 没有运行，则等到第二天。任意时间表示距上次检查满一天。先 EasyTier，后 Tailscale，应用自身的自动安装会等两者都完成后再进行。",
+  "UpdateRunning": "正在更新 {name}…"
 }

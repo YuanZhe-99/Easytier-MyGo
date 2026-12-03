@@ -70,7 +70,7 @@
   "CorePrerelease": "プレリリース",
   "CoreTested": "テスト済み",
   "CoreUntested": "未テスト",
-  "CoreUpdateAvailable": "EasyTier {tag} が公開されました。「設定 → EasyTier コア」からダウンロードできます。",
+  "CoreUpdateAvailable": "EasyTier {tag} が公開されました。「設定 → EasyTier」からダウンロードできます。",
   "CoresAvailable": "公式リリース",
   "CoresNone": "このプラットフォーム向けのリリースはありません。",
   "CoresShowPre": "プレリリースを表示",
@@ -229,7 +229,7 @@
   "SettingsCloseButton": "閉じるボタン",
   "SettingsHideDock": "ウインドウを閉じたら Dock のアイコンを隠す",
   "SettingsHideDockHint": "最小化したときは Dock に残ります。",
-  "SettingsCores": "EasyTier コア",
+  "SettingsCores": "EasyTier",
   "SettingsCoresHint": "ネットワークが使う EasyTier のバージョンを選びます。未テストのバージョンはこのアプリで動作しない場合があります。",
   "SettingsGeneral": "一般",
   "SettingsLanguage": "言語",
@@ -816,7 +816,7 @@
   "SectionTSVersions": "バージョン",
   "SettingsExit": "出口ノード",
   "SettingsExitAbout": "このコンピューターは、いずれかのネットワークの出口ノード 1 つを経由してインターネット通信を送ります。",
-  "SettingsTailscale": "Tailscale",
+  "SettingsTailscale": "Tailscale（ベータ）",
   "SettingsTailscaleAbout": "このコンピューターの Tailscale ネットワーク：アカウントと、実行している Tailscale のバージョン。",
   "SignInAbout": "サインインすると、このコンピューターが独立したデバイスとして tailnet に追加されます。",
   "SignInApproval": "接続する前に、管理者が tailnet の管理コンソールでこのデバイスを承認する必要があります。",
@@ -883,5 +883,8 @@
   "PeerSortAddress": "アドレス",
   "PeerSortLatency": "遅延",
   "PeerHideOffline": "オフラインのノードを隠す",
-  "PeersOfflineHidden": "オフラインのノード {count} 台を非表示"
+  "PeersOfflineHidden": "オフラインのノード {count} 台を非表示",
+  "CoreInstallAnyTime": "いつでも",
+  "CoreInstallTimeAbout": "この時間内（現地時刻）に確認してインストールします。その時刻に EasyTier MyGo が動いていなければ翌日まで待ちます。「いつでも」は前回の確認から 1 日後です。EasyTier が先、次に Tailscale で、アプリ自体の自動インストールは両方が終わるまで待ちます。",
+  "UpdateRunning": "{name} を更新しています…"
 }

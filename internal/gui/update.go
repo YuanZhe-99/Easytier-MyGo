@@ -74,7 +74,7 @@ func (a *App) appUpdateLoop() {
 			if mode == autoInstallIdle {
 				idle = mygo.Power.IdleTime()
 			}
-			if now := time.Now(); autoInstallDue(mode, hour, now, idle, lastTry) {
+			if now := time.Now(); autoInstallDue(mode, hour, now, idle, lastTry) && !a.coreUpdatesHold(now) {
 				lastTry = now
 				a.installApp()
 			}
@@ -85,6 +85,20 @@ func (a *App) appUpdateLoop() {
 		case <-time.After(appLoopEvery):
 		}
 	}
+}
+
+// coreUpdatesHold asks the daemon in use whether a core update is running
+// or due soon (coresHold); the automatic install then waits for the
+// loop's next look. A daemon that does not answer holds nothing back.
+func (a *App) coreUpdatesHold(now time.Time) bool {
+	cl := a.client()
+	if cl == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
+	defer cancel()
+	resp, err := cl.Do(ctx, localapi.Request{Type: localapi.RequestCoreUpdates})
+	return err == nil && coresHold(resp.Updates, now)
 }
 
 // checkApp asks the GitHub release feed for a newer signed version.

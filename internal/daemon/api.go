@@ -205,6 +205,11 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if req.Settings.Background && d.opts.Host != localapi.HostHelper {
 			return localapi.Fail(localapi.CodeNeedsHelper, "background mode needs the privileged helper")
 		}
+		for _, p := range []localapi.CoreUpdatePolicy{req.Settings.EasyTierUpdates, req.Settings.TailscaleUpdates} {
+			if p.Hour < 0 || p.Hour > 23 {
+				return localapi.Fail("", "update hour %d is not between 0 and 23", p.Hour)
+			}
+		}
 		if tag := req.Settings.Core; tag != "" && tag != cores.BundledTag {
 			if d.opts.Cores == nil {
 				return localapi.Fail("", "core management is not available")

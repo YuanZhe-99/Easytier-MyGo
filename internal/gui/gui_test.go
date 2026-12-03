@@ -346,10 +346,10 @@ func TestViewsRender(t *testing.T) {
 		"settings-tailscale-auto": func(a *App) {
 			demoTailscale(a)
 			a.settingsOpen, a.settingsAt = true, setTailscale
-			a.settings.TailscaleUpdates = localapi.CoreUpdatePolicy{Auto: true, PreRelease: true}
+			a.settings.TailscaleUpdates = localapi.CoreUpdatePolicy{Auto: true, PreRelease: true, Daily: true, Hour: 3}
 			now := time.Now()
 			a.updView = updatesState{loaded: true, loadedAt: now, list: []localapi.CoreUpdateStatus{
-				{Engine: engineTailscale, Checked: now, Installed: "1.107.40", InstalledAt: now, Untested: true}}}
+				{Engine: engineTailscale, Checked: now, Running: true}}}
 		},
 		"ts-network": demoTailscale,
 		// A personal tailnet named by a long login, nodes by status with
@@ -636,6 +636,28 @@ func TestAutoInstallDue(t *testing.T) {
 		{"tried long ago", autoInstallIdle, 3, at3, time.Hour, at3.Add(-autoRetryAfter), true},
 	} {
 		if got := autoInstallDue(tc.mode, tc.hour, tc.now, tc.idle, tc.lastTry); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestCoresHold: the app's automatic install waits while a core update
+// runs or is due within coreHoldAhead, so a restart never cuts one short.
+func TestCoresHold(t *testing.T) {
+	now := time.Date(2026, 12, 3, 3, 5, 0, 0, time.Local)
+	for _, tc := range []struct {
+		name string
+		list []localapi.CoreUpdateStatus
+		want bool
+	}{
+		{"none", nil, false},
+		{"automatic installs off", []localapi.CoreUpdateStatus{{Engine: "easytier"}}, false},
+		{"running", []localapi.CoreUpdateStatus{{Engine: "easytier", Running: true, Next: now.Add(24 * time.Hour)}}, true},
+		{"due now", []localapi.CoreUpdateStatus{{Engine: "easytier"}, {Engine: engineTailscale, Next: now}}, true},
+		{"due soon", []localapi.CoreUpdateStatus{{Engine: "easytier", Next: now.Add(10 * time.Minute)}}, true},
+		{"due tomorrow", []localapi.CoreUpdateStatus{{Engine: "easytier", Next: now.Add(24 * time.Hour)}}, false},
+	} {
+		if got := coresHold(tc.list, now); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
 	}

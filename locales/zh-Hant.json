@@ -70,7 +70,7 @@
   "CorePrerelease": "預先發布",
   "CoreTested": "已測試",
   "CoreUntested": "未測試",
-  "CoreUpdateAvailable": "EasyTier {tag} 已發布，可在「設定 → EasyTier 核心」中下載。",
+  "CoreUpdateAvailable": "EasyTier {tag} 已發布，可在「設定 → EasyTier」中下載。",
   "CoresAvailable": "官方版本",
   "CoresNone": "此平台沒有可用版本。",
   "CoresShowPre": "顯示預先發布版",
@@ -229,7 +229,7 @@
   "SettingsCloseButton": "關閉按鈕",
   "SettingsHideDock": "關閉視窗後隱藏 Dock 圖示",
   "SettingsHideDockHint": "最小化時圖示仍保留在 Dock 中。",
-  "SettingsCores": "EasyTier 核心",
+  "SettingsCores": "EasyTier",
   "SettingsCoresHint": "選擇網路使用的 EasyTier 版本。未測試的版本可能與本應用程式不相容。",
   "SettingsGeneral": "一般",
   "SettingsLanguage": "語言",
@@ -816,7 +816,7 @@
   "SectionTSVersions": "版本",
   "SettingsExit": "出口節點",
   "SettingsExitAbout": "本機同一時間只經由一個出口節點傳送網際網路流量，可來自任一網路。",
-  "SettingsTailscale": "Tailscale",
+  "SettingsTailscale": "Tailscale（Beta）",
   "SettingsTailscaleAbout": "本機上的 Tailscale 網路：它們的帳戶以及所執行的 Tailscale 版本。",
   "SignInAbout": "登入後，本機以獨立裝置的身分加入 tailnet。",
   "SignInApproval": "管理員需要先在 tailnet 的管理主控台中核准本裝置，它才能連線。",
@@ -883,5 +883,8 @@
   "PeerSortAddress": "位址",
   "PeerSortLatency": "延遲",
   "PeerHideOffline": "隱藏離線節點",
-  "PeersOfflineHidden": "已隱藏 {count} 個離線節點"
+  "PeersOfflineHidden": "已隱藏 {count} 個離線節點",
+  "CoreInstallAnyTime": "任意時間",
+  "CoreInstallTimeAbout": "在這一小時內（本地時間）檢查並安裝；如果屆時 EasyTier MyGo 沒有執行，則等到第二天。任意時間表示距上次檢查滿一天。先 EasyTier，後 Tailscale，應用程式本身的自動安裝會等兩者都完成後再進行。",
+  "UpdateRunning": "正在更新 {name}…"
 }

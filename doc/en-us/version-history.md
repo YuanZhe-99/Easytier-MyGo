@@ -3,8 +3,15 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
-## Unreleased
+## 0.4.0 (2026-12-03)
 
+- Settings: the engine pages are named EasyTier and Tailscale (Beta). Automatic core updates can
+  run within a chosen hour (Install at, like the app's own) or at any time; when both engines and
+  the app share an hour, EasyTier goes first, then Tailscale, and the app's automatic install
+  waits until no core update runs or is due (`cores.updates` reports `running` and `next`;
+  `easytier-mygo-ctl auto-update … [any|HOUR]`) ([architecture.md](architecture.md)). Schedule
+  and hold unit-tested; rendered by the view tests; on a scratch WSL daemon the CLI set an hour,
+  `cores.updates` reported the next check at it and nothing was downloaded outside it.
 - Engine model: each network records its engine (`profiles.Profile.Engine`, EasyTier for
   existing networks), the worker drives it through `supervisor.Engine`, and the local API reports
   it (`NetworkStatus.Engine`). EasyTier networks behave as before.

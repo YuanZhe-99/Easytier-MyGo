@@ -17,7 +17,8 @@ Decided by the maintainer on 2026-11-30:
 | Release | Phases | State |
 |---|---|---|
 | v0.3.5 | Phase 0 and Phase 1, tested | done (MyGo DNS, `doc/en-us/dns.md`) |
-| v0.4.0 | Phases 2, 3 and 4, tested | next |
+| v0.4.0 | Phase 2 (Tailscale, labelled Beta) and Phase 3 as far as built | released 2026-12-03 (the maintainer chose to release here) |
+| v0.4.x | Phase 2 and 3 leftovers below, Phase 4 | next |
 | v0.5.0 | Phase 5, tested | |
 
 ## Ground rules

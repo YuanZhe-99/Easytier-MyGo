@@ -130,7 +130,7 @@ screenshots (`SCREENSHOT_DIR`).
   sides, 48 from its top and 32 from its bottom, over the window dimmed. Its header says Settings
   with ×; Escape, a click outside or × closes it.
 - On the left a search field and the sections (`settingsGroups`): Preferences › General; This
-  computer › Run mode, EasyTier core, Tailscale, Exit node, Certificates, DNS; EasyTier MyGo › About & updates. While the search holds
+  computer › Run mode, EasyTier, Tailscale (Beta), Exit node, Certificates, DNS; EasyTier MyGo › About & updates. While the search holds
   words, the settings whose title or words hold every one of them, ignoring case, replace the
   sections, titles that match first, each with its page (`settingsHits`, `searchSettings`; every
   hit shows on its page, `TestSettingsHitsShow`); choosing one opens its page scrolled to it and
@@ -145,16 +145,18 @@ screenshots (`SCREENSHOT_DIR`).
   Switch, a loading indicator while switching ([run-modes.md](run-modes.md)), then "What is the
   difference between the modes?" with Watch tour ([First run](#first-run)); the privileged
   helper, installed with its version (Update helper when it is older, Remove helper) or not.
-- **EasyTier core:** a callout when the daily check found a newer release; the cores
+- **EasyTier:** a callout when the daily check found a newer release; the cores
   installed (tested or untested, In use, Use, Remove); Updates — the daily check, the channel
-  (Stable | Pre-releases), Install updates automatically and the last automatic update (installed,
+  (Stable | Pre-releases), Install updates automatically, while it is on Install at (Any time or an
+  hour, like the app's own; [architecture.md](architecture.md)), and the last automatic update
+  (being updated now, installed,
   untested, rolled back with why, a failed download, a custom build kept, or checked with nothing
   to install; `coreUpdateRows`, read every 10 seconds); the official releases
   with Show pre-releases and Check for releases, each with Download (size) or Installed; then
   EasyTier mini, optional (`miniReleases`): what it is, Check for releases, and its releases, all
   of them since mini marks most as pre-releases. An installed mini core shows In use when mini
   copies run on it and has no Use: it is never the selected core.
-- **Tailscale** (`tailscalePage`): Accounts — each Tailscale network with its account (login,
+- **Tailscale (Beta)** (`tailscalePage`): Accounts — each Tailscale network with its account (login,
   tailnet, node name, or not signed in or not connected), Proxy only or Whole computer, and
   Connect, Sign in or Sign out; its control server and its key's expiry as rows under it (the
   advice to turn key expiry off only for a key that expires); Add
@@ -219,7 +221,8 @@ screenshots (`SCREENSHOT_DIR`).
   idle time never counts as idle); "Daily" installs it within the chosen hour, local time. The
   GUI looks every five minutes while it runs; a failed attempt waits six hours. An update
   installed while the window was closed into the tray relaunches into the tray
-  (`autoInstallDue`, `Prefs.RelaunchHidden`).
+  (`autoInstallDue`, `Prefs.RelaunchHidden`). It waits while a core update runs or is due within
+  15 minutes (`coresHold`), so in a shared hour the cores go first.
 
 ## First run
 

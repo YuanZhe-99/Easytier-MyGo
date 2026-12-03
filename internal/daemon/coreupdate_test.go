@@ -115,3 +115,39 @@ func TestRollout(t *testing.T) {
 		}
 	}
 }
+
+// An engine's check runs a day after the last one at any time, or once
+// within its hour; the next check says when, so the app's own install can
+// wait for it.
+func TestUpdateSchedule(t *testing.T) {
+	at := func(day, hour, minute int) time.Time { return time.Date(2026, 12, day, hour, minute, 0, 0, time.Local) }
+	anyTime := localapi.CoreUpdatePolicy{Auto: true}
+	at3 := localapi.CoreUpdatePolicy{Auto: true, Daily: true, Hour: 3}
+	for _, tc := range []struct {
+		name    string
+		pol     localapi.CoreUpdatePolicy
+		checked time.Time
+		now     time.Time
+		due     bool
+		next    time.Time
+	}{
+		{"off", localapi.CoreUpdatePolicy{Daily: true, Hour: 3}, time.Time{}, at(3, 3, 10), false, time.Time{}},
+		{"any time, never checked", anyTime, time.Time{}, at(3, 9, 0), true, at(3, 9, 0)},
+		{"any time, checked today", anyTime, at(3, 8, 0), at(3, 9, 0), false, at(4, 8, 0)},
+		{"any time, a day later", anyTime, at(2, 8, 0), at(3, 8, 0), true, at(3, 8, 0)},
+		{"at 3, inside the hour", at3, at(2, 3, 5), at(3, 3, 10), true, at(3, 3, 10)},
+		{"at 3, checked this hour", at3, at(3, 3, 1), at(3, 3, 40), false, at(4, 3, 0)},
+		{"at 3, before the hour", at3, at(2, 3, 5), at(3, 2, 50), false, at(3, 3, 0)},
+		{"at 3, after the hour", at3, at(2, 3, 5), at(3, 4, 0), false, at(4, 3, 0)},
+		{"at 3, switched on (never checked) outside it", at3, time.Time{}, at(3, 12, 0), false, at(4, 3, 0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := updateDue(tc.pol, tc.checked, tc.now); got != tc.due {
+				t.Fatalf("due = %v, want %v", got, tc.due)
+			}
+			if got := nextUpdate(tc.pol, tc.checked, tc.now); !got.Equal(tc.next) {
+				t.Fatalf("next = %v, want %v", got, tc.next)
+			}
+		})
+	}
+}

@@ -111,6 +111,15 @@ rollback of either engine starts every network that should run on the previous v
 also one whose process the failed version left exited. A version that was rolled back is skipped until a newer one appears; a failed download is tried
 again the next day. What each engine last did is in `<state>/core-updates.json` (`cores.updates`).
 
+An engine's automatic installs run at any time (a day after its last check) or within an hour of
+the computer's local time (`CoreUpdatePolicy.Daily`, `Hour`; `updateDue`); the loop looks every ten
+minutes, so a run of a few minutes never skips an hour. When both engines are due together,
+EasyTier goes first and Tailscale after it, each confirmed or rolled back before the next starts.
+`cores.updates` also reports `Running` and `Next` (when the next check is due, `nextUpdate`), and
+the GUI's own automatic install waits while one runs or is due within 15 minutes (`coresHold`), so
+restarting for an app update never cuts a core update short. A daemon that is not running in its
+hour waits for the next day.
+
 ## Local API
 
 - Transport: a Unix domain socket (named pipe on Windows planned); newline-delimited JSON with a
@@ -128,7 +137,8 @@ again the next day. What each engine last did is in `<state>/core-updates.json` 
   `PeerInfo.NodeName`, `NetworkDetail.Tailnet` and the DNS setting `tailnet_upstream`, the
   `exit.list` and `exit.set` requests (`Request.Exit`, `Response.Exit`), `PeerInfo.NodeID` and
   `ExitOption` and `TailnetDNS.ExitDNS`, the update policies `Settings.EasyTierUpdates` and
-  `TailscaleUpdates` and the `cores.updates` request (`Response.Updates`), `NetworkStatus.Overlaps`;
+  `TailscaleUpdates` (with `Daily` and `Hour`) and the `cores.updates` request (`Response.Updates`,
+  with `Running` and `Next`), `NetworkStatus.Overlaps`;
   an older daemon answers
   a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.

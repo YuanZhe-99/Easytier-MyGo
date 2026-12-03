@@ -132,7 +132,7 @@
   "CorePrerelease": "Pre-release",
   "CoreTested": "Tested",
   "CoreUntested": "Untested",
-  "CoreUpdateAvailable": "EasyTier {tag} is available. Download it in Settings → EasyTier core.",
+  "CoreUpdateAvailable": "EasyTier {tag} is available. Download it in Settings → EasyTier.",
   "@CoreUpdateAvailable": {
     "placeholders": {
       "tag": {
@@ -399,7 +399,7 @@
   "SettingsCloseButton": "Close button",
   "SettingsHideDock": "Hide the Dock icon when the window is closed",
   "SettingsHideDockHint": "Minimizing keeps the Dock icon.",
-  "SettingsCores": "EasyTier core",
+  "SettingsCores": "EasyTier",
   "SettingsCoresHint": "Choose the EasyTier version your networks run on. Untested versions may not work with this app.",
   "SettingsGeneral": "General",
   "SettingsLanguage": "Language",
@@ -1378,7 +1378,7 @@
   "SectionTSVersions": "Versions",
   "SettingsExit": "Exit node",
   "SettingsExitAbout": "This computer sends its internet traffic through one exit node at a time, from any of its networks.",
-  "SettingsTailscale": "Tailscale",
+  "SettingsTailscale": "Tailscale (Beta)",
   "SettingsTailscaleAbout": "Tailscale networks on this computer: their accounts and the Tailscale versions they run on.",
   "SignInAbout": "Signing in adds this computer to a tailnet as a device of its own.",
   "SignInApproval": "An administrator must approve this device in the tailnet's admin console before it connects.",
@@ -1615,6 +1615,16 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "CoreInstallAnyTime": "Any time",
+  "CoreInstallTimeAbout": "Checks and installs within this hour, local time; if EasyTier MyGo is not running then, it waits for the next day. Any time is a day after the last check. EasyTier goes first, then Tailscale, and the app's own automatic install waits until both are done.",
+  "UpdateRunning": "Updating {name} now…",
+  "@UpdateRunning": {
+    "placeholders": {
+      "name": {
+        "type": "String"
       }
     }
   }

@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -12,6 +14,10 @@ import (
 // updatesRefresh is how often the core pages read what unattended updates
 // did while one is shown.
 const updatesRefresh = 10 * time.Second
+
+// coreHoldAhead is how soon a due core update holds back the app's own
+// automatic install (coresHold).
+const coreHoldAhead = 15 * time.Minute
 
 // updatesState is what the daemon's unattended core updates last did
 // (cores.updates), read with the core pages.
@@ -93,6 +99,25 @@ func (a *App) coreUpdateRows(c *ui.Context, r *rows, engine, name string) {
 			a.setUpdatePolicy(engine, pol)
 		}
 	})
+	if pol.Auto {
+		// Any time (a day after the last check) or within an hour, like the
+		// app's own automatic install.
+		hours := []string{L.CoreInstallAnyTime()}
+		for h := range 24 {
+			hours = append(hours, fmt.Sprintf("%02d:00", h))
+		}
+		cur := hours[0]
+		if pol.Daily {
+			cur = hours[1+min(max(pol.Hour, 0), 23)]
+		}
+		r.row(c, "upd-hour-"+engine, iconClock, L.SettingsAutoInstallTime(), L.CoreInstallTimeAbout(), func() {
+			if ui.Select(c.Key("upd-hour-sel-"+engine), &cur, hours).Width(hourSelectW).Label(L.SettingsAutoInstallTime()).Disabled(off).Changed() {
+				i := slices.Index(hours, cur)
+				pol.Daily, pol.Hour = i > 0, max(i-1, 0)
+				a.setUpdatePolicy(engine, pol)
+			}
+		})
+	}
 	for _, u := range uv.list {
 		if u.Engine != engine {
 			continue
@@ -116,12 +141,27 @@ func (a *App) coreUpdateRows(c *ui.Context, r *rows, engine, name string) {
 	}
 }
 
+// coresHold reports whether the app's automatic install should wait for
+// the daemon's core updates: one is running, or one is due within
+// coreHoldAhead. Core updates go first, so a restart for the app never
+// cuts one short before it has confirmed or rolled back its networks.
+func coresHold(list []localapi.CoreUpdateStatus, now time.Time) bool {
+	for _, u := range list {
+		if u.Running || !u.Next.IsZero() && u.Next.Before(now.Add(coreHoldAhead)) {
+			return true
+		}
+	}
+	return false
+}
+
 // updateStatusText says what an engine's last automatic update did.
 // Returns: the sentence ("" for nothing to say) and whether it is a
 // problem.
 func updateStatusText(u localapi.CoreUpdateStatus, name string) (string, bool) {
 	day := func(t time.Time) string { return t.Local().Format("2006-01-02") }
 	switch {
+	case u.Running:
+		return L.UpdateRunning(name), false
 	case u.Failed != "":
 		return L.UpdateRolledBack(name+" "+u.Failed, day(u.Checked)), true
 	case u.Error != "":

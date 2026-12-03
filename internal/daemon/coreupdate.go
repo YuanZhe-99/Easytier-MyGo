@@ -28,10 +28,11 @@ import (
 // rolls everything back when one does not.
 const (
 	// updateFirst is how long after the daemon starts the first check
-	// waits; updateTick how often it looks whether one is due;
+	// waits; updateTick how often it looks whether one is due (often
+	// enough that a run of a few minutes never skips a whole hour);
 	// updateEvery how often an engine is checked.
 	updateFirst = 2 * time.Minute
-	updateTick  = time.Hour
+	updateTick  = 10 * time.Minute
 	updateEvery = 24 * time.Hour
 	// updateConfirm is how long a restarted network has to come up again.
 	updateConfirm = 2 * time.Minute
@@ -51,6 +52,8 @@ type coreUpdater struct {
 	run   sync.Mutex // one update at a time
 	mu    sync.Mutex
 	state updateState
+	// running is the engine being checked or installed ("": none).
+	running profiles.Engine
 	// kick asks the loop to look at once (a policy was switched on).
 	kick chan struct{}
 }
@@ -68,11 +71,67 @@ func (d *Daemon) loadUpdates() {
 	d.upd.state.Tailscale.Engine = string(profiles.EngineTailscale)
 }
 
-// coreUpdates answers cores.updates.
+// coreUpdates answers cores.updates: what each engine last did, whether
+// it is being updated now and when its next check is due.
 func (d *Daemon) coreUpdates() []localapi.CoreUpdateStatus {
+	d.mu.Lock()
+	s := d.settings
+	d.mu.Unlock()
+	now := time.Now()
 	d.upd.mu.Lock()
 	defer d.upd.mu.Unlock()
-	return []localapi.CoreUpdateStatus{d.upd.state.EasyTier, d.upd.state.Tailscale}
+	et, ts := d.upd.state.EasyTier, d.upd.state.Tailscale
+	et.Running = d.upd.running == profiles.EngineEasyTier
+	ts.Running = d.upd.running == profiles.EngineTailscale
+	et.Next = nextUpdate(s.EasyTierUpdates, et.Checked, now)
+	ts.Next = nextUpdate(s.TailscaleUpdates, ts.Checked, now)
+	return []localapi.CoreUpdateStatus{et, ts}
+}
+
+// setRunning records the engine being updated ("" when done).
+func (d *Daemon) setRunning(e profiles.Engine) {
+	d.upd.mu.Lock()
+	d.upd.running = e
+	d.upd.mu.Unlock()
+}
+
+// updateDue reports whether an engine's unattended check should run now.
+// Inputs: pol is its policy; checked its last check.
+// Notes: at any time it is a day after the last check; at an hour, once
+// within that hour (local time) when the last check came before it.
+func updateDue(pol localapi.CoreUpdatePolicy, checked, now time.Time) bool {
+	switch {
+	case !pol.Auto:
+		return false
+	case !pol.Daily:
+		return now.Sub(checked) >= updateEvery
+	}
+	start := hourStart(now, pol.Hour)
+	return now.Hour() == pol.Hour && checked.Before(start)
+}
+
+// nextUpdate is when an engine's next unattended check is due: zero when
+// its automatic installs are off, now when it is due.
+func nextUpdate(pol localapi.CoreUpdatePolicy, checked, now time.Time) time.Time {
+	switch {
+	case !pol.Auto:
+		return time.Time{}
+	case updateDue(pol, checked, now):
+		return now
+	case !pol.Daily:
+		return checked.Add(updateEvery)
+	}
+	start := hourStart(now, pol.Hour)
+	if !start.After(now) {
+		start = hourStart(now.AddDate(0, 0, 1), pol.Hour)
+	}
+	return start
+}
+
+// hourStart is hour:00 local time on the day of t.
+func hourStart(t time.Time, hour int) time.Time {
+	t = t.Local()
+	return time.Date(t.Year(), t.Month(), t.Day(), min(max(hour, 0), 23), 0, 0, 0, time.Local)
 }
 
 // record changes one engine's update state and saves it.
@@ -119,8 +178,7 @@ func (d *Daemon) runCoreUpdates(ctx context.Context) {
 	}
 }
 
-// updatesDue runs each engine's check whose policy installs updates and
-// whose last check is a day old.
+// updatesDue runs each engine's check that is due (updateDue).
 func (d *Daemon) updatesDue(ctx context.Context, now time.Time) {
 	if d.opts.Cores == nil {
 		return
@@ -131,12 +189,17 @@ func (d *Daemon) updatesDue(ctx context.Context, now time.Time) {
 	d.upd.mu.Lock()
 	st := d.upd.state
 	d.upd.mu.Unlock()
-	if s.EasyTierUpdates.Auto && now.Sub(st.EasyTier.Checked) >= updateEvery {
+	// Both due at once (the same hour): EasyTier first, then Tailscale, each
+	// confirmed or rolled back before the next starts.
+	if updateDue(s.EasyTierUpdates, st.EasyTier.Checked, now) {
+		d.setRunning(profiles.EngineEasyTier)
 		d.updateEasyTier(ctx, s.EasyTierUpdates)
 	}
-	if s.TailscaleUpdates.Auto && now.Sub(st.Tailscale.Checked) >= updateEvery {
+	if updateDue(s.TailscaleUpdates, st.Tailscale.Checked, now) {
+		d.setRunning(profiles.EngineTailscale)
 		d.updateTailscale(ctx, s.TailscaleUpdates)
 	}
+	d.setRunning("")
 }
 
 // updateEasyTier installs the channel's newest EasyTier when it is newer

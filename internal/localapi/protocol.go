@@ -320,6 +320,10 @@ type CoreUpdatePolicy struct {
 	// once a day, confirms every network it restarts and rolls back when
 	// one fails. Off by default.
 	Auto bool `json:"auto,omitempty"`
+	// Daily limits Auto to Hour (0–23, the computer's local time); off, the
+	// daily check runs at any time, a day after the last one.
+	Daily bool `json:"daily,omitempty"`
+	Hour  int  `json:"hour,omitempty"`
 }
 
 // CoreUpdateStatus is what the unattended update of one engine last did
@@ -343,6 +347,11 @@ type CoreUpdateStatus struct {
 	// Skipped says why the last check installed nothing it could have
 	// ("custom-core": a custom EasyTier build is selected).
 	Skipped string `json:"skipped,omitempty"`
+	// Running marks a check or install in progress; Next is when the next
+	// check is due (zero: automatic installs are off; now or earlier: due).
+	// The app's own automatic install waits for both.
+	Running bool      `json:"running,omitempty"`
+	Next    time.Time `json:"next,omitzero"`
 }
 
 // State is the plain-language summary a client shows for a network.

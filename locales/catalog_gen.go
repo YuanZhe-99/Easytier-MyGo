@@ -739,11 +739,11 @@ func (msgs Messages) CoreUntested() string {
 	return Catalog.Format(msgs.locale, "CoreUntested", nil)
 }
 
-// CoreUpdateAvailable says "EasyTier {tag} is available. Download it in Settings → EasyTier core."
+// CoreUpdateAvailable says "EasyTier {tag} is available. Download it in Settings → EasyTier."
 // in the language the app shows.
 func CoreUpdateAvailable(tag string) string { return In(i18n.Locale()).CoreUpdateAvailable(tag) }
 
-// CoreUpdateAvailable says "EasyTier {tag} is available. Download it in Settings → EasyTier core."
+// CoreUpdateAvailable says "EasyTier {tag} is available. Download it in Settings → EasyTier."
 // in the language of msgs.
 func (msgs Messages) CoreUpdateAvailable(tag string) string {
 	return Catalog.Format(msgs.locale, "CoreUpdateAvailable", map[string]any{"tag": tag})
@@ -2331,11 +2331,11 @@ func (msgs Messages) SettingsHideDockHint() string {
 	return Catalog.Format(msgs.locale, "SettingsHideDockHint", nil)
 }
 
-// SettingsCores says "EasyTier core"
+// SettingsCores says "EasyTier"
 // in the language the app shows.
 func SettingsCores() string { return In(i18n.Locale()).SettingsCores() }
 
-// SettingsCores says "EasyTier core"
+// SettingsCores says "EasyTier"
 // in the language of msgs.
 func (msgs Messages) SettingsCores() string {
 	return Catalog.Format(msgs.locale, "SettingsCores", nil)
@@ -7877,11 +7877,11 @@ func (msgs Messages) SettingsExitAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsExitAbout", nil)
 }
 
-// SettingsTailscale says "Tailscale"
+// SettingsTailscale says "Tailscale (Beta)"
 // in the language the app shows.
 func SettingsTailscale() string { return In(i18n.Locale()).SettingsTailscale() }
 
-// SettingsTailscale says "Tailscale"
+// SettingsTailscale says "Tailscale (Beta)"
 // in the language of msgs.
 func (msgs Messages) SettingsTailscale() string {
 	return Catalog.Format(msgs.locale, "SettingsTailscale", nil)
@@ -8571,4 +8571,34 @@ func PeersOfflineHidden(count int) string { return In(i18n.Locale()).PeersOfflin
 // in the language of msgs.
 func (msgs Messages) PeersOfflineHidden(count int) string {
 	return Catalog.Format(msgs.locale, "PeersOfflineHidden", map[string]any{"count": count})
+}
+
+// CoreInstallAnyTime says "Any time"
+// in the language the app shows.
+func CoreInstallAnyTime() string { return In(i18n.Locale()).CoreInstallAnyTime() }
+
+// CoreInstallAnyTime says "Any time"
+// in the language of msgs.
+func (msgs Messages) CoreInstallAnyTime() string {
+	return Catalog.Format(msgs.locale, "CoreInstallAnyTime", nil)
+}
+
+// CoreInstallTimeAbout says "Checks and installs within this hour, local time; if EasyTier MyGo is not running then, it waits for the next day. An…"
+// in the language the app shows.
+func CoreInstallTimeAbout() string { return In(i18n.Locale()).CoreInstallTimeAbout() }
+
+// CoreInstallTimeAbout says "Checks and installs within this hour, local time; if EasyTier MyGo is not running then, it waits for the next day. An…"
+// in the language of msgs.
+func (msgs Messages) CoreInstallTimeAbout() string {
+	return Catalog.Format(msgs.locale, "CoreInstallTimeAbout", nil)
+}
+
+// UpdateRunning says "Updating {name} now…"
+// in the language the app shows.
+func UpdateRunning(name string) string { return In(i18n.Locale()).UpdateRunning(name) }
+
+// UpdateRunning says "Updating {name} now…"
+// in the language of msgs.
+func (msgs Messages) UpdateRunning(name string) string {
+	return Catalog.Format(msgs.locale, "UpdateRunning", map[string]any{"name": name})
 }

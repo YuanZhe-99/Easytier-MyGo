@@ -2,8 +2,9 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
-## 未发布
+## 0.4.0（2026-12-03）
 
+- 设置：引擎页面改名为 EasyTier 和 Tailscale（Beta）。内核自动更新可以在选定的小时内进行（“安装时间”，与应用自身的相同），也可以在任意时间进行；两个引擎和应用在同一小时时，先 EasyTier，再 Tailscale，应用的自动安装等到没有内核更新正在运行或即将到期时才进行（`cores.updates` 报告 `running` 和 `next`；`easytier-mygo-ctl auto-update … [any|HOUR]`）（[architecture.md](architecture.md)）。时间安排与等待已有单元测试；已由界面测试渲染；在 WSL 的临时 daemon 上，用命令行设定小时后，`cores.updates` 报告下次检查在该小时，且在该小时之外没有下载任何东西。
 - 引擎模型：每个网络记录自己的引擎（`profiles.Profile.Engine`，已有网络为 EasyTier），worker 通过 `supervisor.Engine` 驱动它，本地 API 报告它（`NetworkStatus.Engine`）。EasyTier 网络的行为不变。
 - `internal/tailscaleadapter`：tailscaled 的 LocalAPI 客户端，已在 tailscaled 1.104.7 上验证（[tailscale-upstream.md](tailscale-upstream.md)）；Tailscale 的 BSD 声明写入 `resources/NOTICE`。
 - 内核管理支持 Tailscale 内核：从 pkgs.tailscale.com 安装某个版本，经官方公布的 SHA-256 与分发签名校验（根密钥固定在 `third_party/tailscale.json`）；Linux 用压缩包，Windows 用 MSI 并以 `msiexec /a` 解包；各版本并存以便回滚。已用 1.104.7 在 Windows（arm64 MSI）与 Linux（arm64 压缩包）上验证。`tools/deps check` 会报告 Tailscale。
