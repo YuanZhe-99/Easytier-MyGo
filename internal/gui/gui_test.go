@@ -284,6 +284,12 @@ func TestViewsRender(t *testing.T) {
 			a.connected, a.connErr, a.prefs.Mode = false, "daemon not running", ModeHelper
 			a.helperSt = helper.Status{Installed: true}
 		},
+		"route-overlap": func(a *App) {
+			a.networks[0].Overlaps = []localapi.RouteOverlap{
+				{Range: "192.168.1.0/24", Node: "nas", Kind: "lan", With: "192.168.1.0/24", Other: "Wi-Fi"},
+				{Range: "10.144.144.0/24", Kind: "network", With: "10.144.0.0/16", Other: "Office"},
+			}
+		},
 		"exit-active": func(a *App) {
 			a.info.Privileged = true
 			a.networks[0].ExitNode = &localapi.ExitNodeStatus{

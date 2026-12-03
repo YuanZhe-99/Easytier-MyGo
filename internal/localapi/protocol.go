@@ -417,6 +417,27 @@ type NetworkStatus struct {
 	ExitAutoRoute bool `json:"exit_auto_route,omitempty"`
 	// ExitNode summarizes the running network's exit-node state and role.
 	ExitNode *ExitNodeStatus `json:"exit_node,omitempty"`
+	// Overlaps are ranges this running TUN network routes into the
+	// computer that a local network or another running network also
+	// covers (routemap.Find); empty for userspace and no_tun networks.
+	Overlaps []RouteOverlap `json:"overlaps,omitempty"`
+}
+
+// RouteOverlap is one range of a network that overlaps another range:
+// which of them this computer reaches depends on the system's route
+// order, so it is reported, never changed.
+type RouteOverlap struct {
+	// Range is the network's range; Node the node that shares it (empty
+	// for the network's own addresses).
+	Range string `json:"range"`
+	Node  string `json:"node,omitempty"`
+	// Kind is "lan" (a local network of this computer) or "network"
+	// (another running network's range).
+	Kind string `json:"kind"`
+	// With is the overlapping range; Other the interface (lan) or the
+	// other network's name (network).
+	With  string `json:"with"`
+	Other string `json:"other,omitempty"`
 }
 
 // ExitNodeState describes whether a network's configured exit node is

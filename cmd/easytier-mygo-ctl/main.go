@@ -321,6 +321,23 @@ func printNetworks(ns []localapi.NetworkStatus) {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\t%.0f/%.0f\t%s\n", n.ID, n.Name, engine, n.State, n.VirtualIPv4, n.PeerCount, n.RxRate, n.TxRate, note)
 	}
 	tw.Flush()
+	for _, n := range ns {
+		for _, o := range n.Overlaps {
+			fmt.Println(overlapLine(n.Name, o))
+		}
+	}
+}
+
+// overlapLine describes one route overlap for `list`.
+func overlapLine(network string, o localapi.RouteOverlap) string {
+	what := network + " " + o.Range
+	if o.Node != "" {
+		what += " (shared by " + o.Node + ")"
+	}
+	if o.Kind == "lan" {
+		return fmt.Sprintf("overlap: %s and local network %s (%s)", what, o.With, o.Other)
+	}
+	return fmt.Sprintf("overlap: %s and %s %s", what, o.Other, o.With)
 }
 
 func printJSON(v any) error {

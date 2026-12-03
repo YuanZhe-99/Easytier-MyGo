@@ -1516,5 +1516,76 @@
         "type": "String"
       }
     }
-  }
+  },
+  "RouteOverlapLANOwn": "This network's addresses {range} overlap your local network {with} ({iface}).",
+  "@RouteOverlapLANOwn": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      },
+      "with": {
+        "type": "String"
+      },
+      "iface": {
+        "type": "String"
+      }
+    }
+  },
+  "RouteOverlapLANNode": "{node} shares {range}, which overlaps your local network {with} ({iface}).",
+  "@RouteOverlapLANNode": {
+    "placeholders": {
+      "node": {
+        "type": "String"
+      },
+      "range": {
+        "type": "String"
+      },
+      "with": {
+        "type": "String"
+      },
+      "iface": {
+        "type": "String"
+      }
+    }
+  },
+  "RouteOverlapNetOwn": "This network's addresses {range} overlap {with} of {network}.",
+  "@RouteOverlapNetOwn": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      },
+      "with": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "RouteOverlapNetNode": "{node} shares {range}, which overlaps {with} of {network}.",
+  "@RouteOverlapNetNode": {
+    "placeholders": {
+      "node": {
+        "type": "String"
+      },
+      "range": {
+        "type": "String"
+      },
+      "with": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "RouteOverlapMore": "…and {count} more.",
+  "@RouteOverlapMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "RouteOverlapAbout": "Where two ranges overlap, this computer reaches only one of them, depending on the system's route order. Change one network's addresses or shared subnets if you need both."
 }

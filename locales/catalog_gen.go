@@ -8414,3 +8414,71 @@ func TSUpdateAvailable(version string) string { return In(i18n.Locale()).TSUpdat
 func (msgs Messages) TSUpdateAvailable(version string) string {
 	return Catalog.Format(msgs.locale, "TSUpdateAvailable", map[string]any{"version": version})
 }
+
+// RouteOverlapLANOwn says "This network's addresses {range} overlap your local network {with} ({iface})."
+// in the language the app shows.
+func RouteOverlapLANOwn(range_ string, with string, iface string) string {
+	return In(i18n.Locale()).RouteOverlapLANOwn(range_, with, iface)
+}
+
+// RouteOverlapLANOwn says "This network's addresses {range} overlap your local network {with} ({iface})."
+// in the language of msgs.
+func (msgs Messages) RouteOverlapLANOwn(range_ string, with string, iface string) string {
+	return Catalog.Format(msgs.locale, "RouteOverlapLANOwn", map[string]any{"range": range_, "with": with, "iface": iface})
+}
+
+// RouteOverlapLANNode says "{node} shares {range}, which overlaps your local network {with} ({iface})."
+// in the language the app shows.
+func RouteOverlapLANNode(node string, range_ string, with string, iface string) string {
+	return In(i18n.Locale()).RouteOverlapLANNode(node, range_, with, iface)
+}
+
+// RouteOverlapLANNode says "{node} shares {range}, which overlaps your local network {with} ({iface})."
+// in the language of msgs.
+func (msgs Messages) RouteOverlapLANNode(node string, range_ string, with string, iface string) string {
+	return Catalog.Format(msgs.locale, "RouteOverlapLANNode", map[string]any{"node": node, "range": range_, "with": with, "iface": iface})
+}
+
+// RouteOverlapNetOwn says "This network's addresses {range} overlap {with} of {network}."
+// in the language the app shows.
+func RouteOverlapNetOwn(range_ string, with string, network string) string {
+	return In(i18n.Locale()).RouteOverlapNetOwn(range_, with, network)
+}
+
+// RouteOverlapNetOwn says "This network's addresses {range} overlap {with} of {network}."
+// in the language of msgs.
+func (msgs Messages) RouteOverlapNetOwn(range_ string, with string, network string) string {
+	return Catalog.Format(msgs.locale, "RouteOverlapNetOwn", map[string]any{"range": range_, "with": with, "network": network})
+}
+
+// RouteOverlapNetNode says "{node} shares {range}, which overlaps {with} of {network}."
+// in the language the app shows.
+func RouteOverlapNetNode(node string, range_ string, with string, network string) string {
+	return In(i18n.Locale()).RouteOverlapNetNode(node, range_, with, network)
+}
+
+// RouteOverlapNetNode says "{node} shares {range}, which overlaps {with} of {network}."
+// in the language of msgs.
+func (msgs Messages) RouteOverlapNetNode(node string, range_ string, with string, network string) string {
+	return Catalog.Format(msgs.locale, "RouteOverlapNetNode", map[string]any{"node": node, "range": range_, "with": with, "network": network})
+}
+
+// RouteOverlapMore says "…and {count} more."
+// in the language the app shows.
+func RouteOverlapMore(count int) string { return In(i18n.Locale()).RouteOverlapMore(count) }
+
+// RouteOverlapMore says "…and {count} more."
+// in the language of msgs.
+func (msgs Messages) RouteOverlapMore(count int) string {
+	return Catalog.Format(msgs.locale, "RouteOverlapMore", map[string]any{"count": count})
+}
+
+// RouteOverlapAbout says "Where two ranges overlap, this computer reaches only one of them, depending on the system's route order. Change one n…"
+// in the language the app shows.
+func RouteOverlapAbout() string { return In(i18n.Locale()).RouteOverlapAbout() }
+
+// RouteOverlapAbout says "Where two ranges overlap, this computer reaches only one of them, depending on the system's route order. Change one n…"
+// in the language of msgs.
+func (msgs Messages) RouteOverlapAbout() string {
+	return Catalog.Format(msgs.locale, "RouteOverlapAbout", nil)
+}

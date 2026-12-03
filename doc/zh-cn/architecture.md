@@ -32,6 +32,7 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/sdnotify` | systemd 通知与 socket 激活。 |
 | `internal/certmanager` | 私有 CA、为网络名称签发 TLS 证书、通过 Tailscale 网络的 tailscaled 获取 Let's Encrypt 证书、续期、Hook、系统信任库（[certificates.md](certificates.md)）。 |
 | `internal/exitroute` | 操作系统默认路由巡检、托管双半段默认路由（`0.0.0.0/1`、`128.0.0.0/1`）、底层 `/32` 绕行路由、残留路由清理与出口节点外网探测。 |
+| `internal/routemap` | 运行中的 TUN 网络路由进本机、且与本地网络或彼此重叠的网段；只报告，从不更改（[configuration.md](configuration.md)）。 |
 | `internal/dnsmanager` | MyGo DNS：所有运行中网络的名称、tailnet 自己的名称与分流 DNS、解析器与转发器（普通 DNS 与 DNS-over-HTTPS），以及把本机 DNS 路由给它（systemd-resolved、NRPT、resolver 文件）（[dns.md](dns.md)）。 |
 | `internal/fsutil` | 原子文件写入与 JSON 文档。 |
 | `internal/gui` | GUI：连接 daemon、会话、视图、托盘。 |
@@ -60,7 +61,7 @@ Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不
 ## 本地 API
 
 - 传输：Unix 域 socket（Windows 命名管道在计划中）；按行 JSON，带 `version` 字段。每个连接一个请求，会话（`session.attach`）除外：它保持连接并接收推送（网络状态、新的流量点、新事件），最多每 500 ms 一次。错误带代码（`not-found`、`conflict`、`invalid-config`、`needs-helper` 等）。
-- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine` 与 `CorePin`、`PeerInfo.Offline` 与 `OS`、`Request.Engine`（Tailscale 网络与内核）与 `Request.Identity`，`network.core` 和 `network.identity` 请求，以及 `tailscale.login`（`Request.Login`、`Response.Login`）、`tailscale.logout` 与 `NetworkStatus.Tailscale`，`PeerInfo.NodeName`、`NetworkDetail.Tailnet` 以及 DNS 设置 `tailnet_upstream`，`exit.list` 与 `exit.set` 请求（`Request.Exit`、`Response.Exit`），`PeerInfo.NodeID` 与 `ExitOption` 以及 `TailnetDNS.ExitDNS`，更新策略 `Settings.EasyTierUpdates` 与 `TailscaleUpdates` 以及 `cores.updates` 请求（`Response.Updates`）；旧 daemon 会以 “unknown request” 回应新请求）。
+- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine` 与 `CorePin`、`PeerInfo.Offline` 与 `OS`、`Request.Engine`（Tailscale 网络与内核）与 `Request.Identity`，`network.core` 和 `network.identity` 请求，以及 `tailscale.login`（`Request.Login`、`Response.Login`）、`tailscale.logout` 与 `NetworkStatus.Tailscale`，`PeerInfo.NodeName`、`NetworkDetail.Tailnet` 以及 DNS 设置 `tailnet_upstream`，`exit.list` 与 `exit.set` 请求（`Request.Exit`、`Response.Exit`），`PeerInfo.NodeID` 与 `ExitOption` 以及 `TailnetDNS.ExitDNS`，更新策略 `Settings.EasyTierUpdates` 与 `TailscaleUpdates` 以及 `cores.updates` 请求（`Response.Updates`），`NetworkStatus.Overlaps`；旧 daemon 会以 “unknown request” 回应新请求）。
 - 授权来自操作系统提供的对端凭据，绝不来自请求内容。只读与写入两级保护的是本应用的控制入口。
 - 内核自己的 `--rpc-portal`（回环 TCP）是另一个入口，本机用户都能访问；本应用不声称将其关闭。
 

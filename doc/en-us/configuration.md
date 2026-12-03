@@ -109,6 +109,19 @@ network, `exit.set` changes it, and `easytier-mygo-ctl exit list | use NETWORK N
 - **DNS.** While a tailnet exit node carries this computer's traffic, other names go through
   that node's DNS proxy ([dns.md](dns.md)).
 
+## Route overlaps
+
+A network with a virtual device routes ranges into this computer: an EasyTier network its own
+range and the subnets its other nodes share (mini none), the Tailscale TUN network Tailscale's
+ranges (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) once signed in, and the subnets other nodes share
+only with `accept_routes`. Userspace and `no_tun` networks route nothing. Where such a range
+overlaps one of this computer's local networks (an interface that is up, not a running network's
+own device) or another running network's range, this computer reaches only one of them, and the
+system's route order decides which. The daemon reports each overlap in the network's status
+(`NetworkStatus.Overlaps`, `internal/routemap`); the network page shows them in a callout and
+`easytier-mygo-ctl list` prints an `overlap:` line for each. Nothing is refused or changed: an
+overlap can be harmless (a shared home subnet while at home), and only the user knows.
+
 ## Secrets
 
 `network_secret` and secure-mode private keys are masked in the form, never logged, never put into

@@ -68,6 +68,8 @@
 | proxy-only | 仅代理 |
 | split default routes | 双半段默认路由 |
 | bypass route | 绕行路由 |
+| route overlap | 路由重叠 |
+| local network | 本地网络 |
 | fail-open | 失效回退本地（fail-open） |
 | MyGo DNS | MyGo DNS |
 | legacy name (EasyTier MagicDNS) | 旧名称（EasyTier MagicDNS） |

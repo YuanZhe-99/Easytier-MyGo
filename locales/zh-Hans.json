@@ -868,5 +868,11 @@
   "SettingsCheckTSUpdates": "每天检查 Tailscale 新版本",
   "SettingsCheckTSUpdatesHint": "只从 pkgs.tailscale.com 读取版本列表，有新版本时通知你。",
   "NotifyTSUpdateTitle": "Tailscale 更新",
-  "TSUpdateAvailable": "Tailscale {version} 已发布，可在“设置 → Tailscale”中安装。"
+  "TSUpdateAvailable": "Tailscale {version} 已发布，可在“设置 → Tailscale”中安装。",
+  "RouteOverlapLANOwn": "本网络的地址 {range} 与本地网络 {with}（{iface}）重叠。",
+  "RouteOverlapLANNode": "{node} 共享的 {range} 与本地网络 {with}（{iface}）重叠。",
+  "RouteOverlapNetOwn": "本网络的地址 {range} 与 {network} 的 {with} 重叠。",
+  "RouteOverlapNetNode": "{node} 共享的 {range} 与 {network} 的 {with} 重叠。",
+  "RouteOverlapMore": "……另有 {count} 处。",
+  "RouteOverlapAbout": "两个网段重叠时，本机只能访问其中之一，取决于系统的路由顺序。如需两者都能访问，请修改其中一个网络的地址或共享的子网。"
 }

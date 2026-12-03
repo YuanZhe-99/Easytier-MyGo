@@ -35,6 +35,7 @@ paths and lifetime differ.
 | `internal/sdnotify` | systemd notifications and socket activation. |
 | `internal/certmanager` | Private CA, TLS certificates for network names, Let's Encrypt certificates through a Tailscale network's tailscaled, renewal, hooks, system trust store ([certificates.md](certificates.md)). |
 | `internal/exitroute` | OS default-route inspection, managed split default routes (`0.0.0.0/1`, `128.0.0.0/1`), underlay `/32` bypass routes, orphan cleanup, and exit-node internet probes. |
+| `internal/routemap` | Ranges the running TUN networks route into this computer that overlap a local network or each other; reported, never changed ([configuration.md](configuration.md)). |
 | `internal/dnsmanager` | MyGo DNS: the names of every running network, tailnets' own names and split DNS, the resolver and forwarder (plain DNS and DNS-over-HTTPS), and routing this computer's DNS to it (systemd-resolved, NRPT, resolver files) ([dns.md](dns.md)). |
 | `internal/fsutil` | Atomic file writes and JSON documents. |
 | `internal/gui` | The GUI: daemon connection, session, views, tray. |
@@ -127,7 +128,8 @@ again the next day. What each engine last did is in `<state>/core-updates.json` 
   `PeerInfo.NodeName`, `NetworkDetail.Tailnet` and the DNS setting `tailnet_upstream`, the
   `exit.list` and `exit.set` requests (`Request.Exit`, `Response.Exit`), `PeerInfo.NodeID` and
   `ExitOption` and `TailnetDNS.ExitDNS`, the update policies `Settings.EasyTierUpdates` and
-  `TailscaleUpdates` and the `cores.updates` request (`Response.Updates`); an older daemon answers
+  `TailscaleUpdates` and the `cores.updates` request (`Response.Updates`), `NetworkStatus.Overlaps`;
+  an older daemon answers
   a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.
   Read-only and write tiers protect this application's control entry point.

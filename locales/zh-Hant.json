@@ -868,5 +868,11 @@
   "SettingsCheckTSUpdates": "每天檢查 Tailscale 新版本",
   "SettingsCheckTSUpdatesHint": "只從 pkgs.tailscale.com 讀取版本清單，有新版本時通知你。",
   "NotifyTSUpdateTitle": "Tailscale 更新",
-  "TSUpdateAvailable": "Tailscale {version} 已發布，可在「設定 → Tailscale」中安裝。"
+  "TSUpdateAvailable": "Tailscale {version} 已發布，可在「設定 → Tailscale」中安裝。",
+  "RouteOverlapLANOwn": "本網路的位址 {range} 與本機網路 {with}（{iface}）重疊。",
+  "RouteOverlapLANNode": "{node} 共享的 {range} 與本機網路 {with}（{iface}）重疊。",
+  "RouteOverlapNetOwn": "本網路的位址 {range} 與 {network} 的 {with} 重疊。",
+  "RouteOverlapNetNode": "{node} 共享的 {range} 與 {network} 的 {with} 重疊。",
+  "RouteOverlapMore": "……另有 {count} 處。",
+  "RouteOverlapAbout": "兩個網段重疊時，本機只能存取其中之一，取決於系統的路由順序。如需兩者都能存取，請修改其中一個網路的位址或共享的子網。"
 }

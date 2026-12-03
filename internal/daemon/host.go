@@ -154,6 +154,8 @@ type Daemon struct {
 	exit exitState
 	// upd runs unattended core updates (PLAN.md D6).
 	upd coreUpdater
+	// routes caches what the route overlap check reads (PLAN.md M3.3).
+	routes routeState
 }
 
 type workerEntry struct {

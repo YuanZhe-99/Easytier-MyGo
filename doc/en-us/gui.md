@@ -53,7 +53,8 @@ screenshots (`SCREENSHOT_DIR`).
 - **Connected:** why it is not fully connected when it is not (with Try again once automatic
   restarts gave up); saved changes not applied yet as an accent callout with Apply now; exit-node
   status callouts (`exitNotes`: active with Test and Edit, or why a configured exit node is not
-  routing host traffic, plus IPv6-bypass and acting-as-exit notes); the
+  routing host traffic, plus IPv6-bypass and acting-as-exit notes); route overlaps as a warning
+  callout (`routeNotes`, [configuration.md](configuration.md)); the
   traffic card (download, upload, the chart and its window); tiles for the virtual IPv4, the NAT
   type (a Tailscale network: its tailnet), nodes online and how long it has been connected; then
   Nodes | Activity, with a hint that a node's row copies its address on right-click, and the node

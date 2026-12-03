@@ -38,6 +38,11 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		}
 		detail := e.w.Detail()
 		d.decorate(&detail.Status, p)
+		for _, s := range d.statuses() {
+			if s.ID == p.ID {
+				detail.Status.Overlaps = s.Overlaps
+			}
+		}
 		d.decorateDNS(&detail, p.ID)
 		return localapi.Response{OK: true, Detail: &detail}
 	case localapi.RequestTraffic:
@@ -486,6 +491,7 @@ func (d *Daemon) statuses() []localapi.NetworkStatus {
 		d.decorate(&s, p)
 		out = append(out, s)
 	}
+	d.decorateOverlaps(out)
 	return out
 }
 

@@ -154,6 +154,39 @@ func (a *App) networkNotes(c *ui.Context, n localapi.NetworkStatus) {
 		a.tsNotes(c, n)
 	}
 	a.exitNotes(c, n)
+	routeNotes(c, n)
+}
+
+// maxOverlapLines is how many overlaps the network page lists before
+// "and N more".
+const maxOverlapLines = 4
+
+// routeNotes warns about ranges this network routes into the computer that
+// a local network or another running network also covers (PLAN.md M3.3).
+func routeNotes(c *ui.Context, n localapi.NetworkStatus) {
+	if len(n.Overlaps) == 0 {
+		return
+	}
+	var lines []string
+	for i, o := range n.Overlaps {
+		if i == maxOverlapLines {
+			lines = append(lines, L.RouteOverlapMore(len(n.Overlaps)-i))
+			break
+		}
+		node := friendlyName(o.Node)
+		switch {
+		case o.Kind == "lan" && o.Node == "":
+			lines = append(lines, L.RouteOverlapLANOwn(o.Range, o.With, o.Other))
+		case o.Kind == "lan":
+			lines = append(lines, L.RouteOverlapLANNode(node, o.Range, o.With, o.Other))
+		case o.Node == "":
+			lines = append(lines, L.RouteOverlapNetOwn(o.Range, o.With, o.Other))
+		default:
+			lines = append(lines, L.RouteOverlapNetNode(node, o.Range, o.With, o.Other))
+		}
+	}
+	lines = append(lines, L.RouteOverlapAbout())
+	callout(c, "route-overlap-"+n.ID, tok(c).warn, iconAlert, strings.Join(lines, "\n"), nil)
 }
 
 // exitNotes displays the running network's exit-node state, IPv6 bypass
