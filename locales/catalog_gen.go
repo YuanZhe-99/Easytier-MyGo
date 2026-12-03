@@ -5677,6 +5677,16 @@ func (msgs Messages) CertJobAbout() string {
 	return Catalog.Format(msgs.locale, "CertJobAbout", nil)
 }
 
+// CertJobAboutLE says "Tailscale gets it from Let's Encrypt for this computer's name in the tailnet and renews it; each new one is written t…"
+// in the language the app shows.
+func CertJobAboutLE() string { return In(i18n.Locale()).CertJobAboutLE() }
+
+// CertJobAboutLE says "Tailscale gets it from Let's Encrypt for this computer's name in the tailnet and renews it; each new one is written t…"
+// in the language of msgs.
+func (msgs Messages) CertJobAboutLE() string {
+	return Catalog.Format(msgs.locale, "CertJobAboutLE", nil)
+}
+
 // CertNameAbout says "Shown in this list only."
 // in the language the app shows.
 func CertNameAbout() string { return In(i18n.Locale()).CertNameAbout() }
@@ -5715,6 +5725,136 @@ func CertNetworkNone() string { return In(i18n.Locale()).CertNetworkNone() }
 // in the language of msgs.
 func (msgs Messages) CertNetworkNone() string {
 	return Catalog.Format(msgs.locale, "CertNetworkNone", nil)
+}
+
+// CertNeedsCAOrTailscale says "Create or import a certificate authority, or add a Let's Encrypt certificate for a Tailscale network."
+// in the language the app shows.
+func CertNeedsCAOrTailscale() string { return In(i18n.Locale()).CertNeedsCAOrTailscale() }
+
+// CertNeedsCAOrTailscale says "Create or import a certificate authority, or add a Let's Encrypt certificate for a Tailscale network."
+// in the language of msgs.
+func (msgs Messages) CertNeedsCAOrTailscale() string {
+	return Catalog.Format(msgs.locale, "CertNeedsCAOrTailscale", nil)
+}
+
+// CertNetworkAboutTailscale says "Adds this computer's hostname and its address in the tailnet."
+// in the language the app shows.
+func CertNetworkAboutTailscale() string { return In(i18n.Locale()).CertNetworkAboutTailscale() }
+
+// CertNetworkAboutTailscale says "Adds this computer's hostname and its address in the tailnet."
+// in the language of msgs.
+func (msgs Messages) CertNetworkAboutTailscale() string {
+	return Catalog.Format(msgs.locale, "CertNetworkAboutTailscale", nil)
+}
+
+// FieldCertIssuer says "Issued by"
+// in the language the app shows.
+func FieldCertIssuer() string { return In(i18n.Locale()).FieldCertIssuer() }
+
+// FieldCertIssuer says "Issued by"
+// in the language of msgs.
+func (msgs Messages) FieldCertIssuer() string {
+	return Catalog.Format(msgs.locale, "FieldCertIssuer", nil)
+}
+
+// CertIssuerAbout says "Let's Encrypt certificates are trusted everywhere, for this computer's name in the tailnet only. This computer's auth…"
+// in the language the app shows.
+func CertIssuerAbout() string { return In(i18n.Locale()).CertIssuerAbout() }
+
+// CertIssuerAbout says "Let's Encrypt certificates are trusted everywhere, for this computer's name in the tailnet only. This computer's auth…"
+// in the language of msgs.
+func (msgs Messages) CertIssuerAbout() string {
+	return Catalog.Format(msgs.locale, "CertIssuerAbout", nil)
+}
+
+// CertIssuerLetsEncrypt says "Let's Encrypt (Tailscale)"
+// in the language the app shows.
+func CertIssuerLetsEncrypt() string { return In(i18n.Locale()).CertIssuerLetsEncrypt() }
+
+// CertIssuerLetsEncrypt says "Let's Encrypt (Tailscale)"
+// in the language of msgs.
+func (msgs Messages) CertIssuerLetsEncrypt() string {
+	return Catalog.Format(msgs.locale, "CertIssuerLetsEncrypt", nil)
+}
+
+// CertIssuerCA says "This computer's authority"
+// in the language the app shows.
+func CertIssuerCA() string { return In(i18n.Locale()).CertIssuerCA() }
+
+// CertIssuerCA says "This computer's authority"
+// in the language of msgs.
+func (msgs Messages) CertIssuerCA() string {
+	return Catalog.Format(msgs.locale, "CertIssuerCA", nil)
+}
+
+// FieldCertLEName says "Issued for"
+// in the language the app shows.
+func FieldCertLEName() string { return In(i18n.Locale()).FieldCertLEName() }
+
+// FieldCertLEName says "Issued for"
+// in the language of msgs.
+func (msgs Messages) FieldCertLEName() string {
+	return Catalog.Format(msgs.locale, "FieldCertLEName", nil)
+}
+
+// CertLENameAbout says "Tailscale gives it: this computer's name in the tailnet. Renewed automatically, about every two months."
+// in the language the app shows.
+func CertLENameAbout() string { return In(i18n.Locale()).CertLENameAbout() }
+
+// CertLENameAbout says "Tailscale gives it: this computer's name in the tailnet. Renewed automatically, about every two months."
+// in the language of msgs.
+func (msgs Messages) CertLENameAbout() string {
+	return Catalog.Format(msgs.locale, "CertLENameAbout", nil)
+}
+
+// CertLEOff says "HTTPS certificates are off in this tailnet. Turn them on in the Tailscale admin console (DNS, HTTPS Certificates)."
+// in the language the app shows.
+func CertLEOff() string { return In(i18n.Locale()).CertLEOff() }
+
+// CertLEOff says "HTTPS certificates are off in this tailnet. Turn them on in the Tailscale admin console (DNS, HTTPS Certificates)."
+// in the language of msgs.
+func (msgs Messages) CertLEOff() string {
+	return Catalog.Format(msgs.locale, "CertLEOff", nil)
+}
+
+// CertLENotRunning says "Shown once the network is connected."
+// in the language the app shows.
+func CertLENotRunning() string { return In(i18n.Locale()).CertLENotRunning() }
+
+// CertLENotRunning says "Shown once the network is connected."
+// in the language of msgs.
+func (msgs Messages) CertLENotRunning() string {
+	return Catalog.Format(msgs.locale, "CertLENotRunning", nil)
+}
+
+// CertCTNotice says "Let's Encrypt publishes every certificate in public Certificate Transparency logs, so this computer's name in the tai…"
+// in the language the app shows.
+func CertCTNotice() string { return In(i18n.Locale()).CertCTNotice() }
+
+// CertCTNotice says "Let's Encrypt publishes every certificate in public Certificate Transparency logs, so this computer's name in the tai…"
+// in the language of msgs.
+func (msgs Messages) CertCTNotice() string {
+	return Catalog.Format(msgs.locale, "CertCTNotice", nil)
+}
+
+// CertIssuedBy says "Issued by {issuer}"
+// in the language the app shows.
+func CertIssuedBy(issuer string) string { return In(i18n.Locale()).CertIssuedBy(issuer) }
+
+// CertIssuedBy says "Issued by {issuer}"
+// in the language of msgs.
+func (msgs Messages) CertIssuedBy(issuer string) string {
+	return Catalog.Format(msgs.locale, "CertIssuedBy", map[string]any{"issuer": issuer})
+}
+
+// CertRetryAt says "Tries again automatically at {time}; Renew now tries at once."
+// in the language the app shows.
+func CertRetryAt(time_ string) string { return In(i18n.Locale()).CertRetryAt(time_) }
+
+// CertRetryAt says "Tries again automatically at {time}; Renew now tries at once."
+// in the language of msgs.
+func (msgs Messages) CertRetryAt(time_ string) string {
+	return Catalog.Format(msgs.locale, "CertRetryAt", map[string]any{"time": time_})
 }
 
 // FieldCertDNS says "More names"

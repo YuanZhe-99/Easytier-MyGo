@@ -35,6 +35,10 @@ const (
 	maxBackoff   = 24 * time.Hour
 )
 
+// ErrNotRunning: the network's tailscaled does not answer yet (stopped,
+// or still starting). A FetchFunc wraps it; a check is then not a failure.
+var ErrNotRunning = errors.New("the network is not running; its Tailscale gives the certificate while it runs")
+
 // ErrNoTLSDomain: the tailnet offers no HTTPS certificates to this node.
 var ErrNoTLSDomain = errors.New("this tailnet has HTTPS certificates turned off; turn them on in the Tailscale admin console (DNS, HTTPS Certificates)")
 

@@ -74,7 +74,7 @@ daemon启动时检查所有任务，之后每 6 小时检查一次；网络报�
 - **仅限 Tailscale 自己的控制服务器**：自定义控制服务器（Headscale）上的网络会被拒绝，非 Tailscale 网络也会被拒绝。
 - **绝不使用其他账号的证书**：daemon 只向该任务所属网络的 tailscaled 请求，且只请求该网络最新状态提供的名称；返回的证书必须包含这个名称、不含地址、与其私钥匹配、用于 TLS 服务器并且当前有效，否则文件保持不变。用另一个账号登录会改变名称，随后写入该账号的证书。
 - **续期由 tailscaled 负责**：每次检查都向 tailscaled 请求其缓存的证书；tailscaled 会在 Let's Encrypt 的续期窗口（ARI）开启时续期，否则在有效期过去三分之二后续期。只有证书变化时才改写文件（`renewed`）。只有当 tailscaled 续期滞后、剩余有效期不足六分之一时，检查才会请求一张至少还有三分之一有效期的证书，从而立即续期。"立即续期"会重写当前证书并运行命令，但不会申请新证书：Let's Encrypt 限制重复证书。
-- **有限次重试**：检查失败后，下一次自动尝试先等待 1 小时，然后 2、4……小时，最多 24 小时；Let's Encrypt 的速率限制要求更长时则按其要求（任务状态中的 `failures`、`retry_at`）。"立即续期"会马上尝试。
+- **有限次重试**：失败后，自动检查先等待 1 小时，然后 2、4……小时，最多 24 小时；Let's Encrypt 的速率限制要求更长时则按其要求（任务状态中的 `failures`、`retry_at`）。主动请求的检查（"立即续期"、`cert renew`、保存任务）会马上尝试。网络已停止，或其 tailscaled 仍在启动、尚未登录，都不算失败：任务等待，文件保持不变。
 - **文件**：`cert.pem` 是叶子证书，`fullchain.pem` 是叶子证书加 Let's Encrypt 的中间证书（绝不是本机 CA），`key.pem` 是 tailscaled 生成的私钥（SEC 1）。不需要私有 CA。文件夹、权限、命令和助手的批准与其他任务相同。
 
 ## Hook
@@ -94,7 +94,7 @@ Hook 只在写入新证书之后运行：Linux 和 macOS 上用 `sh -c`，Window
 
 ## 本地 API 与命令行
 
-所有 `cert.*` 请求都属于写权限级别：它们带有路径、Hook 输出，导出时还带有 CA 私钥。Tailscale 网络的状态以 `tailscale.cert_domain` 报告 Let's Encrypt 可以签发的名称（HTTPS 证书关闭或使用自定义控制服务器时为空）。
+所有 `cert.*` 请求都属于写权限级别：它们带有路径、Hook 输出，导出时还带有 CA 私钥。Tailscale 网络的状态以 `tailscale.cert_domain` 报告 Let's Encrypt 可以签发的名称（HTTPS 证书关闭或使用自定义控制服务器时为空）；`easytier-mygo-ctl tailscale accounts` 会显示它们是否开启。
 
 | 请求 | 参数（`Request.Cert`） | 响应 |
 |---|---|---|

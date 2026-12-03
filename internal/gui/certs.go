@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,6 +45,7 @@ type certJobDialog struct {
 	job     certmanager.Job
 	editing bool
 	network string // the Select's label: a network's name or None
+	issuer  string // the Select's label; offered for a Tailscale network only
 	dns     string
 	ips     string
 	days    string // the Select's label
@@ -120,20 +122,26 @@ func (a *App) certsPage(c *ui.Context) {
 			callout(c, "certs-restricted", t.Accent, iconInfo, L.CertsRestricted(), nil)
 		}
 		a.caSection(c, r, st, busy)
+		// Without an authority only Let's Encrypt, through a Tailscale
+		// network, can issue.
+		tailnet := slices.ContainsFunc(nets, letsEncryptNetwork)
 		r.section(c, "cert-jobs", L.SectionCerts(), func() {
-			if ui.Button(c.Key("cert-add"), L.ActionAddCert()).Disabled(busy || st.CA == nil).Clicked() {
+			if ui.Button(c.Key("cert-add"), L.ActionAddCert()).Disabled(busy || st.CA == nil && !tailnet).Clicked() {
 				a.openCertJob(nil)
 			}
 		}, func(r *rows) {
 			if len(st.Jobs) == 0 {
 				about := L.CertNoneAbout()
-				if st.CA == nil {
+				switch {
+				case st.CA == nil && tailnet:
+					about = L.CertNeedsCAOrTailscale()
+				case st.CA == nil:
 					about = L.CertNeedsCA()
 				}
 				r.row(c, "cert-none", iconLock, L.CertNone(), about, nil)
 			}
 			for _, j := range st.Jobs {
-				a.certJobRow(c, r, j, nets, busy || st.CA == nil)
+				a.certJobRow(c, r, j, nets, busy || st.CA == nil && j.Job.Issuer != certmanager.IssuerTailscale)
 			}
 		})
 	})
@@ -228,6 +236,12 @@ func (a *App) certJobRow(c *ui.Context, r *rows, j certmanager.JobStatus, nets [
 		muted := func(s string) { ui.Text(c, s).FontSize(sizeSmall).TextColor(t.TextMuted).Selectable() }
 		if len(names) > 0 {
 			muted(strings.Join(names, ", "))
+		}
+		if j.Cert != nil && j.Cert.Issuer != "" {
+			muted(L.CertIssuedBy(j.Cert.Issuer))
+		}
+		if j.Phase == certmanager.PhaseFailed && j.RetryAt.After(time.Now()) {
+			muted(L.CertRetryAt(j.RetryAt.Local().Format("2006-01-02 15:04")))
 		}
 		muted(L.CertSavedIn(j.Dir))
 		if h := j.Hook; h != nil && !h.OK {
@@ -364,16 +378,24 @@ func (a *App) certDo(req localapi.Request, ok string, fail func(msg string), the
 // openCertJob opens Add certificate (job nil) or Edit certificate.
 func (a *App) openCertJob(job *certmanager.Job) {
 	a.update(func() {
-		d := &certJobDialog{network: L.CertNetworkNone(), days: L.CertDays(strconv.Itoa(certmanager.DefaultLeafDays))}
+		d := &certJobDialog{network: L.CertNetworkNone(), issuer: L.CertIssuerLetsEncrypt(),
+			days: L.CertDays(strconv.Itoa(certmanager.DefaultLeafDays))}
+		noCA := a.certsView.status != nil && a.certsView.status.CA == nil
 		if job == nil {
 			// The ID is fixed now: an administrator's approval is bound to it.
 			d.job.ID = certmanager.NewJobID()
-			// A new certificate starts with the network on screen.
-			if n, ok := a.networkByID(a.selected); ok {
+			// A new certificate starts with the network on screen; without
+			// an authority, with a Tailscale network.
+			if n, ok := a.networkByID(a.selected); ok && (!noCA || letsEncryptNetwork(n)) {
 				d.job.Network, d.network = n.ID, n.Name
+			} else if i := slices.IndexFunc(a.networks, letsEncryptNetwork); noCA && i >= 0 {
+				d.job.Network, d.network = a.networks[i].ID, a.networks[i].Name
 			}
 		} else {
 			d.job, d.editing = *job, true
+			if job.Issuer != certmanager.IssuerTailscale {
+				d.issuer = L.CertIssuerCA()
+			}
 			if n, ok := a.networkByID(job.Network); ok {
 				d.network = n.Name
 			}
@@ -396,6 +418,7 @@ func (a *App) certJobDialogView(c *ui.Context) {
 	busy := a.busy["certs"]
 	nets := slices.Clone(a.networks)
 	restricted := a.certsView.status != nil && a.certsView.status.Restricted
+	noCA := a.certsView.status != nil && a.certsView.status.CA == nil
 	a.mu.Unlock()
 	if d == nil {
 		return
@@ -405,9 +428,25 @@ func (a *App) certJobDialogView(c *ui.Context) {
 	if d.editing {
 		title = L.CertJobEditTitle()
 	}
-	netOptions := []string{L.CertNetworkNone()}
+	// Without an authority only Tailscale networks can have one.
+	var netOptions []string
+	if !noCA {
+		netOptions = append(netOptions, L.CertNetworkNone())
+	}
 	for _, n := range nets {
-		netOptions = append(netOptions, n.Name)
+		if !noCA || letsEncryptNetwork(n) {
+			netOptions = append(netOptions, n.Name)
+		}
+	}
+	issuerOptions := []string{L.CertIssuerLetsEncrypt()}
+	if !noCA {
+		issuerOptions = append(issuerOptions, L.CertIssuerCA())
+	}
+	net, _ := dialogNetwork(d, nets)
+	le := usesLetsEncrypt(d, nets)
+	netAbout := L.CertNetworkAbout()
+	if net.Engine == engineTailscale {
+		netAbout = L.CertNetworkAboutTailscale()
 	}
 	var dayOptions []string
 	for _, n := range certDays {
@@ -420,19 +459,43 @@ func (a *App) certJobDialogView(c *ui.Context) {
 		return ui.TextInput(c.Key(key), v).Placeholder(placeholder).Width(rowControlW)
 	}
 	a.dialog(c, "cert-job", title, func() { a.update(func() { a.certDlg = nil }) }, func(r *rows) {
-		ui.Text(c, L.CertJobAbout()).TextColor(c.Theme().TextMuted).Margin(12, 0, 14, 0)
+		about := L.CertJobAbout()
+		if le {
+			about = L.CertJobAboutLE()
+		}
+		ui.Text(c, about).TextColor(c.Theme().TextMuted).Margin(12, 0, 14, 0)
 		r.list(c, "cj-fields", func(r *rows) {
 			r.row(c, "cj-name", nil, L.FieldDisplayName(), L.CertNameAbout(), func() {
 				field("cj-name-in", &d.job.Name, "").AutoFocus()
 			})
-			r.row(c, "cj-net", nil, L.FieldCertNetwork(), L.CertNetworkAbout(), func() {
+			r.row(c, "cj-net", nil, L.FieldCertNetwork(), netAbout, func() {
 				ui.Select(c.Key("cj-net-sel"), &d.network, netOptions).Width(rowControlW).Label(L.FieldCertNetwork())
 			})
-			r.row(c, "cj-dns", nil, L.FieldCertDNS(), L.CertDNSAbout(), func() { field("cj-dns-in", &d.dns, "*.laptop.et.net") })
-			r.row(c, "cj-ips", nil, L.FieldCertIPs(), L.CertIPsAbout(), func() { field("cj-ips-in", &d.ips, "192.168.1.20") })
-			r.row(c, "cj-days", nil, L.FieldCertDays(), L.CertDaysAbout(), func() {
-				ui.Select(c.Key("cj-days-sel"), &d.days, dayOptions).Width(rowControlW).Label(L.FieldCertDays())
-			})
+			if letsEncryptNetwork(net) {
+				r.row(c, "cj-issuer", nil, L.FieldCertIssuer(), L.CertIssuerAbout(), func() {
+					ui.Select(c.Key("cj-issuer-sel"), &d.issuer, issuerOptions).Width(rowControlW).Label(L.FieldCertIssuer())
+				})
+			}
+			if le {
+				// Tailscale names the certificate and Let's Encrypt sets its
+				// lifetime: the dialog shows the name and offers nothing else.
+				switch acct := net.Tailscale; {
+				case acct != nil && acct.CertDomain != "":
+					r.row(c, "cj-le-name", nil, L.FieldCertLEName(), L.CertLENameAbout(), func() {
+						ui.Text(c, acct.CertDomain).Selectable()
+					})
+				case acct != nil && acct.State == "Running":
+					r.rowIn(c, "cj-le-name", nil, L.FieldCertLEName(), L.CertLEOff(), k.warn, nil)
+				default:
+					r.row(c, "cj-le-name", nil, L.FieldCertLEName(), L.CertLENotRunning(), nil)
+				}
+			} else {
+				r.row(c, "cj-dns", nil, L.FieldCertDNS(), L.CertDNSAbout(), func() { field("cj-dns-in", &d.dns, "*.laptop.et.net") })
+				r.row(c, "cj-ips", nil, L.FieldCertIPs(), L.CertIPsAbout(), func() { field("cj-ips-in", &d.ips, "192.168.1.20") })
+				r.row(c, "cj-days", nil, L.FieldCertDays(), L.CertDaysAbout(), func() {
+					ui.Select(c.Key("cj-days-sel"), &d.days, dayOptions).Width(rowControlW).Label(L.FieldCertDays())
+				})
+			}
 			// In the privileged helper both need an administrator's
 			// approval when saved, and the command runs as administrator.
 			folderAbout, hookAbout := L.CertFolderAbout(), L.CertHookAbout()
@@ -446,9 +509,13 @@ func (a *App) certJobDialogView(c *ui.Context) {
 				}
 			})
 			r.row(c, "cj-hook", nil, L.FieldCertHook(), hookAbout, func() {
-				field("cj-hook-in", &d.hook, "caddy reload --config /etc/caddy/Caddyfile")
+				field("cj-hook-in", &d.hook, hookExample())
 			})
 		})
+		if le {
+			ui.Box(c).Height(12)
+			callout(c, "cj-ct", c.Theme().Accent, iconInfo, L.CertCTNotice(), nil)
+		}
 		if d.err != "" {
 			ui.Text(c, d.err).FontSize(sizeSmall).TextColor(k.bad).Margin(10, 4, 0, 4)
 		}
@@ -528,19 +595,27 @@ func (a *App) approveCertJob(j certmanager.Job) error {
 // jobFromDialog is the job the dialog describes: the edited job with the
 // fields the dialog shows replaced, everything else (file names, modes,
 // key type, a command given as arguments) kept.
+// A Let's Encrypt certificate takes no names, addresses, lifetime or key
+// type: Tailscale and Let's Encrypt decide them.
 // Returns: ok=false when it names no network, DNS name or address.
 func jobFromDialog(d *certJobDialog, nets []localapi.NetworkStatus) (certmanager.Job, bool) {
 	j := d.job
 	j.Network = ""
-	if i := slices.IndexFunc(nets, func(n localapi.NetworkStatus) bool { return n.Name == d.network }); i >= 0 {
-		j.Network = nets[i].ID
+	if n, ok := dialogNetwork(d, nets); ok {
+		j.Network = n.ID
 	}
-	j.DNSNames, j.IPs = splitNames(d.dns), splitNames(d.ips)
 	j.Name, j.OutDir = strings.TrimSpace(j.Name), strings.TrimSpace(j.OutDir)
-	// A lifetime set elsewhere (the CLI) stays unless another is chosen.
-	for _, n := range certDays {
-		if d.days == L.CertDays(strconv.Itoa(n)) {
-			j.ValidityDays = n
+	if usesLetsEncrypt(d, nets) {
+		j.Issuer = certmanager.IssuerTailscale
+		j.DNSNames, j.IPs, j.ValidityDays, j.RenewBeforeDays, j.KeyType = nil, nil, 0, 0, ""
+	} else {
+		j.Issuer = certmanager.IssuerCA
+		j.DNSNames, j.IPs = splitNames(d.dns), splitNames(d.ips)
+		// A lifetime set elsewhere (the CLI) stays unless another is chosen.
+		for _, n := range certDays {
+			if d.days == L.CertDays(strconv.Itoa(n)) {
+				j.ValidityDays = n
+			}
 		}
 	}
 	switch hook := strings.TrimSpace(d.hook); {
@@ -550,6 +625,41 @@ func jobFromDialog(d *certJobDialog, nets []localapi.NetworkStatus) (certmanager
 		j.Hook = certmanager.Hook{} // a command set as arguments (CLI) is kept
 	}
 	return j, j.Network != "" || len(j.DNSNames) > 0 || len(j.IPs) > 0
+}
+
+// dialogNetwork is the network the dialog's Select names.
+func dialogNetwork(d *certJobDialog, nets []localapi.NetworkStatus) (localapi.NetworkStatus, bool) {
+	i := slices.IndexFunc(nets, func(n localapi.NetworkStatus) bool { return n.Name == d.network })
+	if i < 0 {
+		return localapi.NetworkStatus{}, false
+	}
+	return nets[i], true
+}
+
+// letsEncryptNetwork reports a network that can get a Let's Encrypt
+// certificate: a Tailscale network not known to use a custom control
+// server (the daemon refuses one it finds on saving).
+func letsEncryptNetwork(n localapi.NetworkStatus) bool {
+	return n.Engine == engineTailscale && (n.Tailscale == nil || n.Tailscale.ControlHost == "")
+}
+
+// usesLetsEncrypt reports a dialog set to Let's Encrypt: a Tailscale
+// network with that issuer chosen.
+func usesLetsEncrypt(d *certJobDialog, nets []localapi.NetworkStatus) bool {
+	n, ok := dialogNetwork(d, nets)
+	return ok && letsEncryptNetwork(n) && d.issuer == L.CertIssuerLetsEncrypt()
+}
+
+// hookExample is the command field's example: reloading Caddy where it
+// usually keeps its configuration on this system.
+func hookExample() string {
+	switch runtime.GOOS {
+	case "windows":
+		return `caddy reload --config C:\Caddy\Caddyfile`
+	case "darwin":
+		return "caddy reload --config /opt/homebrew/etc/Caddyfile"
+	}
+	return "caddy reload --config /etc/caddy/Caddyfile"
 }
 
 // splitNames splits a comma- or space-separated list.

@@ -169,10 +169,17 @@ screenshots (`SCREENSHOT_DIR`).
   fields); whether this computer trusts it, and when not the command to run in an administrator
   terminal with Copy command (the GUI never asks for administrator rights). Then the certificates,
   each with its state (valid until, waiting for its network, failed), Renew now and Edit, its
-  names, its folder, and a failed command after renewal with its last lines of output. Add
-  certificate and Edit open a dialog (name, network, more names and addresses, lifetime, folder
-  with Choose…, command after renewal; Remove when editing) whose buttons stay in view while its
-  rows scroll; settings it does not show, made with the CLI, are kept (`jobFromDialog`). In the
+  names, who issued it, after a failure when it tries again by itself, its folder, and a failed
+  command after renewal with its last lines of output. Add certificate and Edit open a dialog
+  (name, network, more names and addresses, lifetime, folder with Choose…, command after renewal;
+  Remove when editing) whose buttons stay in view while its rows scroll; settings it does not
+  show, made with the CLI, are kept (`jobFromDialog`). For a Tailscale network on Tailscale's
+  control server the dialog offers Issued by: Let's Encrypt (Tailscale), the default, or this
+  computer's authority. With Let's Encrypt it shows, in place of names, addresses and lifetime,
+  the name Tailscale gives (or that HTTPS certificates are off in the tailnet, or that the name
+  shows once the network is connected), and the public-log notice. Without an authority Add
+  certificate stays available while a Tailscale network exists, offering only those networks and
+  Let's Encrypt. In the
   privileged helper a notice and the rows say that a folder of your choice and the command need
   administrator approval: Save then asks for it (the one prompt, `approve-cert`) and saves again.
 - **DNS** (`dnsPage`, [dns.md](dns.md)): Names — the Network names switch (MyGo DNS on or off),

@@ -57,7 +57,9 @@ func (d *Daemon) certNames(id string) (certmanager.NetworkNames, bool) {
 	default:
 		return certmanager.NetworkNames{}, false
 	}
-	if s.Hostname == "" {
+	if s.Hostname == "" || s.Engine == "tailscale" && (s.Tailscale == nil || s.Tailscale.State != "Running") {
+		// A Tailscale network's names are known once its tailscaled runs
+		// signed in: while it starts, its status lists no certificate names.
 		return certmanager.NetworkNames{}, false
 	}
 	var nn certmanager.NetworkNames
@@ -96,6 +98,9 @@ func (d *Daemon) certNames(id string) (certmanager.NetworkNames, bool) {
 // certificate. The key travels only into the job's key file.
 func (d *Daemon) tailscaleCert(ctx context.Context, network, domain string, minValidity time.Duration) ([]byte, []byte, error) {
 	c, _, fail := d.runningTailscale(network)
+	if fail != nil && fail.Code == localapi.CodeBusy {
+		return nil, nil, certmanager.ErrNotRunning // stopped or still starting
+	}
 	if fail != nil {
 		return nil, nil, errors.New(fail.Error)
 	}

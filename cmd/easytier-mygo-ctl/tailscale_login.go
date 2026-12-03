@@ -94,6 +94,11 @@ func printAccounts(ns []localapi.NetworkStatus) {
 		if a.NodeName != "" {
 			line += "  node " + a.NodeName
 		}
+		if a.CertDomain != "" {
+			line += "  HTTPS certificates on"
+		} else if a.NodeName != "" {
+			line += "  HTTPS certificates off"
+		}
 		if a.KeyExpiry != nil {
 			line += "  key expires " + a.KeyExpiry.Local().Format("2006-01-02 15:04")
 		}

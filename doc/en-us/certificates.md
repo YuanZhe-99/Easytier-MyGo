@@ -120,9 +120,11 @@ A job with `issuer` `tailscale` takes its certificate from the Tailscale network
   than a sixth of the lifetime left, does the check ask for one valid at least a third of it,
   which renews at once. Renew now rewrites the current certificate and runs the command, but
   orders nothing: Let's Encrypt limits duplicates.
-- **Bounded retries:** a failed check waits 1 hour, then 2, 4, … up to 24 hours before the next
-  automatic attempt, or longer when Let's Encrypt's rate limit says so (`failures`, `retry_at` in
-  the job's status). Renew now tries at once.
+- **Bounded retries:** after a failure the automatic checks wait 1 hour, then 2, 4, … up to 24
+  hours, or longer when Let's Encrypt's rate limit says so (`failures`, `retry_at` in the job's
+  status). A requested check (Renew now, `cert renew`, saving the job) tries at once. A network
+  that is stopped, or whose tailscaled is still starting or not yet signed in, is not a failure:
+  the job waits and its files stay as they are.
 - **Files:** `cert.pem` is the leaf, `fullchain.pem` the leaf and Let's Encrypt's intermediates
   (never this computer's CA), `key.pem` the key as tailscaled made it (SEC 1). No private CA is
   needed. Folders, permissions, the command and the helper's approvals work as for any job.
@@ -168,7 +170,8 @@ The user daemon (No privileges mode) needs no approval; its hooks run as the use
 
 All `cert.*` requests are write tier: they carry paths, hook output and, on export, the CA key.
 A Tailscale network's status reports the name Let's Encrypt can certify as
-`tailscale.cert_domain` (empty while HTTPS certificates are off or on a custom control server).
+`tailscale.cert_domain` (empty while HTTPS certificates are off or on a custom control server);
+`easytier-mygo-ctl tailscale accounts` shows whether they are on.
 
 | Request | Arguments (`Request.Cert`) | Answer |
 |---|---|---|

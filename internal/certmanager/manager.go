@@ -325,7 +325,7 @@ func (m *Manager) Run(ctx context.Context) {
 			m.CheckAll(ctx, false)
 		case <-watch.C:
 			for _, id := range m.namesChanged() {
-				_ = m.Check(ctx, id, false)
+				_ = m.check(ctx, id, false, false)
 			}
 		}
 	}
@@ -341,15 +341,21 @@ func (m *Manager) CheckAll(ctx context.Context, force bool) {
 			return
 		}
 		m.runMu.Lock()
-		m.checkJob(ctx, j, force)
+		m.checkJob(ctx, j, force, false)
 		m.runMu.Unlock()
 	}
 }
 
-// Check checks one job now.
+// Check checks one job now, at someone's request: a Let's Encrypt job
+// that is backing off after failures tries at once.
 // Returns: ErrJobNotFound for an unknown ID; otherwise nil (the outcome
 // is in Status).
 func (m *Manager) Check(ctx context.Context, id string, force bool) error {
+	return m.check(ctx, id, force, true)
+}
+
+// check checks one job; manual ignores a Let's Encrypt job's backoff.
+func (m *Manager) check(ctx context.Context, id string, force, manual bool) error {
 	m.mu.Lock()
 	i := slices.IndexFunc(m.jobs, func(o Job) bool { return o.ID == id })
 	var j Job
@@ -362,7 +368,7 @@ func (m *Manager) Check(ctx context.Context, id string, force bool) error {
 	}
 	m.runMu.Lock()
 	defer m.runMu.Unlock()
-	m.checkJob(ctx, j, force)
+	m.checkJob(ctx, j, force, manual)
 	return nil
 }
 
@@ -440,7 +446,7 @@ func (m *Manager) networkNames(j Job) (NetworkNames, bool) {
 
 // checkJob decides, issues, writes and runs the hook for one job; the
 // outcome is recorded in its state. Callers hold runMu.
-func (m *Manager) checkJob(ctx context.Context, j Job, force bool) {
+func (m *Manager) checkJob(ctx context.Context, j Job, force, manual bool) {
 	now := m.opts.Now()
 	m.mu.Lock()
 	st := m.state[j.ID]
@@ -485,8 +491,19 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force bool) {
 		}
 	}
 	tailscale := j.Issuer == IssuerTailscale
-	if tailscale && !force && now.Before(st.RetryAt) {
+	if tailscale && !force && !manual && now.Before(st.RetryAt) {
 		return // backing off after failures; the last error stays shown
+	}
+	// Only a running network's tailscaled can answer. A stopped one (or
+	// one still starting after the daemon did) is not a failure: the
+	// files stay and the next check asks again.
+	if tailscale && !nnOK {
+		if force {
+			fail(errors.New("connect the network first; its Tailscale gives the certificate while it runs"))
+		} else {
+			record(func() { st.LastError = "" })
+		}
+		return
 	}
 	if !tailscale && ca == nil {
 		if caErr == nil {
@@ -511,7 +528,10 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force bool) {
 	)
 	if tailscale {
 		ca = nil // the full chain is Let's Encrypt's, never this computer's CA
-		if leaf, reason, err = m.fromTailscale(ctx, j, files, want, force, now); err != nil {
+		if leaf, reason, err = m.fromTailscale(ctx, j, files, want, force, now); errors.Is(err, ErrNotRunning) && !force {
+			record(func() { st.LastError = "" }) // still starting: not a failure
+			return
+		} else if err != nil {
 			m.opts.Logf("certificates: job %s: %v", j.ID, err)
 			record(func() {
 				st.LastError = err.Error()

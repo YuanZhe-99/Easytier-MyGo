@@ -90,8 +90,20 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   tailscaled (`tailscaleadapter.Client.CertPair`) and writes it with Let's Encrypt's chain; only
   Tailscale networks on Tailscale's control server, only the name their status offers
   (`tailscale.cert_domain`); renewal follows tailscaled, with bounded retries after failures;
-  `cert job-set -issuer tailscale` prints the public-log notice. Unit-tested; not yet run against
-  Let's Encrypt ([certificates.md](certificates.md)).
+  `cert job-set -issuer tailscale` prints the public-log notice ([certificates.md](certificates.md)).
+  Run against Let's Encrypt on a WSL test node: issued in about half a minute by Let's Encrypt
+  for the node's own name only, with a full chain that verifies and a key that matches; an
+  unchanged check left the files alone, a forced one rewrote them and ran the command; another
+  network's job and extra names were refused. The run found two faults, now fixed with regression
+  tests: after a daemon restart a network still starting counted as a failure and waited an hour,
+  and a requested check waited out that wait too. Now only automatic checks back off, and a
+  stopped or starting network is not a failure.
+- Certificates for Tailscale networks in the GUI (M3.2): the certificate dialog offers Issued by,
+  Let's Encrypt (Tailscale) by default or this computer's authority; with Let's Encrypt it shows
+  the name Tailscale gives and the public-log notice instead of names, addresses and lifetime.
+  Add certificate works without an authority while a Tailscale network exists; each certificate
+  shows its issuer and, after a failure, when it tries again. `tailscale accounts` shows whether
+  HTTPS certificates are on ([gui.md](gui.md)).
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes; checked again 2026-12-03, unchanged).
 

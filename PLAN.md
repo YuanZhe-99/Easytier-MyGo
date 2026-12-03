@@ -123,8 +123,8 @@ From the Tailscale v1.104.7 source and release list:
   state directory (lock); `--encrypt-state=false` and `--hardware-attestation=false` so a TPM
   reset or a restore cannot invalidate it; backups after sign-in, after key changes and before
   core upgrades (last 5); a state tailscaled cannot read is restored from the newest backup
-  (bounded), never silently replaced by a new identity; only deleting the network or logging out
-  removes it, each with a warning (`helper uninstall --purge` keeps it: M2.4); a run-mode switch moves (never
+  (bounded), never silently replaced by a new identity; only deleting the network, logging out
+  or `helper uninstall --purge` removes it, each with a warning; a run-mode switch moves (never
   copies) the state between the two daemons over the authorized socket (AGENTS.md "Secrets never
   travel" gains this exception). As built in M2.4: the source deletes its copy once the target
   has written and backed it up, not after the target runs it, because a Follow GUI helper runs
@@ -169,12 +169,13 @@ From the Tailscale v1.104.7 source and release list:
 - [ ] M2.4 leftovers (TUN in the helper and identities moved both ways ran on WSL, 2026-12-03):
   TUN on Windows (a signed local 0.3.9 test build, not released, lets the maintainer's own
   helper update itself without a prompt; Tailscale's app must be quit for the test).
-  Decided (maintainer, 2026-12-03: "do not delete my identity"): `helper uninstall --purge`
-  must keep Tailscale identities (`<state>/identities/`) and say where they stay; today it
-  removes the whole state directory with them. Change it, with a test.
+  `helper uninstall --purge` removing identities with a warning (today it removes the whole
+  state directory, identities included, without one). Never run on the maintainer's own
+  Windows helper: it is in production; never uninstall it or clear its identities
+  (maintainer, 2026-12-03).
 - [ ] M2.5 leftovers (built and unit-tested, not yet run for real): signing in with an auth key,
-  a tailnet that requires device approval. A Headscale server cannot be tested (the maintainer
-  has none). "No Let's Encrypt certificates on a custom control server" is built (M3.1).
+  a tailnet that requires device approval, and a Headscale server (the maintainer suggests one in
+  Docker, 2026-12-03) including the refusal of Let's Encrypt certificates there (M3.1).
 - [ ] M2.6 leftovers (the helper answering a TUN network's names and DNS-over-HTTPS through an
   exit node ran on WSL): system routing of tailnet suffixes (needs systemd-resolved or Windows),
   and `tailnet_upstream` (needs a tailnet with global DNS servers).
@@ -225,21 +226,11 @@ From the Tailscale v1.104.7 source and release list:
 
 ## Phase 3: certificates and route coordination (v0.4.0)
 
-- [ ] M3.1 leftovers (built and unit-tested, 2026-12-03: job `issuer` `tailscale`,
-  `tailscaleadapter.Client.CertPair`, `tailscale.cert_domain` in the status, refusal of EasyTier
-  networks and custom control servers, renewal following tailscaled, bounded retries,
-  `cert job-set -issuer tailscale` with the CT notice; contract read in the v1.106.3 source): a
-  real run on a test node against Let's Encrypt (ask the maintainer first: the name goes into
-  the CT logs; the test tailnets must have HTTPS certificates on), the same in the helper, and a
-  sign-in with another account changing the certificate.
-- [ ] M3.2 GUI. Decided (2026-12-03): for a Tailscale network the certificate dialog offers
-  "Issued by", Tailscale (Let's Encrypt) by default, the MyGo CA as the alternative. Let's
-  Encrypt hides more names and addresses (only the node's own `<host>.<tailnet>.ts.net`), shows
-  the lifetime as fixed and the CT notice; the MyGo CA keeps today's form; EasyTier networks
-  have only the MyGo CA. The card shows the issuer, a failure's next retry, and "HTTPS
-  certificates are off in this tailnet" with where to turn them on. Wording: the examples
-  (`*.laptop.et.net`, "MagicDNS name") are EasyTier's and the command example is a Linux path
-  on every system; make them fit the selected network and the platform.
+- [ ] M3.1 leftovers (built, and run against Let's Encrypt on the WSL test node m26 on
+  2026-12-03): the same in the helper, and a sign-in with another account changing the
+  certificate.
+- [ ] M3.2 leftover (built and screenshot-checked): drive the certificate dialog against a live
+  daemon with a Tailscale network.
 - [ ] M3.3 Cross-engine coordination of default routes, exit nodes, subnet routes and underlay
   bypass (the exit-node choice itself moved to M2.7); overlap detection (EasyTier, tailnets, LAN),
   warning or refusing transparent access.
@@ -273,6 +264,6 @@ signed in on WSL), M2.6 (tailnet DNS), M2.7 (one exit node across engines), M2.8
 (per-engine core updates) and M2.10 (userspace acceptance with two tailnets on WSL and Windows)
 done; TUN in the helper ran on WSL. Left in Phase 2: TUN on Windows (M2.4; the maintainer's own
 helper and Tailscale's app run there), the smaller leftovers above, driving the GUI against a live
-daemon (M2.8), the remaining sign-in paths (M2.5), `--purge` keeping identities (M2.4) and the
-`etm` naming decision. Phase 3 started (maintainer, 2026-12-03): M3.1 built; next M3.2 (GUI),
-then the real Let's Encrypt run (ask first: CT logs) and M3.3.
+daemon (M2.8), the remaining sign-in paths (M2.5), `--purge` warning before removing identities (M2.4) and the
+`etm` naming decision. Phase 3 started (maintainer, 2026-12-03): M3.1 built and run against
+Let's Encrypt, M3.2 (GUI) built; next a Headscale server in Docker (M2.5), then M3.3.

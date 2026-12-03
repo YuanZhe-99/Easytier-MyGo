@@ -124,7 +124,7 @@ func demoTailscale(a *App) {
 		VirtualIPv4: "100.101.102.103/32", PeerCount: 4, NoTUN: true, CoreVersion: "1.106.3", CoreRelease: "1.106.3",
 		StartedAt: now.Add(-3 * time.Hour),
 		Tailscale: &localapi.TailscaleAccount{State: "Running", LoginName: "alex@example.com", DisplayName: "Alex",
-			Tailnet: "example-corp.ts.net", NodeName: "laptop.example-corp.ts.net", KeyExpiry: &expiry}})
+			Tailnet: "example-corp.ts.net", NodeName: "laptop.example-corp.ts.net", CertDomain: "laptop.example-corp.ts.net", KeyExpiry: &expiry}})
 	a.details["n3"] = &localapi.NetworkDetail{Peers: []localapi.PeerInfo{
 		{Hostname: "laptop", IPv4: "100.101.102.103/32", Local: true, OS: "linux", NodeName: "laptop.example-corp.ts.net"},
 		{Hostname: "build-server", IPv4: "100.64.0.7/32", Direct: true, Tunnel: "direct", LatencyMS: 4.2, OS: "linux",
@@ -237,6 +237,22 @@ func TestViewsRender(t *testing.T) {
 			a.settingsOpen, a.settingsAt = true, setCerts
 			a.selected = "n1"
 			a.openCertJob(&a.certsView.status.Jobs[0].Job)
+		},
+		"cert-job-letsencrypt": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setCerts
+			demoTailscale(a)
+			a.openCertJob(nil)
+		},
+		"settings-certs-tailscale": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setCerts
+			demoTailscale(a)
+			now := time.Now()
+			a.certsView.status = &certmanager.Status{Trust: certmanager.TrustStatus{Supported: true}, Jobs: []certmanager.JobStatus{
+				{Job: certmanager.Job{ID: "le", Network: "n3", Issuer: certmanager.IssuerTailscale}, Phase: certmanager.PhaseOK, Dir: "/srv/certs/le",
+					Cert: &certmanager.LeafStatus{SANs: certmanager.SANs{DNS: []string{"laptop.example-corp.ts.net"}}, Issuer: "Let's Encrypt", NotAfter: now.AddDate(0, 0, 80)}},
+				{Job: certmanager.Job{ID: "le2", Name: "Rate limited", Network: "n3", Issuer: certmanager.IssuerTailscale}, Phase: certmanager.PhaseFailed, Dir: "/srv/certs/le2",
+					JobState: certmanager.JobState{LastError: "too many certificates already issued", Failures: 2, RetryAt: now.Add(2 * time.Hour)}},
+			}}
 		},
 		"cert-job-helper": func(a *App) {
 			a.settingsOpen, a.settingsAt = true, setCerts

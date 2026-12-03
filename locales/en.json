@@ -896,10 +896,38 @@
   "CertJobAddTitle": "Add certificate",
   "CertJobEditTitle": "Edit certificate",
   "CertJobAbout": "The certificate carries every name below. It is renewed before it ends, and when the names or the authority change.",
+  "CertJobAboutLE": "Tailscale gets it from Let's Encrypt for this computer's name in the tailnet and renews it; each new one is written to the folder below.",
   "CertNameAbout": "Shown in this list only.",
   "FieldCertNetwork": "Network",
   "CertNetworkAbout": "Adds this computer's MagicDNS name, hostname and virtual address in it.",
   "CertNetworkNone": "None",
+  "CertNeedsCAOrTailscale": "Create or import a certificate authority, or add a Let's Encrypt certificate for a Tailscale network.",
+  "CertNetworkAboutTailscale": "Adds this computer's hostname and its address in the tailnet.",
+  "FieldCertIssuer": "Issued by",
+  "CertIssuerAbout": "Let's Encrypt certificates are trusted everywhere, for this computer's name in the tailnet only. This computer's authority covers any names, for devices that trust it.",
+  "CertIssuerLetsEncrypt": "Let's Encrypt (Tailscale)",
+  "CertIssuerCA": "This computer's authority",
+  "FieldCertLEName": "Issued for",
+  "CertLENameAbout": "Tailscale gives it: this computer's name in the tailnet. Renewed automatically, about every two months.",
+  "CertLEOff": "HTTPS certificates are off in this tailnet. Turn them on in the Tailscale admin console (DNS, HTTPS Certificates).",
+  "CertLENotRunning": "Shown once the network is connected.",
+  "CertCTNotice": "Let's Encrypt publishes every certificate in public Certificate Transparency logs, so this computer's name in the tailnet becomes public.",
+  "CertIssuedBy": "Issued by {issuer}",
+  "@CertIssuedBy": {
+    "placeholders": {
+      "issuer": {
+        "type": "String"
+      }
+    }
+  },
+  "CertRetryAt": "Tries again automatically at {time}; Renew now tries at once.",
+  "@CertRetryAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "FieldCertDNS": "More names",
   "CertDNSAbout": "Separated by commas; *. at the start covers every name under it.",
   "FieldCertIPs": "More addresses",

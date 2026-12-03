@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,9 +77,11 @@ func TestTailscaleCertificates(t *testing.T) {
 		return strings.Count(string(data), "run")
 	}
 	ctx := context.Background()
+	// check is the automatic check (the background loop's); Check is
+	// someone's request.
 	check := func(force bool) JobStatus {
 		t.Helper()
-		if err := m.Check(ctx, job.ID, force); err != nil {
+		if err := m.check(ctx, job.ID, force, false); err != nil {
 			t.Fatal(err)
 		}
 		return m.Status().Jobs[0]
@@ -124,6 +127,24 @@ func TestTailscaleCertificates(t *testing.T) {
 		}
 	}
 
+	// The network stops: no request, no failure, the files stay. Still
+	// starting (tailscaled not answering yet): no failure either.
+	names.set("ts1", nil)
+	n0 := len(ts.requests())
+	if js := check(false); js.Phase != PhaseOK || js.Failures != 0 || len(ts.requests()) != n0 {
+		t.Fatalf("stopped network: %+v, %d requests", js, len(ts.requests())-n0)
+	}
+	names.set("ts1", &NetworkNames{DNS: []string{"laptop"}, IPs: []string{"100.64.0.5"}, TLSDomain: domain})
+	ts.mu.Lock()
+	ts.err = fmt.Errorf("busy: %w", ErrNotRunning)
+	ts.mu.Unlock()
+	if js := check(false); js.Phase != PhaseOK || js.Failures != 0 || js.LastError != "" {
+		t.Fatalf("starting network: %+v", js)
+	}
+	ts.mu.Lock()
+	ts.err = nil
+	ts.mu.Unlock()
+
 	// tailscaled renewed in the background: the new one is written.
 	ts.issue(now, 90)
 	if js := check(false); js.LastReason != ReasonRenewed || hookRuns() != 3 || js.Cert.Serial != ts.leaf.Cert.SerialNumber.Text(16) {
@@ -149,10 +170,14 @@ func TestTailscaleCertificates(t *testing.T) {
 	if check(false); len(ts.requests()) != n+1 {
 		t.Fatal("asked again during the backoff")
 	}
+	if err := m.Check(ctx, job.ID, false); err != nil || len(ts.requests()) != n+2 {
+		t.Fatalf("a requested check waited for the backoff: %v", err)
+	}
+	n++
 	ts.mu.Lock()
 	ts.err = &RetryError{After: 5 * time.Hour, Err: errors.New("rate limited")}
 	ts.mu.Unlock()
-	if js := check(true); js.Failures != 2 || !js.RetryAt.Equal(now.Add(5*time.Hour)) || len(ts.requests()) != n+2 {
+	if js := check(true); js.Failures != 3 || !js.RetryAt.Equal(now.Add(5*time.Hour)) || len(ts.requests()) != n+2 {
 		t.Fatalf("rate limit: failures %d retry %v (now %v)", js.Failures, js.RetryAt, now)
 	}
 
