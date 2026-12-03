@@ -225,6 +225,14 @@ From the Tailscale v1.104.7 source and release list:
   Let's Encrypt for the profile's own `*.ts.net` names; owner profile, issuer, SANs, expiry,
   errors, renewal with bounded backoff; CT notice; existing approvals and output rules
   unchanged; never using another account's certificate.
+  Decided (2026-12-03): for a Tailscale network the certificate dialog offers "Issued by", with
+  Tailscale (Let's Encrypt) as the default and the MyGo CA as the alternative. Let's Encrypt hides
+  more names and addresses (only the node's own `<host>.<tailnet>.ts.net`) and shows the lifetime
+  as fixed; the MyGo CA keeps today's form. Today a Tailscale network gets a MyGo-CA certificate
+  for its hostname, MyGo DNS name and 100.x address, without the `ts.net` name.
+- [ ] Certificate dialog wording: the examples (`*.laptop.et.net`, "MagicDNS name") are EasyTier's
+  and the command example is a Linux path on every system; make them fit the selected network
+  and the platform.
 - [ ] Cross-engine coordination of default routes, exit nodes, subnet routes and underlay
   bypass (the exit-node choice itself moved to M2.7); overlap detection (EasyTier, tailnets, LAN),
   warning or refusing transparent access.
