@@ -79,8 +79,12 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   daemon restart keep the accounts; routes unchanged. A real failed update rolls back both
   engines (Tailscale with its identity). Fix: after a failed core update the previous version now
   starts at once even when the failed one had exited; before, the network stayed failed until a
-  recovery restart, which also used up one of its attempts. TUN mode in the helper is still to
-  run ([platform-notes.md](platform-notes.md)).
+  recovery restart, which also used up one of its attempts. In the helper on WSL: Tailscale in
+  TUN mode, identities moved in and back out, one TUN per computer enforced, routing and DNS
+  through a tailnet exit node, an EasyTier TUN network and its unattended update; uninstalling
+  left nothing behind. TUN on Windows is still to run ([platform-notes.md](platform-notes.md)).
+  `run-modes.md` no longer claims an `etm` prefix for EasyTier devices: the core names them
+  unless the document sets `dev_name`.
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes; checked again 2026-12-03, unchanged).
 

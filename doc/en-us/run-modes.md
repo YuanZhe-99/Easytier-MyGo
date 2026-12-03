@@ -73,7 +73,8 @@ Each Tailscale network runs a tailscaled of its own in whichever daemon holds it
 
 ## Isolation from other EasyTier installations
 
-Unit, socket and state names use `easytier-mygo`; TUN device names use the `etm` prefix; the daemon
+Unit, socket and state names use `easytier-mygo`; an EasyTier network's TUN device is named by
+its document (`dev_name`), otherwise by EasyTier (`tun0`, `tun1`, … on Linux); the daemon
 always passes an explicit `--rpc-portal`. The EasyTier defaults (RPC 15888, listeners 11010,
 device `easytier0`) are never assumed. Tailscale's own installation is never used or changed:
 managed instances have their own state, sockets and pipes, the TUN device `tsmygo0` (Linux) or

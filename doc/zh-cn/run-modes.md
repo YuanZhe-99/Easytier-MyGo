@@ -43,7 +43,7 @@ GUI 与助手保持一条长连接会话。会话关闭且当前为随界面方�
 
 ## 与其他 EasyTier 安装隔离
 
-单元、socket 与状态名都使用 `easytier-mygo`；TUN 设备名使用 `etm` 前缀；daemon 始终显式传入 `--rpc-portal`。绝不假定 EasyTier 默认值（RPC 15888、监听 11010、设备 `easytier0`）。从不使用或改动 Tailscale 自己的安装：受管实例有自己的状态、socket 和管道，TUN 设备为 `tsmygo0`（Linux）或 `MyGo Tailscale`（Windows），从不使用默认 socket 或 `tailscale0`。
+单元、socket 与状态名都使用 `easytier-mygo`；EasyTier 网络的 TUN 设备名由其文档（`dev_name`）决定，否则由 EasyTier 决定（Linux 上为 `tun0`、`tun1`……）；daemon 始终显式传入 `--rpc-portal`。绝不假定 EasyTier 默认值（RPC 15888、监听 11010、设备 `easytier0`）。从不使用或改动 Tailscale 自己的安装：受管实例有自己的状态、socket 和管道，TUN 设备为 `tsmygo0`（Linux）或 `MyGo Tailscale`（Windows），从不使用默认 socket 或 `tailscale0`。
 
 ## 当前实现
 
