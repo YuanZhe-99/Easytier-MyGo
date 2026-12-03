@@ -113,6 +113,10 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   fixed there: the sign-in title right after Add network, "Signed in" before the account is
   known (now Finishing sign-in), key-expiry advice for a key that does not expire, and the
   control-server field now says loopback is allowed without HTTPS.
+- Fixed: switching back to No privileges left Tailscale networks, identities included, in the
+  helper when the user daemon still had the EasyTier networks an earlier move had left there;
+  removing the helper with `--purge` would then have deleted those devices. They now always move
+  ([run-modes.md](run-modes.md)). Regression test; not run with an installed helper.
 - `helper uninstall --purge` names the networks whose Tailscale identity it would delete and asks
   for `yes` (or `--yes`; without a terminal it refuses otherwise) (M2.4,
   [run-modes.md](run-modes.md)). Unit-tested; not run against an installed helper.

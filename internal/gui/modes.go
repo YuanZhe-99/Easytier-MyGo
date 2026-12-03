@@ -216,7 +216,9 @@ func disconnectAll(ctx context.Context, sock string) {
 }
 
 // copyNetworks copies every network (document and name) from one daemon
-// to another that has none yet, without connecting them.
+// to another, without connecting them. EasyTier networks are copied only
+// to a target that has none yet; Tailscale networks always move with their
+// identity, and the source deletes its copy.
 // Returns: the target IDs of the networks that were connected at the source.
 func copyNetworks(ctx context.Context, srcSock, dstSock string) ([]string, error) {
 	src, dst := localapi.NewClient(srcSock), localapi.NewClient(dstSock)
@@ -231,21 +233,21 @@ func copyNetworks(ctx context.Context, srcSock, dstSock string) ([]string, error
 		}
 		return nil, err
 	}
-	if len(have.Networks) > 0 {
-		// The target keeps its own networks; connect those whose names the
-		// user had connected at the source.
-		var ids []string
-		for _, n := range list.Networks {
+	var ids []string
+	for _, n := range list.Networks {
+		// A target with EasyTier networks of its own keeps them (a move to
+		// the helper leaves the user daemon's copies behind); connect those
+		// whose names the user had connected at the source. A Tailscale
+		// network always moves: its identity is one device, which must not
+		// stay behind in a daemon that is about to be removed.
+		if len(have.Networks) > 0 && n.Engine != "tailscale" {
 			for _, h := range have.Networks {
 				if n.Run && h.Name == n.Name {
 					ids = append(ids, h.ID)
 				}
 			}
+			continue
 		}
-		return ids, nil
-	}
-	var ids []string
-	for _, n := range list.Networks {
 		doc, err := src.Do(ctx, localapi.Request{Type: localapi.RequestConfigGet, Network: n.ID})
 		if err != nil {
 			return nil, err

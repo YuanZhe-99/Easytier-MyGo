@@ -2,9 +2,12 @@ package gui
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -129,5 +132,95 @@ func TestRunModeErrorShownInSheet(t *testing.T) {
 	ts.Frame()
 	if !ts.HasText("Authorization was cancelled.") {
 		t.Fatal("Settings › Run mode did not render modeErr inline")
+	}
+}
+
+// fakeDaemon holds networks in memory for run-mode moves.
+type fakeDaemon struct {
+	mu   sync.Mutex
+	nets []localapi.NetworkStatus
+	docs map[string]string
+	ids  map[string][]byte // Tailscale identities
+}
+
+func (f *fakeDaemon) Handle(_ context.Context, req localapi.Request, _ localapi.Access) localapi.Response {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch req.Type {
+	case localapi.RequestNetworks:
+		return localapi.Response{OK: true, Networks: slices.Clone(f.nets)}
+	case localapi.RequestConfigGet:
+		return localapi.Response{OK: true, Config: &localapi.ConfigDoc{Text: f.docs[req.Network]}}
+	case localapi.RequestDisconnect:
+		for i := range f.nets {
+			if f.nets[i].ID == req.Network {
+				f.nets[i].Run = false
+			}
+		}
+		return localapi.Response{OK: true}
+	case localapi.RequestIdentity:
+		return localapi.Response{OK: true, Identity: f.ids[req.Network]}
+	case localapi.RequestNetworkCreate:
+		id := fmt.Sprintf("new%d", len(f.nets))
+		f.nets = append(f.nets, localapi.NetworkStatus{ID: id, Name: req.Name, Engine: req.Engine})
+		f.docs[id] = req.Text
+		if req.Identity != nil {
+			f.ids[id] = req.Identity
+		}
+		return localapi.Response{OK: true, Networks: slices.Clone(f.nets)}
+	case localapi.RequestNetworkDelete:
+		f.nets = slices.DeleteFunc(f.nets, func(n localapi.NetworkStatus) bool { return n.ID == req.Network })
+		delete(f.ids, req.Network)
+		return localapi.Response{OK: true}
+	}
+	return localapi.Fail("", "unexpected %q", req.Type)
+}
+
+func (f *fakeDaemon) Stream(context.Context, localapi.Request, localapi.Access, func(localapi.Response) error) {
+}
+
+func serveFake(t *testing.T, f *fakeDaemon) string {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "ctl.sock")
+	ln, err := localapi.Listen(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go localapi.ServeWith(ctx, ln, f, testAuthorizer())
+	return sock
+}
+
+// A run-mode change back to No privileges moves a Tailscale network with
+// its identity even when the user daemon still has the EasyTier networks a
+// move to the helper left behind (regression: it was left in the helper,
+// where removing the helper with --purge deleted the device).
+func TestMoveTailscaleNets(t *testing.T) {
+	helperD := &fakeDaemon{
+		nets: []localapi.NetworkStatus{
+			{ID: "h1", Name: "Home", Engine: "easytier", Run: true},
+			{ID: "h2", Name: "Work tailnet", Engine: "tailscale", Run: true},
+		},
+		docs: map[string]string{"h1": "et", "h2": "ts"},
+		ids:  map[string][]byte{"h2": []byte(`{"_machinekey":"YQ=="}`)},
+	}
+	userD := &fakeDaemon{
+		nets: []localapi.NetworkStatus{{ID: "u1", Name: "Home", Engine: "easytier"}},
+		docs: map[string]string{"u1": "et"},
+		ids:  map[string][]byte{},
+	}
+	ids, err := copyNetworks(context.Background(), serveFake(t, helperD), serveFake(t, userD))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(userD.nets) != 2 || userD.nets[1].Engine != "tailscale" || string(userD.ids[userD.nets[1].ID]) != `{"_machinekey":"YQ=="}` {
+		t.Fatalf("user daemon after the move: %+v %q", userD.nets, userD.ids)
+	}
+	if len(helperD.nets) != 1 || len(helperD.ids) != 0 {
+		t.Fatalf("helper kept the Tailscale network: %+v", helperD.nets)
+	}
+	if !slices.Equal(ids, []string{"u1", userD.nets[1].ID}) {
+		t.Fatalf("connect %v", ids)
 	}
 }
