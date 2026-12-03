@@ -56,3 +56,24 @@ func TestConfirmPurge(t *testing.T) {
 		t.Fatal("confirmPurge removed something")
 	}
 }
+
+// Input from /dev/null (NUL on Windows) or a file is not a terminal, so a
+// purge run that way refuses instead of asking (found in a real run: the
+// file-mode check took /dev/null for a terminal).
+func TestNotATerminal(t *testing.T) {
+	devnull, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer devnull.Close()
+	file, err := os.Create(filepath.Join(t.TempDir(), "in"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	for _, f := range []*os.File{devnull, file} {
+		if isTerminal(f.Fd()) {
+			t.Errorf("%s: reported as a terminal", f.Name())
+		}
+	}
+}

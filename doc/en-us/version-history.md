@@ -10,6 +10,10 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   the default-owner check of 0.4.1 still refused the test pipe). Administrators can already
   control such a process, so no one new gets in; a limited token never accepts it. Unit-tested;
   the administrator case runs on CI.
+- `helper uninstall --purge` ran on a real helper (WSL, [platform-notes.md](platform-notes.md)): it names
+  the networks whose identity it would delete and goes on only with `yes` or `--yes`. Fixed:
+  input from `/dev/null` counted as a terminal, so the purge asked instead of saying to use
+  `--yes` (it still refused); on Linux the empty socket folder under `/run` is now removed too.
 
 ## 0.4.1 (2026-12-03)
 

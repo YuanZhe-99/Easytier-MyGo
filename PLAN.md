@@ -190,9 +190,8 @@ beside the helper's TUN network); the exit-node page listing candidates of both 
   release, Build here, Homebrew's (user daemon and, with the administrator prompt, the helper),
   and a network running on each. So far: the CI tool's build installed through the core manager
   as macOS would (WSL), and Build here through a scratch Linux daemon.
-- [ ] `helper uninstall --purge` warning: built and unit-tested, not run. Never on the
-  maintainer's own Windows helper, which is in production; never uninstall it or clear its
-  identities (maintainer, 2026-12-03).
+- Never uninstall the maintainer's own Windows helper, which is in production, or clear its
+  identities (maintainer, 2026-12-03). The `--purge` warning ran on a WSL helper (2026-12-03).
 - [ ] Open decision: new EasyTier networks get no device name of MyGo's, so the core picks
   `tun0`…; give them an `etm` name by default? (It would rename the device of existing networks,
   which firewall rules, scripts and Windows network profiles may name.)

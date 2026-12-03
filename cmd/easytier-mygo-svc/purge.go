@@ -81,8 +81,8 @@ func networkNames(stateDir string) map[string]string {
 }
 
 // stdinIsTerminal reports whether standard input is a terminal (a console
-// on Windows), where the purge can ask.
+// on Windows), where the purge can ask. /dev/null is a character device
+// too, so the check asks the terminal driver rather than the file mode.
 func stdinIsTerminal() bool {
-	fi, err := os.Stdin.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return isTerminal(os.Stdin.Fd())
 }

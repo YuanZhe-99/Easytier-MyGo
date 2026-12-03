@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 )
 
 const unitDir = "/etc/systemd/system"
@@ -80,6 +81,9 @@ func Uninstall(purge bool) error {
 		}
 	}
 	_ = systemctl("daemon-reload")
+	// The socket's directory under /run stays behind once systemd closed
+	// the socket; remove it only when it is empty.
+	_ = os.Remove(filepath.Dir(localapi.SystemSocketPath))
 	if err := os.RemoveAll(BinDir); err != nil {
 		return err
 	}
