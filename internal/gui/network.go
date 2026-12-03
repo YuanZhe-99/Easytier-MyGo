@@ -736,7 +736,7 @@ func tile(c *ui.Context, label, value string) {
 	t := c.Theme()
 	ui.Column(c).Grow(1).Basis(0).MinWidth(0).Background(t.Surface).Radius(cardRadius).Padding(cardPad).Border(1, t.Border).Gap(4).Children(func() {
 		ui.Text(c, label).FontSize(sizeSmall).TextColor(c.Theme().TextMuted)
-		ui.Text(c, value).FontSize(sizeHeading).Bold().Selectable().Ellipsis("…").NoWrap()
+		ui.Text(c, value).FontSize(sizeHeading).Bold().Selectable().SingleLine()
 	})
 }
 
@@ -747,14 +747,39 @@ func orDash(s string) string {
 	return s
 }
 
-// networkTabs: peers and events of the network.
+// networkTabs: peers and events of the network. On Nodes, the hint and
+// the node list's order and filter (Prefs.PeerSort, Prefs.HideOffline).
 func (a *App) networkTabs(c *ui.Context, n localapi.NetworkStatus) {
 	a.mu.Lock()
+	p := a.prefs
+	changed := false
 	ui.Row(c.Key("net-tabs")).FillWidth().Gap(gap).AlignItems(ui.Center).Margin(4, 0, 0, 0).Children(func() {
 		ui.Segmented(c.Key("net-tab"), &a.netTab, L.TabPeers(), L.TabEvents())
 		ui.Box(c).Grow(1)
 		if a.netTab == 0 {
-			ui.Text(c, L.PeersHint()).FontSize(sizeSmall).TextColor(c.Theme().TextMuted)
+			ui.Text(c, L.PeersHint()).FontSize(sizeSmall).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1).MinWidth(0)
+			ts := isTailscale(n)
+			by := p.PeerSort
+			if !slices.Contains(peerSorts(ts), by) {
+				by = peerSortName
+			}
+			label := L.PeerSortLabel(peerSortLabel(by))
+			if ts && p.HideOffline {
+				label = L.PeerSortLabelOnline(peerSortLabel(by))
+			}
+			ui.MenuButton(c.Key("peer-sort"), label, func(m *ui.Menu) {
+				for _, s := range peerSorts(ts) {
+					if m.Item(peerSortLabel(s)).Checked(by == s).Chosen() {
+						p.PeerSort, changed = s, true
+					}
+				}
+				if ts {
+					m.Separator()
+					if m.Item(L.PeerHideOffline()).Checked(p.HideOffline).Chosen() {
+						p.HideOffline, changed = !p.HideOffline, true
+					}
+				}
+			}).Shrink(0)
 		}
 	})
 	tab := a.netTab
@@ -766,6 +791,9 @@ func (a *App) networkTabs(c *ui.Context, n localapi.NetworkStatus) {
 		}
 	}
 	a.mu.Unlock()
+	if changed {
+		a.setPrefs(p)
+	}
 	if tab == 1 {
 		eventTimeline(c, evs, false)
 		return
@@ -784,8 +812,17 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 		ui.Text(c, L.PeersLoading()).TextColor(t.TextMuted)
 		return
 	}
+	a.mu.Lock()
+	by, hide := a.prefs.PeerSort, a.prefs.HideOffline
+	a.mu.Unlock()
+	peers, hidden := orderPeers(d.Peers, by, hide, isTailscale(n))
+	defer func() {
+		if hidden > 0 {
+			ui.Text(c, L.PeersOfflineHidden(hidden)).FontSize(sizeSmall).TextColor(t.TextMuted).Margin(0, 4, 0, 4)
+		}
+	}()
 	card(c).Padding(4).Gap(0).Children(func() {
-		for i, p := range d.Peers {
+		for i, p := range peers {
 			if i > 0 {
 				ui.Divider(c)
 			}
@@ -866,7 +903,7 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 						if p.Local {
 							title = name + "  (" + L.PeerThisDevice() + ")"
 						}
-						ui.Text(c, title).Bold().Ellipsis("…").NoWrap()
+						ui.Text(c, title).Bold().SingleLine()
 						sub := nonEmpty(ip, p.Tunnel, natLabel(p.NATType))
 						if isTailscale(n) {
 							sub = nonEmpty(ip, p.OS)
@@ -968,7 +1005,7 @@ func connDetails(c *ui.Context, p localapi.PeerInfo) {
 		for i, cn := range p.Conns {
 			ui.Row(c.Key(fmt.Sprint("conn-", i))).Gap(10).AlignItems(ui.Center).Children(func() {
 				capsule(c, cn.Tunnel, k.peer)
-				ui.Text(c, cn.Local+"  →  "+cn.Remote).FontSize(sizeSmall).Selectable().Grow(1).Ellipsis("…").NoWrap()
+				ui.Text(c, cn.Local+"  →  "+cn.Remote).FontSize(sizeSmall).Selectable().Grow(1).SingleLine()
 				ui.Text(c, "↓ "+formatBytes(float64(cn.RxBytes))+"   ↑ "+formatBytes(float64(cn.TxBytes))).FontSize(sizeSmall).TextColor(t.TextMuted).NoWrap()
 				ui.Text(c, fmt.Sprintf("%.0f%%", cn.LossRate*100)).FontSize(sizeSmall).TextColor(lossColor(k, cn.LossRate)).NoWrap()
 				ui.Text(c, formatLatency(cn.LatencyMS)).FontSize(sizeSmall).TextColor(latencyColor(k, cn.LatencyMS)).NoWrap().MinWidth(64).TextAlign(ui.End)

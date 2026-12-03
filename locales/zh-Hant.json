@@ -875,5 +875,13 @@
   "RouteOverlapNetNode": "{node} 共享的 {range} 與 {network} 的 {with} 重疊。",
   "RouteOverlapMore": "……另有 {count} 處。",
   "RouteOverlapAbout": "兩個網段重疊時，本機只能存取其中之一，取決於系統的路由順序。如需兩者都能存取，請修改其中一個網路的位址或共享的子網。",
-  "CertsHelperReadOnly": "這些憑證屬於特權助手。在免授權方式下，它們不會自動續期，也無法在此變更。如需續期或變更，請在「執行方式」中選擇「隨介面」或「背景服務」。"
+  "CertsHelperReadOnly": "這些憑證屬於特權助手。在免授權方式下，它們不會自動續期，也無法在此變更。如需續期或變更，請在「執行方式」中選擇「隨介面」或「背景服務」。",
+  "PeerSortLabel": "排序：{by}",
+  "PeerSortLabelOnline": "排序：{by} · 僅在線",
+  "PeerSortName": "名稱",
+  "PeerSortStatus": "狀態",
+  "PeerSortAddress": "位址",
+  "PeerSortLatency": "延遲",
+  "PeerHideOffline": "隱藏離線節點",
+  "PeersOfflineHidden": "已隱藏 {count} 個離線節點"
 }

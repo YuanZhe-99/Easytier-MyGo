@@ -352,6 +352,13 @@ func TestViewsRender(t *testing.T) {
 				{Engine: engineTailscale, Checked: now, Installed: "1.107.40", InstalledAt: now, Untested: true}}}
 		},
 		"ts-network": demoTailscale,
+		// A personal tailnet named by a long login, nodes by status with
+		// offline ones hidden.
+		"ts-network-sorted": func(a *App) {
+			demoTailscale(a)
+			a.networks[len(a.networks)-1].Tailscale.Tailnet = "alexander.longname1999@example.com"
+			a.prefs.PeerSort, a.prefs.HideOffline = peerSortStatus, true
+		},
 		"ts-signin-needed": func(a *App) {
 			demoTailscale(a)
 			n := &a.networks[2]

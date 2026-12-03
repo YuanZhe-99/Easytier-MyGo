@@ -8492,3 +8492,83 @@ func CertsHelperReadOnly() string { return In(i18n.Locale()).CertsHelperReadOnly
 func (msgs Messages) CertsHelperReadOnly() string {
 	return Catalog.Format(msgs.locale, "CertsHelperReadOnly", nil)
 }
+
+// PeerSortLabel says "Sort: {by}"
+// in the language the app shows.
+func PeerSortLabel(by string) string { return In(i18n.Locale()).PeerSortLabel(by) }
+
+// PeerSortLabel says "Sort: {by}"
+// in the language of msgs.
+func (msgs Messages) PeerSortLabel(by string) string {
+	return Catalog.Format(msgs.locale, "PeerSortLabel", map[string]any{"by": by})
+}
+
+// PeerSortLabelOnline says "Sort: {by} · Online only"
+// in the language the app shows.
+func PeerSortLabelOnline(by string) string { return In(i18n.Locale()).PeerSortLabelOnline(by) }
+
+// PeerSortLabelOnline says "Sort: {by} · Online only"
+// in the language of msgs.
+func (msgs Messages) PeerSortLabelOnline(by string) string {
+	return Catalog.Format(msgs.locale, "PeerSortLabelOnline", map[string]any{"by": by})
+}
+
+// PeerSortName says "Name"
+// in the language the app shows.
+func PeerSortName() string { return In(i18n.Locale()).PeerSortName() }
+
+// PeerSortName says "Name"
+// in the language of msgs.
+func (msgs Messages) PeerSortName() string {
+	return Catalog.Format(msgs.locale, "PeerSortName", nil)
+}
+
+// PeerSortStatus says "Status"
+// in the language the app shows.
+func PeerSortStatus() string { return In(i18n.Locale()).PeerSortStatus() }
+
+// PeerSortStatus says "Status"
+// in the language of msgs.
+func (msgs Messages) PeerSortStatus() string {
+	return Catalog.Format(msgs.locale, "PeerSortStatus", nil)
+}
+
+// PeerSortAddress says "Address"
+// in the language the app shows.
+func PeerSortAddress() string { return In(i18n.Locale()).PeerSortAddress() }
+
+// PeerSortAddress says "Address"
+// in the language of msgs.
+func (msgs Messages) PeerSortAddress() string {
+	return Catalog.Format(msgs.locale, "PeerSortAddress", nil)
+}
+
+// PeerSortLatency says "Latency"
+// in the language the app shows.
+func PeerSortLatency() string { return In(i18n.Locale()).PeerSortLatency() }
+
+// PeerSortLatency says "Latency"
+// in the language of msgs.
+func (msgs Messages) PeerSortLatency() string {
+	return Catalog.Format(msgs.locale, "PeerSortLatency", nil)
+}
+
+// PeerHideOffline says "Hide offline nodes"
+// in the language the app shows.
+func PeerHideOffline() string { return In(i18n.Locale()).PeerHideOffline() }
+
+// PeerHideOffline says "Hide offline nodes"
+// in the language of msgs.
+func (msgs Messages) PeerHideOffline() string {
+	return Catalog.Format(msgs.locale, "PeerHideOffline", nil)
+}
+
+// PeersOfflineHidden says "{count, plural, one {# offline node hidden} other {# offline nodes hidden}}"
+// in the language the app shows.
+func PeersOfflineHidden(count int) string { return In(i18n.Locale()).PeersOfflineHidden(count) }
+
+// PeersOfflineHidden says "{count, plural, one {# offline node hidden} other {# offline nodes hidden}}"
+// in the language of msgs.
+func (msgs Messages) PeersOfflineHidden(count int) string {
+	return Catalog.Format(msgs.locale, "PeersOfflineHidden", map[string]any{"count": count})
+}

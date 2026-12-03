@@ -875,5 +875,13 @@
   "RouteOverlapNetNode": "{node} が共有する {range} が {network} の {with} と重なっています。",
   "RouteOverlapMore": "…ほか {count} 件。",
   "RouteOverlapAbout": "範囲が重なると、このコンピューターはシステムのルート順序に応じてどちらか一方にしか届きません。両方が必要な場合は、どちらかのネットワークのアドレスまたは共有サブネットを変更してください。",
-  "CertsHelperReadOnly": "これらの証明書は特権ヘルパーのものです。特権なしモードでは自動更新されず、ここでは変更できません。更新や変更をするには、実行モードで「GUI と連動」または「バックグラウンドサービス」を選んでください。"
+  "CertsHelperReadOnly": "これらの証明書は特権ヘルパーのものです。特権なしモードでは自動更新されず、ここでは変更できません。更新や変更をするには、実行モードで「GUI と連動」または「バックグラウンドサービス」を選んでください。",
+  "PeerSortLabel": "並べ替え：{by}",
+  "PeerSortLabelOnline": "並べ替え：{by} · オンラインのみ",
+  "PeerSortName": "名前",
+  "PeerSortStatus": "状態",
+  "PeerSortAddress": "アドレス",
+  "PeerSortLatency": "遅延",
+  "PeerHideOffline": "オフラインのノードを隠す",
+  "PeersOfflineHidden": "オフラインのノード {count} 台を非表示"
 }

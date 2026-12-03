@@ -296,7 +296,7 @@ func (a *App) signInView(c *ui.Context) {
 				})
 				if d.url != "" && !approval {
 					r.row(c, "signin-link", iconLink, L.SignInLink(), "", func() {
-						ui.Text(c, d.url).FontSize(sizeSmall).TextColor(t.TextMuted).Selectable().MaxWidth(rowControlW).Ellipsis("…").NoWrap()
+						ui.Text(c, d.url).FontSize(sizeSmall).TextColor(t.TextMuted).Selectable().MaxWidth(rowControlW).SingleLine()
 					})
 				}
 			})

@@ -57,8 +57,8 @@ screenshots (`SCREENSHOT_DIR`).
   callout (`routeNotes`, [configuration.md](configuration.md)); the
   traffic card (download, upload, the chart and its window); tiles for the virtual IPv4, the NAT
   type (a Tailscale network: its tailnet), nodes online and how long it has been connected; then
-  Nodes | Activity, with a hint that a node's row copies its address on right-click, and the node
-  list. A Tailscale network adds its own callouts first ([Tailscale](#tailscale)).
+  Nodes | Activity, with a hint that a node's row copies its address on right-click and the
+  node list's Sort menu ([Peer rows](#peer-rows)), and the node list. A Tailscale network adds its own callouts first ([Tailscale](#tailscale)).
 - **Disconnected** (`stoppedView`): that it is not connected, the callouts above, and its
   configuration as rows (`summaryOf`, read once per saved revision, never the secret): network
   name, peers, address, virtual device, listening addresses, and exit nodes when configured, with
@@ -71,6 +71,9 @@ screenshots (`SCREENSHOT_DIR`).
 
 ## Editing
 
+- Dialogs that hold a form (Add network, a certificate, the certificate authority, a DNS rule,
+  sign-in) close with ×, Cancel or Escape, never with a click outside, so a stray click keeps
+  what was typed (`formDialogBase`).
 - Edit configuration opens in the network's pane; its header has Form | TOML, Cancel, Save and
   Save and apply (saving and applying stay separate).
 - The form is rows like Settings' (`formView`): Network (name, network name, secret with Show,
@@ -248,6 +251,11 @@ screenshots (`SCREENSHOT_DIR`).
 
 ## Peer rows
 
+- **Order** (`orderPeers`): this device first, then by Name (the default), Status (direct, then
+  relayed, then offline), Address (numerically, none last) or Latency (EasyTier only, unknown
+  last); ties go by name. A Tailscale network's Sort menu also offers Hide offline nodes, and a
+  line under the list says how many are hidden. Both are remembered for every network
+  (`Prefs.PeerSort`, `Prefs.HideOffline`).
 - **Name** (`friendlyName`): a machine-style hostname (only ASCII letters, digits, `-` and `_`)
   is shown with spaces and the usual capitalization: `macbook-pro` → MacBook Pro,
   `Intel-NUC8i5BEH` → Intel NUC8i5BEH, `Mac-mini-2024` → Mac mini 2024. Words the user already

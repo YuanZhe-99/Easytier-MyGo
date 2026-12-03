@@ -647,7 +647,7 @@ func (a *App) createDialogView(c *ui.Context) {
 			a.update(func() { a.createDlg = nil })
 		}
 	}()
-	ui.DialogBase(c, &open, func(back, panel ui.Element) {
+	formDialogBase(c, &open, func(back, panel ui.Element) {
 		back.Background(sheetScrim).Padding(dialogTop, sheetX, sheetBottom, sheetX).AlignItems(ui.Center).Justify(ui.Start)
 		panel.Radius(paneRadius).Background(t.Background).Shadow(0, 10, 30, 0, sheetShadow).Clip()
 		ui.Column(c.Key("create")).Width(dialogW).Children(func() {

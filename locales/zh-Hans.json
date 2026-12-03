@@ -875,5 +875,13 @@
   "RouteOverlapNetNode": "{node} 共享的 {range} 与 {network} 的 {with} 重叠。",
   "RouteOverlapMore": "……另有 {count} 处。",
   "RouteOverlapAbout": "两个网段重叠时，本机只能访问其中之一，取决于系统的路由顺序。如需两者都能访问，请修改其中一个网络的地址或共享的子网。",
-  "CertsHelperReadOnly": "这些证书属于特权助手。在免授权方式下，它们不会自动续期，也无法在此更改。如需续期或更改，请在“运行方式”中选择“随界面”或“后台服务”。"
+  "CertsHelperReadOnly": "这些证书属于特权助手。在免授权方式下，它们不会自动续期，也无法在此更改。如需续期或更改，请在“运行方式”中选择“随界面”或“后台服务”。",
+  "PeerSortLabel": "排序：{by}",
+  "PeerSortLabelOnline": "排序：{by} · 仅在线",
+  "PeerSortName": "名称",
+  "PeerSortStatus": "状态",
+  "PeerSortAddress": "地址",
+  "PeerSortLatency": "延迟",
+  "PeerHideOffline": "隐藏离线节点",
+  "PeersOfflineHidden": "已隐藏 {count} 个离线节点"
 }

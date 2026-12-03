@@ -112,7 +112,7 @@ func (a *App) paneHeader(c *ui.Context, h paneHead) {
 				ui.Icon(c, h.icon).Size(navIconSize, navIconSize).TextColor(t.TextMuted)
 			}
 			if h.title != "" {
-				ui.Text(c, h.title).Bold().SingleLine().MaxWidth(paneTitleMax).Ellipsis("…")
+				ui.Text(c, h.title).Bold().SingleLine().MaxWidth(paneTitleMax).Shrink(0).Ellipsis("…")
 			}
 			if h.sub != "" {
 				ui.Text(c, h.sub).FontSize(sizeSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")

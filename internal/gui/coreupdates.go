@@ -110,7 +110,7 @@ func (a *App) coreUpdateRows(c *ui.Context, r *rows, engine, name string) {
 				pill(c, L.CoreUntested(), k.warn)
 			}
 			if u.Failed != "" && u.Error != "" {
-				ui.Text(c, u.Error).FontSize(sizeSmall).TextColor(t.TextMuted).MaxWidth(rowControlW).Ellipsis("…").NoWrap().Selectable()
+				ui.Text(c, u.Error).FontSize(sizeSmall).TextColor(t.TextMuted).MaxWidth(rowControlW).SingleLine().Selectable()
 			}
 		})
 	}

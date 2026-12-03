@@ -906,15 +906,37 @@ func (a *App) exportCA(withKey bool) {
 	}()
 }
 
+// formDialogBase is ui.DialogBase for a dialog holding a form: Escape
+// closes it (sets *open to false), a click outside does not, so a stray
+// click never throws away what was typed.
+// Notes: mirrors DialogBase's structure (a modal backdrop in an overlay,
+// a dialog panel inside it); fn styles both and builds the panel.
+func formDialogBase(c *ui.Context, open *bool, fn func(back, panel ui.Element)) {
+	if !*open {
+		return
+	}
+	ui.Overlay(c, func() {
+		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().Modal()
+		if back.OverlayShortcut(0, ui.KeyEscape) {
+			*open = false
+		}
+		back.Children(func() {
+			panel := ui.Box(c).Role(ui.RoleDialog)
+			panel.Children(func() { fn(back, panel) })
+		})
+	})
+}
+
 // dialog is a dialog over the dimmed window like Add network: a title
 // with ×, the body's rows, then the foot's buttons. onClose runs when it
-// is closed by ×, Escape, a click outside or the foot's close.
+// is closed by ×, Escape or the foot's close; a click outside leaves it
+// open (formDialogBase).
 func (a *App) dialog(c *ui.Context, key, title string, onClose func(), body func(r *rows), foot func(close func())) {
 	t := c.Theme()
 	_, winH := c.Size()
 	open := true
 	closeFn := func() { open = false }
-	ui.DialogBase(c, &open, func(back, panel ui.Element) {
+	formDialogBase(c, &open, func(back, panel ui.Element) {
 		back.Background(sheetScrim).Padding(dialogTop, sheetX, sheetBottom, sheetX).AlignItems(ui.Center).Justify(ui.Start)
 		panel.Radius(paneRadius).Background(t.Background).Shadow(0, 10, 30, 0, sheetShadow).Clip()
 		ui.Column(c.Key(key)).Width(dialogW + 80).Children(func() {

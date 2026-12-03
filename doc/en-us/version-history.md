@@ -113,6 +113,12 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   fixed there: the sign-in title right after Add network, "Signed in" before the account is
   known (now Finishing sign-in), key-expiry advice for a key that does not expire, and the
   control-server field now says loopback is allowed without HTTPS.
+- Node list: a Sort menu (name, status, address, EasyTier latency) and, for Tailscale networks,
+  Hide offline nodes; remembered across networks ([gui.md](gui.md)). Fixed: a click outside a
+  dialog with a form (a certificate, Add network, DNS, sign-in) closed it and lost what was typed;
+  only ×, Cancel and Escape close it now. A long tailnet name ran out of its tile, and a long
+  header subtitle cut the network's name: text that does not fit now ends in "…". Rendered by the
+  view tests; ordering unit-tested.
 - Fixed on Windows: a Tailscale network moved between run modes came back signed out, because
   tailscaled hides a profile another account owns. Each start now hands the signed-in profile to
   the daemon's account, so the same node returns, and a network left signed out by 0.3.9 recovers

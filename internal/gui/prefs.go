@@ -66,6 +66,10 @@ type Prefs struct {
 	ShowPrereleases bool `json:"show_prereleases,omitempty"`
 	// SidebarRail keeps the sidebar folded to its icons.
 	SidebarRail bool `json:"sidebar_rail,omitempty"`
+	// PeerSort orders the node list ("" by name, "status", "address",
+	// "latency"); HideOffline leaves offline nodes out of it.
+	PeerSort    string `json:"peer_sort,omitempty"`
+	HideOffline bool   `json:"hide_offline,omitempty"`
 }
 
 func defaultPrefs() Prefs {

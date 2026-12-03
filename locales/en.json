@@ -1588,5 +1588,34 @@
     }
   },
   "RouteOverlapAbout": "Where two ranges overlap, this computer reaches only one of them, depending on the system's route order. Change one network's addresses or shared subnets if you need both.",
-  "CertsHelperReadOnly": "These certificates belong to the privileged helper. In No privileges mode they are not renewed automatically and cannot be changed here. To renew or change them, choose Follow GUI or Background service in Run mode."
+  "CertsHelperReadOnly": "These certificates belong to the privileged helper. In No privileges mode they are not renewed automatically and cannot be changed here. To renew or change them, choose Follow GUI or Background service in Run mode.",
+  "PeerSortLabel": "Sort: {by}",
+  "@PeerSortLabel": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      }
+    }
+  },
+  "PeerSortLabelOnline": "Sort: {by} · Online only",
+  "@PeerSortLabelOnline": {
+    "placeholders": {
+      "by": {
+        "type": "String"
+      }
+    }
+  },
+  "PeerSortName": "Name",
+  "PeerSortStatus": "Status",
+  "PeerSortAddress": "Address",
+  "PeerSortLatency": "Latency",
+  "PeerHideOffline": "Hide offline nodes",
+  "PeersOfflineHidden": "{count, plural, one {# offline node hidden} other {# offline nodes hidden}}",
+  "@PeersOfflineHidden": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }
