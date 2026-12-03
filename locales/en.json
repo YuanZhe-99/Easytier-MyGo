@@ -1627,5 +1627,10 @@
         "type": "String"
       }
     }
-  }
+  },
+  "TSSystemTitle": "Tailscale's own app",
+  "TSSystemTUN": "Installed and running with its own network device. MyGo only reads this and never changes it. While it runs this way, a Whole computer Tailscale network here cannot start; Proxy only networks can.",
+  "TSSystemRunning": "Installed and running. MyGo only reads this and never changes it; its network and the ones here run side by side.",
+  "TSSystemStopped": "Installed, not running. MyGo only reads this and never changes it.",
+  "TSOlderAbout": "Older than the version in use. An older Tailscale may not read an identity a newer one wrote: each identity is backed up before the move, and a network that does not come up again goes back to that backup, without what changed since (a new sign-in, for one)."
 }

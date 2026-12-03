@@ -167,36 +167,28 @@ From the Tailscale v1.104.7 source and release list:
 
 ### Phase 2 milestones (each runs, tests and rolls back on its own)
 
-- [ ] M2.4 leftovers (TUN in the helper and identities moved both ways ran on WSL, 2026-12-03):
-  TUN on Windows (a signed local 0.3.9 test build, not released, lets the maintainer's own
-  helper update itself without a prompt; Tailscale's app must be quit for the test).
-  The maintainer's 0.3.9 run lost the sign-in when moving between run modes (tailscaled hides a
-  profile another Windows account owns); `tsstate.Identity.Adopt` fixes it, unit-tested: confirm
-  in the next test build that "Tailscale Network" comes back as the same node after reconnecting
-  in the helper, and after a move each way.
-  The `helper uninstall --purge` warning is built and unit-tested (2026-12-03), not run: never
-  on the maintainer's own Windows helper, which is in production; never uninstall it or clear
-  its identities (maintainer, 2026-12-03).
-- [ ] M2.5 leftover (auth key, Headscale and the GUI's sign-in ran on 2026-12-03, Headscale
-  0.29.8 in a `wslc` container): a tailnet that requires device approval. Headscale has none (it
-  always authorizes), so this needs a Tailscale test tailnet with Device approval turned on in
-  its admin console (the maintainer's setting) and a new test node.
-- [ ] M2.6 leftovers (the helper answering a TUN network's names and DNS-over-HTTPS through an
-  exit node ran on WSL): system routing of tailnet suffixes (needs systemd-resolved or Windows),
-  and `tailnet_upstream` (needs a tailnet with global DNS servers).
-- [ ] M2.7 leftovers (routing and DNS through a Tailscale exit node ran in the WSL helper): an
-  EasyTier exit node (needs a peer on another machine offering one) and switching between
-  engines.
-- [ ] M2.8 leftovers (every view renders in all languages and both themes in `TestViewsRender`,
-  screenshots reviewed; the maintainer connected a Tailscale network in the 0.3.9 test build on
-  Windows; on 2026-12-03 a development build drove Add network, the control server, sign-in by
-  browser and by auth key and sign-out against the test daemon): Add network with the Tailscale
-  download, the exit-node page choosing and clearing.
-- [ ] M2.9 leftovers (success and rollback ran on a scratch WSL daemon for both engines;
-  EasyTier's unattended update ran in the WSL helper): Tailscale's inside the helper.
+Verified on the maintainer's Windows 11 computer (2026-12-03, release 0.4.0 and test builds 0.3.11
+and 0.3.12): TUN in the production helper (the `MyGo Tailscale` adapter up, connected, 9 peers);
+a Tailscale network's sign-in following it between No privileges and Background service, the same
+node both ways; NRPT routing of the tailnet's suffixes; several tailnets online in parallel for
+hours (two Tailscale tailnets, three Headscale nodes and two EasyTier networks in the test daemon,
+beside the helper's TUN network); the exit-node page listing candidates of both engines.
+
+- [ ] M2.5 leftover: a tailnet that requires device approval. Headscale has none (it always
+  authorizes), so this needs a Tailscale test tailnet with Device approval turned on in its
+  admin console (the maintainer's setting) and a new test node.
+- [ ] M2.6 leftover: `tailnet_upstream` (needs a tailnet with global DNS servers).
+- [ ] M2.7 leftovers: an EasyTier exit node (needs a peer on another machine offering one), and
+  choosing and clearing on the exit-node page across engines.
+- [ ] M2.8 leftover: Add network with the Tailscale download (no Tailscale core installed yet).
+- [ ] M2.9 leftover: Tailscale's unattended update installing inside the helper (its policy was
+  checked there; no newer release has appeared since).
+- [ ] `helper uninstall --purge` warning: built and unit-tested, not run. Never on the
+  maintainer's own Windows helper, which is in production; never uninstall it or clear its
+  identities (maintainer, 2026-12-03).
 - [ ] Open decision: new EasyTier networks get no device name of MyGo's, so the core picks
   `tun0`…; give them an `etm` name by default? (It would rename the device of existing networks,
-  which firewall rules may name.)
+  which firewall rules, scripts and Windows network profiles may name.)
 - Test nodes (git-ignored scripts; `up` rebuilds and restarts on the same identities): WSL
   `mygo-test` (tailnet A) and `mygo-test-b` (tailnet B) in `.dev/ts-dev.sh`'s daemon
   (`.dev/m210.sh`); Windows `mygo-win-a` and `mygo-win-b` in `.dev/m210-win.ps1`'s daemon
@@ -205,46 +197,28 @@ From the Tailscale v1.104.7 source and release list:
 
 ### Phase 2 requirements
 
-- [ ] A read-only view of a system Tailscale install (optional).
-- [ ] Core manager for Tailscale, what is left after M2.3, M2.4 and M2.9 (channels, notify by
-  default and unattended install per engine are done): the limits of downgrades stated in the
-  interface (an older tailscaled may not read a newer identity; a rollback restores the backup
-  taken before the change). Android updates come with the APK.
-- [ ] Sign-in: auth URL (copy, wait), open in browser (reopen while pending), auth key (never
-  logged, persisted in plain text, or put into snapshots or errors); expiry, pending approval,
-  failure, cancel, log out, re-authenticate, reconnect; optional custom control server
-  (Headscale) after a compatibility and safety review.
-- [ ] Several accounts and tailnets online at once; one chosen instance uses the system TUN,
-  others run in userspace with a proxy, labelled "proxy / app connections only"; a default
-  account; tailnet ACLs never bypassed.
-- [ ] Cards and peer lists shared with EasyTier: engine badge (EasyTier / mini / Tailscale),
-  account and tailnet, auth state, addresses, run mode, traffic, peer count; Tailscale peers
-  with direct / DERP / peer relay, subnet routes, exit node, version. No invented NAT type,
-  cost or loss. An accounts page.
 - Acceptance: several tailnets stay signed in and connected in parallel; no socket, state or
   TUN clashes; DNS per tailnet does not mix; network loss loses no account; default route not
   overwritten; an update verifies its assets and a simulated failure restores the old binary
-  and the identities. Met in userspace on WSL and Windows (M2.10, 2026-12-03; killed processes
-  and a daemon restart, not a real loss of the network) and with TUN in the WSL helper (one per
-  computer enforced, the main routing table untouched). Still to run: TUN on Windows and a real
-  network loss.
+  and the identities. Met in userspace on WSL and Windows (M2.10), with TUN in the WSL helper
+  and with TUN in the Windows helper. Still to run: a real loss of the network (so far killed
+  processes and daemon restarts).
 
 ## Phase 3: certificates and route coordination (v0.4.0)
 
-- [ ] M3.1 leftovers (built, and run against Let's Encrypt on the WSL test node m26 on
-  2026-12-03): the same in the helper, and a sign-in with another account changing the
-  certificate.
-- [ ] M3.2 leftover (built and screenshot-checked): drive the certificate dialog against a live
-  daemon with a Tailscale network.
-- [ ] M3.3 leftovers (overlap detection built: reported, never refused, as the maintainer left
-  the choice open, 2026-12-03; run on WSL with EasyTier TUN networks; the underlay bypass across
-  networks built and unit-tested, 2026-12-03): run the bypass with an EasyTier exit node (with
-  M2.7's EasyTier exit node), and a Tailscale TUN network with `accept_routes` in the overlap
-  check (needs the helper and a tailnet subnet router).
+Verified on the maintainer's Windows computer (2026-12-03): a Let's Encrypt certificate issued
+in the helper with its hook; a private-CA job with its own folder and command approved by
+`helper approve-cert`, its hook run and the CA trusted; a certificate created in the GUI for a
+Tailscale network; the overlap check reporting a real EasyTier network against a LAN.
+
+- [ ] M3.1 leftover: a sign-in with another account changing the certificate.
+- [ ] M3.3 leftovers (the underlay bypass across networks is built and unit-tested): run it with
+  an EasyTier exit node (with M2.7's), and a Tailscale TUN network with `accept_routes` in the
+  overlap check (needs a tailnet subnet router).
 - Acceptance: private-CA and Tailscale certificates issue and renew from one page; permission
   tests pass; switching or stopping networks leaves no wrong DNS or routes.
 
-## Phase 4: one device across networks, path choice (v0.4.0)
+## Phase 4: one device across networks, path choice (v0.4.x)
 
 - [ ] App device ID and key; explicit, verifiable proof that endpoints on several networks are
   one MyGo device; user confirm, unlink, correct; never merged by hostname, vendor or IP.
@@ -265,13 +239,5 @@ From the Tailscale v1.104.7 source and release list:
 
 ## Next step
 
-v0.3.5–v0.3.7 are released. Phase 2: M2.0 (MyGo v0.11.1), M2.1 (engine model), M2.2 (LocalAPI
-client), M2.3 (Tailscale cores), M2.4 (Tailscale worker) and M2.5 (sign-in and accounts,
-signed in on WSL), M2.6 (tailnet DNS), M2.7 (one exit node across engines), M2.8 (GUI), M2.9
-(per-engine core updates) and M2.10 (userspace acceptance with two tailnets on WSL and Windows)
-done; TUN in the helper ran on WSL. Left in Phase 2: TUN on Windows (M2.4; the maintainer's own
-helper and Tailscale's app run there), the smaller leftovers above, driving the GUI against a live
-daemon (M2.8), device approval (M2.5), and the
-`etm` naming decision. Phase 3 started (maintainer, 2026-12-03): M3.1 built and run against
-Let's Encrypt, M3.2 (GUI) built, Headscale run (M2.5), M3.3 overlap detection built and run, its underlay
-bypass built (not run).
+v0.4.0 is released (Phases 2 and 3 built). Left: the run-only leftovers above, the `etm` naming
+decision, then Phase 4.

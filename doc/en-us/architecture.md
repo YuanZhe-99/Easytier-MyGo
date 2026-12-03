@@ -27,6 +27,7 @@ paths and lifetime differ.
 | `internal/localapi` | The versioned newline-delimited JSON protocol over a local socket, sessions, peer-credential authorization. |
 | `internal/tsdoc` | Tailscale network documents: validation, the preferences the daemon enforces ([configuration.md](configuration.md)). |
 | `internal/tsstate` | A Tailscale network's device identity: backups, restore before a start, moves between the daemons. |
+| `internal/systs` | Tailscale's own installation on this computer, detected read only: installed, version, running, network device ([run-modes.md](run-modes.md)). |
 | `internal/profiles` | Network store: raw documents, metadata (engine and Tailscale version pin included), run intent, frozen applied revisions. |
 | `internal/supervisor` | One worker per network: engine process, checks, bounded recovery, apply with rollback, traffic. The engine-specific parts sit behind `supervisor.Engine`: EasyTier (full and mini) and Tailscale. |
 | `internal/daemon` | The host: workers, run-mode decisions, sessions, API handlers. |

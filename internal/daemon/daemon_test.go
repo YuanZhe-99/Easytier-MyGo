@@ -99,7 +99,7 @@ type harness struct {
 // start runs a daemon with fast cadences and fake binaries.
 func start(t *testing.T, mutate func(*Options)) *harness {
 	t.Helper()
-	dir := t.TempDir()
+	dir := shortDir(t)
 	bin := filepath.Join(dir, "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
@@ -419,13 +419,18 @@ func coreProcesses(t *testing.T, dir string) []int {
 
 // shortSocket is a socket path in a short temporary directory: test
 // directories named after long tests exceed macOS's 103-byte limit.
-func shortSocket(t *testing.T) string {
-	dir, err := os.MkdirTemp("", "etm")
+func shortSocket(t *testing.T) string { return filepath.Join(shortDir(t), "ctl.sock") }
+
+// shortDir is a temporary directory with a short path. It lives in /tmp
+// because macOS's own temporary directory is already too deep for the
+// tailscaled sockets the daemon puts under its state directory.
+func shortDir(t *testing.T) string {
+	dir, err := os.MkdirTemp("/tmp", "etm")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	return filepath.Join(dir, "ctl.sock")
+	return dir
 }
 
 func coreCount(t *testing.T, dir string) int { return len(coreProcesses(t, dir)) }

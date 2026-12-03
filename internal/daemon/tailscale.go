@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +15,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/systs"
 	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsstate"
@@ -125,21 +125,10 @@ func (d *Daemon) checkTailscale(id, text string) error {
 	return nil
 }
 
-// systemTailscaleTUN reports Tailscale's own network device: "tailscale0"
-// on Linux, "Tailscale" on Windows. macOS's utun devices carry no name to
-// tell (not detected there).
-func systemTailscaleTUN() bool {
-	ifs, err := net.Interfaces()
-	if err != nil {
-		return false
-	}
-	for _, i := range ifs {
-		if i.Flags&net.FlagUp != 0 && (i.Name == "tailscale0" || i.Name == "Tailscale") {
-			return true
-		}
-	}
-	return false
-}
+// systemTailscaleTUN reports Tailscale's own network device up
+// (systs.TUNUp: "tailscale0" on Linux, "Tailscale" on Windows; not
+// detected on macOS).
+func systemTailscaleTUN() bool { return systs.TUNUp() }
 
 // createNetwork adds a network of the requested engine; a Tailscale one
 // may bring the identity it had in the other daemon (a run-mode change).

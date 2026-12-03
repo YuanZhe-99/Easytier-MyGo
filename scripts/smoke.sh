@@ -85,7 +85,7 @@ cleanup() {
 trap cleanup EXIT
 
 "${c[@]}" create Smoke "$work/net.toml"
-id=$("${c[@]}" list | awk '/Smoke/{print $1}')
+id=$("${c[@]}" list | awk '$2 == "Smoke" {print $1}')
 "${c[@]}" connect "$id"
 "${c[@]}" watch "$id" > "$work/watch.log" 2>&1 &
 watcher=$!
@@ -93,7 +93,7 @@ watcher=$!
 # A single node has no peers: "connecting" means the core runs and its
 # management portal answers, which is what this test checks.
 for _ in $(seq 1 60); do
-	state=$("${c[@]}" list | awk '/Smoke/{print $3}')
+	state=$("${c[@]}" list | awk '$2 == "Smoke" {print $4}')
 	case "$state" in
 	connecting | connected)
 		echo "smoke ($mode): network is $state"

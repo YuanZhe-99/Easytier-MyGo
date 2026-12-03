@@ -160,11 +160,16 @@ screenshots (`SCREENSHOT_DIR`).
   tailnet, node name, or not signed in or not connected), Proxy only or Whole computer, and
   Connect, Sign in or Sign out; its control server and its key's expiry as rows under it (the
   advice to turn key expiry off only for a key that expires); Add
-  Tailscale network. Updates — the daily check for a newer Tailscale (only while a version is
+  Tailscale network; when Tailscale's own app is installed on this computer, a read-only row for
+  it (`loadSystemTS`, from `internal/systs`, read again every 30 seconds): its version, whether it
+  runs and has its own network device, and that a Whole computer network cannot start beside it
+  while it does. Updates — the daily check for a newer Tailscale (only while a version is
   installed), the channel, Install updates automatically and the last automatic update, as on the
   EasyTier core page. Versions — what installing does, the versions installed (Tested, In use,
   Remove) and the releases from pkgs.tailscale.com with Install, Show pre-releases and Check for
-  releases.
+  releases. A release older than the version in use states the limit of a downgrade: an older
+  tailscaled may not read an identity a newer one wrote, and a network that does not come up
+  again goes back to the backup taken before the move.
 - **Exit node** (`exitPage`, [configuration.md](configuration.md)): This computer — None and
   Allow LAN access (only for a Tailscale exit node); then every running network's candidates by
   network: an EasyTier network's exit-node list and its peers, a tailnet's nodes that offer

@@ -61,7 +61,10 @@ Each Tailscale network runs a tailscaled of its own in whichever daemon holds it
   Windows also `--windows-mode=dev`); its tailscaled configures no system DNS or routes.
 - **TUN mode** runs only in the privileged helper, for one network per computer, and is refused
   while Tailscale's own app runs with its network device (`tailscale0`, `Tailscale`), whose
-  routing state a second TUN instance would reset on start. macOS is not checked for this.
+  routing state a second TUN instance would reset on start. macOS is not checked for this: its
+  `utun` devices do not say whose they are. `internal/systs` detects Tailscale's own installation
+  read only (Linux packages and socket, the Windows service, the macOS app, its network extension
+  and Homebrew's tailscaled) for the Tailscale settings page.
 - The socket is `<state>/run/<id>/tailscaled.sock` in a 0700 directory; on Windows the named pipe
   `\\.\pipe\easytier-mygo-ts-<id>` (the helper's under `ProtectedPrefix\Administrators\`), which
   dev mode makes the daemon account's alone; the daemon refuses a pipe another account owns or

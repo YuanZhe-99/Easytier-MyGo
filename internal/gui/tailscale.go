@@ -13,6 +13,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/systs"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
@@ -386,6 +387,36 @@ type tsState struct {
 	releases []localapi.ReleaseInfo
 	checked  bool
 	unstable bool
+	// system is Tailscale's own installation, read when the page opens
+	// (sysAt); shown read only.
+	system systs.Info
+	sysAt  time.Time
+}
+
+// systemRefresh is how often the page reads Tailscale's own installation.
+const systemRefresh = 30 * time.Second
+
+// loadSystemTS reads Tailscale's own installation off the UI thread.
+func (a *App) loadSystemTS() {
+	a.mu.Lock()
+	a.tsView.sysAt = time.Now()
+	a.mu.Unlock()
+	go func() {
+		i := systs.Detect()
+		a.update(func() { a.tsView.system = i })
+	}()
+}
+
+// systemTSAbout says what Tailscale's own app is doing and what that means
+// for the networks here.
+func systemTSAbout(i systs.Info) string {
+	switch {
+	case i.TUN:
+		return L.TSSystemTUN()
+	case i.Running:
+		return L.TSSystemRunning()
+	}
+	return L.TSSystemStopped()
 }
 
 // tailscalePage is Settings › Tailscale: every Tailscale network's account
@@ -406,6 +437,10 @@ func (a *App) tailscalePage(c *ui.Context) {
 	if connected && !tv.loaded && !busy {
 		a.loadTSCores(false)
 	}
+	if time.Since(tv.sysAt) > systemRefresh {
+		a.loadSystemTS()
+	}
+	c.After(systemRefresh)
 	pageColumn(c, "set-ts", pageColumnW, func() {
 		pageIntro(c, L.SettingsTailscale(), L.SettingsTailscaleAbout())
 		r.section(c, "ts-accounts", L.SectionTSAccounts(), func() {
@@ -463,6 +498,14 @@ func (a *App) tailscalePage(c *ui.Context) {
 					r.row(c, "ts-key-"+n.ID, iconKey, exp, advice, nil)
 				}
 			}
+			// Tailscale's own app, read only: never used or changed.
+			if sys := tv.system; sys.Installed {
+				r.row(c, "ts-system", iconInfo, L.TSSystemTitle(), systemTSAbout(sys), func() {
+					if sys.Version != "" {
+						pill(c, sys.Version, t.TextMuted)
+					}
+				})
+			}
 		})
 		r.section(c, "ts-updates", L.SectionUpdates(), nil, func(r *rows) {
 			check := a.prefsCopy().CheckTSUpdates
@@ -517,11 +560,22 @@ func (a *App) tailscalePage(c *ui.Context) {
 			if !tv.checked {
 				return
 			}
+			inUse := ""
+			for _, core := range tv.cores {
+				if core.InUse && newerTag(core.Tag, inUse) {
+					inUse = core.Tag
+				}
+			}
 			for _, rel := range tv.releases {
 				if rel.Installed {
 					continue
 				}
-				r.row(c, "ts-rel-"+rel.Tag, iconDownload, "Tailscale "+rel.Tag, "", func() {
+				// Going back has limits: say them where it can happen.
+				about := ""
+				if inUse != "" && newerTag(inUse, rel.Tag) {
+					about = L.TSOlderAbout()
+				}
+				r.row(c, "ts-rel-"+rel.Tag, iconDownload, "Tailscale "+rel.Tag, about, func() {
 					if rel.Prerelease {
 						pill(c, L.CorePrerelease(), k.relay)
 					}

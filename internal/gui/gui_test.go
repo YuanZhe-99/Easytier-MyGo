@@ -17,6 +17,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/systs"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
 
@@ -350,6 +351,14 @@ func TestViewsRender(t *testing.T) {
 			now := time.Now()
 			a.updView = updatesState{loaded: true, loadedAt: now, list: []localapi.CoreUpdateStatus{
 				{Engine: engineTailscale, Checked: now, Running: true}}}
+		},
+		// Tailscale's own app runs with its device; an older release is
+		// offered below the version in use.
+		"settings-tailscale-system": func(a *App) {
+			demoTailscale(a)
+			a.settingsOpen, a.settingsAt = true, setTailscale
+			a.tsView.system = systs.Info{Installed: true, Version: "1.106.3", Running: true, TUN: true}
+			a.tsView.sysAt = time.Now()
 		},
 		"ts-network": demoTailscale,
 		// A personal tailnet named by a long login, nodes by status with

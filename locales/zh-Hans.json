@@ -886,5 +886,10 @@
   "PeersOfflineHidden": "已隐藏 {count} 个离线节点",
   "CoreInstallAnyTime": "任意时间",
   "CoreInstallTimeAbout": "在这一小时内（本地时间）检查并安装；如果届时 EasyTier MyGo 没有运行，则等到第二天。任意时间表示距上次检查满一天。先 EasyTier，后 Tailscale，应用自身的自动安装会等两者都完成后再进行。",
-  "UpdateRunning": "正在更新 {name}…"
+  "UpdateRunning": "正在更新 {name}…",
+  "TSSystemTitle": "Tailscale 自己的应用",
+  "TSSystemTUN": "已安装并在运行，使用它自己的网络设备。MyGo 只读取这些信息，从不更改它。它这样运行时，这里的“整机”Tailscale 网络无法启动；“仅代理”网络可以。",
+  "TSSystemRunning": "已安装并在运行。MyGo 只读取这些信息，从不更改它；它的网络与这里的网络可以同时运行。",
+  "TSSystemStopped": "已安装，未运行。MyGo 只读取这些信息，从不更改它。",
+  "TSOlderAbout": "比正在使用的版本旧。旧版 Tailscale 可能无法读取新版写入的身份：迁移前会备份每个身份，没能重新连上的网络会退回到该备份，其后的变化（例如重新登录）不会保留。"
 }

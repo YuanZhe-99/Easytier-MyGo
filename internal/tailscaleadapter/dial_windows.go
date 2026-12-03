@@ -81,7 +81,7 @@ func pipeExclusiveToMe(h windows.Handle) error {
 	if err != nil {
 		return err
 	}
-	if !owner.Equals(me) {
+	if do := defaultOwner(tok); !owner.Equals(me) && (do == nil || !owner.Equals(do)) {
 		return fmt.Errorf("the pipe belongs to %v, not to this account; refusing to use it", owner)
 	}
 	dacl, _, err := sd.DACL()
@@ -106,6 +106,25 @@ func pipeExclusiveToMe(h windows.Handle) error {
 	return nil
 }
 
+// defaultOwner is the owner the token gives the objects it creates: the
+// account itself, or the Administrators group for an elevated process
+// (which is how tailscaled started by an elevated daemon owns its pipe).
+// Only that account or an administrator can create an object with this
+// owner, so accepting it lets no other user in.
+// Returns: nil when the token does not tell.
+func defaultOwner(tok windows.Token) *windows.SID {
+	var n uint32
+	_ = windows.GetTokenInformation(tok, windows.TokenOwner, nil, 0, &n)
+	if n == 0 {
+		return nil
+	}
+	buf := make([]byte, n)
+	if err := windows.GetTokenInformation(tok, windows.TokenOwner, &buf[0], n, &n); err != nil {
+		return nil
+	}
+	return (*tokenOwner)(unsafe.Pointer(&buf[0])).Owner
+}
+
 // pipeConn is a connected pipe as a net.Conn.
 type pipeConn struct {
 	*os.File
@@ -119,3 +138,8 @@ type pipeAddr string
 
 func (a pipeAddr) Network() string { return "pipe" }
 func (a pipeAddr) String() string  { return string(a) }
+
+// tokenOwner is TOKEN_OWNER, which golang.org/x/sys/windows does not define.
+type tokenOwner struct {
+	Owner *windows.SID
+}

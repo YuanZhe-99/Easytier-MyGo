@@ -36,7 +36,7 @@ GUI 与助手保持一条长连接会话。会话关闭且当前为随界面方�
 每个 Tailscale 网络都在持有它的 daemon 中运行一个自己的 tailscaled：
 
 - **用户态模式**在任何运行方式下都无需权限（`--tun=userspace-networking`，Windows 上还加 `--windows-mode=dev`）；它的 tailscaled 不配置系统 DNS 或路由。
-- **TUN 模式**只在特权助手中运行，每台电脑只有一个网络能用；Tailscale 自己的应用带着网络设备（`tailscale0`、`Tailscale`）运行时会被拒绝，因为第二个 TUN 实例启动时会重置它的路由状态。macOS 上不做此检查。
+- **TUN 模式**只在特权助手中运行，每台电脑只有一个网络能用；Tailscale 自己的应用带着网络设备（`tailscale0`、`Tailscale`）运行时会被拒绝，因为第二个 TUN 实例启动时会重置它的路由状态。macOS 上不做此检查：它的 `utun` 设备看不出属于谁。`internal/systs` 以只读方式检测 Tailscale 自己的安装（Linux 的软件包与 socket、Windows 服务、macOS 的应用、其网络扩展和 Homebrew 的 tailscaled），供 Tailscale 设置页使用。
 - socket 为 0700 目录中的 `<state>/run/<id>/tailscaled.sock`；Windows 上是命名管道 `\\.\pipe\easytier-mygo-ts-<id>`（助手的位于 `ProtectedPrefix\Administrators\` 之下），dev 模式使其只属于 daemon 的账户；属于其他账户或其他账户也能提供服务的管道会被 daemon 拒绝。
 - 网络之前的 tailscaled 仍在其 socket 上应答时拒绝启动，因此同一身份绝不会同时运行两份。
 - 切换运行方式时，每个 Tailscale 网络连同身份一起迁移：源端停止它并交出身份，目标端写入并备份，然后源端删除自己的副本。即使目标端已有自己的网络（此时那里的 EasyTier 网络保持不变），也是如此，因此 Tailscale 网络绝不会留在被移除的助手中。

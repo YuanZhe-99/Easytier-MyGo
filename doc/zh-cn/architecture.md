@@ -24,6 +24,7 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/localapi` | 经本地 socket 传输、带版本的按行 JSON 协议，会话推送，按对端凭据授权。 |
 | `internal/tsdoc` | Tailscale 网络文档：校验，以及 daemon 强制执行的首选项（[configuration.md](configuration.md)）。 |
 | `internal/tsstate` | Tailscale 网络的设备身份：备份、启动前恢复、在两个 daemon 之间迁移。 |
+| `internal/systs` | 以只读方式检测本机上 Tailscale 自己的安装：是否安装、版本、是否运行、网络设备（[run-modes.md](run-modes.md)）。 |
 | `internal/profiles` | 网络存储：原文文档、元数据（含引擎与 Tailscale 版本固定）、运行意图、冻结的已应用 revision。 |
 | `internal/supervisor` | 每个网络一个 worker：引擎进程、检查、有限恢复、带回滚的应用、流量。引擎相关部分位于 `supervisor.Engine` 之后：EasyTier（完整版与 mini）和 Tailscale。 |
 | `internal/daemon` | 宿主：worker、运行方式判断、会话、API 处理。 |

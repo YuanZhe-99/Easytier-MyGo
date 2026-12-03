@@ -3,6 +3,21 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## Unreleased
+
+- Tailscale (Beta) settings: when Tailscale's own app is installed on this computer, a read-only
+  row shows its version, whether it runs and whether its network device is up (`internal/systs`:
+  the Windows service and its uninstall entry, the Linux package, binary and default socket, the
+  macOS app, its network extension and Homebrew's tailscaled; nothing is run, started or changed).
+  Releases older than the version in use state the limit of a downgrade. The detectors' parsing
+  is unit-tested and the row renders in all languages; run on Windows 11 and WSL Debian, where no
+  Tailscale of its own is installed, it correctly reports none (the helper's `MyGo Tailscale`
+  adapter is not taken for it); the macOS detection is cross-compiled, not run.
+- CI: the Windows pipe check accepts a pipe owned by the account's default owner (the
+  Administrators group for an elevated process, as on CI runners); the daemon tests keep their
+  state in a short directory so macOS's socket limit holds; the smoke test reads the state
+  column after the ENGINE column added in 0.4.0. The user-mode smoke test passed on WSL.
+
 ## 0.4.0 (2026-12-03)
 
 - Settings: the engine pages are named EasyTier and Tailscale (Beta). Automatic core updates can

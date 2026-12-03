@@ -2,6 +2,11 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 未发布
+
+- Tailscale（Beta）设置：本机装有 Tailscale 自己的应用时，一行只读信息显示它的版本、是否在运行以及它的网络设备是否启用（`internal/systs`：Windows 服务及其卸载项，Linux 的软件包、程序和默认 socket，macOS 的应用、其网络扩展和 Homebrew 的 tailscaled；不运行、不启动、不改动任何东西）。比正在使用的版本更旧的发布版本会说明降级的限制。检测器的解析已有单元测试，该行已在所有语言下渲染；在 Windows 11 和 WSL Debian 上运行（都没有安装 Tailscale 自己的程序）时正确报告未安装（不会把助手的 `MyGo Tailscale` 适配器当成它）；macOS 检测已交叉编译，未实际运行。
+- CI：Windows 管道检查接受由账户默认所有者拥有的管道（提升权限的进程为 Administrators 组，CI 运行器就是这样）；daemon 测试把状态放在短路径目录中，以满足 macOS 的 socket 长度限制；冒烟测试改为读取 0.4.0 新增 ENGINE 列之后的状态列。用户模式冒烟测试已在 WSL 上通过。
+
 ## 0.4.0（2026-12-03）
 
 - 设置：引擎页面改名为 EasyTier 和 Tailscale（Beta）。内核自动更新可以在选定的小时内进行（“安装时间”，与应用自身的相同），也可以在任意时间进行；两个引擎和应用在同一小时时，先 EasyTier，再 Tailscale，应用的自动安装等到没有内核更新正在运行或即将到期时才进行（`cores.updates` 报告 `running` 和 `next`；`easytier-mygo-ctl auto-update … [any|HOUR]`）（[architecture.md](architecture.md)）。时间安排与等待已有单元测试；已由界面测试渲染；在 WSL 的临时 daemon 上，用命令行设定小时后，`cores.updates` 报告下次检查在该小时，且在该小时之外没有下载任何东西。

@@ -8602,3 +8602,53 @@ func UpdateRunning(name string) string { return In(i18n.Locale()).UpdateRunning(
 func (msgs Messages) UpdateRunning(name string) string {
 	return Catalog.Format(msgs.locale, "UpdateRunning", map[string]any{"name": name})
 }
+
+// TSSystemTitle says "Tailscale's own app"
+// in the language the app shows.
+func TSSystemTitle() string { return In(i18n.Locale()).TSSystemTitle() }
+
+// TSSystemTitle says "Tailscale's own app"
+// in the language of msgs.
+func (msgs Messages) TSSystemTitle() string {
+	return Catalog.Format(msgs.locale, "TSSystemTitle", nil)
+}
+
+// TSSystemTUN says "Installed and running with its own network device. MyGo only reads this and never changes it. While it runs this way,…"
+// in the language the app shows.
+func TSSystemTUN() string { return In(i18n.Locale()).TSSystemTUN() }
+
+// TSSystemTUN says "Installed and running with its own network device. MyGo only reads this and never changes it. While it runs this way,…"
+// in the language of msgs.
+func (msgs Messages) TSSystemTUN() string {
+	return Catalog.Format(msgs.locale, "TSSystemTUN", nil)
+}
+
+// TSSystemRunning says "Installed and running. MyGo only reads this and never changes it; its network and the ones here run side by side."
+// in the language the app shows.
+func TSSystemRunning() string { return In(i18n.Locale()).TSSystemRunning() }
+
+// TSSystemRunning says "Installed and running. MyGo only reads this and never changes it; its network and the ones here run side by side."
+// in the language of msgs.
+func (msgs Messages) TSSystemRunning() string {
+	return Catalog.Format(msgs.locale, "TSSystemRunning", nil)
+}
+
+// TSSystemStopped says "Installed, not running. MyGo only reads this and never changes it."
+// in the language the app shows.
+func TSSystemStopped() string { return In(i18n.Locale()).TSSystemStopped() }
+
+// TSSystemStopped says "Installed, not running. MyGo only reads this and never changes it."
+// in the language of msgs.
+func (msgs Messages) TSSystemStopped() string {
+	return Catalog.Format(msgs.locale, "TSSystemStopped", nil)
+}
+
+// TSOlderAbout says "Older than the version in use. An older Tailscale may not read an identity a newer one wrote: each identity is backed…"
+// in the language the app shows.
+func TSOlderAbout() string { return In(i18n.Locale()).TSOlderAbout() }
+
+// TSOlderAbout says "Older than the version in use. An older Tailscale may not read an identity a newer one wrote: each identity is backed…"
+// in the language of msgs.
+func (msgs Messages) TSOlderAbout() string {
+	return Catalog.Format(msgs.locale, "TSOlderAbout", nil)
+}
