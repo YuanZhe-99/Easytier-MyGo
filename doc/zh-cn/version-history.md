@@ -18,6 +18,7 @@
 - 通过 Tailscale 获取 Let's Encrypt 证书（M3.1）：`issuer` 为 `tailscale` 的证书任务从网络的 tailscaled 获取本节点自己的 `<host>.<tailnet>.ts.net` 证书（`tailscaleadapter.Client.CertPair`），连同 Let's Encrypt 的证书链一起写入；仅限使用 Tailscale 控制服务器的 Tailscale 网络，仅限其状态提供的名称（`tailscale.cert_domain`）；续期跟随 tailscaled，失败后有限次重试；`cert job-set -issuer tailscale` 会显示公开日志提示。（[certificates.md](certificates.md)）。已在 WSL 测试节点上对 Let's Encrypt 实际运行：约半分钟由 Let's Encrypt 签发，仅含节点自己的名称，完整证书链可以验证，私钥匹配；无变化的检查不改动文件，强制检查会重写文件并运行命令；其他网络的任务和额外名称会被拒绝。这次运行发现了两个问题，现已修复并有回归测试：守护进程重启后，仍在启动的网络被算作失败并等待一小时；主动请求的检查也要等完这段时间。现在只有自动检查会退避，网络停止或正在启动都不算失败。
 - 界面中 Tailscale 网络的证书（M3.2）：证书对话框提供“签发者”，默认 Let's Encrypt（Tailscale），也可选本机的证书颁发机构；选择 Let's Encrypt 时显示 Tailscale 提供的名称和公开日志提示，而不是名称、地址和有效期。只要存在 Tailscale 网络，没有证书颁发机构时也可以添加证书；每张证书显示签发者，失败后显示下一次重试的时间。`tailscale accounts` 会显示 HTTPS 证书是否开启（[gui.md](gui.md)）。
 - Headscale（M2.5，2026-12-03）：两个测试节点登录到 WSL 容器中的 Headscale 0.29.8，一个用 auth key，一个经登录 URL；在那里 Let's Encrypt 证书会被拒绝。已修复：只给 auth key 时新节点永远不会登录；现在把 key 交给 tailscaled 后会再请它登录，与 `tailscale up` 一样（[tailscale-upstream.md](tailscale-upstream.md)）。使用自定义控制服务器时，`tailscale accounts` 不再显示 HTTPS 证书关闭。也在界面中操作过（新建、控制服务器、经浏览器和 auth key 登录、登出）；界面中修复了：添加网络后登录对话框的标题、账户未知时就显示“已登录”（现在显示“正在完成登录”）、对不会过期的密钥给出过期建议，控制服务器一栏现在说明本机回环地址可以不用 HTTPS。
+- `helper uninstall --purge` 会列出将被删除 Tailscale 身份的网络，并要求输入 `yes`（或带 `--yes`；没有终端时不带 `--yes` 一律拒绝）（M2.4，[run-modes.md](run-modes.md)）。已有单元测试；尚未对已安装的助手运行。
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3（2026-12-02 检查；MyGo 已更新，其界面迁移无改动；2026-12-03 再次检查，未变）。
 
 ## 0.3.7（2026-12-01）

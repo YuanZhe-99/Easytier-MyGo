@@ -113,6 +113,9 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   fixed there: the sign-in title right after Add network, "Signed in" before the account is
   known (now Finishing sign-in), key-expiry advice for a key that does not expire, and the
   control-server field now says loopback is allowed without HTTPS.
+- `helper uninstall --purge` names the networks whose Tailscale identity it would delete and asks
+  for `yes` (or `--yes`; without a terminal it refuses otherwise) (M2.4,
+  [run-modes.md](run-modes.md)). Unit-tested; not run against an installed helper.
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes; checked again 2026-12-03, unchanged).
 

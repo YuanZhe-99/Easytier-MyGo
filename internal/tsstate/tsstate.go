@@ -307,3 +307,39 @@ func sanitize(why string) string {
 	}
 	return out
 }
+
+// Held lists the networks whose identity under dir (a daemon's
+// <state>/identities) still holds a node: a state file with more than an
+// empty object, or a backup that could restore one. Sorted by network ID.
+// Returns: nil, nil when dir does not exist.
+// Notes: reads only; used to warn before a purge deletes identities.
+func Held(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		i := Identity{Root: filepath.Join(dir, e.Name())}
+		data, _ := os.ReadFile(i.StateFile())
+		backups, _ := i.backups()
+		if len(backups) > 0 || len(bytes.TrimSpace(data)) > 0 && !isEmptyState(data) {
+			ids = append(ids, e.Name())
+		}
+	}
+	slices.Sort(ids)
+	return ids, nil
+}
+
+// isEmptyState reports a state file that is an empty JSON object (a node
+// that never started fully).
+func isEmptyState(data []byte) bool {
+	var m map[string]json.RawMessage
+	return json.Unmarshal(data, &m) == nil && len(m) == 0
+}

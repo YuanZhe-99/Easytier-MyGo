@@ -94,8 +94,15 @@ func helperCmd(args []string) error {
 		return helper.Install(helper.InstallOptions{From: dir, Operator: op, OperatorSID: *operatorSID})
 	case "uninstall":
 		fs := flag.NewFlagSet("helper uninstall", flag.ExitOnError)
-		purge := fs.Bool("purge", false, "also delete the helper's networks and state")
+		purge := fs.Bool("purge", false, "also delete the helper's networks and state, Tailscale identities included")
+		yes := fs.Bool("yes", false, "with --purge: delete Tailscale identities without asking")
 		fs.Parse(args[1:])
+		// Unelevated, Uninstall says what it needs before anything is read.
+		if *purge && helper.Elevated() {
+			if err := confirmPurge(helper.StateDir, *yes, stdinIsTerminal(), os.Stdin, os.Stderr); err != nil {
+				return err
+			}
+		}
 		if err := helper.Uninstall(*purge); err != nil {
 			return err
 		}

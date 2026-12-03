@@ -6,14 +6,14 @@
 |---|---|---|
 | `cmd/easytier-mygo` | GUI 入口 | `main` |
 | `internal/gui` | GUI 状态、视图、托盘 | `App`, `App.view`, `App.connectLoop`, `App.pane`, `App.sidebar`, `App.settingsSheet`, `App.tourView`, `App.tourSheet`, `computerModel`, `App.peerList`, `App.exitNotes`, `exitFormWarning`, `TitleBarOptions`, `rows`, `settingsHits`, `autoInstallDue`, `App.coreNotes`, `App.miniCopy`, `App.miniReleases`, `friendlyName`, `vendorLogo`, `magicDNSName`, `peerDNSName`, `App.certsPage`, `jobFromDialog`, `App.dnsPage`, `App.dnsDialogView`, `copyNetworks`, `takeIdentity`, `App.tsNotes`, `App.signInView`, `App.tailscalePage`, `App.exitPage`, `App.tsFormView`, `tsForm`, `App.createTailscale`, `tsSummary`, `tsPeerBadges`, `networkIcon`, `App.coreUpdateRows`, `updateStatusText`, `App.checkTailscale` |
-| `cmd/easytier-mygo-svc` | Daemon 入口与助手子命令 | `run`, `helperCmd`, `approveCert` |
+| `cmd/easytier-mygo-svc` | Daemon 入口与助手子命令 | `run`, `helperCmd`, `approveCert`, `confirmPurge` |
 | `cmd/easytier-mygo-ctl` | 本地 API 命令行客户端 | `main`, `runTailscale`, `runTailscaleLogin`, `printAccounts`, `runExit` (`updates`, `auto-update` in `main`) |
 | `internal/health` | 健康引擎 | `Engine.Observe`, `Policy`, `DefaultPolicy` |
 | `internal/configdoc` | 原文配置文档 | `Store`, `Extract`, `Changes`, `ApplyValues`, `NewUUID`, `MagicDNSZone`, `ParseExitNodes`, `StripForMini`, `VersionConflicts`, `SetVpnPortal` |
 | `internal/coreadapter` | `easytier-cli` 封装 | `CLI`, `KindOf`, `ErrorKind` |
 | `internal/tailscaleadapter` | tailscaled LocalAPI 客户端 | `Client`, `Client.Status`, `Client.CertPair`, `Client.EditPrefs`, `Client.Start`, `Client.WatchIPNBus`, `Client.DNSConfig`, `KindOf`, `Redact`, `dialPipe`, `pipeExclusiveToMe`, `Client.SignIn`, `SignInOptions` |
 | `internal/tsdoc` | Tailscale 网络文档 | `Parse`, `Settings`, `Prefs`, `Holds`, `Template`, `SameControl`, `ControlHost`, `SetHostname` |
-| `internal/tsstate` | Tailscale 设备身份 | `Identity`, `Identity.Check`, `Identity.Backup`, `Identity.Export`, `Identity.Import`, `Identity.ClearBackups`, `Identity.Restore`, `Valid` |
+| `internal/tsstate` | Tailscale 设备身份 | `Identity`, `Identity.Check`, `Identity.Backup`, `Identity.Export`, `Identity.Import`, `Identity.ClearBackups`, `Identity.Restore`, `Valid`, `Held` |
 | `internal/telemetry` | 由计数器计算速率、曲线环形缓冲 | `Tracker.Observe`, `Ring` |
 | `internal/localapi` | 本地 API 协议与服务端 | `ProtocolVersion`, `Request`, `ExitNodeStatus`, `ExitChoice`, `ExitPage`, `CoreUpdatePolicy`, `CoreUpdateStatus`, `Client.Attach`, `Authorizer`, `DNSRequest` |
 | `internal/profiles` | 网络存储 | `Store`, `Profile`, `Engine`, `Profile.EngineKind`, `Store.CreateFor`, `Store.CreateEngine`, `Store.SetTailscaleCore`, `Store.SetExitAutoRoute`, `Store.SetDNSLabel` |

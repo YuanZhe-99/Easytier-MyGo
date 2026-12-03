@@ -5,7 +5,7 @@
 //	easytier-mygo-svc run --host user    the no-privileges daemon (started by the GUI)
 //	easytier-mygo-svc run --host helper  the privileged helper (started by the OS)
 //	easytier-mygo-svc helper install     install the privileged helper (root, via pkexec)
-//	easytier-mygo-svc helper uninstall [--purge]
+//	easytier-mygo-svc helper uninstall [--purge [--yes]]
 //	easytier-mygo-svc helper status      JSON status, no privileges needed
 //	easytier-mygo-svc helper approve-cert -file JOB.json | -job BASE64
 //	                                     approve a certificate's folder and command (administrator)
@@ -64,7 +64,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: easytier-mygo-svc run --host user|helper [flags] | helper install|uninstall [--purge]|status|approve-cert | dns-cleanup | version")
+	fmt.Fprintln(os.Stderr, "usage: easytier-mygo-svc run --host user|helper [flags] | helper install|uninstall [--purge [--yes]]|status|approve-cert | dns-cleanup | version")
 	os.Exit(2)
 }
 

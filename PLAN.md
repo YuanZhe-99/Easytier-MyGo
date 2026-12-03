@@ -169,10 +169,9 @@ From the Tailscale v1.104.7 source and release list:
 - [ ] M2.4 leftovers (TUN in the helper and identities moved both ways ran on WSL, 2026-12-03):
   TUN on Windows (a signed local 0.3.9 test build, not released, lets the maintainer's own
   helper update itself without a prompt; Tailscale's app must be quit for the test).
-  `helper uninstall --purge` removing identities with a warning (today it removes the whole
-  state directory, identities included, without one). Never run on the maintainer's own
-  Windows helper: it is in production; never uninstall it or clear its identities
-  (maintainer, 2026-12-03).
+  The `helper uninstall --purge` warning is built and unit-tested (2026-12-03), not run: never
+  on the maintainer's own Windows helper, which is in production; never uninstall it or clear
+  its identities (maintainer, 2026-12-03).
 - [ ] M2.5 leftover (auth key, Headscale and the GUI's sign-in ran on 2026-12-03, Headscale
   0.29.8 in a `wslc` container): a tailnet that requires device approval. Headscale has none (it
   always authorizes), so this needs a Tailscale test tailnet with Device approval turned on in
@@ -265,6 +264,6 @@ signed in on WSL), M2.6 (tailnet DNS), M2.7 (one exit node across engines), M2.8
 (per-engine core updates) and M2.10 (userspace acceptance with two tailnets on WSL and Windows)
 done; TUN in the helper ran on WSL. Left in Phase 2: TUN on Windows (M2.4; the maintainer's own
 helper and Tailscale's app run there), the smaller leftovers above, driving the GUI against a live
-daemon (M2.8), device approval (M2.5), `--purge` warning before removing identities (M2.4) and the
+daemon (M2.8), device approval (M2.5), and the
 `etm` naming decision. Phase 3 started (maintainer, 2026-12-03): M3.1 built and run against
 Let's Encrypt, M3.2 (GUI) built, Headscale run (M2.5); next M3.3.

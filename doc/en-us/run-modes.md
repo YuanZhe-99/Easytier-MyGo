@@ -70,6 +70,10 @@ Each Tailscale network runs a tailscaled of its own in whichever daemon holds it
   one identity never runs twice.
 - A run-mode change moves each Tailscale network with its identity: the source stops it and hands
   the identity over, the target writes and backs it up, then the source deletes its copy.
+- Removing the helper from the app moves its networks to the user daemon first, identities
+  included. `easytier-mygo-svc helper uninstall --purge` deletes the helper's state with its
+  identities: it first names the networks whose identity still holds a device (`tsstate.Held`) and
+  goes on only when `yes` is typed, or with `--yes` (without a terminal it refuses otherwise).
 
 ## Isolation from other EasyTier installations
 
