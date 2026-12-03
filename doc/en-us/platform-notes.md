@@ -72,7 +72,11 @@ Verified on the development machine (2026-10-16, EasyTier v2.6.4, isolated ports
   container (`wslc`, 2026-12-03, published on Windows loopback): two userspace networks signed
   in, one with an auth key (which found and fixed that a key alone never signed a new node in),
   one through the sign-in URL; both connected and saw each other, the account shows the control
-  server, and a Let's Encrypt certificate job was refused. Not run: TUN mode in the
+  server, and a Let's Encrypt certificate job was refused. The GUI (a development build beside
+  the maintainer's installed app, on the test daemon) created a third network, set the control
+  server in its settings, signed in through the browser and, after Sign out, with an auth key;
+  this found and fixed an empty sign-in title, a signed-in message without the account, and
+  key-expiry advice for a key that does not expire. Not run: TUN mode in the
   helper (this computer runs the maintainer's own 0.3.7 helper and Tailscale's app with its
   device, which a test build would replace or which refuses a second TUN). macOS has no tailscaled yet (PLAN.md D1).
 

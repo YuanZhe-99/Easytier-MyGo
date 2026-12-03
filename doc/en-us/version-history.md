@@ -109,6 +109,10 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   Fixed: an auth key alone never signed a new node in; the sign-in now asks tailscaled to log in
   after handing it the key, as `tailscale up` does ([tailscale-upstream.md](tailscale-upstream.md)).
   `tailscale accounts` no longer says HTTPS certificates are off on a custom control server.
+  Driven in the GUI too (create, control server, sign-in by browser and by auth key, sign-out);
+  fixed there: the sign-in title right after Add network, "Signed in" before the account is
+  known (now Finishing sign-in), key-expiry advice for a key that does not expire, and the
+  control-server field now says loopback is allowed without HTTPS.
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes; checked again 2026-12-03, unchanged).
 

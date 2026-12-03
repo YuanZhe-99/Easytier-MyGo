@@ -378,6 +378,12 @@ func TestViewsRender(t *testing.T) {
 			demoTailscale(a)
 			a.signDlg = &signIn{network: "n3", name: "Work tailnet", loaded: true, phase: signDone}
 		},
+		// Signed in before the status carries the account (seen with Headscale).
+		"signin-finishing": func(a *App) {
+			demoTailscale(a)
+			a.networks[2].Tailscale = &localapi.TailscaleAccount{State: "NoState"}
+			a.signDlg = &signIn{network: "n3", loaded: true, phase: signDone}
+		},
 		"create-ts": func(a *App) { a.createDlg = &createDialog{engine: 1, name: "Work tailnet", host: "laptop"} },
 		"edit-ts": func(a *App) {
 			demoTailscale(a)

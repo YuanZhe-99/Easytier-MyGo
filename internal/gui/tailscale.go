@@ -264,16 +264,24 @@ func (a *App) signInView(c *ui.Context) {
 	t, k := c.Theme(), tok(c)
 	acct := n.Tailscale
 	done := d.phase == signDone || d.phase == signBrowser && acct != nil && acct.State == "Running"
+	// tailscaled may report a sign-in before the status carries the
+	// account: until it does, the dialog says it is finishing.
+	finishing := done && (acct == nil || acct.LoginName == "")
 	approval := d.phase == signBrowser && (d.approval || acct != nil && acct.State == "NeedsMachineAuth")
-	a.dialog(c, "signin", L.SignInTitle(d.name), func() { a.update(func() { a.signDlg = nil }) }, func(r *rows) {
+	// A network just created may reach the list after the dialog opened.
+	name := d.name
+	if name == "" {
+		name = n.Name
+	}
+	a.dialog(c, "signin", L.SignInTitle(name), func() { a.update(func() { a.signDlg = nil }) }, func(r *rows) {
 		switch {
-		case done:
-			about := ""
-			if acct != nil {
-				about = L.SignInDoneAbout(acct.LoginName, acct.Tailnet)
-			}
+		case finishing:
 			r.list(c, "signin-done", func(r *rows) {
-				r.rowIn(c, "signin-done-row", iconCheck, L.SignInDone(), about, k.good, nil)
+				r.row(c, "signin-done-row", iconCheck, L.SignInFinishing(), "", func() { ui.Spinner(c) })
+			})
+		case done:
+			r.list(c, "signin-done", func(r *rows) {
+				r.rowIn(c, "signin-done-row", iconCheck, L.SignInDone(), L.SignInDoneAbout(acct.LoginName, acct.Tailnet), k.good, nil)
 			})
 		case d.phase == signBrowser:
 			r.list(c, "signin-wait", func(r *rows) {
@@ -447,11 +455,12 @@ func (a *App) tailscalePage(c *ui.Context) {
 					r.rowIn(c, "ts-ctl-"+n.ID, iconServer, L.FieldControlURL(), L.TSControlNote(acct.ControlHost), k.warn, nil)
 				}
 				if signedIn(acct) {
-					exp := L.TSKeyNoExpiry()
+					// The advice to turn key expiry off is only for a key that expires.
+					exp, advice := L.TSKeyNoExpiry(), ""
 					if acct.KeyExpiry != nil {
-						exp = L.TSKeyExpires(acct.KeyExpiry.Local().Format("2006-01-02"))
+						exp, advice = L.TSKeyExpires(acct.KeyExpiry.Local().Format("2006-01-02")), L.TSKeyExpiryAdvice()
 					}
-					r.row(c, "ts-key-"+n.ID, iconKey, exp, L.TSKeyExpiryAdvice(), nil)
+					r.row(c, "ts-key-"+n.ID, iconKey, exp, advice, nil)
 				}
 			}
 		})

@@ -7657,11 +7657,11 @@ func (msgs Messages) FieldControlURL() string {
 	return Catalog.Format(msgs.locale, "FieldControlURL", nil)
 }
 
-// FieldControlURLAbout says "Advanced: a control server of your own, such as Headscale. HTTPS only; takes effect at the next sign-in."
+// FieldControlURLAbout says "Advanced: a control server of your own, such as Headscale. HTTPS only, except on this computer (localhost); takes eff…"
 // in the language the app shows.
 func FieldControlURLAbout() string { return In(i18n.Locale()).FieldControlURLAbout() }
 
-// FieldControlURLAbout says "Advanced: a control server of your own, such as Headscale. HTTPS only; takes effect at the next sign-in."
+// FieldControlURLAbout says "Advanced: a control server of your own, such as Headscale. HTTPS only, except on this computer (localhost); takes eff…"
 // in the language of msgs.
 func (msgs Messages) FieldControlURLAbout() string {
 	return Catalog.Format(msgs.locale, "FieldControlURLAbout", nil)
@@ -7945,6 +7945,16 @@ func SignInControlWarn(host string) string { return In(i18n.Locale()).SignInCont
 // in the language of msgs.
 func (msgs Messages) SignInControlWarn(host string) string {
 	return Catalog.Format(msgs.locale, "SignInControlWarn", map[string]any{"host": host})
+}
+
+// SignInFinishing says "Finishing sign-in…"
+// in the language the app shows.
+func SignInFinishing() string { return In(i18n.Locale()).SignInFinishing() }
+
+// SignInFinishing says "Finishing sign-in…"
+// in the language of msgs.
+func (msgs Messages) SignInFinishing() string {
+	return Catalog.Format(msgs.locale, "SignInFinishing", nil)
 }
 
 // SignInDone says "Signed in"

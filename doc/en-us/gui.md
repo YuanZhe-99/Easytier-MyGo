@@ -108,7 +108,8 @@ screenshots (`SCREENSHOT_DIR`).
   connects the network when it is stopped, asks the daemon for a link for up to 45 seconds while
   Tailscale starts, opens the browser on it and then shows the link with Copy link and Open in
   browser until the tailnet accepts the device; an approval the tailnet asks for is said. Signed
-  in names the account and the tailnet. The link is never stored.
+  in names the account and the tailnet; until the status carries them it says Finishing sign-in.
+  The link is never stored.
 - **Sign out** asks first: the computer leaves the tailnet until it signs in again, and the
   identity's backups are deleted.
 - **Editing** a Tailscale network (`tsFormView`) shows its own form: Network (name, device name),
@@ -151,7 +152,8 @@ screenshots (`SCREENSHOT_DIR`).
   copies run on it and has no Use: it is never the selected core.
 - **Tailscale** (`tailscalePage`): Accounts — each Tailscale network with its account (login,
   tailnet, node name, or not signed in or not connected), Proxy only or Whole computer, and
-  Connect, Sign in or Sign out; its control server and its key's expiry as rows under it; Add
+  Connect, Sign in or Sign out; its control server and its key's expiry as rows under it (the
+  advice to turn key expiry off only for a key that expires); Add
   Tailscale network. Updates — the daily check for a newer Tailscale (only while a version is
   installed), the channel, Install updates automatically and the last automatic update, as on the
   EasyTier core page. Versions — what installing does, the versions installed (Tested, In use,

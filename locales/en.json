@@ -1349,7 +1349,7 @@
   "FieldAuthKey": "Auth key",
   "FieldAuthKeyAbout": "From the tailnet's admin console. Used once, never stored.",
   "FieldControlURL": "Control server",
-  "FieldControlURLAbout": "Advanced: a control server of your own, such as Headscale. HTTPS only; takes effect at the next sign-in.",
+  "FieldControlURLAbout": "Advanced: a control server of your own, such as Headscale. HTTPS only, except on this computer (localhost); takes effect at the next sign-in.",
   "FieldHTTPProxy": "HTTP proxy",
   "FieldSOCKS5": "SOCKS5 proxy",
   "FieldShieldsUp": "Block incoming connections",
@@ -1392,6 +1392,7 @@
       }
     }
   },
+  "SignInFinishing": "Finishing sign-in…",
   "SignInDone": "Signed in",
   "SignInDoneAbout": "Signed in as {login} to {tailnet}.",
   "@SignInDoneAbout": {

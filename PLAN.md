@@ -173,8 +173,10 @@ From the Tailscale v1.104.7 source and release list:
   state directory, identities included, without one). Never run on the maintainer's own
   Windows helper: it is in production; never uninstall it or clear its identities
   (maintainer, 2026-12-03).
-- [ ] M2.5 leftover (auth key and Headscale ran on 2026-12-03, Headscale 0.29.8 in a `wslc`
-  container): a tailnet that requires device approval; the GUI's sign-in against Headscale.
+- [ ] M2.5 leftover (auth key, Headscale and the GUI's sign-in ran on 2026-12-03, Headscale
+  0.29.8 in a `wslc` container): a tailnet that requires device approval. Headscale has none (it
+  always authorizes), so this needs a Tailscale test tailnet with Device approval turned on in
+  its admin console (the maintainer's setting) and a new test node.
 - [ ] M2.6 leftovers (the helper answering a TUN network's names and DNS-over-HTTPS through an
   exit node ran on WSL): system routing of tailnet suffixes (needs systemd-resolved or Windows),
   and `tailnet_upstream` (needs a tailnet with global DNS servers).
@@ -183,9 +185,9 @@ From the Tailscale v1.104.7 source and release list:
   engines.
 - [ ] M2.8 leftovers (every view renders in all languages and both themes in `TestViewsRender`,
   screenshots reviewed; the maintainer connected a Tailscale network in the 0.3.9 test build on
-  Windows): driving the running app against a live daemon — Add network with the
-  Tailscale download, sign-in by browser and by auth key, sign-out, the exit-node page choosing
-  and clearing.
+  Windows; on 2026-12-03 a development build drove Add network, the control server, sign-in by
+  browser and by auth key and sign-out against the test daemon): Add network with the Tailscale
+  download, the exit-node page choosing and clearing.
 - [ ] M2.9 leftovers (success and rollback ran on a scratch WSL daemon for both engines;
   EasyTier's unattended update ran in the WSL helper): Tailscale's inside the helper.
 - [ ] Open decision: new EasyTier networks get no device name of MyGo's, so the core picks
