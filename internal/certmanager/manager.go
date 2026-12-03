@@ -65,7 +65,11 @@ type Options struct {
 	// CheckInterval and WatchInterval: full checks (0: 6 h) and checks of
 	// network names only (0: 1 min).
 	CheckInterval, WatchInterval time.Duration
-	Logf                         func(string, ...any)
+	// Active reports whether automatic checks may run now: the daemon is
+	// in use (the app is attached, or Background service mode). Nil:
+	// always. Requests (Check, changes) are not held back.
+	Active func() bool
+	Logf   func(string, ...any)
 	// Now is the clock (tests); nil: time.Now.
 	Now func() time.Time
 }
@@ -310,26 +314,39 @@ func (m *Manager) RemoveJob(id string) error {
 
 // Run checks every job now, then every CheckInterval, and re-checks a job
 // as soon as its network's names change (polled every WatchInterval).
+// While Options.Active reports false nothing is checked automatically; a
+// check that came due meanwhile runs within WatchInterval of it turning
+// true.
 // Returns when ctx ends; a running hook is stopped with it.
 func (m *Manager) Run(ctx context.Context) {
-	m.CheckAll(ctx, false)
 	full := time.NewTicker(m.opts.CheckInterval)
 	defer full.Stop()
 	watch := time.NewTicker(m.opts.WatchInterval)
 	defer watch.Stop()
+	due := true
 	for {
+		if due && m.active() {
+			m.CheckAll(ctx, false)
+			due = false
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-full.C:
-			m.CheckAll(ctx, false)
+			due = true
 		case <-watch.C:
+			if !m.active() {
+				continue
+			}
 			for _, id := range m.namesChanged() {
 				_ = m.check(ctx, id, false, false)
 			}
 		}
 	}
 }
+
+// active reports whether automatic checks may run (Options.Active).
+func (m *Manager) active() bool { return m.opts.Active == nil || m.opts.Active() }
 
 // CheckAll checks every job (force: issue new certificates regardless).
 func (m *Manager) CheckAll(ctx context.Context, force bool) {

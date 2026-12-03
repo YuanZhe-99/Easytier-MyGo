@@ -185,6 +185,9 @@ screenshots (`SCREENSHOT_DIR`).
   Let's Encrypt. In the
   privileged helper a notice and the rows say that a folder of your choice and the command need
   administrator approval: Save then asks for it (the one prompt, `approve-cert`) and saves again.
+  In No privileges mode, while the helper holds an authority or certificates (`helperCerts`), the
+  page shows those read-only under a notice that they are not renewed in this mode and can be
+  changed in Run mode; Export and Copy command still work.
 - **DNS** (`dnsPage`, [dns.md](dns.md)): Names — the Network names switch (MyGo DNS on or off),
   a row saying what it does now (working, waiting for a network, off, needs the privileged helper
   in No privileges with a Run mode button, not supported on this computer or not working with the

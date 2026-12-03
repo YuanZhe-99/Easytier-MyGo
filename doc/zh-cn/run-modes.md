@@ -40,6 +40,7 @@ GUI 与助手保持一条长连接会话。会话关闭且当前为随界面方�
 - socket 为 0700 目录中的 `<state>/run/<id>/tailscaled.sock`；Windows 上是命名管道 `\\.\pipe\easytier-mygo-ts-<id>`（助手的位于 `ProtectedPrefix\Administrators\` 之下），dev 模式使其只属于 daemon 的账户；属于其他账户或其他账户也能提供服务的管道会被 daemon 拒绝。
 - 网络之前的 tailscaled 仍在其 socket 上应答时拒绝启动，因此同一身份绝不会同时运行两份。
 - 切换运行方式时，每个 Tailscale 网络连同身份一起迁移：源端停止它并交出身份，目标端写入并备份，然后源端删除自己的副本。即使目标端已有自己的网络（此时那里的 EasyTier 网络保持不变），也是如此，因此 Tailscale 网络绝不会留在被移除的助手中。
+- 在 Windows 上，tailscaled 按账户保存已登录的配置文件，并隐藏属于其他账户的配置文件。因此引擎每次启动前都把网络已登录的配置文件交给 daemon 运行所用的账户（`tsstate.Identity.Adopt`；助手是 LocalSystem），设为该账户的当前配置文件和 tailscaled 无人值守启动时使用的配置文件，并先备份状态（`before-adopt`）。这样在任一运行方式下回来的都是同一个节点；旧版本在错误账户下启动过的网络，会在下次启动时恢复。
 - 在应用中移除助手时，会先把它的网络连同身份迁移到用户 daemon。`easytier-mygo-svc helper uninstall --purge` 会删除助手的状态及其中的身份：它先列出身份仍对应某个设备的网络（`tsstate.Held`），只有输入 `yes` 或带 `--yes` 时才继续（没有终端时，不带 `--yes` 一律拒绝）。
 
 ## 与其他 EasyTier 安装隔离

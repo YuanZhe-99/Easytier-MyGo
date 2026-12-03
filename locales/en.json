@@ -1587,5 +1587,6 @@
       }
     }
   },
-  "RouteOverlapAbout": "Where two ranges overlap, this computer reaches only one of them, depending on the system's route order. Change one network's addresses or shared subnets if you need both."
+  "RouteOverlapAbout": "Where two ranges overlap, this computer reaches only one of them, depending on the system's route order. Change one network's addresses or shared subnets if you need both.",
+  "CertsHelperReadOnly": "These certificates belong to the privileged helper. In No privileges mode they are not renewed automatically and cannot be changed here. To renew or change them, choose Follow GUI or Background service in Run mode."
 }

@@ -28,7 +28,14 @@ func (d *Daemon) openCerts() {
 		Restricted: d.opts.Host == localapi.HostHelper,
 		Names:      d.certNames,
 		Fetch:      d.tailscaleCert,
-		Logf:       d.opts.Logf,
+		// Renewal runs while the daemon is in use, like networks: a helper
+		// left behind by No privileges mode renews nothing.
+		Active: func() bool {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			return d.allowsRunningLocked()
+		},
+		Logf: d.opts.Logf,
 	})
 	if err != nil {
 		d.opts.Logf("certificates: %v", err)

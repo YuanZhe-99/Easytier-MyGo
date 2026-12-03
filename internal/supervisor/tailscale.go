@@ -265,8 +265,33 @@ func (e *tailscale) Prepare(path string) error {
 	if restored != "" {
 		e.logf("network %s: Tailscale identity restored from backup %s", e.id, restored)
 	}
+	if owner, ok := identityOwner(); ok {
+		if changed, err := e.ident.Adopt(owner, e.now()); err != nil {
+			return err
+		} else if changed {
+			e.logf("network %s: Tailscale identity adopted for this account", e.id)
+		}
+	}
 	e.next = s
 	return nil
+}
+
+// identityOwner is the Windows account tailscaled sees this daemon as: its
+// SID, or "" for LocalSystem (the privileged helper).
+// Returns: ok false off Windows, where tailscaled keeps no per-account
+// profiles, and when the account cannot be read (nothing is changed).
+func identityOwner() (string, bool) {
+	if runtime.GOOS != "windows" {
+		return "", false
+	}
+	sid := localapi.CurrentSID()
+	switch sid {
+	case "":
+		return "", false
+	case "S-1-5-18":
+		return "", true
+	}
+	return sid, true
 }
 
 // Args are tailscaled's arguments: the network's own state, socket, port

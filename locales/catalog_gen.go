@@ -8482,3 +8482,13 @@ func RouteOverlapAbout() string { return In(i18n.Locale()).RouteOverlapAbout() }
 func (msgs Messages) RouteOverlapAbout() string {
 	return Catalog.Format(msgs.locale, "RouteOverlapAbout", nil)
 }
+
+// CertsHelperReadOnly says "These certificates belong to the privileged helper. In No privileges mode they are not renewed automatically and cann…"
+// in the language the app shows.
+func CertsHelperReadOnly() string { return In(i18n.Locale()).CertsHelperReadOnly() }
+
+// CertsHelperReadOnly says "These certificates belong to the privileged helper. In No privileges mode they are not renewed automatically and cann…"
+// in the language of msgs.
+func (msgs Messages) CertsHelperReadOnly() string {
+	return Catalog.Format(msgs.locale, "CertsHelperReadOnly", nil)
+}

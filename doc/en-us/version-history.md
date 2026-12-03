@@ -113,6 +113,16 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   fixed there: the sign-in title right after Add network, "Signed in" before the account is
   known (now Finishing sign-in), key-expiry advice for a key that does not expire, and the
   control-server field now says loopback is allowed without HTTPS.
+- Fixed on Windows: a Tailscale network moved between run modes came back signed out, because
+  tailscaled hides a profile another account owns. Each start now hands the signed-in profile to
+  the daemon's account, so the same node returns, and a network left signed out by 0.3.9 recovers
+  on its next start ([run-modes.md](run-modes.md)). Unit-tested on state files; not yet run
+  against an installed helper.
+- Certificates in No privileges mode: Settings › Certificates shows the helper's authority and
+  certificates read-only, saying they are not renewed in this mode; their authority can still be
+  exported. The helper now renews only while its daemon is in use, not while it merely keeps
+  running ([certificates.md](certificates.md)). Rendered by the view tests; renewal gating
+  unit-tested.
 - Underlay bypass across networks (M3.3): while an EasyTier exit node routes the computer, the
   other running networks' peers and direct connections keep the physical path, like the exit
   network's own ([configuration.md](configuration.md)). Unit-tested; not run (needs an EasyTier

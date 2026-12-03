@@ -36,6 +36,9 @@ type certsState struct {
 	// err is why the state could not be read (an older daemon, a broken
 	// certificate store).
 	err string
+	// helper marks the privileged helper's certificates, shown read-only
+	// in No privileges mode (they are not renewed there).
+	helper bool
 }
 
 // certJobDialog is Add or Edit certificate. job keeps the settings the
@@ -117,16 +120,23 @@ func (a *App) certsPage(c *ui.Context) {
 			})
 			return
 		}
-		if st.Restricted {
+		// The helper's certificates in No privileges mode: shown, never
+		// changed from here.
+		ro := cs.helper
+		switch {
+		case ro:
+			ui.Box(c).Height(14)
+			callout(c, "certs-helper", k.warn, iconInfo, L.CertsHelperReadOnly(), nil)
+		case st.Restricted:
 			ui.Box(c).Height(14)
 			callout(c, "certs-restricted", t.Accent, iconInfo, L.CertsRestricted(), nil)
 		}
-		a.caSection(c, r, st, busy)
+		a.caSection(c, r, st, busy || ro)
 		// Without an authority only Let's Encrypt, through a Tailscale
 		// network, can issue.
 		tailnet := slices.ContainsFunc(nets, letsEncryptNetwork)
 		r.section(c, "cert-jobs", L.SectionCerts(), func() {
-			if ui.Button(c.Key("cert-add"), L.ActionAddCert()).Disabled(busy || st.CA == nil && !tailnet).Clicked() {
+			if ui.Button(c.Key("cert-add"), L.ActionAddCert()).Disabled(busy || ro || st.CA == nil && !tailnet).Clicked() {
 				a.openCertJob(nil)
 			}
 		}, func(r *rows) {
@@ -141,7 +151,7 @@ func (a *App) certsPage(c *ui.Context) {
 				r.row(c, "cert-none", iconLock, L.CertNone(), about, nil)
 			}
 			for _, j := range st.Jobs {
-				a.certJobRow(c, r, j, nets, busy || st.CA == nil && j.Job.Issuer != certmanager.IssuerTailscale)
+				a.certJobRow(c, r, j, nets, ro, busy || ro || st.CA == nil && j.Job.Issuer != certmanager.IssuerTailscale)
 			}
 		})
 	})
@@ -208,10 +218,15 @@ func (a *App) caSection(c *ui.Context, r *rows, st *certmanager.Status, busy boo
 
 // certJobRow is one certificate: its name, its state in words, Renew now
 // and Edit, then its names, folder and a failed command's output.
-func (a *App) certJobRow(c *ui.Context, r *rows, j certmanager.JobStatus, nets []localapi.NetworkStatus, off bool) {
+// Inputs: helper marks the privileged helper's certificate shown in No
+// privileges mode, which is not renewed from here; off disables the buttons.
+func (a *App) certJobRow(c *ui.Context, r *rows, j certmanager.JobStatus, nets []localapi.NetworkStatus, helper, off bool) {
 	t, k := c.Theme(), tok(c)
 	id := j.Job.ID
 	about, col := certPhase(j, nets), ui.Color{}
+	if helper && j.Phase == certmanager.PhaseOK && j.Cert != nil {
+		about = L.CertCAValid(j.Cert.NotAfter.Local().Format("2006-01-02"))
+	}
 	if j.Phase == certmanager.PhaseFailed {
 		col = k.bad
 	}
@@ -314,12 +329,22 @@ func (a *App) loadCerts() {
 	a.mu.Lock()
 	a.busy["certs"] = true
 	a.certsView.loaded, a.certsView.loadedAt = true, time.Now()
+	useHelper := a.prefs.Mode == ModeUser && a.helperSt.Installed
 	a.mu.Unlock()
 	go func() {
+		if st := helperCerts(a.ctx, useHelper); st != nil {
+			a.update(func() {
+				delete(a.busy, "certs")
+				a.certsView.loadedAt = time.Now()
+				a.certsView.status, a.certsView.err, a.certsView.helper = st, "", true
+			})
+			return
+		}
 		resp, err := cl.Do(a.ctx, localapi.Request{Type: localapi.RequestCertStatus})
 		a.update(func() {
 			delete(a.busy, "certs")
 			a.certsView.loadedAt = time.Now()
+			a.certsView.helper = false
 			if err != nil {
 				a.certsView.status, a.certsView.err = nil, certsError(err)
 				return
@@ -327,6 +352,24 @@ func (a *App) loadCerts() {
 			a.certsView.status, a.certsView.err = resp.Cert, ""
 		})
 	}()
+}
+
+// helperCerts reads the privileged helper's certificates while the app
+// runs in No privileges mode: they stay in the helper, and the user
+// daemon's own store is empty unless certificates were made there.
+// Returns: nil when use is false, the helper does not answer, or it has
+// neither a certificate authority nor a certificate.
+func helperCerts(ctx context.Context, use bool) *certmanager.Status {
+	if !use {
+		return nil
+	}
+	hc := localapi.NewClient(localapi.SystemSocketPath)
+	hc.Timeout = 5 * time.Second
+	resp, err := hc.Do(ctx, localapi.Request{Type: localapi.RequestCertStatus})
+	if err != nil || resp.Cert == nil || resp.Cert.CA == nil && len(resp.Cert.Jobs) == 0 {
+		return nil
+	}
+	return resp.Cert
 }
 
 // certsError words a failed certificate request; a daemon from before
@@ -817,7 +860,8 @@ func (a *App) readPEMInto(d *caDialog, v *string, title string) {
 
 // exportCA saves the CA certificate, or with withKey (after a warning) the
 // certificate and its private key in one PEM file (mode 0600) that Import
-// accepts for both fields.
+// accepts for both fields. In No privileges mode the authority shown, and
+// exported, is the privileged helper's.
 func (a *App) exportCA(withKey bool) {
 	cl := a.client()
 	if cl == nil {
@@ -826,6 +870,10 @@ func (a *App) exportCA(withKey bool) {
 	}
 	a.mu.Lock()
 	w := a.window
+	if a.certsView.helper {
+		// The authority shown is the privileged helper's.
+		cl = localapi.NewClient(localapi.SystemSocketPath)
+	}
 	a.mu.Unlock()
 	go func() {
 		if withKey {

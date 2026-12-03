@@ -94,7 +94,11 @@ of a network reporting other names. Requests that change a job or the CA check a
 Otherwise nothing is written and the hook does not run (`none`). New files are written as
 temporary files in the target directory, synced, and renamed over the old ones only when all of
 them are complete, key last; a failed write leaves the old files. Renewal runs only while the
-daemon runs: in Follow GUI mode while the app is open, in Background service mode from boot.
+daemon is in use: in Follow GUI mode while the app is open, in Background service mode from boot.
+The privileged helper on Windows stays running after the app closes in Follow GUI mode, and the
+helper keeps running for a while in No privileges mode, so the manager checks only while its daemon
+would let networks run (`Options.Active`); a check that came due meanwhile runs once it is in use
+again.
 
 ## Let's Encrypt through Tailscale
 
@@ -165,6 +169,12 @@ fails with `needs-admin`.
   prints the `approve-cert` command, then `cert job-set -file` saves it.
 
 The user daemon (No privileges mode) needs no approval; its hooks run as the user.
+
+In No privileges mode the helper's certificates stay in the helper. While the helper is installed
+and holds an authority or a certificate, Settings › Certificates shows them instead of the user
+daemon's: the authority, its export and whether this computer trusts it, and each certificate's
+state. They are not renewed in this mode and cannot be changed from here; the page says so and
+points to Run mode. Exporting reads the helper's authority.
 
 ## Local API and CLI
 

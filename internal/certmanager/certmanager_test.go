@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -612,5 +613,40 @@ func TestJobValidation(t *testing.T) {
 		case c.bad != "" && (err == nil || !strings.Contains(err.Error(), c.bad)):
 			t.Errorf("%s: %v, want %q", c.name, err, c.bad)
 		}
+	}
+}
+
+// Automatic checks wait while the daemon is not in use (a helper left
+// behind by No privileges mode) and run soon after it is in use again;
+// a request still checks at once.
+func TestRunWaitsWhileInactive(t *testing.T) {
+	names := &fakeNames{names: map[string]NetworkNames{"net1": {DNS: []string{"laptop"}, IPs: []string{"10.144.144.5/24"}}}}
+	var on atomic.Bool
+	m, err := New(Options{Dir: t.TempDir(), Names: names.get, Logf: t.Logf,
+		CheckInterval: time.Hour, WatchInterval: 20 * time.Millisecond, Active: on.Load})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.GenerateCA(CAOptions{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SetJob(Job{Network: "net1"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { m.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	time.Sleep(150 * time.Millisecond)
+	if js := m.Status().Jobs[0]; js.Cert != nil {
+		t.Fatalf("issued while inactive: %s", js.Phase)
+	}
+	on.Store(true)
+	deadline := time.Now().Add(5 * time.Second)
+	for m.Status().Jobs[0].Cert == nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("not issued after turning active: %s", m.Status().Jobs[0].Phase)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

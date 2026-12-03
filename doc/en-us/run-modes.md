@@ -72,6 +72,12 @@ Each Tailscale network runs a tailscaled of its own in whichever daemon holds it
   the identity over, the target writes and backs it up, then the source deletes its copy. This
   holds even when the target already has networks of its own (EasyTier networks are then left
   as they are there), so a Tailscale network never stays behind in a helper that is removed.
+- On Windows tailscaled keeps a signed-in profile per account and hides one that another account
+  owns. Before every start the engine therefore hands the network's signed-in profile to the
+  account the daemon runs as (`tsstate.Identity.Adopt`; the helper is LocalSystem), makes it that
+  account's current profile and the one tailscaled starts unattended, and backs up the state
+  first (`before-adopt`). The same node then comes back in either run mode, and a network that an
+  earlier version started under the wrong account recovers on its next start.
 - Removing the helper from the app moves its networks to the user daemon first, identities
   included. `easytier-mygo-svc helper uninstall --purge` deletes the helper's state with its
   identities: it first names the networks whose identity still holds a device (`tsstate.Held`) and

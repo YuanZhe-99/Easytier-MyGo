@@ -123,6 +123,14 @@ Facts the engine relies on (1.104.7 source, unchanged in 1.106.3):
   instance runs with `ForceDaemon` on (no effect on other systems).
 - On Windows, Tailscale's system policies (`HKLM\SOFTWARE\Policies\Tailscale`) apply to every
   tailscaled on the computer, managed instances included.
+- On Windows each profile in the state's `_profiles` names its owner (`LocalUserID`: the account's
+  SID, empty for LocalSystem); the current profile is `_current/<SID>` for an account and
+  `_current-profile` for LocalSystem, and `server-mode-start-key` names the profile an unattended
+  start uses. When an account connects, profiles another account owns are hidden: tailscaled
+  switches to a new empty profile and drops `server-mode-start-key`. A state moved between the
+  user daemon and the helper therefore looks signed out until its owner is changed (seen moving
+  between run modes in 0.3.9, 2026-12-03); the engine changes it before each start
+  ([run-modes.md](run-modes.md)).
 
 ## Verified behavior
 

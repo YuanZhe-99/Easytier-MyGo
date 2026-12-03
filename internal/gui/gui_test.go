@@ -225,6 +225,10 @@ func TestViewsRender(t *testing.T) {
 		},
 		"create":         func(a *App) { a.createDlg = &createDialog{name: "Office"} },
 		"settings-certs": func(a *App) { a.settingsOpen, a.settingsAt = true, setCerts },
+		"certs-helper": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setCerts
+			a.certsView.helper = true
+		},
 		"settings-certs-empty": func(a *App) {
 			a.settingsOpen, a.settingsAt = true, setCerts
 			a.certsView.status = &certmanager.Status{Trust: certmanager.TrustStatus{Supported: true}}

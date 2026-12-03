@@ -169,6 +169,10 @@ From the Tailscale v1.104.7 source and release list:
 - [ ] M2.4 leftovers (TUN in the helper and identities moved both ways ran on WSL, 2026-12-03):
   TUN on Windows (a signed local 0.3.9 test build, not released, lets the maintainer's own
   helper update itself without a prompt; Tailscale's app must be quit for the test).
+  The maintainer's 0.3.9 run lost the sign-in when moving between run modes (tailscaled hides a
+  profile another Windows account owns); `tsstate.Identity.Adopt` fixes it, unit-tested: confirm
+  in the next test build that "Tailscale Network" comes back as the same node after reconnecting
+  in the helper, and after a move each way.
   The `helper uninstall --purge` warning is built and unit-tested (2026-12-03), not run: never
   on the maintainer's own Windows helper, which is in production; never uninstall it or clear
   its identities (maintainer, 2026-12-03).

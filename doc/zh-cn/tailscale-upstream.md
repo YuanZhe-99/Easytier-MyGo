@@ -73,6 +73,7 @@ Tailscale 引擎（`supervisor.NewTailscale`）以如下参数启动每个网络
 - 状态文件为空或缺失时，tailscaled 会作为新节点启动（`store.NewFileStore`）；不是 JSON 的文件会使其退出。daemon 会先从备份恢复这两种情况。
 - 在 Windows 上，没有 LocalAPI 客户端连接时，tailscaled 会切换到“后台配置文件”：没有无人值守模式（`ForceDaemon`）时它会断开连接，并丢弃尚未保存的配置文件的首选项。daemon 的每个请求各用一个连接，所以每个受管实例都打开 `ForceDaemon`（在其他系统上没有作用）。
 - 在 Windows 上，Tailscale 的系统策略（`HKLM\SOFTWARE\Policies\Tailscale`）作用于电脑上的每个 tailscaled，包括受管实例。
+- 在 Windows 上，状态中 `_profiles` 的每个配置文件都写明所有者（`LocalUserID`：账户的 SID，LocalSystem 为空）；账户的当前配置文件是 `_current/<SID>`，LocalSystem 的是 `_current-profile`，`server-mode-start-key` 指明无人值守启动使用的配置文件。某个账户连接时，属于其他账户的配置文件会被隐藏：tailscaled 切换到一个新的空配置文件并删除 `server-mode-start-key`。因此在用户 daemon 与助手之间迁移的状态看起来像已退出登录，直到改换所有者（0.3.9 中切换运行方式时观察到，2026-12-03）；引擎在每次启动前改换所有者（[run-modes.md](run-modes.md)）。
 
 ## 已验证的行为
 
