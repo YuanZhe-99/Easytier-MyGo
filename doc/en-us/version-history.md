@@ -60,6 +60,15 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   Settings › Tailscale (accounts with Sign in and Sign out, versions) and Settings › Exit node
   (the computer's one exit node across networks). Rendered in all four languages and both themes
   by the view tests; not yet driven against a live daemon.
+- Core updates per engine (PLAN.md D6): a channel (stable or pre-releases) and an unattended
+  install, off by default, for EasyTier and for Tailscale. On, the daemon installs the channel's
+  newest release once a day, confirms every network it restarts and rolls back when one fails
+  (Tailscale: every moved network, identity included, and the new version removed); a rolled-back
+  version is skipped until a newer one. Off, the GUI's daily check follows the channel and now
+  tells about a newer Tailscale too. Settings › EasyTier core and Settings › Tailscale show the
+  policy and the last automatic update; `cores.updates`, `easytier-mygo-ctl updates | auto-update`.
+  Verified with a scratch daemon on WSL (Tailscale 1.104.7 → 1.106.3, EasyTier v2.7.1 from the
+  pre-release channel); rollback by unit tests.
 - Tailscale follows its stable releases like MyGo and EasyTier: `tools/deps check` fails
   `-strict` on a newer one and `tools/deps update` pins it. Moved to 1.106.3 (tested: LocalAPI
   fixtures re-captured, adapter and install live tests on Linux and Windows, the signed-in test

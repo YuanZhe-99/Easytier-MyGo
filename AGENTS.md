@@ -136,8 +136,11 @@ Do not change these without the user explicitly deciding to:
   the next start after a crash and on uninstall. Names of networks that are not running are never
   answered; a name two nodes claim is never answered; private names are never forwarded. Turning
   EasyTier's `accept_dns` off is a projection of the started copy, never an edit of the document.
-- **Cores.** Never download automatically. `easytier-core` and `easytier-cli` always come from the
-  same release. Untested versions are labeled; a failed `--check-config` blocks activation.
+- **Cores.** Download only when the user asks, or when the user switched on that engine's
+  unattended install (off by default, per engine, with its own channel). An unattended install
+  verifies like a manual one, confirms every network it restarts and rolls back binary and
+  Tailscale identity when one fails. `easytier-core` and `easytier-cli` always come from the same
+  release. Untested versions are labeled; a failed `--check-config` blocks activation.
 - **`internal/localapi` is versioned.** Enums cross the socket as names; changing a field's meaning
   bumps `ProtocolVersion`.
 - **One instance per core.** Multi-instance output is reported (`ErrMultiInstance`), never

@@ -140,8 +140,11 @@ screenshots (`SCREENSHOT_DIR`).
   Switch, a loading indicator while switching ([run-modes.md](run-modes.md)), then "What is the
   difference between the modes?" with Watch tour ([First run](#first-run)); the privileged
   helper, installed with its version (Update helper when it is older, Remove helper) or not.
-- **EasyTier core:** a callout when the daily check found a newer stable release; the cores
-  installed (tested or untested, In use, Use, Remove); the daily check; the official releases
+- **EasyTier core:** a callout when the daily check found a newer release; the cores
+  installed (tested or untested, In use, Use, Remove); Updates — the daily check, the channel
+  (Stable | Pre-releases), Install updates automatically and the last automatic update (installed,
+  untested, rolled back with why, a failed download, a custom build kept, or checked with nothing
+  to install; `coreUpdateRows`, read every 10 seconds); the official releases
   with Show pre-releases and Check for releases, each with Download (size) or Installed; then
   EasyTier mini, optional (`miniReleases`): what it is, Check for releases, and its releases, all
   of them since mini marks most as pre-releases. An installed mini core shows In use when mini
@@ -149,7 +152,9 @@ screenshots (`SCREENSHOT_DIR`).
 - **Tailscale** (`tailscalePage`): Accounts — each Tailscale network with its account (login,
   tailnet, node name, or not signed in or not connected), Proxy only or Whole computer, and
   Connect, Sign in or Sign out; its control server and its key's expiry as rows under it; Add
-  Tailscale network. Versions — what installing does, the versions installed (Tested, In use,
+  Tailscale network. Updates — the daily check for a newer Tailscale (only while a version is
+  installed), the channel, Install updates automatically and the last automatic update, as on the
+  EasyTier core page. Versions — what installing does, the versions installed (Tested, In use,
   Remove) and the releases from pkgs.tailscale.com with Install, Show pre-releases and Check for
   releases.
 - **Exit node** (`exitPage`, [configuration.md](configuration.md)): This computer — None and

@@ -76,6 +76,9 @@ type tailscale struct {
 	prefsAt  time.Time
 	// backedKey is the node key of the newest identity backup.
 	backedKey string
+	// upgradeBackup is the backup taken before the last core change, what
+	// RollBack restores ("": none).
+	upgradeBackup string
 	// control is the control URL in tailscaled's preferences, as last read.
 	control string
 	// dnsCfg is the tailnet's DNS config, read every dnsRecheck while the
@@ -141,12 +144,41 @@ func (e *tailscale) SetBinaries(core, cli string) bool {
 		return false
 	}
 	if e.daemon != "" {
-		if _, err := e.ident.Backup("before-upgrade", e.now()); err != nil {
+		name, err := e.ident.Backup("before-upgrade", e.now())
+		if err != nil {
 			e.logf("network %s: identity backup before the core change: %v", e.id, err)
 		}
+		if name == "" && err == nil {
+			// Unchanged since the newest backup, which is then the one.
+			if names, _ := e.ident.Backups(); len(names) > 0 {
+				name = names[0]
+			}
+		}
+		e.upgradeBackup = name
 	}
 	e.daemon, e.cli = core, cli
 	return true
+}
+
+// RollBack goes back to an earlier Tailscale version after a failed
+// upgrade: the binaries, and the identity as backed up before the change
+// (PLAN.md D6).
+// Side effects: replaces the state file with that backup (the replaced one
+// is kept); takes no new backup.
+// Notes: the worker calls it with tailscaled stopped, which writes its
+// state on exit.
+func (e *tailscale) RollBack(core, cli string) error {
+	e.daemon, e.cli = core, cli
+	name := e.upgradeBackup
+	e.upgradeBackup = ""
+	if name == "" {
+		return nil
+	}
+	if err := e.ident.Restore(name, e.now()); err != nil {
+		return fmt.Errorf("restore identity backup %s: %w", name, err)
+	}
+	e.logf("network %s: Tailscale identity restored from backup %s after a failed upgrade", e.id, name)
+	return nil
 }
 
 // errNoTailscale refuses a start while no Tailscale core is installed.

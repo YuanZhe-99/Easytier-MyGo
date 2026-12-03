@@ -1,0 +1,117 @@
+package daemon
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+)
+
+// An unattended update installs only a newer release of the channel, never
+// a downgrade, and never the version it last rolled back until a newer
+// one appears.
+func TestPickUpdate(t *testing.T) {
+	cases := []struct {
+		name            string
+		candidates      []string
+		current, failed string
+		want            string
+	}{
+		{"newer stable", []string{"v2.7.1"}, "v2.6.4", "", "v2.7.1"},
+		{"same", []string{"v2.6.4"}, "v2.6.4", "", ""},
+		{"older is no downgrade", []string{"v2.6.3"}, "v2.6.4", "", ""},
+		{"newest of the channel", []string{"1.106.3", "1.107.40"}, "1.104.7", "", "1.107.40"},
+		{"newest first or not", []string{"1.107.40", "1.106.3"}, "1.104.7", "", "1.107.40"},
+		{"failed is skipped", []string{"v2.7.1"}, "v2.6.4", "v2.7.1", ""},
+		{"a newer one after a failure", []string{"v2.7.2"}, "v2.6.4", "v2.7.1", "v2.7.2"},
+		{"final after its pre-release", []string{"v2.7.0"}, "v2.7.0-rc.1", "", "v2.7.0"},
+		{"pre-release of a newer version", []string{"v2.8.0-rc.1"}, "v2.7.1", "", "v2.8.0-rc.1"},
+		{"no pre-release of the same version", []string{"v2.7.0-rc.1"}, "v2.7.0", "", ""},
+		{"numbers, not text", []string{"v2.10.0"}, "v2.9.9", "", "v2.10.0"},
+		{"nothing listed", nil, "v2.6.4", "", ""},
+	}
+	for _, tc := range cases {
+		got, ok := pickUpdate(tc.candidates, tc.current, tc.failed)
+		if got != tc.want || ok != (tc.want != "") {
+			t.Errorf("%s: pickUpdate = %q, %v; want %q", tc.name, got, ok, tc.want)
+		}
+	}
+}
+
+// A network counts as back up only on a core started after the update, in
+// a state where that core answers; a failure is reported at once, and a
+// network the user stopped meanwhile is not held against the update.
+func TestUpVerdict(t *testing.T) {
+	since := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	after, before := since.Add(5*time.Second), since.Add(-time.Hour)
+	cases := []struct {
+		name string
+		s    localapi.NetworkStatus
+		done bool
+		err  bool
+	}{
+		{"connected on the new core", localapi.NetworkStatus{Run: true, State: localapi.StateConnected, StartedAt: after}, true, false},
+		{"waiting for a sign-in", localapi.NetworkStatus{Run: true, State: localapi.StateConnecting, StartedAt: after}, true, false},
+		{"degraded from outside", localapi.NetworkStatus{Run: true, State: localapi.StateDegraded, StartedAt: after}, true, false},
+		{"still the old core", localapi.NetworkStatus{Run: true, State: localapi.StateConnected, StartedAt: before}, false, false},
+		{"starting", localapi.NetworkStatus{Run: true, State: localapi.StateStarting, StartedAt: after}, false, false},
+		{"failed", localapi.NetworkStatus{Run: true, State: localapi.StateFailed, StartedAt: after, Error: "check-config failed"}, false, true},
+		{"failed before restarting", localapi.NetworkStatus{Run: true, State: localapi.StateFailed, StartedAt: before}, false, true},
+		{"stopped by the user", localapi.NetworkStatus{Run: false, State: localapi.StateStopped}, true, false},
+	}
+	for _, tc := range cases {
+		done, err := upVerdict(tc.s, since)
+		if done != tc.done || (err != nil) != tc.err {
+			t.Errorf("%s: upVerdict = %v, %v; want %v, error %v", tc.name, done, err, tc.done, tc.err)
+		}
+	}
+}
+
+// A rollout stops at the first step that fails to apply or to confirm and
+// undoes that step and every earlier one, newest first; steps after it
+// never run.
+func TestRollout(t *testing.T) {
+	boom := errors.New("boom")
+	cases := []struct {
+		name        string
+		applyFail   int // step whose apply fails (-1: none)
+		confirmFail int // step whose confirm fails (-1: none)
+		wantLog     []string
+		wantErr     bool
+	}{
+		{"all confirmed", -1, -1, []string{"apply 0", "confirm 0", "apply 1", "confirm 1", "apply 2", "confirm 2"}, false},
+		{"second does not come up", -1, 1, []string{"apply 0", "confirm 0", "apply 1", "confirm 1", "undo 1", "undo 0"}, true},
+		{"first fails to apply", 0, -1, []string{"apply 0", "undo 0"}, true},
+		{"last fails to apply", 2, -1, []string{"apply 0", "confirm 0", "apply 1", "confirm 1", "apply 2", "undo 2", "undo 1", "undo 0"}, true},
+	}
+	for _, tc := range cases {
+		var log []string
+		var steps []step
+		for i := range 3 {
+			name := string(rune('0' + i))
+			steps = append(steps, step{
+				apply: func() error {
+					log = append(log, "apply "+name)
+					if i == tc.applyFail {
+						return boom
+					}
+					return nil
+				},
+				confirm: func() error {
+					log = append(log, "confirm "+name)
+					if i == tc.confirmFail {
+						return boom
+					}
+					return nil
+				},
+				undo: func() { log = append(log, "undo "+name) },
+			})
+		}
+		err := rollout(steps)
+		if (err != nil) != tc.wantErr || !slices.Equal(log, tc.wantLog) {
+			t.Errorf("%s: err %v, log %v; want %v", tc.name, err, log, tc.wantLog)
+		}
+	}
+}

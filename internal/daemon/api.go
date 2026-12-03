@@ -181,6 +181,8 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		return d.tailscaleLogin(ctx, req)
 	case localapi.RequestTSLogout:
 		return d.tailscaleLogout(ctx, req.Network)
+	case localapi.RequestCoreUpdates:
+		return localapi.Response{OK: true, Updates: d.coreUpdates()}
 	case localapi.RequestCores, localapi.RequestReleases, localapi.RequestCoreInstall, localapi.RequestCoreRemove:
 		if req.Engine == string(profiles.EngineTailscale) {
 			return d.handleTailscaleCores(ctx, req)
@@ -227,6 +229,16 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		}
 		if s.Core != old.Core {
 			d.switchCore(ctx)
+		}
+		var on []profiles.Engine // a policy switched on checks now, not tomorrow
+		if s.EasyTierUpdates.Auto && !old.EasyTierUpdates.Auto {
+			on = append(on, profiles.EngineEasyTier)
+		}
+		if s.TailscaleUpdates.Auto && !old.TailscaleUpdates.Auto {
+			on = append(on, profiles.EngineTailscale)
+		}
+		if len(on) > 0 {
+			d.kickUpdates(on...)
 		}
 		d.reconcile()
 		return localapi.Response{OK: true, Settings: &s}

@@ -2291,11 +2291,11 @@ func (msgs Messages) SettingsCheckUpdates() string {
 	return Catalog.Format(msgs.locale, "SettingsCheckUpdates", nil)
 }
 
-// SettingsCheckUpdatesHint says "Only reads the release list from GitHub; nothing is downloaded automatically."
+// SettingsCheckUpdatesHint says "Only reads the release list from GitHub and tells you about a newer release."
 // in the language the app shows.
 func SettingsCheckUpdatesHint() string { return In(i18n.Locale()).SettingsCheckUpdatesHint() }
 
-// SettingsCheckUpdatesHint says "Only reads the release list from GitHub; nothing is downloaded automatically."
+// SettingsCheckUpdatesHint says "Only reads the release list from GitHub and tells you about a newer release."
 // in the language of msgs.
 func (msgs Messages) SettingsCheckUpdatesHint() string {
 	return Catalog.Format(msgs.locale, "SettingsCheckUpdatesHint", nil)
@@ -8089,4 +8089,178 @@ func TSProxyOnlyAbout() string { return In(i18n.Locale()).TSProxyOnlyAbout() }
 // in the language of msgs.
 func (msgs Messages) TSProxyOnlyAbout() string {
 	return Catalog.Format(msgs.locale, "TSProxyOnlyAbout", nil)
+}
+
+// UpdateChannel says "Channel"
+// in the language the app shows.
+func UpdateChannel() string { return In(i18n.Locale()).UpdateChannel() }
+
+// UpdateChannel says "Channel"
+// in the language of msgs.
+func (msgs Messages) UpdateChannel() string {
+	return Catalog.Format(msgs.locale, "UpdateChannel", nil)
+}
+
+// UpdateChannelAbout says "Which releases the daily check and automatic updates follow."
+// in the language the app shows.
+func UpdateChannelAbout() string { return In(i18n.Locale()).UpdateChannelAbout() }
+
+// UpdateChannelAbout says "Which releases the daily check and automatic updates follow."
+// in the language of msgs.
+func (msgs Messages) UpdateChannelAbout() string {
+	return Catalog.Format(msgs.locale, "UpdateChannelAbout", nil)
+}
+
+// ChannelStable says "Stable"
+// in the language the app shows.
+func ChannelStable() string { return In(i18n.Locale()).ChannelStable() }
+
+// ChannelStable says "Stable"
+// in the language of msgs.
+func (msgs Messages) ChannelStable() string {
+	return Catalog.Format(msgs.locale, "ChannelStable", nil)
+}
+
+// ChannelPre says "Pre-releases"
+// in the language the app shows.
+func ChannelPre() string { return In(i18n.Locale()).ChannelPre() }
+
+// ChannelPre says "Pre-releases"
+// in the language of msgs.
+func (msgs Messages) ChannelPre() string {
+	return Catalog.Format(msgs.locale, "ChannelPre", nil)
+}
+
+// AutoInstallCore says "Install updates automatically"
+// in the language the app shows.
+func AutoInstallCore() string { return In(i18n.Locale()).AutoInstallCore() }
+
+// AutoInstallCore says "Install updates automatically"
+// in the language of msgs.
+func (msgs Messages) AutoInstallCore() string {
+	return Catalog.Format(msgs.locale, "AutoInstallCore", nil)
+}
+
+// AutoInstallCoreAbout says "Once a day: downloads and verifies the channel's newest release, restarts the networks on it, and goes back to the pr…"
+// in the language the app shows.
+func AutoInstallCoreAbout() string { return In(i18n.Locale()).AutoInstallCoreAbout() }
+
+// AutoInstallCoreAbout says "Once a day: downloads and verifies the channel's newest release, restarts the networks on it, and goes back to the pr…"
+// in the language of msgs.
+func (msgs Messages) AutoInstallCoreAbout() string {
+	return Catalog.Format(msgs.locale, "AutoInstallCoreAbout", nil)
+}
+
+// AutoInstallTSAbout says "Once a day: downloads and verifies the channel's newest release and moves the networks to it one at a time; if one do…"
+// in the language the app shows.
+func AutoInstallTSAbout() string { return In(i18n.Locale()).AutoInstallTSAbout() }
+
+// AutoInstallTSAbout says "Once a day: downloads and verifies the channel's newest release and moves the networks to it one at a time; if one do…"
+// in the language of msgs.
+func (msgs Messages) AutoInstallTSAbout() string {
+	return Catalog.Format(msgs.locale, "AutoInstallTSAbout", nil)
+}
+
+// UpdateLast says "Last automatic update"
+// in the language the app shows.
+func UpdateLast() string { return In(i18n.Locale()).UpdateLast() }
+
+// UpdateLast says "Last automatic update"
+// in the language of msgs.
+func (msgs Messages) UpdateLast() string {
+	return Catalog.Format(msgs.locale, "UpdateLast", nil)
+}
+
+// UpdateCheckedOn says "Checked on {date}; nothing to install."
+// in the language the app shows.
+func UpdateCheckedOn(date string) string { return In(i18n.Locale()).UpdateCheckedOn(date) }
+
+// UpdateCheckedOn says "Checked on {date}; nothing to install."
+// in the language of msgs.
+func (msgs Messages) UpdateCheckedOn(date string) string {
+	return Catalog.Format(msgs.locale, "UpdateCheckedOn", map[string]any{"date": date})
+}
+
+// UpdateInstalledOn says "{version} was installed automatically on {date}."
+// in the language the app shows.
+func UpdateInstalledOn(version string, date string) string {
+	return In(i18n.Locale()).UpdateInstalledOn(version, date)
+}
+
+// UpdateInstalledOn says "{version} was installed automatically on {date}."
+// in the language of msgs.
+func (msgs Messages) UpdateInstalledOn(version string, date string) string {
+	return Catalog.Format(msgs.locale, "UpdateInstalledOn", map[string]any{"version": version, "date": date})
+}
+
+// UpdateRolledBack says "{version} did not work on {date} and was rolled back. It is skipped until a newer release."
+// in the language the app shows.
+func UpdateRolledBack(version string, date string) string {
+	return In(i18n.Locale()).UpdateRolledBack(version, date)
+}
+
+// UpdateRolledBack says "{version} did not work on {date} and was rolled back. It is skipped until a newer release."
+// in the language of msgs.
+func (msgs Messages) UpdateRolledBack(version string, date string) string {
+	return Catalog.Format(msgs.locale, "UpdateRolledBack", map[string]any{"version": version, "date": date})
+}
+
+// UpdateDownloadFailed says "The download on {date} failed; it is tried again the next day."
+// in the language the app shows.
+func UpdateDownloadFailed(date string) string { return In(i18n.Locale()).UpdateDownloadFailed(date) }
+
+// UpdateDownloadFailed says "The download on {date} failed; it is tried again the next day."
+// in the language of msgs.
+func (msgs Messages) UpdateDownloadFailed(date string) string {
+	return Catalog.Format(msgs.locale, "UpdateDownloadFailed", map[string]any{"date": date})
+}
+
+// UpdateCustomCore says "A custom build is selected, so EasyTier is not updated automatically."
+// in the language the app shows.
+func UpdateCustomCore() string { return In(i18n.Locale()).UpdateCustomCore() }
+
+// UpdateCustomCore says "A custom build is selected, so EasyTier is not updated automatically."
+// in the language of msgs.
+func (msgs Messages) UpdateCustomCore() string {
+	return Catalog.Format(msgs.locale, "UpdateCustomCore", nil)
+}
+
+// SettingsCheckTSUpdates says "Check for new Tailscale releases daily"
+// in the language the app shows.
+func SettingsCheckTSUpdates() string { return In(i18n.Locale()).SettingsCheckTSUpdates() }
+
+// SettingsCheckTSUpdates says "Check for new Tailscale releases daily"
+// in the language of msgs.
+func (msgs Messages) SettingsCheckTSUpdates() string {
+	return Catalog.Format(msgs.locale, "SettingsCheckTSUpdates", nil)
+}
+
+// SettingsCheckTSUpdatesHint says "Only reads the release list from pkgs.tailscale.com and tells you about a newer version."
+// in the language the app shows.
+func SettingsCheckTSUpdatesHint() string { return In(i18n.Locale()).SettingsCheckTSUpdatesHint() }
+
+// SettingsCheckTSUpdatesHint says "Only reads the release list from pkgs.tailscale.com and tells you about a newer version."
+// in the language of msgs.
+func (msgs Messages) SettingsCheckTSUpdatesHint() string {
+	return Catalog.Format(msgs.locale, "SettingsCheckTSUpdatesHint", nil)
+}
+
+// NotifyTSUpdateTitle says "Tailscale update"
+// in the language the app shows.
+func NotifyTSUpdateTitle() string { return In(i18n.Locale()).NotifyTSUpdateTitle() }
+
+// NotifyTSUpdateTitle says "Tailscale update"
+// in the language of msgs.
+func (msgs Messages) NotifyTSUpdateTitle() string {
+	return Catalog.Format(msgs.locale, "NotifyTSUpdateTitle", nil)
+}
+
+// TSUpdateAvailable says "Tailscale {version} is available. Install it in Settings → Tailscale."
+// in the language the app shows.
+func TSUpdateAvailable(version string) string { return In(i18n.Locale()).TSUpdateAvailable(version) }
+
+// TSUpdateAvailable says "Tailscale {version} is available. Install it in Settings → Tailscale."
+// in the language of msgs.
+func (msgs Messages) TSUpdateAvailable(version string) string {
+	return Catalog.Format(msgs.locale, "TSUpdateAvailable", map[string]any{"version": version})
 }

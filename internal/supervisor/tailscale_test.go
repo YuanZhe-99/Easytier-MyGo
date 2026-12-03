@@ -342,6 +342,43 @@ func TestTailscaleBacksUpIdentity(t *testing.T) {
 	}
 }
 
+// A failed core update goes back to the identity as it was before the
+// change, even when it was already backed up (no new backup is written),
+// and the rollback itself writes no backup of the state it replaces.
+func TestTailscaleRollBackRestoresIdentity(t *testing.T) {
+	for _, backedUp := range []bool{false, true} {
+		f := &fakeTailscaled{status: running(true)}
+		e := newTestTailscale(t, f.serve(t))
+		_ = e.ident.Ensure()
+		before := `{"_machinekey":"YQ==","profile-1":"Yg=="}`
+		os.WriteFile(e.ident.StateFile(), []byte(before), 0o600)
+		if backedUp {
+			if _, err := e.ident.Backup("signed-in", time.Now().Add(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !e.SetBinaries("/new/tailscaled", "/new/tailscale") {
+			t.Fatal("the binaries did not change")
+		}
+		// The new version rewrites the state.
+		os.WriteFile(e.ident.StateFile(), []byte(`{"_machinekey":"YQ==","profile-1":"Yg==","new":"eA=="}`), 0o600)
+		n, _ := e.ident.Backups()
+		if err := e.RollBack("/old/tailscaled", "/old/tailscale"); err != nil {
+			t.Fatal(err)
+		}
+		if e.daemon != "/old/tailscaled" || e.cli != "/old/tailscale" {
+			t.Fatalf("binaries: %s %s", e.daemon, e.cli)
+		}
+		b, _ := os.ReadFile(e.ident.StateFile())
+		if string(b) != before {
+			t.Fatalf("backed up %v: identity %s", backedUp, b)
+		}
+		if m, _ := e.ident.Backups(); len(m) != len(n) {
+			t.Fatalf("a rollback wrote a backup: %v", m)
+		}
+	}
+}
+
 func TestTailscaleFacts(t *testing.T) {
 	f := &fakeTailscaled{status: running(true)}
 	e := newTestTailscale(t, f.serve(t))

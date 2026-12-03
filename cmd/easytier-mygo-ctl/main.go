@@ -11,6 +11,8 @@
 //	easytier-mygo-ctl background on|off      helper only
 //	easytier-mygo-ctl cores | releases [--pre] | install-core TAG | remove-core TAG | use-core TAG
 //	easytier-mygo-ctl mini-releases | install-mini TAG   EasyTier mini (optional)
+//	easytier-mygo-ctl updates                what unattended core updates last did
+//	easytier-mygo-ctl auto-update easytier|tailscale off|stable|pre   an engine's update policy
 //	easytier-mygo-ctl mini-copy ID           copy a network for EasyTier mini
 //	easytier-mygo-ctl exit-auto-route ID on|off
 //	easytier-mygo-ctl exit-test ID           test exit-node internet reachability
@@ -184,6 +186,52 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 	case "add-core":
 		need(args, 3)
 		_, err := do(localapi.Request{Type: localapi.RequestCoreAdd, Name: args[1], Text: args[2]})
+		return err
+	case "updates":
+		r, err := do(localapi.Request{Type: localapi.RequestCoreUpdates})
+		if err != nil {
+			return err
+		}
+		cur, err := do(localapi.Request{Type: localapi.RequestSettingsGet})
+		if err != nil {
+			return err
+		}
+		pols := map[string]localapi.CoreUpdatePolicy{"easytier": cur.Settings.EasyTierUpdates, "tailscale": cur.Settings.TailscaleUpdates}
+		for _, u := range r.Updates {
+			p, checked := pols[u.Engine], "never"
+			if !u.Checked.IsZero() {
+				checked = u.Checked.Local().Format("2006-01-02 15:04")
+			}
+			fmt.Printf("%-9s auto=%v pre=%v checked=%s installed=%s untested=%v failed=%s skipped=%s error=%q\n",
+				u.Engine, p.Auto, p.PreRelease, checked, u.Installed, u.Untested, u.Failed, u.Skipped, u.Error)
+		}
+	case "auto-update":
+		need(args, 3)
+		cur, err := do(localapi.Request{Type: localapi.RequestSettingsGet})
+		if err != nil {
+			return err
+		}
+		s := *cur.Settings
+		var pol *localapi.CoreUpdatePolicy
+		switch args[1] {
+		case "easytier":
+			pol = &s.EasyTierUpdates
+		case "tailscale":
+			pol = &s.TailscaleUpdates
+		default:
+			return fmt.Errorf("auto-update: easytier or tailscale")
+		}
+		switch args[2] {
+		case "off": // keeps the channel the GUI's check follows
+			pol.Auto = false
+		case "stable":
+			pol.Auto, pol.PreRelease = true, false
+		case "pre":
+			pol.Auto, pol.PreRelease = true, true
+		default:
+			return fmt.Errorf("auto-update: off, stable or pre")
+		}
+		_, err = do(localapi.Request{Type: localapi.RequestSettingsSet, Settings: &s})
 		return err
 	case "use-core":
 		need(args, 2)

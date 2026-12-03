@@ -79,7 +79,8 @@ const (
 	RequestReleases      RequestType = "cores.releases" // official releases (Pre: include pre-releases)
 	RequestCoreInstall   RequestType = "cores.install"  // download and verify Tag
 	RequestCoreRemove    RequestType = "cores.remove"
-	RequestCoreAdd       RequestType = "cores.add" // custom build: Name, Text = directory (user daemon only)
+	RequestCoreUpdates   RequestType = "cores.updates" // what each engine's unattended update last did (Response.Updates)
+	RequestCoreAdd       RequestType = "cores.add"     // custom build: Name, Text = directory (user daemon only)
 	RequestShutdown      RequestType = "shutdown"
 	RequestHelperUpdate  RequestType = "helper.update" // Text = app directory with a signed bundle
 
@@ -180,7 +181,9 @@ type Response struct {
 	Settings *Settings       `json:"settings,omitempty"`
 	Cores    []CoreInfo      `json:"cores,omitempty"`
 	Releases []ReleaseInfo   `json:"releases,omitempty"`
-	Push     *Push           `json:"push,omitempty"`
+	// Updates answers cores.updates.
+	Updates []CoreUpdateStatus `json:"updates,omitempty"`
+	Push    *Push              `json:"push,omitempty"`
 	// Created and Removed answer RequestMiniCopy: the new network and the
 	// settings left out of it (configdoc feature IDs).
 	Created string   `json:"created,omitempty"`
@@ -298,6 +301,45 @@ type Settings struct {
 	Background bool `json:"background"`
 	// Core selects the EasyTier core by tag ("" or "bundled": the bundled one).
 	Core string `json:"core,omitempty"`
+	// EasyTierUpdates and TailscaleUpdates are each engine's core update
+	// policy (PLAN.md D6); the zero value checks and notifies only.
+	EasyTierUpdates  CoreUpdatePolicy `json:"easytier_updates,omitzero"`
+	TailscaleUpdates CoreUpdatePolicy `json:"tailscale_updates,omitzero"`
+}
+
+// CoreUpdatePolicy is one engine's update channel and whether this
+// daemon installs its updates by itself.
+type CoreUpdatePolicy struct {
+	// PreRelease follows pre-releases too (EasyTier's pre-releases,
+	// Tailscale's unstable track); off is the stable channel.
+	PreRelease bool `json:"pre_release,omitempty"`
+	// Auto downloads, verifies and installs the channel's newest release
+	// once a day, confirms every network it restarts and rolls back when
+	// one fails. Off by default.
+	Auto bool `json:"auto,omitempty"`
+}
+
+// CoreUpdateStatus is what the unattended update of one engine last did
+// (cores.updates).
+type CoreUpdateStatus struct {
+	// Engine is "easytier" or "tailscale".
+	Engine string `json:"engine"`
+	// Checked is the last unattended check (zero: none yet).
+	Checked time.Time `json:"checked,omitzero"`
+	// Installed is the last version installed unattended, at InstalledAt;
+	// Untested marks one this build of the app was not tested with.
+	Installed   string    `json:"installed,omitempty"`
+	InstalledAt time.Time `json:"installed_at,omitzero"`
+	Untested    bool      `json:"untested,omitempty"`
+	// Failed is a version that was rolled back (it is not tried again
+	// until a newer one appears); Error says why, scrubbed. Error without
+	// Failed is a download or verification that failed (tried again the
+	// next day).
+	Failed string `json:"failed,omitempty"`
+	Error  string `json:"error,omitempty"`
+	// Skipped says why the last check installed nothing it could have
+	// ("custom-core": a custom EasyTier build is selected).
+	Skipped string `json:"skipped,omitempty"`
 }
 
 // State is the plain-language summary a client shows for a network.

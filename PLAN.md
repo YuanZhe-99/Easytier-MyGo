@@ -184,19 +184,19 @@ From the Tailscale v1.104.7 source and release list:
   screenshots reviewed): driving the running app against a live daemon — Add network with the
   Tailscale download, sign-in by browser and by auth key, sign-out, the exit-node page choosing
   and clearing.
-- [ ] M2.9 Per-engine update channel and unattended install (D6); AGENTS.md "Cores" rewritten.
+- [ ] M2.9 leftovers (built; unit tests cover the decision, confirmation and rollback order and
+  the identity restore; the success path ran on a scratch WSL daemon for both engines): a real
+  rollback after a network fails on a new core, and unattended updates in the helper.
 - [ ] M2.10 Acceptance on WSL Debian 13 and Windows with two tailnets and EasyTier at once
   (sign-in by the maintainer).
 
 ### Phase 2 requirements
 
 - [ ] A read-only view of a system Tailscale install (optional).
-- [ ] Core manager for Tailscale, what is left after M2.3/M2.4 (versions, tested labels,
-  verified downloads, pin and roll back, one shared binary with instances moved one at a time,
-  state backed up before a change, native updater off are done): stable channel by default,
-  pre-release opt-in; notify by default, unattended install only when switched on (decision 1,
-  which also gives EasyTier the same per-engine switch and channel); limits of downgrades
-  stated. Android updates come with the APK.
+- [ ] Core manager for Tailscale, what is left after M2.3, M2.4 and M2.9 (channels, notify by
+  default and unattended install per engine are done): the limits of downgrades stated in the
+  interface (an older tailscaled may not read a newer identity; a rollback restores the backup
+  taken before the change). Android updates come with the APK.
 - [ ] Sign-in: auth URL (copy, wait), open in browser (reopen while pending), auth key (never
   logged, persisted in plain text, or put into snapshots or errors); expiry, pending approval,
   failure, cancel, log out, re-authenticate, reconnect; optional custom control server
@@ -248,5 +248,6 @@ From the Tailscale v1.104.7 source and release list:
 
 v0.3.5–v0.3.7 are released. Phase 2: M2.0 (MyGo v0.11.1), M2.1 (engine model), M2.2 (LocalAPI
 client), M2.3 (Tailscale cores), M2.4 (Tailscale worker) and M2.5 (sign-in and accounts,
-signed in on WSL), M2.6 (tailnet DNS), M2.7 (one exit node across engines) and M2.8 (GUI) done,
-leftovers above; M2.9 (per-engine update channel) next.
+signed in on WSL), M2.6 (tailnet DNS), M2.7 (one exit node across engines), M2.8 (GUI) and M2.9
+(per-engine core updates) done, leftovers above; M2.10 (acceptance with two tailnets, needs the
+maintainer's sign-in) next.

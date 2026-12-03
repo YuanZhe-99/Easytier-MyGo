@@ -455,6 +455,17 @@ func (a *App) tailscalePage(c *ui.Context) {
 				}
 			}
 		})
+		r.section(c, "ts-updates", L.SectionUpdates(), nil, func(r *rows) {
+			check := a.prefsCopy().CheckTSUpdates
+			r.row(c, "ts-check-daily", iconRefresh, L.SettingsCheckTSUpdates(), L.SettingsCheckTSUpdatesHint(), func() {
+				if ui.Switch(c.Key("ts-check-daily-sw"), &check).Label(L.SettingsCheckTSUpdates()).Changed() {
+					p := a.prefsCopy()
+					p.CheckTSUpdates = check
+					a.setPrefs(p)
+				}
+			})
+			a.coreUpdateRows(c, r, engineTailscale, "Tailscale")
+		})
 		r.section(c, "ts-versions", L.SectionTSVersions(), func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				unstable := tv.unstable

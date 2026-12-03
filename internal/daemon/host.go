@@ -152,6 +152,8 @@ type Daemon struct {
 	dnsDocs dnsCache
 	// exit is the computer's exit node (exit.json).
 	exit exitState
+	// upd runs unattended core updates (PLAN.md D6).
+	upd coreUpdater
 }
 
 type workerEntry struct {
@@ -209,6 +211,7 @@ func Run(ctx context.Context, opts Options) error {
 	if _, err := fsutil.ReadJSON(d.settingsPath(), &d.settings); err != nil {
 		opts.Logf("settings: %v", err)
 	}
+	d.loadUpdates()
 
 	ln := opts.Listener
 	if ln == nil {
@@ -230,6 +233,8 @@ func Run(ctx context.Context, opts Options) error {
 		d.wg.Add(1)
 		go func() { defer d.wg.Done(); d.certs.Run(ctx) }()
 	}
+	d.wg.Add(1)
+	go func() { defer d.wg.Done(); d.runCoreUpdates(ctx) }()
 
 	if opts.Lifeline != nil {
 		go func() {

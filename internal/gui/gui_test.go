@@ -310,6 +310,21 @@ func TestViewsRender(t *testing.T) {
 				ActiveHostname: "nas",
 			}
 		},
+		"settings-core-auto": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setCore
+			a.settings.EasyTierUpdates = localapi.CoreUpdatePolicy{Auto: true}
+			now := time.Now()
+			a.updView = updatesState{loaded: true, loadedAt: now, list: []localapi.CoreUpdateStatus{
+				{Engine: "easytier", Checked: now, Failed: "v2.7.2", Error: "Home did not come up again within 2 minutes"}}}
+		},
+		"settings-tailscale-auto": func(a *App) {
+			demoTailscale(a)
+			a.settingsOpen, a.settingsAt = true, setTailscale
+			a.settings.TailscaleUpdates = localapi.CoreUpdatePolicy{Auto: true, PreRelease: true}
+			now := time.Now()
+			a.updView = updatesState{loaded: true, loadedAt: now, list: []localapi.CoreUpdateStatus{
+				{Engine: engineTailscale, Checked: now, Installed: "1.107.40", InstalledAt: now, Untested: true}}}
+		},
 		"ts-network": demoTailscale,
 		"ts-signin-needed": func(a *App) {
 			demoTailscale(a)

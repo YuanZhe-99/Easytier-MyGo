@@ -395,7 +395,7 @@
   "ReasonUnreachable": "EasyTier cannot be reached",
   "SettingsAdvancedHint": "The diagnostics file holds versions, states and recent activity; never configurations or secrets.",
   "SettingsCheckUpdates": "Check for new EasyTier releases daily",
-  "SettingsCheckUpdatesHint": "Only reads the release list from GitHub; nothing is downloaded automatically.",
+  "SettingsCheckUpdatesHint": "Only reads the release list from GitHub and tells you about a newer release.",
   "SettingsCloseButton": "Close button",
   "SettingsHideDock": "Hide the Dock icon when the window is closed",
   "SettingsHideDockHint": "Minimizing keeps the Dock icon.",
@@ -1429,5 +1429,63 @@
   "TSWholeComputer": "Whole computer",
   "TileTailnet": "Tailnet",
   "ToastSignedOut": "Signed out",
-  "TSProxyOnlyAbout": "Programs reach the tailnet through its proxies. No administrator rights needed."
+  "TSProxyOnlyAbout": "Programs reach the tailnet through its proxies. No administrator rights needed.",
+  "UpdateChannel": "Channel",
+  "UpdateChannelAbout": "Which releases the daily check and automatic updates follow.",
+  "ChannelStable": "Stable",
+  "ChannelPre": "Pre-releases",
+  "AutoInstallCore": "Install updates automatically",
+  "AutoInstallCoreAbout": "Once a day: downloads and verifies the channel's newest release, restarts the networks on it, and goes back to the previous version if one does not come up again.",
+  "AutoInstallTSAbout": "Once a day: downloads and verifies the channel's newest release and moves the networks to it one at a time; if one does not come up again, every network goes back to the previous version and identity.",
+  "UpdateLast": "Last automatic update",
+  "UpdateCheckedOn": "Checked on {date}; nothing to install.",
+  "@UpdateCheckedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "UpdateInstalledOn": "{version} was installed automatically on {date}.",
+  "@UpdateInstalledOn": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "UpdateRolledBack": "{version} did not work on {date} and was rolled back. It is skipped until a newer release.",
+  "@UpdateRolledBack": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "UpdateDownloadFailed": "The download on {date} failed; it is tried again the next day.",
+  "@UpdateDownloadFailed": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "UpdateCustomCore": "A custom build is selected, so EasyTier is not updated automatically.",
+  "SettingsCheckTSUpdates": "Check for new Tailscale releases daily",
+  "SettingsCheckTSUpdatesHint": "Only reads the release list from pkgs.tailscale.com and tells you about a newer version.",
+  "NotifyTSUpdateTitle": "Tailscale update",
+  "TSUpdateAvailable": "Tailscale {version} is available. Install it in Settings → Tailscale.",
+  "@TSUpdateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  }
 }

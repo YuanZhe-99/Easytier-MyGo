@@ -111,6 +111,42 @@ func TestBackupKeepsNewest(t *testing.T) {
 	}
 }
 
+// A rollback puts the chosen backup back and keeps the file it replaces;
+// it never restores something that is not an identity, nor a path outside
+// the backups.
+func TestRestore(t *testing.T) {
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	id := Identity{Root: t.TempDir()}
+	if err := id.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	write(t, id.StateFile(), keysA)
+	name, err := id.Backup("before-upgrade", now)
+	if err != nil || name == "" {
+		t.Fatalf("backup: %q, %v", name, err)
+	}
+	write(t, id.StateFile(), keysB)
+	if err := id.Restore(name, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, id.StateFile()) != keysA {
+		t.Fatal("the backup was not restored")
+	}
+	aside, _ := filepath.Glob(filepath.Join(id.Root, "replaced-*.state"))
+	if len(aside) != 1 || read(t, aside[0]) != keysB {
+		t.Fatalf("the replaced file must be kept: %v", aside)
+	}
+	write(t, filepath.Join(id.backupDir(), "bad.state"), "nope")
+	for _, bad := range []string{"", "bad.state", "../data/tailscaled.state", "missing.state"} {
+		if err := id.Restore(bad, now); err == nil {
+			t.Errorf("Restore(%q) succeeded", bad)
+		}
+	}
+	if read(t, id.StateFile()) != keysA {
+		t.Fatal("a refused restore changed the identity")
+	}
+}
+
 func TestExportImport(t *testing.T) {
 	now := time.Now()
 	src, dst := Identity{Root: t.TempDir()}, Identity{Root: filepath.Join(t.TempDir(), "id")}

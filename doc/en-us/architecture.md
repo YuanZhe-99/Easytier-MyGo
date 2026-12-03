@@ -63,7 +63,7 @@ pushed increments (at most every 500 ms), the curve lives in a fixed ring buffer
 
 The daemon runs the core selected in its settings: the bundled one (default), an official release
 it downloaded on request, or a custom build. `internal/cores` reads the release list from the
-GitHub API (cached with its ETag), downloads only on request, verifies the published SHA-256, and
+GitHub API (cached with its ETag), downloads on request or by an unattended update (below), verifies the published SHA-256, and
 unpacks UPX-packed executables with the bundled `upx`. Each core lives in `<state>/cores/<tag>/`
 with its matching CLI. Switching cores restarts running networks on the new core. Versions in
 `third_party/easytier.json` → `tested` are labeled tested. The privileged helper downloads official
@@ -93,6 +93,22 @@ first, and a version a network uses cannot be removed. EasyTier core switches ne
 Tailscale networks. The helper downloads and verifies Tailscale cores itself, as it does
 EasyTier's.
 
+Core updates (PLAN.md D6) have a policy per engine in the daemon's settings
+(`Settings.EasyTierUpdates`, `TailscaleUpdates`): a channel (stable, or pre-releases too: EasyTier's
+pre-releases, Tailscale's unstable track) and an unattended-install switch, off by default. Off,
+nothing is downloaded: the GUI's daily check reads the channel's releases and notifies once per
+version. On, the daemon (`Daemon.runCoreUpdates`) checks once a day, two minutes after it starts
+and at once when the switch is turned on, and installs the channel's newest release when it is
+newer than what runs (never a downgrade). EasyTier: it is installed and selected like a choice in
+Settings, and every EasyTier network that was up must come up again on it within two minutes;
+otherwise the previous core is selected again. A selected custom build is never replaced, and
+EasyTier mini is not updated this way. Tailscale (only while a version is installed): the
+unpinned networks move to it one at a time, each confirmed; when one fails, every moved network
+goes back to the previous version with the identity backed up before the change
+(`Worker.RollBackBinaries`, `tsstate.Identity.Restore`) and the new version is removed. A
+version that was rolled back is skipped until a newer one appears; a failed download is tried
+again the next day. What each engine last did is in `<state>/core-updates.json` (`cores.updates`).
+
 ## Local API
 
 - Transport: a Unix domain socket (named pipe on Windows planned); newline-delimited JSON with a
@@ -109,8 +125,9 @@ EasyTier's.
   (`Request.Login`, `Response.Login`), `tailscale.logout` and `NetworkStatus.Tailscale`,
   `PeerInfo.NodeName`, `NetworkDetail.Tailnet` and the DNS setting `tailnet_upstream`, the
   `exit.list` and `exit.set` requests (`Request.Exit`, `Response.Exit`), `PeerInfo.NodeID` and
-  `ExitOption` and `TailnetDNS.ExitDNS`; an older daemon answers a new request with "unknown
-  request").
+  `ExitOption` and `TailnetDNS.ExitDNS`, the update policies `Settings.EasyTierUpdates` and
+  `TailscaleUpdates` and the `cores.updates` request (`Response.Updates`); an older daemon answers
+  a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.
   Read-only and write tiers protect this application's control entry point.
 - The core's own `--rpc-portal` (TCP on loopback) is a separate entry point reachable by local

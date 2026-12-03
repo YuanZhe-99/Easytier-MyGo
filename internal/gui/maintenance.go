@@ -40,25 +40,35 @@ func tagParts(tag string) [3]int {
 	return out
 }
 
-// maybeCheckCores runs the daily check for a newer stable EasyTier and
-// tells the user once per release. It only reads release metadata; it
-// never downloads.
+// maybeCheckCores runs the daily check for a newer EasyTier and Tailscale
+// on each engine's channel and tells the user once per release. It only
+// reads release metadata; it never downloads. An engine whose updates the
+// daemon installs by itself is not announced (PLAN.md D6).
 func (a *App) maybeCheckCores(c *localapi.Client) {
 	a.mu.Lock()
-	p := a.prefs
+	p, s := a.prefs, a.settings
 	a.mu.Unlock()
-	if !p.CheckCoreUpdates || time.Since(p.LastCoreCheck) < coreCheckEvery {
+	if (!p.CheckCoreUpdates && !p.CheckTSUpdates) || time.Since(p.LastCoreCheck) < coreCheckEvery {
+		return
+	}
+	a.mu.Lock()
+	a.prefs.LastCoreCheck = time.Now()
+	a.mu.Unlock()
+	if p.CheckTSUpdates && !s.TailscaleUpdates.Auto {
+		go a.checkTailscale(c, s.TailscaleUpdates.PreRelease)
+	}
+	if !p.CheckCoreUpdates || s.EasyTierUpdates.Auto {
+		_ = savePrefs(a.prefsCopy())
 		return
 	}
 	go func() {
-		r, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestReleases})
+		r, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestReleases, Pre: s.EasyTierUpdates.PreRelease})
 		if err != nil || len(r.Releases) == 0 {
 			return
 		}
 		latest := r.Releases[0]
 		man, _ := third_party.EasyTier()
 		a.mu.Lock()
-		a.prefs.LastCoreCheck = time.Now()
 		announce := newerTag(latest.Tag, man.Bundled) && !latest.Installed && a.prefs.AnnouncedCore != latest.Tag
 		if announce {
 			a.prefs.AnnouncedCore = latest.Tag
@@ -72,6 +82,50 @@ func (a *App) maybeCheckCores(c *localapi.Client) {
 			a.update(func() {})
 		}
 	}()
+}
+
+// checkTailscale tells the user once about a Tailscale newer than every
+// installed version (nothing when none is installed: no network uses one).
+func (a *App) checkTailscale(c *localapi.Client, pre bool) {
+	ts := string(engineTailscale)
+	list, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestCores, Engine: ts})
+	if err != nil || len(list.Cores) == 0 {
+		return
+	}
+	newest := list.Cores[0].Tag
+	for _, core := range list.Cores {
+		if newerTag(core.Tag, newest) {
+			newest = core.Tag
+		}
+	}
+	r, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestReleases, Engine: ts, Pre: pre})
+	if err != nil {
+		return
+	}
+	latest := ""
+	for _, rel := range r.Releases {
+		if !rel.Installed && newerTag(rel.Tag, newest) && (latest == "" || newerTag(rel.Tag, latest)) {
+			latest = rel.Tag
+		}
+	}
+	a.mu.Lock()
+	announce := latest != "" && a.prefs.AnnouncedTS != latest
+	if announce {
+		a.prefs.AnnouncedTS = latest
+	}
+	prefs := a.prefs
+	a.mu.Unlock()
+	_ = savePrefs(prefs)
+	if announce {
+		a.notify("ts-update", L.NotifyTSUpdateTitle(), L.TSUpdateAvailable(latest))
+	}
+}
+
+// prefsCopy returns the preferences under the lock.
+func (a *App) prefsCopy() Prefs {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.prefs
 }
 
 // userStateDir is where the GUI and the user daemon keep logs and state.

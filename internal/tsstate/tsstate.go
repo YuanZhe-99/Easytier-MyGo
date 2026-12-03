@@ -12,6 +12,7 @@
 //	data/tailscaled.state   the identity (--state), 0600
 //	backups/<stamp>-<why>.state   copies, newest MaxBackups kept, 0600
 //	unreadable-<stamp>.state      a damaged file set aside, never deleted
+//	replaced-<stamp>.state        a file a rollback replaced, never deleted
 //
 // The state holds private keys: it is never logged, sent in diagnostics or
 // put into API snapshots. Export exists only to move the identity between
@@ -164,6 +165,37 @@ func (i Identity) Backup(why string, now time.Time) (string, error) {
 		_ = os.Remove(filepath.Join(i.backupDir(), old))
 	}
 	return name, nil
+}
+
+// Restore puts a backup back as the identity: what a failed core upgrade
+// rolls back to (PLAN.md D6).
+// Inputs: name is a backup from Backups.
+// Side effects: sets the current file aside as replaced-<stamp>.state
+// (never deleted, like a damaged one) and writes the backup in its place.
+// Notes: refuses a backup that does not read as a state file.
+func (i Identity) Restore(name string, now time.Time) error {
+	if name == "" || name != filepath.Base(name) {
+		return ErrInvalid
+	}
+	b, err := os.ReadFile(filepath.Join(i.backupDir(), name))
+	if err != nil {
+		return err
+	}
+	if !Valid(b) {
+		return ErrInvalid
+	}
+	cur, err := os.ReadFile(i.StateFile())
+	switch {
+	case err == nil && bytes.Equal(cur, b):
+		return nil
+	case err == nil:
+		if err := os.Rename(i.StateFile(), filepath.Join(i.Root, "replaced-"+stamp(now)+".state")); err != nil {
+			return err
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	}
+	return fsutil.WriteFileAtomic(i.StateFile(), b, 0o600)
 }
 
 // Backups lists the backups, newest first.

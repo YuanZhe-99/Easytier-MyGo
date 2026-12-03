@@ -1,0 +1,499 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
+	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
+)
+
+// Unattended core updates (PLAN.md D6). Each engine has a policy in the
+// settings: its channel and whether this daemon installs updates by
+// itself. Off (the default) it never downloads anything; the GUI's daily
+// check only tells the user. On, once a day it takes the channel's newest
+// release, verifies and installs it like a manual install, moves the
+// networks to it, confirms every network that was up comes up again, and
+// rolls everything back when one does not.
+const (
+	// updateFirst is how long after the daemon starts the first check
+	// waits; updateTick how often it looks whether one is due;
+	// updateEvery how often an engine is checked.
+	updateFirst = 2 * time.Minute
+	updateTick  = time.Hour
+	updateEvery = 24 * time.Hour
+	// updateConfirm is how long a restarted network has to come up again.
+	updateConfirm = 2 * time.Minute
+	// updatePoll is how often its state is read meanwhile.
+	updatePoll = 2 * time.Second
+)
+
+// updateState is what unattended updates last did, per engine
+// (<state>/core-updates.json).
+type updateState struct {
+	EasyTier  localapi.CoreUpdateStatus `json:"easytier"`
+	Tailscale localapi.CoreUpdateStatus `json:"tailscale"`
+}
+
+// coreUpdater serializes unattended updates and holds their state.
+type coreUpdater struct {
+	run   sync.Mutex // one update at a time
+	mu    sync.Mutex
+	state updateState
+	// kick asks the loop to look at once (a policy was switched on).
+	kick chan struct{}
+}
+
+// updatesPath is where unattended updates keep their state.
+func (d *Daemon) updatesPath() string { return filepath.Join(d.opts.StateDir, "core-updates.json") }
+
+// loadUpdates reads the state of unattended updates.
+func (d *Daemon) loadUpdates() {
+	d.upd.kick = make(chan struct{}, 1)
+	if _, err := fsutil.ReadJSON(d.updatesPath(), &d.upd.state); err != nil {
+		d.opts.Logf("core updates: %v", err)
+	}
+	d.upd.state.EasyTier.Engine = string(profiles.EngineEasyTier)
+	d.upd.state.Tailscale.Engine = string(profiles.EngineTailscale)
+}
+
+// coreUpdates answers cores.updates.
+func (d *Daemon) coreUpdates() []localapi.CoreUpdateStatus {
+	d.upd.mu.Lock()
+	defer d.upd.mu.Unlock()
+	return []localapi.CoreUpdateStatus{d.upd.state.EasyTier, d.upd.state.Tailscale}
+}
+
+// record changes one engine's update state and saves it.
+func (d *Daemon) record(engine profiles.Engine, change func(*localapi.CoreUpdateStatus)) {
+	d.upd.mu.Lock()
+	s := &d.upd.state.EasyTier
+	if engine == profiles.EngineTailscale {
+		s = &d.upd.state.Tailscale
+	}
+	change(s)
+	st := d.upd.state
+	d.upd.mu.Unlock()
+	if err := fsutil.WriteJSON(d.updatesPath(), st); err != nil {
+		d.opts.Logf("core updates: %v", err)
+	}
+}
+
+// kickUpdates asks the update loop to check the engines whose policy was
+// just switched on, now rather than a day after their last check.
+func (d *Daemon) kickUpdates(engines ...profiles.Engine) {
+	for _, e := range engines {
+		d.record(e, func(s *localapi.CoreUpdateStatus) { s.Checked = time.Time{} })
+	}
+	select {
+	case d.upd.kick <- struct{}{}:
+	default:
+	}
+}
+
+// runCoreUpdates is the unattended-update loop: it looks every hour (and
+// when a policy is switched on) whether an engine's daily check is due.
+func (d *Daemon) runCoreUpdates(ctx context.Context) {
+	t := time.NewTimer(updateFirst)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-d.upd.kick:
+		}
+		d.updatesDue(ctx, time.Now())
+		t.Reset(updateTick)
+	}
+}
+
+// updatesDue runs each engine's check whose policy installs updates and
+// whose last check is a day old.
+func (d *Daemon) updatesDue(ctx context.Context, now time.Time) {
+	if d.opts.Cores == nil {
+		return
+	}
+	d.mu.Lock()
+	s := d.settings
+	d.mu.Unlock()
+	d.upd.mu.Lock()
+	st := d.upd.state
+	d.upd.mu.Unlock()
+	if s.EasyTierUpdates.Auto && now.Sub(st.EasyTier.Checked) >= updateEvery {
+		d.updateEasyTier(ctx, s.EasyTierUpdates)
+	}
+	if s.TailscaleUpdates.Auto && now.Sub(st.Tailscale.Checked) >= updateEvery {
+		d.updateTailscale(ctx, s.TailscaleUpdates)
+	}
+}
+
+// updateEasyTier installs the channel's newest EasyTier when it is newer
+// than the selected core, selects it and confirms the networks that were
+// up; on a failure it selects the previous core again.
+// Notes: a custom build stays selected (the user chose it); EasyTier mini
+// is not updated here.
+func (d *Daemon) updateEasyTier(ctx context.Context, pol localapi.CoreUpdatePolicy) {
+	d.upd.run.Lock()
+	defer d.upd.run.Unlock()
+	m := d.opts.Cores
+	man, _ := third_party.EasyTier()
+	current := man.Bundled
+	if c, ok := d.selectedCore(); ok {
+		if c.Source == cores.SourceCustom {
+			d.record(profiles.EngineEasyTier, func(s *localapi.CoreUpdateStatus) { s.Checked, s.Skipped = time.Now(), "custom-core" })
+			return
+		}
+		current = c.Release()
+	}
+	rels, err := m.ReleasesOf(ctx, cores.KindFull, pol.PreRelease)
+	if err != nil {
+		d.opts.Logf("core updates: EasyTier releases: %v", err)
+		return // tried again at the next tick
+	}
+	d.upd.mu.Lock()
+	failed := d.upd.state.EasyTier.Failed
+	d.upd.mu.Unlock()
+	var tags []string
+	for _, r := range rels {
+		tags = append(tags, r.Tag)
+	}
+	tag, ok := pickUpdate(tags, current, failed)
+	if !ok {
+		d.record(profiles.EngineEasyTier, func(s *localapi.CoreUpdateStatus) { s.Checked, s.Skipped = time.Now(), "" })
+		return
+	}
+	r := rels[slices.Index(tags, tag)]
+	if _, installed := m.Find(r.Tag); !installed {
+		if _, err := m.Install(ctx, r); err != nil {
+			d.opts.Logf("core updates: install EasyTier %s: %v", r.Tag, err)
+			// Not marked as failed: a download can fail for a while.
+			d.record(profiles.EngineEasyTier, func(s *localapi.CoreUpdateStatus) {
+				s.Checked, s.Skipped, s.Error = time.Now(), "", err.Error()
+			})
+			return
+		}
+	}
+	d.mu.Lock()
+	old := d.settings.Core
+	d.mu.Unlock()
+	ids := d.upNetworks(func(e *workerEntry) bool { return !e.mini && e.engine != profiles.EngineTailscale })
+	var since time.Time
+	err = rollout([]step{{
+		apply: func() error {
+			since = time.Now().Add(-time.Second)
+			return d.selectCore(ctx, r.Tag)
+		},
+		confirm: func() error { return d.confirmUp(ctx, ids, since) },
+		undo: func() {
+			if err := d.selectCore(ctx, old); err != nil {
+				d.opts.Logf("core updates: roll back to EasyTier %q: %v", old, err)
+			}
+		},
+	}})
+	d.finish(profiles.EngineEasyTier, r.Tag, slices.Contains(man.Tested, r.Tag), err)
+}
+
+// updateTailscale installs the channel's newest Tailscale when it is newer
+// than the newest installed version, then moves the networks that are not
+// pinned to it one at a time, confirming each that was up; on a failure it
+// moves every one back (identity included) and removes the new version.
+// Notes: with no Tailscale version installed nothing uses one, and nothing
+// is installed.
+func (d *Daemon) updateTailscale(ctx context.Context, pol localapi.CoreUpdatePolicy) {
+	d.upd.run.Lock()
+	defer d.upd.run.Unlock()
+	m := d.opts.Cores
+	all := m.TailscaleCores()
+	if len(all) == 0 {
+		d.record(profiles.EngineTailscale, func(s *localapi.CoreUpdateStatus) { s.Checked, s.Skipped = time.Now(), "" })
+		return
+	}
+	prev := all[0]
+	tracks := []string{cores.TrackStable}
+	if pol.PreRelease {
+		tracks = append(tracks, cores.TrackUnstable)
+	}
+	var versions []string
+	var rels []cores.TailscaleRelease
+	for _, tr := range tracks {
+		r, err := m.TailscaleLatest(ctx, tr)
+		if err != nil {
+			d.opts.Logf("core updates: Tailscale %s: %v", tr, err)
+			return
+		}
+		versions, rels = append(versions, r.Version), append(rels, r)
+	}
+	d.upd.mu.Lock()
+	failed := d.upd.state.Tailscale.Failed
+	d.upd.mu.Unlock()
+	v, ok := pickUpdate(versions, prev.Version, failed)
+	if !ok {
+		d.record(profiles.EngineTailscale, func(s *localapi.CoreUpdateStatus) { s.Checked, s.Skipped = time.Now(), "" })
+		return
+	}
+	next, err := m.InstallTailscale(ctx, rels[slices.Index(versions, v)])
+	if err != nil {
+		d.opts.Logf("core updates: install Tailscale %s: %v", v, err)
+		d.record(profiles.EngineTailscale, func(s *localapi.CoreUpdateStatus) {
+			s.Checked, s.Skipped, s.Error = time.Now(), "", err.Error()
+		})
+		return
+	}
+	newDaemon, newCLI := next.Binaries()
+	oldDaemon, oldCLI := prev.Binaries()
+	up := d.upNetworks(func(e *workerEntry) bool { return e.engine == profiles.EngineTailscale })
+	var steps []step
+	for _, p := range d.store.List() {
+		if p.EngineKind() != profiles.EngineTailscale || p.TailscaleCore != "" {
+			continue
+		}
+		d.mu.Lock()
+		e := d.workers[p.ID]
+		d.mu.Unlock()
+		if e == nil {
+			continue
+		}
+		id, w := p.ID, e.w
+		var since time.Time
+		steps = append(steps, step{
+			apply: func() error {
+				since = time.Now().Add(-time.Second)
+				return w.SetBinaries(ctx, newDaemon, newCLI)
+			},
+			confirm: func() error {
+				if !slices.Contains(up, id) {
+					return nil
+				}
+				return d.confirmUp(ctx, []string{id}, since)
+			},
+			undo: func() {
+				if err := w.RollBackBinaries(ctx, oldDaemon, oldCLI); err != nil {
+					d.opts.Logf("core updates: roll back network %s to Tailscale %s: %v", id, prev.Version, err)
+				}
+			},
+		})
+	}
+	err = rollout(steps)
+	if err != nil {
+		// Every network runs the previous version again: the new one
+		// goes, so that "the newest installed" names the previous one.
+		if rerr := m.RemoveTailscale(v); rerr != nil {
+			d.opts.Logf("core updates: remove Tailscale %s: %v", v, rerr)
+		}
+	}
+	d.notify()
+	d.finish(profiles.EngineTailscale, v, next.Tested, err)
+}
+
+// finish records the outcome of an unattended install.
+func (d *Daemon) finish(engine profiles.Engine, version string, tested bool, err error) {
+	now := time.Now()
+	if err != nil {
+		d.opts.Logf("core updates: %s %s rolled back: %v", engine, version, err)
+		d.record(engine, func(s *localapi.CoreUpdateStatus) {
+			s.Checked, s.Skipped, s.Failed, s.Error = now, "", version, supervisor.ScrubDetail(err.Error())
+		})
+		return
+	}
+	d.opts.Logf("core updates: %s %s installed", engine, version)
+	d.record(engine, func(s *localapi.CoreUpdateStatus) {
+		s.Checked, s.Skipped, s.Failed, s.Error = now, "", "", ""
+		s.Installed, s.InstalledAt, s.Untested = version, now, !tested
+	})
+}
+
+// selectCore makes tag the selected EasyTier core, saved like a choice in
+// Settings, and moves the networks to it.
+func (d *Daemon) selectCore(ctx context.Context, tag string) error {
+	d.mu.Lock()
+	d.settings.Core = tag
+	s := d.settings
+	d.mu.Unlock()
+	if err := fsutil.WriteJSON(d.settingsPath(), s); err != nil {
+		return err
+	}
+	d.switchCore(ctx)
+	return nil
+}
+
+// upNetworks lists the networks of a kind that are up now: what an update
+// must bring up again. A network that is starting, failing or stopped is
+// not held against the update.
+func (d *Daemon) upNetworks(kind func(*workerEntry) bool) []string {
+	d.mu.Lock()
+	ws := map[string]*supervisor.Worker{}
+	for id, e := range d.workers {
+		if kind(e) {
+			ws[id] = e.w
+		}
+	}
+	d.mu.Unlock()
+	var out []string
+	for id, w := range ws { // a worker's status is read outside d.mu
+		if isUp(w.Status()) {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// isUp reports a running network whose core answers: connected, connecting
+// (a tailnet waiting for a sign-in included) or degraded by outside causes.
+func isUp(s localapi.NetworkStatus) bool {
+	switch s.State {
+	case localapi.StateConnected, localapi.StateConnecting, localapi.StateDegraded:
+		return s.Run
+	}
+	return false
+}
+
+// confirmUp waits until every network in ids came up again after since.
+// Returns: an error naming the first one that failed or did not come up
+// within updateConfirm.
+func (d *Daemon) confirmUp(ctx context.Context, ids []string, since time.Time) error {
+	deadline := time.Now().Add(updateConfirm)
+	pending := slices.Clone(ids)
+	for len(pending) > 0 {
+		for i := 0; i < len(pending); i++ {
+			d.mu.Lock()
+			e := d.workers[pending[i]]
+			d.mu.Unlock()
+			if e == nil {
+				pending = slices.Delete(pending, i, i+1)
+				i--
+				continue
+			}
+			done, err := upVerdict(e.w.Status(), since)
+			if err != nil {
+				return fmt.Errorf("%s: %w", d.networkName(pending[i]), err)
+			}
+			if done {
+				pending = slices.Delete(pending, i, i+1)
+				i--
+			}
+		}
+		if len(pending) == 0 {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%s did not come up again within %d minutes", d.networkName(pending[0]), int(updateConfirm/time.Minute))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(updatePoll):
+		}
+	}
+	return nil
+}
+
+// networkName is a network's name for a message (its ID never reaches
+// the interface).
+func (d *Daemon) networkName(id string) string {
+	if p, err := d.store.Get(id); err == nil && p.Name != "" {
+		return p.Name
+	}
+	return "a network"
+}
+
+// upVerdict reads one network's state after an update restarted it.
+// Returns: done when it is up on a core started after since (or the user
+// stopped it meanwhile); an error when it failed.
+func upVerdict(s localapi.NetworkStatus, since time.Time) (done bool, err error) {
+	switch {
+	case !s.Run:
+		return true, nil
+	case s.State == localapi.StateFailed:
+		if s.Error != "" {
+			return false, errors.New(s.Error)
+		}
+		return false, fmt.Errorf("it failed (%s)", s.Reason)
+	case s.StartedAt.Before(since):
+		return false, nil
+	}
+	return isUp(s), nil
+}
+
+// step is one change of an update: apply it, confirm it worked, undo it.
+type step struct {
+	apply, confirm func() error
+	undo           func()
+}
+
+// rollout applies the steps in order, confirming each; when one fails it
+// undoes that one and every earlier one, the newest first.
+// Returns: the first failure.
+func rollout(steps []step) error {
+	for i, s := range steps {
+		err := s.apply()
+		if err == nil && s.confirm != nil {
+			err = s.confirm()
+		}
+		if err != nil {
+			for j := i; j >= 0; j-- {
+				steps[j].undo()
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// pickUpdate chooses the version to install from a channel's newest
+// releases: the newest of them when it is newer than current and is not
+// the one that failed last (a failed version is skipped until a newer one
+// appears).
+// Returns: false when there is nothing to install.
+func pickUpdate(candidates []string, current, failed string) (string, bool) {
+	best := ""
+	for _, v := range candidates {
+		if best == "" || newerVersion(v, best) {
+			best = v
+		}
+	}
+	if best == "" || best == failed || !newerVersion(best, current) {
+		return "", false
+	}
+	return best, true
+}
+
+// newerVersion reports whether version a ("v2.7.1", "1.106.3") is newer
+// than b; a final release is newer than its own pre-release ("v2.7.0" >
+// "v2.7.0-rc.1").
+func newerVersion(a, b string) bool {
+	na, sa := versionNumbers(a)
+	nb, sb := versionNumbers(b)
+	for i := range na {
+		if na[i] != nb[i] {
+			return na[i] > nb[i]
+		}
+	}
+	return sa == "" && sb != ""
+}
+
+// versionNumbers splits "v2.7.0-rc.1" into its numbers and its suffix.
+func versionNumbers(v string) ([3]int, string) {
+	v = strings.TrimPrefix(v, "v")
+	suffix := ""
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		v, suffix = v[:i], v[i:]
+	}
+	var out [3]int
+	for i, s := range strings.SplitN(v, ".", 3) {
+		out[i], _ = strconv.Atoi(s)
+	}
+	return out, suffix
+}

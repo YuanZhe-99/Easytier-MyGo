@@ -307,10 +307,13 @@ func settingsHits() []settingsHit {
 		{setRunMode, L.SectionHelper(), join(L.ActionUpdateHelper(), L.ActionUninstallHelper())},
 		{setCore, L.SectionInstalled(), join(L.SettingsCores(), L.CoreBundled(), L.ActionUseCore())},
 		{setCore, L.SettingsCheckUpdates(), L.SettingsCheckUpdatesHint()},
+		{setCore, L.AutoInstallCore(), join(L.AutoInstallCoreAbout(), L.UpdateChannel(), L.ChannelPre(), "EasyTier")},
 		{setCore, L.CoresAvailable(), join(L.ActionCheckReleases(), L.CoresShowPre())},
 		{setCore, L.CoreMini(), join(L.CoresMiniTitle(), L.CoresMiniAbout())},
 		{setTailscale, L.SectionTSAccounts(), join(L.SettingsTailscaleAbout(), L.ActionSignIn(), L.ActionSignOut(), L.ActionAddTailscale(), "Tailscale tailnet")},
 		{setTailscale, L.SectionTSVersions(), join(L.TSVersionsAbout(), L.ActionCheckReleases(), "Tailscale")},
+		{setTailscale, L.SettingsCheckTSUpdates(), L.SettingsCheckTSUpdatesHint()},
+		{setTailscale, L.UpdateChannel(), join(L.AutoInstallCore(), L.AutoInstallTSAbout(), L.ChannelPre(), "Tailscale")},
 		{setExit, L.SectionExitChoice(), join(L.SettingsExitAbout(), L.ExitNone(), L.ExitAllowLAN(), "exit node VPN")},
 		{setCerts, L.SectionCertAuthority(), join(L.SettingsCertsAbout(), L.CertExportTitle(), L.ActionImportCA(), L.CertNotTrusted())},
 		{setCerts, L.SectionCerts(), join(L.ActionAddCert(), L.ActionRenewCert(), L.FieldCertHook(), "HTTPS MagicDNS")},
@@ -638,6 +641,7 @@ func (a *App) corePage(c *ui.Context) {
 					a.setPrefs(p)
 				}
 			})
+			a.coreUpdateRows(c, r, "easytier", "EasyTier")
 		})
 		r.section(c, "releases", L.CoresAvailable(), func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

@@ -44,6 +44,11 @@ type Prefs struct {
 	// at most one check a day, one notification per release.
 	LastCoreCheck time.Time `json:"last_core_check,omitzero"`
 	AnnouncedCore string    `json:"announced_core,omitempty"`
+	// CheckTSUpdates checks for a newer Tailscale once a day while a
+	// version is installed; AnnouncedTS keeps it to one notification a
+	// version.
+	CheckTSUpdates bool   `json:"check_ts_updates"`
+	AnnouncedTS    string `json:"announced_ts,omitempty"`
 	// CheckAppUpdates checks GitHub for a newer signed app once a day;
 	// LastAppCheck and AnnouncedApp keep it to one notification a version.
 	CheckAppUpdates bool      `json:"check_app_updates"`
@@ -64,7 +69,7 @@ type Prefs struct {
 }
 
 func defaultPrefs() Prefs {
-	return Prefs{Theme: "system", HideDock: true, StartHidden: true, Notify: true, CheckCoreUpdates: true, CheckAppUpdates: true, AutoInstallHour: 3}
+	return Prefs{Theme: "system", HideDock: true, StartHidden: true, Notify: true, CheckCoreUpdates: true, CheckTSUpdates: true, CheckAppUpdates: true, AutoInstallHour: 3}
 }
 
 // prefsPath is $XDG_CONFIG_HOME/easytier-mygo/gui.json.

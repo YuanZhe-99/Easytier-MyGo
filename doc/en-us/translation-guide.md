@@ -99,6 +99,9 @@ and Latin words only where it helps readability.
 | device approval (tailnet) | 批准（设备） |
 | key expiry | 密钥过期 |
 | offer as exit node | 作为出口节点提供 |
+| update channel | 更新渠道 |
+| unattended install (of a core update) | 无人值守安装（自动安装更新） |
+| roll back (an update) | 回退 |
 
 ## 6. Review checklist
 

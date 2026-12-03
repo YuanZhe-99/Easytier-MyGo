@@ -83,6 +83,8 @@ type App struct {
 	tsView   tsState
 	exitView exitState
 	signDlg  *signIn
+	// updView is what the daemon's unattended core updates last did.
+	updView updatesState
 	// summaries are the disconnected networks' configuration summaries,
 	// read once per saved revision (stoppedView).
 	summaries map[string]netSummary

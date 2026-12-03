@@ -130,7 +130,7 @@ type candidate struct {
 }
 
 type command struct {
-	kind      string // "connect", "disconnect", "apply", "retry", "binaries", "exit-auto-route", "restart"
+	kind      string // "connect", "disconnect", "apply", "retry", "binaries", "rollback", "exit-auto-route", "restart"
 	rev       revision
 	prev      revision
 	core      string
@@ -305,6 +305,14 @@ func (w *Worker) SetBinaries(ctx context.Context, core, cli string) error {
 	return w.send(ctx, command{kind: "binaries", core: core, cli: cli})
 }
 
+// RollBackBinaries returns to earlier executables after a failed core
+// update: like SetBinaries, but an engine that keeps state across versions
+// (Tailscale's identity) restores what it backed up before the change,
+// with the core stopped.
+func (w *Worker) RollBackBinaries(ctx context.Context, core, cli string) error {
+	return w.send(ctx, command{kind: "rollback", core: core, cli: cli})
+}
+
 // Restart restarts a running network with its current revision, so that
 // Config.Project is applied again (no-op when stopped).
 func (w *Worker) Restart(ctx context.Context) error {
@@ -408,12 +416,20 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 			return err
 		}
 		return w.start(cmd.rev, cmd.prev)
-	case "binaries":
-		if !w.eng.SetBinaries(cmd.core, cmd.cli) {
-			return nil
+	case "binaries", "rollback":
+		rb, rollsBack := w.eng.(interface{ RollBack(core, cli string) error })
+		if cmd.kind == "binaries" || !rollsBack {
+			if !w.eng.SetBinaries(cmd.core, cmd.cli) && cmd.kind == "binaries" {
+				return nil
+			}
 		}
 		alive, _ := w.proc.Alive()
 		_ = w.proc.Stop(10 * time.Second)
+		if cmd.kind == "rollback" && rollsBack {
+			if err := rb.RollBack(cmd.core, cmd.cli); err != nil {
+				w.cfg.Logf("network %s: %v", w.cfg.ID, err)
+			}
+		}
 		w.proc = newEngineProcess(w.eng, w.cfg.Dir)
 		if w.run && alive && w.current.Path != "" {
 			if err := w.eng.Preflight(ctx, w.current.Path); err != nil {
