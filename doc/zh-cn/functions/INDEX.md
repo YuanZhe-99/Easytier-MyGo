@@ -11,7 +11,7 @@
 | `internal/health` | 健康引擎 | `Engine.Observe`, `Policy`, `DefaultPolicy` |
 | `internal/configdoc` | 原文配置文档 | `Store`, `Extract`, `Changes`, `ApplyValues`, `NewUUID`, `MagicDNSZone`, `ParseExitNodes`, `StripForMini`, `VersionConflicts`, `SetVpnPortal` |
 | `internal/coreadapter` | `easytier-cli` 封装 | `CLI`, `KindOf`, `ErrorKind` |
-| `internal/tailscaleadapter` | tailscaled LocalAPI 客户端 | `Client`, `Client.Status`, `Client.EditPrefs`, `Client.Start`, `Client.WatchIPNBus`, `Client.DNSConfig`, `KindOf`, `Redact`, `dialPipe`, `pipeExclusiveToMe`, `Client.SignIn`, `SignInOptions` |
+| `internal/tailscaleadapter` | tailscaled LocalAPI 客户端 | `Client`, `Client.Status`, `Client.CertPair`, `Client.EditPrefs`, `Client.Start`, `Client.WatchIPNBus`, `Client.DNSConfig`, `KindOf`, `Redact`, `dialPipe`, `pipeExclusiveToMe`, `Client.SignIn`, `SignInOptions` |
 | `internal/tsdoc` | Tailscale 网络文档 | `Parse`, `Settings`, `Prefs`, `Holds`, `Template`, `SameControl`, `ControlHost`, `SetHostname` |
 | `internal/tsstate` | Tailscale 设备身份 | `Identity`, `Identity.Check`, `Identity.Backup`, `Identity.Export`, `Identity.Import`, `Identity.ClearBackups`, `Identity.Restore`, `Valid` |
 | `internal/telemetry` | 由计数器计算速率、曲线环形缓冲 | `Tracker.Observe`, `Ring` |
@@ -24,7 +24,7 @@
 | `internal/helper` | 特权助手安装与自更新 | `Install`, `Uninstall`, `Inspect`, `SelfUpdate`, `installBundle`, `replaceSigned`（macOS） |
 | `internal/bundlesig` | 用于助手自更新的签名应用包 | `Sign`, `Read`, `Bundle` |
 | `internal/cores` | EasyTier 与 Tailscale 内核管理 | `Manager.ReleasesOf`, `Manager.Install`, `Manager.NewestMini`, `Core.Binaries`, `Binaries`, `Manager.TailscaleLatest`, `Manager.TailscaleReleaseOf`, `Manager.InstallTailscale`, `VerifyTailscalePackage`, `Manager.TailscaleCores`, `TailscaleCore` |
-| `internal/certmanager` | 私有 CA 与 TLS 证书 | `Manager`, `Manager.Check`, `GenerateCA`, `ParseCA`, `Issue`, `Decide`, `WriteOutputs`, `RunHook`, `Trust`, `InstallTrust`, `Job`, `Approve`, `NeedsApproval` |
+| `internal/certmanager` | 私有 CA、通过 Tailscale 获取 Let's Encrypt 证书、TLS 证书 | `Manager`, `Manager.Check`, `GenerateCA`, `ParseCA`, `Issue`, `Decide`, `WriteOutputs`, `RunHook`, `Trust`, `InstallTrust`, `Job`, `Issuer`, `FetchFunc`, `Approve`, `NeedsApproval` |
 | `internal/fsutil` | 原子写入 | `WriteFileAtomic`, `WriteJSON` |
 | `internal/sdnotify` | systemd 通知、socket 激活 | `FromEnv`, `Listeners` |
 | `internal/version` | 产品版本 | `Version` |

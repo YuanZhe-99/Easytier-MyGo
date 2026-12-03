@@ -549,6 +549,7 @@ func (e *tailscale) account(st *ts.Status) *localapi.TailscaleAccount {
 			a.LoginName, a.DisplayName = u.LoginName, u.DisplayName
 		}
 		a.NodeName = strings.TrimSuffix(self.DNSName, ".")
+		a.CertDomain = certDomain(a.NodeName, st.CertDomains)
 		a.KeyExpiry = self.KeyExpiry
 		a.Expired = self.Expired || self.KeyExpiry != nil && self.KeyExpiry.Before(e.now())
 	}
@@ -785,4 +786,20 @@ func probeFlags(ctx context.Context, bin string) (daemonFlags, error) {
 	}
 	flagCache.Store(key, f)
 	return f, nil
+}
+
+// certDomain is the node's own name when the tailnet offers HTTPS
+// certificates for it (it is among the status's CertDomains, compared
+// without trailing dots); "" otherwise.
+func certDomain(node string, certDomains []string) string {
+	node = strings.TrimSuffix(node, ".")
+	if node == "" {
+		return ""
+	}
+	for _, d := range certDomains {
+		if strings.EqualFold(strings.TrimSuffix(d, "."), node) {
+			return node
+		}
+	}
+	return ""
 }

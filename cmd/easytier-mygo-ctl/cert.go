@@ -26,10 +26,13 @@ const certUsage = `usage: easytier-mygo-ctl cert COMMAND
   ca-export [-key KEY.pem] CA.crt         write the CA certificate (and, with -key, its private key)
   job-set [-file JOB.json | flags]        add or change a job, then check it
       -id ID -name NAME -network NETWORK-ID -dns a.et.net,*.et.net -ip 10.0.0.1
+      -issuer tailscale   Let's Encrypt through a Tailscale network (its own ts.net name only;
+                          the name is published in Certificate Transparency logs)
       -out DIR -cert-file NAME -fullchain-file NAME -key-file NAME -cert-mode 0644 -key-mode 0600
       -days 90 -renew-before 30 -key-type ecdsa-p256 -hook 'COMMAND' -shell sh|cmd|powershell -hook-timeout 30
   job-remove ID                           forget a job (its files stay)
   renew [-force] [ID]                     check now; -force issues new certificates
+                                          (Let's Encrypt: rewrites the current one and runs the command)
   trust status|install|uninstall [-file CA.crt]
                                           the system trust store, with this process's rights`
 
@@ -120,6 +123,9 @@ func runCert(ctx context.Context, c *localapi.Client, args []string) error {
 		if job.ID == "" {
 			// An approval is bound to the ID, so the retry must use the same.
 			job.ID = certmanager.NewJobID()
+		}
+		if job.Issuer == certmanager.IssuerTailscale {
+			fmt.Fprintln(os.Stderr, ctNotice)
 		}
 		r, err := do(localapi.RequestCertJobSet, localapi.CertRequest{Job: &job})
 		if localapi.CodeOf(err) == localapi.CodeNeedsAdmin && certmanager.NeedsApproval(job) {
@@ -223,6 +229,7 @@ func jobFromFlags(fs *flag.FlagSet, args []string) (certmanager.Job, error) {
 	fs.StringVar(&j.ID, "id", "", "job ID (generated when empty; an existing ID is replaced)")
 	fs.StringVar(&j.Name, "name", "", "display name")
 	fs.StringVar(&j.Network, "network", "", "network ID whose MagicDNS name, hostname and virtual IP are included")
+	issuer := fs.String("issuer", "", "who signs it: empty for this computer's authority, tailscale for Let's Encrypt through a Tailscale network")
 	dns := fs.String("dns", "", "extra DNS names, comma-separated (wildcards allowed)")
 	ips := fs.String("ip", "", "extra IP addresses, comma-separated")
 	fs.StringVar(&j.OutDir, "out", "", "output directory (absolute; default: the daemon's state directory)")
@@ -256,6 +263,7 @@ func jobFromFlags(fs *flag.FlagSet, args []string) (certmanager.Job, error) {
 		return fromFile, nil
 	}
 	j.DNSNames, j.IPs, j.KeyType = splitList(*dns), splitList(*ips), certmanager.KeyType(*keyType)
+	j.Issuer = certmanager.Issuer(*issuer)
 	if j.OutDir != "" {
 		abs, err := filepath.Abs(j.OutDir)
 		if err != nil {
@@ -415,6 +423,9 @@ func printCertStatus(s *certmanager.Status) {
 			name += " (" + j.Job.Name + ")"
 		}
 		fmt.Printf("job %s: %s\n", name, j.Phase)
+		if j.Job.Issuer == certmanager.IssuerTailscale {
+			fmt.Println("  issued by Let's Encrypt through Tailscale")
+		}
 		if j.Job.Network != "" {
 			fmt.Printf("  network %s\n", j.Job.Network)
 		}
@@ -426,6 +437,9 @@ func printCertStatus(s *certmanager.Status) {
 		fmt.Printf("  files: %s\n", strings.Join(nonEmpty(j.Files.Cert, j.Files.Fullchain, j.Files.Key), ", "))
 		if !j.LastIssued.IsZero() {
 			fmt.Printf("  last issued %s (%s)\n", j.LastIssued.Local().Format(time.DateTime), j.LastReason)
+		}
+		if j.Failures > 0 && !j.RetryAt.IsZero() {
+			fmt.Printf("  %d failed attempts; next automatic try after %s (`cert renew %s` tries now)\n", j.Failures, j.RetryAt.Local().Format(time.DateTime), j.Job.ID)
 		}
 		if j.Phase == certmanager.PhaseWaiting {
 			fmt.Println("  waiting for the network to connect so its name and address are known (or run `cert renew -force` to issue without them)")
@@ -458,3 +472,8 @@ func nonEmpty(s ...string) []string {
 	}
 	return out
 }
+
+// ctNotice warns before a Let's Encrypt certificate is ordered: its name
+// becomes public.
+const ctNotice = "Note: Let's Encrypt publishes every certificate it issues in the public Certificate Transparency logs,\n" +
+	"so this node's name (<host>.<tailnet>.ts.net) becomes visible to anyone. Nothing else about the network is published."

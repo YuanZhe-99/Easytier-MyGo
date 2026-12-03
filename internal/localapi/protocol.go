@@ -215,6 +215,9 @@ type TailscaleAccount struct {
 	DisplayName string `json:"display_name,omitempty"`
 	Tailnet     string `json:"tailnet,omitempty"`
 	NodeName    string `json:"node_name,omitempty"`
+	// CertDomain is NodeName while the tailnet offers HTTPS certificates
+	// (Let's Encrypt through tailscaled); "" when they are off.
+	CertDomain string `json:"cert_domain,omitempty"`
 	// KeyExpiry is when the node key expires (nil: never, or not signed
 	// in); Expired reports that it has.
 	KeyExpiry *time.Time `json:"key_expiry,omitempty"`

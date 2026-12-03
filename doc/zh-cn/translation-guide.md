@@ -59,6 +59,8 @@
 | trust store | 信任库 |
 | full chain | 完整证书链 |
 | renewal window | 续期窗口 |
+| issuer (of a certificate) | 签发者 |
+| Certificate Transparency (CT) logs | 证书透明度（CT）日志 |
 | hook | Hook |
 | administrator approval | 管理员授权（批准） |
 | exit node | 出口节点 |

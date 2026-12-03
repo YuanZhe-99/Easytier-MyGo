@@ -128,12 +128,20 @@ type LeafRequest struct {
 type Leaf struct {
 	Cert    *x509.Certificate
 	CertPEM []byte // the leaf alone
-	KeyPEM  []byte // PKCS #8
+	KeyPEM  []byte // PKCS #8 (ours); as the issuer wrote it (Tailscale: SEC 1)
+	// Chain is the issuer's intermediates (Tailscale); empty for the CA's
+	// own leaves, whose full chain ends with the CA.
+	Chain []byte
 }
 
-// FullchainPEM is the leaf followed by the CA, as web servers expect.
+// FullchainPEM is the leaf followed by its issuer, as web servers expect:
+// the CA (ca not nil), else the intermediates the issuer sent.
 func (l *Leaf) FullchainPEM(ca *CA) []byte {
-	return append(append([]byte{}, l.CertPEM...), ca.CertPEM...)
+	out := append([]byte{}, l.CertPEM...)
+	if ca != nil {
+		return append(out, ca.CertPEM...)
+	}
+	return append(out, l.Chain...)
 }
 
 // Issue signs a TLS server certificate with a new key.

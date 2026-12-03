@@ -6,6 +6,11 @@ certificates for a network's MagicDNS name, hostname and virtual IP, writes them
 (Caddy, Nginx, a Docker container) reads them, renews them before they expire, and runs a command
 afterwards. Devices that should accept these certificates trust the CA once.
 
+A Tailscale network can instead get a publicly trusted certificate from Let's Encrypt for the
+node's own `<host>.<tailnet>.ts.net` name, through its tailscaled
+([Let's Encrypt through Tailscale](#lets-encrypt-through-tailscale)); the same jobs write it and run
+the same command.
+
 ## Certificate authority
 
 - **Generate**: ECDSA P-256 by default (RSA 2048 or 4096 on request), 10 years by default (1 to
@@ -50,7 +55,8 @@ A job is one certificate kept current (`certmanager.Job`, stored in `jobs.json`)
 
 | Field | Default | Meaning |
 |---|---|---|
-| `network` | — | Network ID whose names the certificate carries: `<hostname>`, `<hostname>.<zone>` (when the document turns MagicDNS on), `<host>.<network>.mygo.internal` (while MyGo DNS is on, [dns.md](dns.md)) and the virtual IPv4, as its running core reports them |
+| `issuer` | this computer's CA | `tailscale`: Let's Encrypt through the network's tailscaled (below) |
+| `network` | — | Network ID whose names the certificate carries: `<hostname>`, `<hostname>.<zone>` (when the document turns MagicDNS on), `<host>.<network>.mygo.internal` (while MyGo DNS is on, [dns.md](dns.md)) and the virtual IPv4, as its running core reports them; for a Tailscale network its hostname, MyGo name and 100.x address (not the `ts.net` name, which only Let's Encrypt can certify) |
 | `dns_names`, `ips` | — | Extra names; DNS names may start with one wildcard label (`*.et.net`) |
 | `out_dir` | `<state>/certs/out/<id>` | Absolute directory, created (0755) when missing |
 | `cert_file`, `fullchain_file`, `key_file` | `cert.pem`, `fullchain.pem`, `key.pem` | Plain file names; `-` leaves the certificate or the full chain out |
@@ -83,11 +89,43 @@ of a network reporting other names. Requests that change a job or the CA check a
 | `san-changed` | the wanted names differ from the certificate's |
 | `expiring` | less than the renewal window remains, or it has expired |
 | `forced` | the user asked |
+| `renewed` | Let's Encrypt only: tailscaled has a newer certificate than the files |
 
 Otherwise nothing is written and the hook does not run (`none`). New files are written as
 temporary files in the target directory, synced, and renamed over the old ones only when all of
 them are complete, key last; a failed write leaves the old files. Renewal runs only while the
 daemon runs: in Follow GUI mode while the app is open, in Background service mode from boot.
+
+## Let's Encrypt through Tailscale
+
+A job with `issuer` `tailscale` takes its certificate from the Tailscale network's own tailscaled
+(`tailscale cert`), which orders it from Let's Encrypt:
+
+- **Names:** only the node's own `<host>.<tailnet>.ts.net`, while the tailnet offers it (HTTPS
+  certificates turned on in the Tailscale admin console; the status's `CertDomains`). Such a job
+  takes no other names or addresses, lifetime, renewal window or key type: Let's Encrypt and
+  tailscaled set them (90 days today, an ECDSA P-256 key). While HTTPS certificates are off the job
+  fails with a message saying where to turn them on.
+- **Public:** Let's Encrypt publishes every certificate in the Certificate Transparency logs, so
+  the name becomes visible to anyone. The GUI and `cert job-set` say so before the first one.
+- **Only Tailscale's own control server:** a network on a custom control server (Headscale) is
+  refused, and so is any network but a Tailscale one.
+- **Never another account's certificate:** the daemon asks only the job's network's tailscaled,
+  only for the name that network's latest status offers; the answer must carry that name and no
+  address, belong to its key, serve TLS servers and be valid now, or the files stay as they are.
+  Signing in with another account changes the name, which writes that account's certificate.
+- **Renewal is tailscaled's:** every check asks tailscaled for its cached certificate, which it
+  renews when Let's Encrypt's renewal window (ARI) opens, else after two thirds of its lifetime.
+  The files change only when the certificate does (`renewed`). Only if tailscaled is late, with less
+  than a sixth of the lifetime left, does the check ask for one valid at least a third of it,
+  which renews at once. Renew now rewrites the current certificate and runs the command, but
+  orders nothing: Let's Encrypt limits duplicates.
+- **Bounded retries:** a failed check waits 1 hour, then 2, 4, … up to 24 hours before the next
+  automatic attempt, or longer when Let's Encrypt's rate limit says so (`failures`, `retry_at` in
+  the job's status). Renew now tries at once.
+- **Files:** `cert.pem` is the leaf, `fullchain.pem` the leaf and Let's Encrypt's intermediates
+  (never this computer's CA), `key.pem` the key as tailscaled made it (SEC 1). No private CA is
+  needed. Folders, permissions, the command and the helper's approvals work as for any job.
 
 ## Hooks
 
@@ -129,6 +167,8 @@ The user daemon (No privileges mode) needs no approval; its hooks run as the use
 ## Local API and CLI
 
 All `cert.*` requests are write tier: they carry paths, hook output and, on export, the CA key.
+A Tailscale network's status reports the name Let's Encrypt can certify as
+`tailscale.cert_domain` (empty while HTTPS certificates are off or on a custom control server).
 
 | Request | Arguments (`Request.Cert`) | Answer |
 |---|---|---|
@@ -151,4 +191,6 @@ easytier-mygo-ctl cert job-set -id web -network NETWORK-ID -dns '*.laptop.et.net
 easytier-mygo-ctl cert status
 easytier-mygo-ctl cert renew -force web
 easytier-mygo-ctl cert ca-export home-ca.crt  # for phones and other computers
+easytier-mygo-ctl cert job-set -id ts-web -issuer tailscale -network TAILSCALE-NETWORK-ID \
+  -out "$HOME/certs/ts-web"                    # Let's Encrypt; prints the public-log notice
 ```

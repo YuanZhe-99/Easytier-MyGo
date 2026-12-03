@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
+	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 )
 
 // openCerts creates the certificate manager in <state>/certs. A manager
@@ -23,6 +27,7 @@ func (d *Daemon) openCerts() {
 		Dir:        filepath.Join(d.opts.StateDir, "certs"),
 		Restricted: d.opts.Host == localapi.HostHelper,
 		Names:      d.certNames,
+		Fetch:      d.tailscaleCert,
 		Logf:       d.opts.Logf,
 	})
 	if err != nil {
@@ -76,7 +81,60 @@ func (d *Daemon) certNames(id string) (certmanager.NetworkNames, bool) {
 	if s.VirtualIPv4 != "" {
 		nn.IPs = append(nn.IPs, s.VirtualIPv4)
 	}
+	if a := s.Tailscale; a != nil && a.ControlHost == "" {
+		nn.TLSDomain = a.CertDomain // never on a custom control server (PLAN.md D9)
+	}
 	return nn, true
+}
+
+// tailscaleCert gets a Tailscale network's Let's Encrypt certificate from
+// its own tailscaled (certmanager.FetchFunc).
+// Returns: an error unless the network is a running Tailscale network on
+// Tailscale's control server; a rate limit as *certmanager.RetryError.
+// Notes: only the network's own tailscaled is asked, for the name its
+// latest status offers, so one account never receives another's
+// certificate. The key travels only into the job's key file.
+func (d *Daemon) tailscaleCert(ctx context.Context, network, domain string, minValidity time.Duration) ([]byte, []byte, error) {
+	c, _, fail := d.runningTailscale(network)
+	if fail != nil {
+		return nil, nil, errors.New(fail.Error)
+	}
+	e, _, fail := d.lookup(network)
+	if fail != nil {
+		return nil, nil, errors.New(fail.Error)
+	}
+	if a := e.w.Status().Tailscale; a == nil || a.ControlHost != "" || a.CertDomain != domain {
+		return nil, nil, errors.New("this network no longer offers that name for a Let's Encrypt certificate")
+	}
+	certPEM, keyPEM, err := c.CertPair(ctx, domain, minValidity)
+	var te *ts.Error
+	if errors.As(err, &te) && te.Kind == ts.ErrRateLimited {
+		return nil, nil, &certmanager.RetryError{After: te.RetryAfter, Err: err}
+	}
+	return certPEM, keyPEM, err
+}
+
+// checkCertJob refuses a Let's Encrypt job for anything but a Tailscale
+// network on Tailscale's own control server.
+func (d *Daemon) checkCertJob(j certmanager.Job) error {
+	if j.Issuer != certmanager.IssuerTailscale {
+		return nil
+	}
+	p, err := d.store.Get(j.Network)
+	if err != nil {
+		return err
+	}
+	if p.EngineKind() != profiles.EngineTailscale {
+		return errors.New("Let's Encrypt certificates come through Tailscale; choose a Tailscale network or this computer's authority")
+	}
+	text, _, err := d.store.Config(j.Network)
+	if err != nil {
+		return err
+	}
+	if s, err := tsdoc.Parse(text); err == nil && tsdoc.ControlHost(s.ControlURL) != "" {
+		return errors.New("Let's Encrypt certificates are not available on a custom control server; use this computer's authority")
+	}
+	return nil
 }
 
 // dnsLabel is a hostname as a DNS label (lower case), or "" when it is
@@ -134,6 +192,9 @@ func (d *Daemon) handleCert(ctx context.Context, req localapi.Request) localapi.
 			if _, err := d.store.Get(j.Network); err != nil {
 				return failOf(err)
 			}
+		}
+		if err := d.checkCertJob(*args.Job); err != nil {
+			return localapi.Fail("", "%s", err)
 		}
 		j, err := m.SetJob(*args.Job)
 		if err != nil {

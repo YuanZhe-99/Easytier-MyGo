@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"syscall"
+	"time"
 )
 
 // ErrorKind classifies a failed LocalAPI request, so callers can tell a
@@ -38,6 +39,9 @@ const (
 	ErrServer
 	// ErrParse: the answer could not be decoded.
 	ErrParse
+	// ErrRateLimited: Let's Encrypt limits the account for now (429);
+	// Error.RetryAfter says how long.
+	ErrRateLimited
 )
 
 // String names the kind for logs and health reasons.
@@ -61,6 +65,8 @@ func (k ErrorKind) String() string {
 		return "server"
 	case ErrParse:
 		return "parse"
+	case ErrRateLimited:
+		return "rate-limited"
 	default:
 		return "unknown"
 	}
@@ -76,7 +82,9 @@ type Error struct {
 	// Msg is tailscaled's message, with anything shaped like a Tailscale
 	// key removed.
 	Msg string
-	Err error
+	// RetryAfter is how long to wait before asking again (ErrRateLimited).
+	RetryAfter time.Duration
+	Err        error
 }
 
 func (e *Error) Error() string {

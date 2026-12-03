@@ -85,6 +85,13 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   left nothing behind. TUN on Windows is still to run ([platform-notes.md](platform-notes.md)).
   `run-modes.md` no longer claims an `etm` prefix for EasyTier devices: the core names them
   unless the document sets `dev_name`.
+- Let's Encrypt certificates through Tailscale (M3.1): a certificate job with `issuer`
+  `tailscale` takes the node's own `<host>.<tailnet>.ts.net` certificate from the network's
+  tailscaled (`tailscaleadapter.Client.CertPair`) and writes it with Let's Encrypt's chain; only
+  Tailscale networks on Tailscale's control server, only the name their status offers
+  (`tailscale.cert_domain`); renewal follows tailscaled, with bounded retries after failures;
+  `cert job-set -issuer tailscale` prints the public-log notice. Unit-tested; not yet run against
+  Let's Encrypt ([certificates.md](certificates.md)).
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes; checked again 2026-12-03, unchanged).
 

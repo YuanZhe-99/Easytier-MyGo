@@ -455,3 +455,24 @@ func TestTailscaleLogFilter(t *testing.T) {
 		t.Fatalf("filtered log: %q", s)
 	}
 }
+
+// A node offers its own name for Let's Encrypt only while the tailnet
+// lists it among its certificate domains (trailing dots and case aside).
+func TestCertDomain(t *testing.T) {
+	cases := []struct {
+		node    string
+		domains []string
+		want    string
+	}{
+		{"laptop.tail1234.ts.net", []string{"laptop.tail1234.ts.net"}, "laptop.tail1234.ts.net"},
+		{"laptop.tail1234.ts.net.", []string{"Laptop.tail1234.ts.net."}, "laptop.tail1234.ts.net"},
+		{"laptop.tail1234.ts.net", nil, ""},
+		{"laptop.tail1234.ts.net", []string{"other.tail1234.ts.net"}, ""},
+		{"", []string{""}, ""},
+	}
+	for _, c := range cases {
+		if got := certDomain(c.node, c.domains); got != c.want {
+			t.Errorf("certDomain(%q, %q) = %q, want %q", c.node, c.domains, got, c.want)
+		}
+	}
+}

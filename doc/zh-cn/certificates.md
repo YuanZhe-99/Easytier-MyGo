@@ -2,6 +2,8 @@
 
 EasyTier 的 MagicDNS 给每台电脑一个名称（`laptop.et.net`），但不提供 HTTPS 证书。daemon内置一个私有证书颁发机构（`internal/certmanager`）：为网络的 MagicDNS 名称、主机名和虚拟 IP 签发 TLS 服务器证书，写到 Web 服务器（Caddy、Nginx、Docker 容器）读取的位置，在到期前续期，并在之后运行一条命令。需要接受这些证书的设备只需信任一次该 CA。
 
+Tailscale 网络也可以改为通过其 tailscaled 从 Let's Encrypt 获取公开受信任的证书，用于本节点自己的 `<host>.<tailnet>.ts.net` 名称（[通过 Tailscale 获取 Let's Encrypt 证书](#通过-tailscale-获取-lets-encrypt-证书)）；由同样的任务写入，运行同样的命令。
+
 ## 证书颁发机构
 
 - **生成**：默认 ECDSA P-256（可选 RSA 2048 或 4096），默认有效期 10 年（1 到 30 年）。该证书是只能签发叶子证书的 CA（`IsCA`，路径长度 0），可签发证书和 CRL，并带有 SubjectKeyId。
@@ -32,7 +34,8 @@ EasyTier 的 MagicDNS 给每台电脑一个名称（`laptop.et.net`），但不�
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `network` | — | 网络 ID，证书包含其运行中内核报告的名称：`<hostname>`、`<hostname>.<zone>`（配置开启 MagicDNS 时）、`<host>.<network>.mygo.internal`（MyGo DNS 开启时，[dns.md](dns.md)）和虚拟 IPv4 |
+| `issuer` | 本机 CA | `tailscale`：通过网络的 tailscaled 从 Let's Encrypt 获取（见下文） |
+| `network` | — | 网络 ID，证书包含其运行中内核报告的名称：`<hostname>`、`<hostname>.<zone>`（配置开启 MagicDNS 时）、`<host>.<network>.mygo.internal`（MyGo DNS 开启时，[dns.md](dns.md)）和虚拟 IPv4；Tailscale 网络为其主机名、MyGo 名称和 100.x 地址（不含 `ts.net` 名称，只有 Let's Encrypt 能为它签发证书） |
 | `dns_names`、`ips` | — | 额外的名称；DNS 名称可以以一个通配符标签开头（`*.et.net`） |
 | `out_dir` | `<state>/certs/out/<id>` | 绝对路径目录，不存在时自动创建（0755） |
 | `cert_file`、`fullchain_file`、`key_file` | `cert.pem`、`fullchain.pem`、`key.pem` | 纯文件名；`-` 表示不写证书或完整证书链 |
@@ -58,8 +61,21 @@ daemon启动时检查所有任务，之后每 6 小时检查一次；网络报�
 | `san-changed` | 需要的名称与证书中的不同 |
 | `expiring` | 剩余时间少于续期窗口，或已过期 |
 | `forced` | 用户要求 |
+| `renewed` | 仅 Let's Encrypt：tailscaled 有比文件更新的证书 |
 
 否则不写任何文件，也不运行 Hook（`none`）。新文件先在目标目录中写成临时文件并同步到磁盘，全部完成后才依次重命名覆盖旧文件，私钥最后；写入失败时旧文件保持不变。续期只在daemon运行时进行：随界面方式下在应用打开期间，后台服务方式下从开机起。
+
+## 通过 Tailscale 获取 Let's Encrypt 证书
+
+`issuer` 为 `tailscale` 的任务从 Tailscale 网络自己的 tailscaled 获取证书（`tailscale cert`），由 tailscaled 向 Let's Encrypt 申请：
+
+- **名称**：只有本节点自己的 `<host>.<tailnet>.ts.net`，且仅在 tailnet 提供时可用（在 Tailscale 管理后台开启 HTTPS 证书；即 status 中的 `CertDomains`）。这类任务不接受其他名称或地址、有效期、续期窗口或密钥类型：它们由 Let's Encrypt 和 tailscaled 决定（目前为 90 天、ECDSA P-256 密钥）。HTTPS 证书关闭时任务会失败，并提示在哪里开启。
+- **公开**：Let's Encrypt 会把每张证书写入证书透明度（CT）日志，因此名称对所有人可见。GUI 和 `cert job-set` 会在签发第一张证书前说明这一点。
+- **仅限 Tailscale 自己的控制服务器**：自定义控制服务器（Headscale）上的网络会被拒绝，非 Tailscale 网络也会被拒绝。
+- **绝不使用其他账号的证书**：daemon 只向该任务所属网络的 tailscaled 请求，且只请求该网络最新状态提供的名称；返回的证书必须包含这个名称、不含地址、与其私钥匹配、用于 TLS 服务器并且当前有效，否则文件保持不变。用另一个账号登录会改变名称，随后写入该账号的证书。
+- **续期由 tailscaled 负责**：每次检查都向 tailscaled 请求其缓存的证书；tailscaled 会在 Let's Encrypt 的续期窗口（ARI）开启时续期，否则在有效期过去三分之二后续期。只有证书变化时才改写文件（`renewed`）。只有当 tailscaled 续期滞后、剩余有效期不足六分之一时，检查才会请求一张至少还有三分之一有效期的证书，从而立即续期。"立即续期"会重写当前证书并运行命令，但不会申请新证书：Let's Encrypt 限制重复证书。
+- **有限次重试**：检查失败后，下一次自动尝试先等待 1 小时，然后 2、4……小时，最多 24 小时；Let's Encrypt 的速率限制要求更长时则按其要求（任务状态中的 `failures`、`retry_at`）。"立即续期"会马上尝试。
+- **文件**：`cert.pem` 是叶子证书，`fullchain.pem` 是叶子证书加 Let's Encrypt 的中间证书（绝不是本机 CA），`key.pem` 是 tailscaled 生成的私钥（SEC 1）。不需要私有 CA。文件夹、权限、命令和助手的批准与其他任务相同。
 
 ## Hook
 
@@ -78,7 +94,7 @@ Hook 只在写入新证书之后运行：Linux 和 macOS 上用 `sh -c`，Window
 
 ## 本地 API 与命令行
 
-所有 `cert.*` 请求都属于写权限级别：它们带有路径、Hook 输出，导出时还带有 CA 私钥。
+所有 `cert.*` 请求都属于写权限级别：它们带有路径、Hook 输出，导出时还带有 CA 私钥。Tailscale 网络的状态以 `tailscale.cert_domain` 报告 Let's Encrypt 可以签发的名称（HTTPS 证书关闭或使用自定义控制服务器时为空）。
 
 | 请求 | 参数（`Request.Cert`） | 响应 |
 |---|---|---|
@@ -100,4 +116,6 @@ easytier-mygo-ctl cert job-set -id web -network NETWORK-ID -dns '*.laptop.et.net
 easytier-mygo-ctl cert status
 easytier-mygo-ctl cert renew -force web
 easytier-mygo-ctl cert ca-export home-ca.crt  # for phones and other computers
+easytier-mygo-ctl cert job-set -id ts-web -issuer tailscale -network TAILSCALE-NETWORK-ID \
+  -out "$HOME/certs/ts-web"                    # Let's Encrypt; prints the public-log notice
 ```

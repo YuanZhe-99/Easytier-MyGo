@@ -13,7 +13,7 @@ effects and notes where non-trivial).
 | `internal/health` | Health engine | `Engine.Observe`, `Policy`, `DefaultPolicy` |
 | `internal/configdoc` | Raw config documents | `Store`, `Extract`, `Changes`, `ApplyValues`, `NewUUID`, `MagicDNSZone`, `ParseExitNodes`, `StripForMini`, `VersionConflicts`, `SetVpnPortal` |
 | `internal/coreadapter` | `easytier-cli` wrapper | `CLI`, `KindOf`, `ErrorKind` |
-| `internal/tailscaleadapter` | tailscaled LocalAPI client | `Client`, `Client.Status`, `Client.EditPrefs`, `Client.Start`, `Client.WatchIPNBus`, `Client.DNSConfig`, `KindOf`, `Redact`, `dialPipe`, `pipeExclusiveToMe`, `Client.SignIn`, `SignInOptions` |
+| `internal/tailscaleadapter` | tailscaled LocalAPI client | `Client`, `Client.Status`, `Client.CertPair`, `Client.EditPrefs`, `Client.Start`, `Client.WatchIPNBus`, `Client.DNSConfig`, `KindOf`, `Redact`, `dialPipe`, `pipeExclusiveToMe`, `Client.SignIn`, `SignInOptions` |
 | `internal/tsdoc` | Tailscale network documents | `Parse`, `Settings`, `Prefs`, `Holds`, `Template`, `SameControl`, `ControlHost`, `SetHostname` |
 | `internal/tsstate` | Tailscale device identity | `Identity`, `Identity.Check`, `Identity.Backup`, `Identity.Export`, `Identity.Import`, `Identity.ClearBackups`, `Identity.Restore`, `Valid` |
 | `internal/telemetry` | Rates from counters, curve ring | `Tracker.Observe`, `Ring` |
@@ -26,7 +26,7 @@ effects and notes where non-trivial).
 | `internal/helper` | Privileged helper installation and self-update | `Install`, `Uninstall`, `Inspect`, `SelfUpdate`, `installBundle`, `replaceSigned` (macOS) |
 | `internal/bundlesig` | Signed app bundles for helper self-update | `Sign`, `Read`, `Bundle` |
 | `internal/cores` | EasyTier and Tailscale core manager | `Manager.ReleasesOf`, `Manager.Install`, `Manager.NewestMini`, `Core.Binaries`, `Binaries`, `Manager.TailscaleLatest`, `Manager.TailscaleReleaseOf`, `Manager.InstallTailscale`, `VerifyTailscalePackage`, `Manager.TailscaleCores`, `TailscaleCore` |
-| `internal/certmanager` | Private CA and TLS certificates | `Manager`, `Manager.Check`, `GenerateCA`, `ParseCA`, `Issue`, `Decide`, `WriteOutputs`, `RunHook`, `Trust`, `InstallTrust`, `Job`, `Approve`, `NeedsApproval` |
+| `internal/certmanager` | Private CA, Let's Encrypt through Tailscale, TLS certificates | `Manager`, `Manager.Check`, `GenerateCA`, `ParseCA`, `Issue`, `Decide`, `WriteOutputs`, `RunHook`, `Trust`, `InstallTrust`, `Job`, `Issuer`, `FetchFunc`, `Approve`, `NeedsApproval` |
 | `internal/fsutil` | Atomic writes | `WriteFileAtomic`, `WriteJSON` |
 | `internal/sdnotify` | systemd notifications, socket activation | `FromEnv`, `Listeners` |
 | `internal/version` | Product version | `Version` |

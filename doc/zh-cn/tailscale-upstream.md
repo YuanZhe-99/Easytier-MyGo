@@ -32,8 +32,11 @@ Tailscale 的代码与二进制采用 BSD-3-Clause，与 GPL-3.0 兼容。`inter
 | `GET dns-config` | tailnet 的原始 DNS 设置 | `DNSConfig` |
 | `GET dns-query?name=&type=` | 经该实例解析；原始 DNS 应答 | `DNSQuery` |
 | `GET watch-ipn-bus?mask=N` | 状态、偏好、健康状态与 status 的变化 | `WatchIPNBus` |
+| `GET cert/<domain>?type=pair&min_validity=D` | 本节点的 Let's Encrypt 证书（3 分钟） | `CertPair` |
 
-失败会被分类（`tailscaleadapter.KindOf`）：`unavailable`（没有 socket）、`unreachable`、`timeout`、`denied`（403）、`not-found`（404，较旧的 tailscaled）、`no-netmap`（503）、`rejected`（其他 4xx，附 tailscaled 给出的原因）、`server`（5xx）、`parse`。
+失败会被分类（`tailscaleadapter.KindOf`）：`unavailable`（没有 socket）、`unreachable`、`timeout`、`denied`（403）、`not-found`（404，较旧的 tailscaled）、`no-netmap`（503）、`rejected`（其他 4xx，附 tailscaled 给出的原因）、`server`（5xx）、`parse`、`rate-limited`（`cert` 返回的 429，`Retry-After` 存入 `Error.RetryAfter`）。
+
+证书（依据 v1.106.3 源码，尚未对 Let's Encrypt 实际运行）：`cert/<domain>` 需要写权限或证书权限，返回私钥 PEM，后接证书链 PEM（叶子证书，然后是中间证书）；客户端在一个 PEM 结束行与下一个开始行相接处把两者分开，与 Tailscale 自己的客户端相同。tailscaled 只接受 status 中 `CertDomains` 里的名称（本节点自己的 `<host>.<tailnet>.ts.net`，只有在 tailnet 管理后台开启 HTTPS 证书时才会列出），把证书和 ECDSA P-256 私钥缓存在其状态目录下（`certs/`），并在收到请求时续期：Let's Encrypt 的续期窗口（ARI）开启时续期，否则在有效期过去三分之二后续期，续期在后台进行，同时返回缓存的证书；`min_validity` 大于剩余有效期时立即续期。错误为纯文本，状态码 500（"your Tailscale account does not support getting TLS certs"、"invalid domain …"），Let's Encrypt 的速率限制返回 429。
 
 机密：auth key 只进入 `start` 请求，绝不进入错误信息；消息都经过 `Redact`（`tskey-…`、`privkey:…`、`nlpriv:…`）。登录 URL 绝不写入日志。偏好中的密钥材料（`"Config"`）不会被解码。
 

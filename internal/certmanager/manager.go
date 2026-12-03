@@ -29,6 +29,22 @@ const (
 type NetworkNames struct {
 	DNS []string
 	IPs []string
+	// TLSDomain is the name a public certificate can be had for: a
+	// Tailscale node's own "<host>.<tailnet>.ts.net" while its tailnet
+	// offers HTTPS certificates; "" otherwise.
+	TLSDomain string
+}
+
+// networkSANs are the names a job takes from its network: every name and
+// address for the CA, the node's own ts.net name for Let's Encrypt.
+func networkSANs(j Job, nn NetworkNames) (SANs, error) {
+	if j.Issuer == IssuerTailscale {
+		if nn.TLSDomain == "" {
+			return SANs{}, ErrNoTLSDomain
+		}
+		return NormalizeSANs([]string{nn.TLSDomain}, nil)
+	}
+	return NormalizeSANs(nn.DNS, nn.IPs)
 }
 
 // Options configure a Manager.
@@ -43,6 +59,9 @@ type Options struct {
 	// Names returns a network's current names; ok=false while they are not
 	// known (the network is not running). Nil: no network names.
 	Names func(network string) (NetworkNames, bool)
+	// Fetch gets a Tailscale network's Let's Encrypt certificate from its
+	// tailscaled. Nil: IssuerTailscale jobs fail.
+	Fetch FetchFunc
 	// CheckInterval and WatchInterval: full checks (0: 6 h) and checks of
 	// network names only (0: 1 min).
 	CheckInterval, WatchInterval time.Duration
@@ -70,6 +89,11 @@ type JobState struct {
 	NetworkDNS []string `json:"network_dns,omitempty"`
 	NetworkIPs []string `json:"network_ips,omitempty"`
 	NamesKnown bool     `json:"names_known,omitempty"`
+	// Failures counts a Let's Encrypt job's failed checks in a row;
+	// RetryAt is the earliest next automatic attempt (backoff). Renew now
+	// ignores it.
+	Failures int       `json:"failures,omitempty"`
+	RetryAt  time.Time `json:"retry_at,omitzero"`
 }
 
 // Manager keeps the CA and the jobs' certificates. Safe for concurrent
@@ -360,7 +384,7 @@ func (m *Manager) namesChanged() []string {
 		if !ok {
 			continue
 		}
-		cur, err := NormalizeSANs(nn.DNS, nn.IPs)
+		cur, err := networkSANs(j, nn)
 		if err != nil {
 			continue
 		}
@@ -384,7 +408,10 @@ func wantedNames(j Job, st *JobState, nn NetworkNames, ok bool) (SANs, bool, err
 	dns, ips := slices.Clone(j.DNSNames), slices.Clone(j.IPs)
 	if j.Network != "" {
 		if ok {
-			norm, err := NormalizeSANs(nn.DNS, nn.IPs)
+			norm, err := networkSANs(j, nn)
+			if errors.Is(err, ErrNoTLSDomain) {
+				return SANs{}, false, err
+			}
 			if err != nil {
 				return SANs{}, false, fmt.Errorf("network names: %v", err)
 			}
@@ -457,7 +484,11 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force bool) {
 			return
 		}
 	}
-	if ca == nil {
+	tailscale := j.Issuer == IssuerTailscale
+	if tailscale && !force && now.Before(st.RetryAt) {
+		return // backing off after failures; the last error stays shown
+	}
+	if !tailscale && ca == nil {
 		if caErr == nil {
 			caErr = ErrNoCA
 		}
@@ -474,14 +505,29 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force bool) {
 		}
 	}
 	files, dir := j.files(m.path("out"))
-	reason := Decide(Inspect(files), ca, want, j.renewBefore(), force, now)
-	if reason == ReasonNone {
-		record(func() { st.LastError = "" })
-		return
+	var (
+		leaf   *Leaf
+		reason Reason
+	)
+	if tailscale {
+		ca = nil // the full chain is Let's Encrypt's, never this computer's CA
+		if leaf, reason, err = m.fromTailscale(ctx, j, files, want, force, now); err != nil {
+			m.opts.Logf("certificates: job %s: %v", j.ID, err)
+			record(func() {
+				st.LastError = err.Error()
+				st.Failures++
+				st.RetryAt = now.Add(backoff(st.Failures, err))
+			})
+			return
+		}
+	} else if reason = Decide(Inspect(files), ca, want, j.renewBefore(), force, now); reason != ReasonNone {
+		if leaf, err = Issue(ca, LeafRequest{SANs: want, Days: j.days(), KeyType: j.KeyType}, now); err != nil {
+			fail(err)
+			return
+		}
 	}
-	leaf, err := Issue(ca, LeafRequest{SANs: want, Days: j.days(), KeyType: j.KeyType}, now)
-	if err != nil {
-		fail(err)
+	if reason == ReasonNone {
+		record(func() { st.LastError, st.Failures, st.RetryAt = "", 0, time.Time{} })
 		return
 	}
 	certMode, keyMode := j.modes()
@@ -493,6 +539,7 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force bool) {
 		strings.Join(want.All(), ", "), leaf.Cert.NotAfter.UTC().Format(time.DateOnly))
 	record(func() {
 		st.LastIssued, st.LastReason, st.LastError, st.Hook = now, reason, "", nil
+		st.Failures, st.RetryAt = 0, time.Time{}
 	})
 	if !j.Hook.Enabled {
 		return
@@ -534,6 +581,9 @@ type LeafStatus struct {
 	NotAfter    time.Time `json:"not_after"`
 	Serial      string    `json:"serial"`
 	Fingerprint string    `json:"fingerprint"`
+	// Issuer names who signed it: the organization, else the common name
+	// ("Let's Encrypt", or this computer's CA).
+	Issuer string `json:"issuer,omitempty"`
 }
 
 // JobPhase summarizes a job for display.
@@ -607,7 +657,7 @@ func (m *Manager) Status() Status {
 		}
 		if d := Inspect(files); d.Leaf != nil {
 			js.Cert = &LeafStatus{SANs: certSANs(d.Leaf), NotBefore: d.Leaf.NotBefore, NotAfter: d.Leaf.NotAfter,
-				Serial: d.Leaf.SerialNumber.Text(16), Fingerprint: Fingerprint(d.Leaf)}
+				Serial: d.Leaf.SerialNumber.Text(16), Fingerprint: Fingerprint(d.Leaf), Issuer: issuerName(d.Leaf)}
 		}
 		switch {
 		case st.LastCheck.IsZero():
@@ -675,4 +725,13 @@ func lastLines(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// issuerName names a certificate's issuer for display: its organization
+// ("Let's Encrypt"), else its common name.
+func issuerName(c *x509.Certificate) string {
+	if len(c.Issuer.Organization) > 0 && c.Issuer.Organization[0] != "" {
+		return c.Issuer.Organization[0]
+	}
+	return c.Issuer.CommonName
 }

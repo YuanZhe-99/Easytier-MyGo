@@ -108,3 +108,33 @@ func TestCertRequestsNeedWriteAccess(t *testing.T) {
 		}
 	}
 }
+
+// TestLetsEncryptNeedsTailscale: a Let's Encrypt job is taken only for a
+// Tailscale network on Tailscale's own control server, and waits until
+// that network runs.
+func TestLetsEncryptNeedsTailscale(t *testing.T) {
+	h := start(t, nil)
+	ctx := context.Background()
+	set := func(network string) (*certmanager.Status, error) {
+		job := certmanager.Job{ID: "le", Issuer: certmanager.IssuerTailscale, Network: network}
+		r, err := h.client.Do(ctx, localapi.Request{Type: localapi.RequestCertJobSet, Cert: &localapi.CertRequest{Job: &job}})
+		if err != nil {
+			return nil, err
+		}
+		return r.Cert, nil
+	}
+	et := h.create(noTUN)
+	if _, err := set(et); err == nil || !strings.Contains(err.Error(), "choose a Tailscale network") {
+		t.Fatalf("EasyTier network: %v", err)
+	}
+	r := h.do(localapi.Request{Type: localapi.RequestNetworkCreate, Name: "tailnet", Engine: "tailscale"})
+	tsID := r.Networks[len(r.Networks)-1].ID
+	st, err := set(tsID)
+	if err != nil || len(st.Jobs) != 1 || st.Jobs[0].Phase != certmanager.PhaseWaiting || st.CA != nil {
+		t.Fatalf("Tailscale network: %v %+v", err, st)
+	}
+	h.do(localapi.Request{Type: localapi.RequestConfigSave, Network: tsID, Text: "control_url = \"https://hs.example.com\"\n"})
+	if _, err := set(tsID); err == nil || !strings.Contains(err.Error(), "custom control server") {
+		t.Fatalf("custom control server: %v", err)
+	}
+}

@@ -16,6 +16,19 @@ import (
 // SkipFile as a Job's CertFile or FullchainFile leaves that file out.
 const SkipFile = "-"
 
+// Issuer says who signs a job's certificate. Issuers cross the local API
+// as these names.
+type Issuer string
+
+const (
+	// IssuerCA is this computer's private certificate authority.
+	IssuerCA Issuer = ""
+	// IssuerTailscale is Let's Encrypt, through the Tailscale network's own
+	// tailscaled, for the node's own "<host>.<tailnet>.ts.net" name. The
+	// name is published in the Certificate Transparency logs.
+	IssuerTailscale Issuer = "tailscale"
+)
+
 // Job is one certificate the manager keeps current: which names it
 // carries, where its files go and what runs after it changes. Jobs are
 // stored in <dir>/jobs.json and cross the local API as this JSON.
@@ -23,9 +36,13 @@ type Job struct {
 	// ID names the job (letters, digits, '-', '_'; generated when empty).
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
-	// Network is the ID of an EasyTier network whose names the
-	// certificate carries: its MagicDNS name, hostname and virtual IP,
-	// as its running core reports them.
+	// Issuer signs the certificate (IssuerCA when empty). IssuerTailscale
+	// needs a Tailscale network and takes no names, addresses, lifetime or
+	// key type of its own: Let's Encrypt and tailscaled set them.
+	Issuer Issuer `json:"issuer,omitempty"`
+	// Network is the ID of the network whose names the certificate
+	// carries: its MagicDNS name, hostname and virtual IP as its running
+	// core reports them (IssuerCA), or its own ts.net name (IssuerTailscale).
 	Network string `json:"network,omitempty"`
 	// DNSNames and IPs are added to the network's names; DNS names may be
 	// wildcards ("*.et.net").
@@ -76,8 +93,22 @@ func (j *Job) validate() error {
 	if err != nil {
 		return err
 	}
-	if sans.Empty() && j.Network == "" {
-		return errors.New("the certificate needs a network or at least one DNS name or IP address")
+	switch j.Issuer {
+	case IssuerCA:
+		if sans.Empty() && j.Network == "" {
+			return errors.New("the certificate needs a network or at least one DNS name or IP address")
+		}
+	case IssuerTailscale:
+		switch {
+		case j.Network == "":
+			return errors.New("a Let's Encrypt certificate needs its Tailscale network")
+		case !sans.Empty():
+			return errors.New("a Let's Encrypt certificate carries only the node's own ts.net name; remove the extra names and addresses")
+		case j.ValidityDays != 0 || j.RenewBeforeDays != 0 || j.KeyType != "":
+			return errors.New("Let's Encrypt and Tailscale set the lifetime, renewal and key type; leave them unset")
+		}
+	default:
+		return fmt.Errorf("unknown issuer %q (use %q for Let's Encrypt through Tailscale, or leave it empty for this computer's authority)", j.Issuer, IssuerTailscale)
 	}
 	if j.OutDir != "" {
 		if !filepath.IsAbs(j.OutDir) {

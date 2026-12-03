@@ -30,7 +30,7 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/helper` | 安装、卸载与检查特权助手（Linux：systemd）。 |
 | `internal/bundlesig` | 签名并校验助手用来自更新的应用包（Linux、Windows；macOS 校验代码签名）；校验过的文件以字节返回，绝不重新读取。 |
 | `internal/sdnotify` | systemd 通知与 socket 激活。 |
-| `internal/certmanager` | 私有 CA、为网络名称签发 TLS 证书、续期、Hook、系统信任库（[certificates.md](certificates.md)）。 |
+| `internal/certmanager` | 私有 CA、为网络名称签发 TLS 证书、通过 Tailscale 网络的 tailscaled 获取 Let's Encrypt 证书、续期、Hook、系统信任库（[certificates.md](certificates.md)）。 |
 | `internal/exitroute` | 操作系统默认路由巡检、托管双半段默认路由（`0.0.0.0/1`、`128.0.0.0/1`）、底层 `/32` 绕行路由、残留路由清理与出口节点外网探测。 |
 | `internal/dnsmanager` | MyGo DNS：所有运行中网络的名称、tailnet 自己的名称与分流 DNS、解析器与转发器（普通 DNS 与 DNS-over-HTTPS），以及把本机 DNS 路由给它（systemd-resolved、NRPT、resolver 文件）（[dns.md](dns.md)）。 |
 | `internal/fsutil` | 原子文件写入与 JSON 文档。 |

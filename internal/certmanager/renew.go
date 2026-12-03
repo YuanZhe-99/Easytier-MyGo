@@ -19,6 +19,7 @@ const (
 	ReasonSANChanged Reason = "san-changed" // the wanted names differ from the certificate's
 	ReasonCAChanged  Reason = "ca-changed"  // the certificate does not verify against the current CA
 	ReasonForced     Reason = "forced"      // the user asked for a new certificate
+	ReasonRenewed    Reason = "renewed"     // the issuer has a newer certificate (Tailscale)
 )
 
 // DefaultRenewBeforeDays is the renewal window: a certificate is renewed

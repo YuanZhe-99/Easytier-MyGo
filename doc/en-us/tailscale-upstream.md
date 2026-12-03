@@ -47,10 +47,23 @@ this account owns it and its access list admits no one else.
 | `GET dns-config` | the tailnet's raw DNS settings | `DNSConfig` |
 | `GET dns-query?name=&type=` | resolve through the instance; raw DNS answer | `DNSQuery` |
 | `GET watch-ipn-bus?mask=N` | state, prefs, health and status changes | `WatchIPNBus` |
+| `GET cert/<domain>?type=pair&min_validity=D` | the node's Let's Encrypt certificate (3 min) | `CertPair` |
 
 Failures are classified (`tailscaleadapter.KindOf`): `unavailable` (no socket), `unreachable`,
 `timeout`, `denied` (403), `not-found` (404, an older tailscaled), `no-netmap` (503),
-`rejected` (other 4xx, with tailscaled's reason), `server` (5xx), `parse`.
+`rejected` (other 4xx, with tailscaled's reason), `server` (5xx), `parse`, `rate-limited` (429
+from `cert`, with `Retry-After` as `Error.RetryAfter`).
+
+Certificates (read in the v1.106.3 source, not yet run against Let's Encrypt): `cert/<domain>`
+needs write or cert access and answers the key PEM followed by the certificate chain PEM (leaf,
+then intermediates); the client splits them where a PEM end line meets the next begin line, as
+Tailscale's own client does. tailscaled accepts only one of the status's `CertDomains` (the node's
+own `<host>.<tailnet>.ts.net`, listed only while HTTPS certificates are on in the tailnet's admin
+console), caches the certificate and an ECDSA P-256 key under its state directory (`certs/`),
+and renews on a request: when Let's Encrypt's renewal window (ARI) opens, else after two thirds
+of the lifetime, in the background while the cached one is returned; `min_validity` above the
+remaining lifetime renews at once. Errors are plain text with status 500 ("your Tailscale account
+does not support getting TLS certs", "invalid domain …"), 429 for Let's Encrypt's rate limits.
 
 Secrets: an auth key goes only into the `start` request and never into an error; messages pass
 through `Redact` (`tskey-…`, `privkey:…`, `nlpriv:…`). The sign-in URL is never logged. The
