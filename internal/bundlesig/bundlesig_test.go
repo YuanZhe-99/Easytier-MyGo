@@ -2,6 +2,7 @@ package bundlesig
 
 import (
 	"crypto/ed25519"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"testing"
@@ -55,5 +56,30 @@ func TestReadKeepsVerifiedBytes(t *testing.T) {
 	}
 	if names := b.Names(); len(names) != 1 || names[0] != "easytier-mygo-svc" {
 		t.Fatalf("names = %v", names)
+	}
+}
+
+// TestPackageSignature: a package verifies only with its own bytes and
+// key, and a bundle manifest's signature does not pass for a package's.
+func TestPackageSignature(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	other, _, _ := ed25519.GenerateKey(nil)
+	data := []byte("tailscale-mygo_1.106.3_darwin_arm64.tgz")
+	sig := SignPackage(data, priv)
+	if err := VerifyPackage(data, sig, pub); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		data, sig []byte
+		key       ed25519.PublicKey
+	}{
+		"changed":    {append([]byte("x"), data...), sig, pub},
+		"other key":  {data, sig, other},
+		"bundle sig": {data, []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, data))), pub},
+		"garbage":    {data, []byte("not base64"), pub},
+	} {
+		if VerifyPackage(tc.data, tc.sig, tc.key) == nil {
+			t.Errorf("%s: verified", name)
+		}
 	}
 }

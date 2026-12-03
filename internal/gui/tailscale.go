@@ -3,6 +3,7 @@ package gui
 import (
 	"errors"
 	"net/netip"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -391,6 +392,14 @@ type tsState struct {
 	// (sysAt); shown read only.
 	system systs.Info
 	sysAt  time.Time
+	// brewDir and brewVersion are Homebrew's Tailscale (macOS), read with
+	// system.
+	brewDir, brewVersion string
+	// building is the version being built here while the cores are busy.
+	building string
+	// mac: Tailscale cores come from MyGo's builds, a build here or Homebrew
+	// (PLAN.md D1); set with system, so views render for macOS anywhere.
+	mac bool
 }
 
 // systemRefresh is how often the page reads Tailscale's own installation.
@@ -403,7 +412,10 @@ func (a *App) loadSystemTS() {
 	a.mu.Unlock()
 	go func() {
 		i := systs.Detect()
-		a.update(func() { a.tsView.system = i })
+		dir, v, _ := systs.Homebrew()
+		a.update(func() {
+			a.tsView.system, a.tsView.brewDir, a.tsView.brewVersion, a.tsView.mac = i, dir, v, runtime.GOOS == "darwin"
+		})
 	}()
 }
 
@@ -531,9 +543,13 @@ func (a *App) tailscalePage(c *ui.Context) {
 				a.loadTSCores(true)
 			}
 		}, func(r *rows) {
-			r.row(c, "ts-ver-about", iconInfo, L.TSVersionsTitle(), L.TSVersionsAbout(), nil)
+			verAbout := L.TSVersionsAbout()
+			if tv.mac {
+				verAbout = L.TSVersionsAboutMac()
+			}
+			r.row(c, "ts-ver-about", iconInfo, L.TSVersionsTitle(), verAbout, nil)
 			for _, core := range tv.cores {
-				r.row(c, "ts-core-"+core.Tag, iconCPU, "Tailscale "+core.Tag, L.CoreDownloadedAbout(), func() {
+				r.row(c, "ts-core-"+core.Tag, iconCPU, "Tailscale "+core.Tag, tsSourceAbout(core.Source), func() {
 					if core.Tested {
 						pill(c, L.CoreTested(), k.good)
 					} else {
@@ -551,7 +567,19 @@ func (a *App) tailscalePage(c *ui.Context) {
 					}
 				})
 			}
+			// Homebrew's Tailscale, offered until this version of it is copied in.
+			if tv.mac && tv.brewDir != "" && tv.brewVersion != "" && !slices.ContainsFunc(tv.cores, func(c localapi.CoreInfo) bool {
+				return c.Tag == tv.brewVersion && c.Source == "homebrew"
+			}) {
+				r.row(c, "ts-brew", iconDownload, L.TSHomebrewTitle(tv.brewVersion), L.TSHomebrewAbout(), func() {
+					if ui.Button(c.Key("ts-brew-use"), L.ActionUseCore()).Disabled(busy || !connected).Clicked() {
+						a.useHomebrewTS()
+					}
+				})
+			}
 			switch {
+			case busy && tv.building != "":
+				r.row(c, "ts-busy", iconDownload, L.TSBuilding(tv.building), L.TSBuildingAbout(), func() { ui.Spinner(c) })
 			case busy:
 				r.row(c, "ts-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner(c) })
 			case !tv.checked:
@@ -582,13 +610,59 @@ func (a *App) tailscalePage(c *ui.Context) {
 					if rel.Tested {
 						pill(c, L.CoreTested(), k.good)
 					}
+					// macOS: the same tagged source compiled on this Mac.
+					if tv.mac && !rel.Prerelease && ui.Button(c.Key("ts-build-"+rel.Tag), L.ActionBuildHere()).Disabled(busy).Clicked() {
+						a.update(func() { a.tsView.building = rel.Tag })
+						a.tsCoreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag, Engine: engineTailscale, Build: true})
+					}
 					if ui.Button(c.Key("ts-dl-"+rel.Tag), L.ActionInstall()).Disabled(busy).Clicked() {
+						a.update(func() { a.tsView.building = "" })
 						a.tsCoreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag, Engine: engineTailscale})
 					}
 				})
 			}
 		})
 	})
+}
+
+// tsSourceAbout says where an installed Tailscale version came from.
+func tsSourceAbout(source string) string {
+	switch source {
+	case "mygo-build":
+		return L.TSSourceMyGoBuild()
+	case "built-here":
+		return L.TSSourceBuiltHere()
+	case "homebrew":
+		return L.TSSourceHomebrew()
+	}
+	return L.CoreDownloadedAbout()
+}
+
+// useHomebrewTS copies Homebrew's Tailscale in: through the user daemon's
+// API, or for the helper with an administrator's approval (`helper
+// add-tailscale`), since root takes no binary from a user's directory
+// otherwise.
+// Side effects: may show the system's administrator prompt.
+func (a *App) useHomebrewTS() {
+	a.mu.Lock()
+	helperMode := a.socket == localapi.SystemSocketPath
+	a.mu.Unlock()
+	if !helperMode {
+		a.update(func() { a.tsView.building = "" })
+		a.tsCoreRequest(localapi.Request{Type: localapi.RequestCoreAdd, Engine: engineTailscale})
+		return
+	}
+	a.update(func() { a.busy["ts-cores"] = true })
+	go func() {
+		err := a.runPrivileged(a.ctx, "add-tailscale")
+		a.update(func() {
+			delete(a.busy, "ts-cores")
+			if err != nil {
+				a.setToast(describeError(err), true)
+			}
+		})
+		a.loadTSCores(false)
+	}()
 }
 
 // isBusy reports a control at work.

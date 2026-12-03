@@ -41,6 +41,12 @@ const (
 	SourceBundled  Source = "bundled"
 	SourceOfficial Source = "official"
 	SourceCustom   Source = "custom"
+	// Sources of a Tailscale core besides Tailscale's own packages (PLAN.md
+	// D1, macOS): MyGo's signed build from release CI, a build made on this
+	// computer from Tailscale's source, and Homebrew's tailscaled copied in.
+	SourceMyGoBuild Source = "mygo-build"
+	SourceBuiltHere Source = "built-here"
+	SourceHomebrew  Source = "homebrew"
 )
 
 // BundledTag names the bundled core in selections.
@@ -131,6 +137,14 @@ type Manager struct {
 	// its trusted root keys (tests; default: third_party/tailscale.json).
 	TailscalePkgs  string
 	TailscaleRoots []ed25519.PublicKey
+	// TailscaleBuilds is where MyGo's macOS builds of Tailscale are
+	// published and BuildKey the key they are signed with (tests;
+	// default: third_party/tailscale.json and the release key).
+	TailscaleBuilds string
+	BuildKey        ed25519.PublicKey
+	// GoCommand builds Tailscale on this computer with an existing Go
+	// toolchain (tests); unset, BuildTailscale downloads one for the build.
+	GoCommand string
 }
 
 func (m *Manager) client() *http.Client {

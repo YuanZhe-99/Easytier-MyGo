@@ -24,10 +24,40 @@ by one of the root keys pinned in `third_party/tailscale.json` (copied from tail
 |---|---|---|
 | Linux | `tailscale_<v>_<arch>.tgz` | `tailscaled`, `tailscale` |
 | Windows | `tailscale-setup-<v>-<arch>.msi` (`x86` for 386) | `tailscaled.exe`, `tailscale.exe`, `wintun.dll` from `msiexec /a`, which needs no administrator rights and installs nothing |
-| macOS | only the GUI app with its system extension | none: no standalone tailscaled is published |
+| macOS | only the GUI app with its system extension; no standalone tailscaled | MyGo's build of the same version (below) |
 
 `tools/deps check` reports the pinned and latest stable versions; a newer one is informational
 and goes into `tested` after its live checks pass.
+
+### macOS
+
+Tailscale's macOS app runs its backend in a system extension signed with Tailscale's team ID,
+which cannot run as separate instances, so a macOS core comes from one of three places
+(`internal/cores`, recorded as the core's source):
+
+| Source | How | Verified by |
+|---|---|---|
+| MyGo build (`mygo-build`) | The workflow `tailscale-macos.yml` builds the pinned and the newest stable version daily (`tools/tsbuild`), for Apple silicon and Intel, and publishes them as the GitHub release `tailscale-v<version>` (never marked latest; app updates take only `v` tags): `tailscale-mygo_<v>_darwin_<arch>.tgz` holding `tailscaled`, `tailscale` and Tailscale's `LICENSE`, with `.sha256` and `.sig`. Install downloads it. | SHA-256, then the release key (`bundlesig.VerifyPackage`: ed25519 over a domain prefix and the package's SHA-256); a development build without the key refuses it |
+| Built here (`built-here`) | Build here (`cores.install` with `build`) downloads the newest stable Go (SHA-256 from go.dev) and compiles the version on this Mac | the source itself, as below |
+| Homebrew (`homebrew`) | Use copies Homebrew's `tailscaled` and `tailscale` (`brew install tailscale`, version from its Cellar path) | nothing: Homebrew did; the helper takes it only from `easytier-mygo-svc helper add-tailscale` run by an administrator |
+
+A build (`internal/tsbuild`), in CI or here, fetches `tailscale.com@v<version>` from the Go module
+proxy, checked against sum.golang.org, so it is Tailscale's tagged source byte for byte; only
+tagged (stable) versions exist there. It compiles `./cmd/tailscaled` and `./cmd/tailscale` with
+`CGO_ENABLED=0 -trimpath` and stamps the version as Homebrew does (`version.shortStamp`,
+`version.longStamp=<v>-mygo`, the commit). Every go command gets a complete environment of its
+own: `GOENV=off`, `GOTELEMETRY=off`, `GOFLAGS=-modcacherw`, `GOPROXY`/`GOSUMDB` fixed, and
+`HOME`, `GOPATH`, the module and build caches and temporary files under one scratch directory
+(here `<cores>/tailscale/.build`), which is removed afterwards, as is one left by an interrupted
+build. A build here needs about 1 GB while it runs and takes minutes; the local API client waits
+up to 45 minutes for it. CI also runs the native `tailscale version` and checks the code
+signature before publishing; the programs are signed with the app's Apple Development
+certificate, not notarized (the core manager's downloads carry no quarantine flag).
+
+Automatic updates follow the source of the newest installed version: a MyGo build installs the
+next MyGo build once it is published (a version not built yet is skipped until then); a version
+built here is followed by building the next one here; Homebrew's copy is not updated
+(`homebrew`). Pre-releases have no tagged source, so macOS offers none.
 
 ## LocalAPI contract
 

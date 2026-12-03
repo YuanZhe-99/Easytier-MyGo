@@ -284,14 +284,33 @@ func (d *Daemon) updateTailscale(ctx context.Context, pol localapi.CoreUpdatePol
 		return
 	}
 	prev := all[0]
+	if prev.Origin() == cores.SourceHomebrew {
+		// Homebrew keeps its own up to date; the user copies it in again.
+		d.record(profiles.EngineTailscale, func(s *localapi.CoreUpdateStatus) { s.Checked, s.Skipped = time.Now(), "homebrew" })
+		return
+	}
+	// A version built here is followed by building the next one here.
+	build := prev.Origin() == cores.SourceBuiltHere
 	tracks := []string{cores.TrackStable}
-	if pol.PreRelease {
+	if pol.PreRelease && !build {
 		tracks = append(tracks, cores.TrackUnstable)
 	}
 	var versions []string
 	var rels []cores.TailscaleRelease
 	for _, tr := range tracks {
+		if build {
+			v, err := m.TailscaleNewest(ctx, tr)
+			if err != nil {
+				d.opts.Logf("core updates: Tailscale %s: %v", tr, err)
+				return
+			}
+			versions, rels = append(versions, v), append(rels, cores.TailscaleRelease{Version: v, Track: tr})
+			continue
+		}
 		r, err := m.TailscaleLatest(ctx, tr)
+		if errors.Is(err, cores.ErrNotBuilt) {
+			continue // macOS: MyGo has not built it yet; a later check will find it
+		}
 		if err != nil {
 			d.opts.Logf("core updates: Tailscale %s: %v", tr, err)
 			return
@@ -306,7 +325,13 @@ func (d *Daemon) updateTailscale(ctx context.Context, pol localapi.CoreUpdatePol
 		d.record(profiles.EngineTailscale, func(s *localapi.CoreUpdateStatus) { s.Checked, s.Skipped = time.Now(), "" })
 		return
 	}
-	next, err := m.InstallTailscale(ctx, rels[slices.Index(versions, v)])
+	var next cores.TailscaleCore
+	var err error
+	if build {
+		next, err = m.BuildTailscale(ctx, v, func(f string, a ...any) { d.opts.Logf("core updates: Tailscale build: "+f, a...) })
+	} else {
+		next, err = m.InstallTailscale(ctx, rels[slices.Index(versions, v)])
+	}
 	if err != nil {
 		d.opts.Logf("core updates: install Tailscale %s: %v", v, err)
 		d.record(profiles.EngineTailscale, func(s *localapi.CoreUpdateStatus) {

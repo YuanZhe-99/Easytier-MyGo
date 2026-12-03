@@ -28,6 +28,7 @@ paths and lifetime differ.
 | `internal/tsdoc` | Tailscale network documents: validation, the preferences the daemon enforces ([configuration.md](configuration.md)). |
 | `internal/tsstate` | A Tailscale network's device identity: backups, restore before a start, moves between the daemons. |
 | `internal/systs` | Tailscale's own installation on this computer, detected read only: installed, version, running, network device ([run-modes.md](run-modes.md)). |
+| `internal/tsbuild` | Compiles tailscaled and the CLI from Tailscale's tagged source in an isolated scratch environment (macOS cores: release CI and Build here) ([tailscale-upstream.md](tailscale-upstream.md)). |
 | `internal/profiles` | Network store: raw documents, metadata (engine and Tailscale version pin included), run intent, frozen applied revisions. |
 | `internal/supervisor` | One worker per network: engine process, checks, bounded recovery, apply with rollback, traffic. The engine-specific parts sit behind `supervisor.Engine`: EasyTier (full and mini) and Tailscale. |
 | `internal/daemon` | The host: workers, run-mode decisions, sessions, API handlers. |
@@ -139,7 +140,9 @@ hour waits for the next day.
   `exit.list` and `exit.set` requests (`Request.Exit`, `Response.Exit`), `PeerInfo.NodeID` and
   `ExitOption` and `TailnetDNS.ExitDNS`, the update policies `Settings.EasyTierUpdates` and
   `TailscaleUpdates` (with `Daily` and `Hour`) and the `cores.updates` request (`Response.Updates`,
-  with `Running` and `Next`), `NetworkStatus.Overlaps`;
+  with `Running` and `Next`), `NetworkStatus.Overlaps`, and after 0.4.0 `Request.Build` (build a
+  Tailscale version here) with `cores.add` for Tailscale (Homebrew's) and the Tailscale core
+  sources `mygo-build`, `built-here` and `homebrew`;
   an older daemon answers
   a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.

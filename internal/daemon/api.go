@@ -256,6 +256,9 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if d.opts.Cores == nil {
 			return localapi.Fail("", "core management is not available")
 		}
+		if req.Engine == string(profiles.EngineTailscale) {
+			return d.handleTailscaleCores(ctx, req)
+		}
 		if d.opts.Host == localapi.HostHelper {
 			// Root must not take a binary from a user's directory without
 			// an administrator's approval: `easytier-mygo-svc helper add-core`.

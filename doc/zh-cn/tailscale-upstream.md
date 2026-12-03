@@ -14,9 +14,23 @@ Tailscale 的代码与二进制采用 BSD-3-Clause，与 GPL-3.0 兼容。`inter
 |---|---|---|
 | Linux | `tailscale_<v>_<arch>.tgz` | `tailscaled`、`tailscale` |
 | Windows | `tailscale-setup-<v>-<arch>.msi`（386 为 `x86`） | 经 `msiexec /a` 得到的 `tailscaled.exe`、`tailscale.exe`、`wintun.dll`；该命令不需要管理员权限，也不安装任何东西 |
-| macOS | 只有带系统扩展的图形应用 | 无：官方不发布独立的 tailscaled |
+| macOS | 只有带系统扩展的图形应用；没有独立的 tailscaled | 同一版本的 MyGo 构建（见下文） |
 
 `tools/deps check` 会报告固定版本与最新稳定版本；较新的版本仅作提示，在实测通过后加入 `tested`。
+
+### macOS
+
+Tailscale 的 macOS 应用把后端运行在带 Tailscale 团队签名的系统扩展里，无法作为多个独立实例运行，因此 macOS 的内核来自以下三处之一（`internal/cores`，记录为内核的来源）：
+
+| 来源 | 方式 | 校验 |
+|---|---|---|
+| MyGo 构建（`mygo-build`） | 工作流 `tailscale-macos.yml` 每天为 Apple 芯片和 Intel 构建固定版本与最新稳定版本（`tools/tsbuild`），并发布为 GitHub release `tailscale-v<version>`（从不标为 latest；应用更新只认 `v` 开头的标签）：`tailscale-mygo_<v>_darwin_<arch>.tgz`，内含 `tailscaled`、`tailscale` 和 Tailscale 的 `LICENSE`，旁边是 `.sha256` 与 `.sig`。“安装”会下载它。 | SHA-256，然后是发布密钥（`bundlesig.VerifyPackage`：对域前缀加包的 SHA-256 所做的 ed25519 签名）；没有该密钥的开发构建会拒绝它 |
+| 本机构建（`built-here`） | “在本机构建”（带 `build` 的 `cores.install`）下载最新稳定版 Go（按 go.dev 给出的 SHA-256 校验），在这台 Mac 上编译该版本 | 源码本身，见下文 |
+| Homebrew（`homebrew`） | “使用”会复制 Homebrew 的 `tailscaled` 与 `tailscale`（`brew install tailscale`，版本取自其 Cellar 路径） | 不校验：由 Homebrew 负责；助手只接受管理员运行的 `easytier-mygo-svc helper add-tailscale` |
+
+构建（`internal/tsbuild`，无论在 CI 还是本机）从 Go 模块代理获取 `tailscale.com@v<version>`，并经 sum.golang.org 校验，因此与 Tailscale 打了标签的源码逐字节一致；那里只有打了标签的（稳定）版本。它以 `CGO_ENABLED=0 -trimpath` 编译 `./cmd/tailscaled` 和 `./cmd/tailscale`，并像 Homebrew 那样写入版本（`version.shortStamp`、`version.longStamp=<v>-mygo`、提交号）。每个 go 命令都使用一套完整的独立环境：`GOENV=off`、`GOTELEMETRY=off`、`GOFLAGS=-modcacherw`、固定的 `GOPROXY`/`GOSUMDB`，`HOME`、`GOPATH`、模块与构建缓存和临时文件都放在一个临时目录下（本机为 `<cores>/tailscale/.build`），结束后删除，中断的构建留下的目录也会删除。本机构建运行时约需 1 GB，耗时数分钟；本地 API 客户端最多等待 45 分钟。CI 发布前还会运行本机架构的 `tailscale version` 并检查代码签名；程序使用应用的 Apple Development 证书签名，未经公证（内核管理器下载的文件不带隔离标记）。
+
+自动更新跟随已安装的最新版本的来源：MyGo 构建在下一个 MyGo 构建发布后安装它（尚未构建的版本会跳过，直到发布）；本机构建的版本由在本机构建下一个版本来更新；Homebrew 的副本不会更新（`homebrew`）。预发布版本没有打标签的源码，因此 macOS 上不提供。
 
 ## LocalAPI 契约
 

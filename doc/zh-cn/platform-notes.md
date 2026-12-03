@@ -71,7 +71,7 @@
 | 按代码签名自更新助手（2026-10-17） | 用 ad hoc 签名副本的单元测试：满足已安装副本指定要求的二进制被安装；其他签名或更旧的版本被拒绝，已安装文件保持不变，不留下暂存副本 |
 | 代码签名（2026-10-17） | 设置 `MYGO_SIGN` 构建：应用、其可执行文件与 `.dmg` 都带 `TeamIdentifier=982C6JDNCS` 和 hardened runtime，并通过严格校验；签名后的 daemon 能运行签名后的内核（`no_tun` 网络启动）；重新构建后指定要求保持不变 |
 
-macOS 上未验证：GUI 安装按钮触发的 `osascript` 授权、助手自更新、登录时在托盘中启动（0.2.3 修复）、应用自动更新、通过本应用运行 EasyTier mini，以及 GUI 外观（未截图）。
+macOS 上未验证：GUI 安装按钮触发的 `osascript` 授权、助手自更新、登录时在托盘中启动（0.2.3 修复）、应用自动更新、通过本应用运行 EasyTier mini、GUI 外观（未截图），以及三种 macOS 来源（MyGo 构建、在本机构建、Homebrew；[tailscale-upstream.md](tailscale-upstream.md)）的 Tailscale 内核。
 
 ## 已知限制
 

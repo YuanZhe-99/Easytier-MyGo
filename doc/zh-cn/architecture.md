@@ -25,6 +25,7 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/tsdoc` | Tailscale 网络文档：校验，以及 daemon 强制执行的首选项（[configuration.md](configuration.md)）。 |
 | `internal/tsstate` | Tailscale 网络的设备身份：备份、启动前恢复、在两个 daemon 之间迁移。 |
 | `internal/systs` | 以只读方式检测本机上 Tailscale 自己的安装：是否安装、版本、是否运行、网络设备（[run-modes.md](run-modes.md)）。 |
+| `internal/tsbuild` | 在隔离的临时环境中用 Tailscale 打了标签的源码编译 tailscaled 与命令行（macOS 内核：发布 CI 与“在本机构建”）（[tailscale-upstream.md](tailscale-upstream.md)）。 |
 | `internal/profiles` | 网络存储：原文文档、元数据（含引擎与 Tailscale 版本固定）、运行意图、冻结的已应用 revision。 |
 | `internal/supervisor` | 每个网络一个 worker：引擎进程、检查、有限恢复、带回滚的应用、流量。引擎相关部分位于 `supervisor.Engine` 之后：EasyTier（完整版与 mini）和 Tailscale。 |
 | `internal/daemon` | 宿主：worker、运行方式判断、会话、API 处理。 |
@@ -64,7 +65,7 @@ Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不
 ## 本地 API
 
 - 传输：Unix 域 socket（Windows 命名管道在计划中）；按行 JSON，带 `version` 字段。每个连接一个请求，会话（`session.attach`）除外：它保持连接并接收推送（网络状态、新的流量点、新事件），最多每 500 ms 一次。错误带代码（`not-found`、`conflict`、`invalid-config`、`needs-helper` 等）。
-- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine` 与 `CorePin`、`PeerInfo.Offline` 与 `OS`、`Request.Engine`（Tailscale 网络与内核）与 `Request.Identity`，`network.core` 和 `network.identity` 请求，以及 `tailscale.login`（`Request.Login`、`Response.Login`）、`tailscale.logout` 与 `NetworkStatus.Tailscale`，`PeerInfo.NodeName`、`NetworkDetail.Tailnet` 以及 DNS 设置 `tailnet_upstream`，`exit.list` 与 `exit.set` 请求（`Request.Exit`、`Response.Exit`），`PeerInfo.NodeID` 与 `ExitOption` 以及 `TailnetDNS.ExitDNS`，更新策略 `Settings.EasyTierUpdates` 与 `TailscaleUpdates`（含 `Daily` 和 `Hour`）以及 `cores.updates` 请求（`Response.Updates`，含 `Running` 和 `Next`），`NetworkStatus.Overlaps`；旧 daemon 会以 “unknown request” 回应新请求）。
+- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine` 与 `CorePin`、`PeerInfo.Offline` 与 `OS`、`Request.Engine`（Tailscale 网络与内核）与 `Request.Identity`，`network.core` 和 `network.identity` 请求，以及 `tailscale.login`（`Request.Login`、`Response.Login`）、`tailscale.logout` 与 `NetworkStatus.Tailscale`，`PeerInfo.NodeName`、`NetworkDetail.Tailnet` 以及 DNS 设置 `tailnet_upstream`，`exit.list` 与 `exit.set` 请求（`Request.Exit`、`Response.Exit`），`PeerInfo.NodeID` 与 `ExitOption` 以及 `TailnetDNS.ExitDNS`，更新策略 `Settings.EasyTierUpdates` 与 `TailscaleUpdates`（含 `Daily` 和 `Hour`）以及 `cores.updates` 请求（`Response.Updates`，含 `Running` 和 `Next`），`NetworkStatus.Overlaps`，0.4.0 之后新增了 `Request.Build`（在本机构建 Tailscale 版本）、用于 Tailscale 的 `cores.add`（Homebrew 的）以及 Tailscale 内核来源 `mygo-build`、`built-here` 与 `homebrew`；旧 daemon 会以 “unknown request” 回应新请求）。
 - 授权来自操作系统提供的对端凭据，绝不来自请求内容。只读与写入两级保护的是本应用的控制入口。
 - 内核自己的 `--rpc-portal`（回环 TCP）是另一个入口，本机用户都能访问；本应用不声称将其关闭。
 

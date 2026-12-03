@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -101,8 +102,13 @@ func TestTailscaleVersions(t *testing.T) {
 		r.URL != "https://pkgs.example/unstable/tailscale-setup-1.107.55-x86.msi" {
 		t.Fatalf("release: %+v, %v", r, err)
 	}
-	if _, err := (&Manager{GOOS: "darwin", GOARCH: "arm64"}).TailscaleReleaseOf("1.104.7"); err == nil {
-		t.Fatal("macOS has no official tailscaled package")
+	mac := &Manager{GOOS: "darwin", GOARCH: "arm64", TailscaleBuilds: "https://builds.example/dl"}
+	if r, err := mac.TailscaleReleaseOf("1.104.7"); err != nil || !r.MyGoBuild ||
+		r.URL != "https://builds.example/dl/tailscale-v1.104.7/tailscale-mygo_1.104.7_darwin_arm64.tgz" {
+		t.Fatalf("macOS release: %+v, %v", r, err)
+	}
+	if _, err := mac.TailscaleReleaseOf("1.107.55"); !errors.Is(err, ErrNotBuilt) {
+		t.Fatalf("an unstable version has no MyGo build: %v", err)
 	}
 }
 

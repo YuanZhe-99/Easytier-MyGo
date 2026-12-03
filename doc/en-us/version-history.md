@@ -17,6 +17,23 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   Administrators group for an elevated process, as on CI runners); the daemon tests keep their
   state in a short directory so macOS's socket limit holds; the smoke test reads the state
   column after the ENGINE column added in 0.4.0. The user-mode smoke test passed on WSL.
+- Tailscale on macOS (PLAN.md D1): Tailscale publishes no standalone tailscaled for macOS, so a
+  core now comes from one of three places ([tailscale-upstream.md](tailscale-upstream.md)):
+  MyGo's build (the workflow `tailscale-macos.yml` builds the pinned and newest stable version
+  daily from Tailscale's tagged source, codesigns it and signs the package with the release key;
+  Install downloads and verifies it), Build here (the same source compiled on the Mac by
+  `internal/tsbuild` with a Go toolchain it downloads; everything is kept in one scratch
+  directory and removed afterwards) and Homebrew's tailscaled copied in (the helper only through
+  `easytier-mygo-svc helper add-tailscale` with an administrator). Automatic updates follow the
+  source in use. Local API: `Request.Build`, `cores.add` for Tailscale; CLI: `ts-cores`,
+  `ts-releases`, `ts-install`, `ts-build`, `ts-homebrew`, `ts-remove`. Verified: unit tests
+  (signatures, unbuilt versions, sources, isolated environment); `tools/tsbuild` built 1.106.3 for
+  both Mac architectures on WSL, and the packages, signed with a throwaway key, installed through
+  the core manager as macOS would while another key was refused; Build here ran through a
+  scratch Linux daemon's API (3 to 4.5 minutes, Go downloaded by the daemon, `tailscale version`
+  1.106.3 with Tailscale's commit, no scratch directory left, nothing written outside the
+  daemon's state); the macOS page renders with each source. Not run on a Mac yet, and the
+  workflow has not run on GitHub yet.
 
 ## 0.4.0 (2026-12-03)
 

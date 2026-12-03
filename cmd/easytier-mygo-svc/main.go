@@ -9,6 +9,7 @@
 //	easytier-mygo-svc helper status      JSON status, no privileges needed
 //	easytier-mygo-svc helper approve-cert -file JOB.json | -job BASE64
 //	                                     approve a certificate's folder and command (administrator)
+//	easytier-mygo-svc helper add-tailscale   copy Homebrew's tailscaled into the helper (macOS, administrator)
 //	easytier-mygo-svc dns-cleanup        remove the system DNS routing a helper set (administrator)
 //	easytier-mygo-svc version
 //
@@ -64,7 +65,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: easytier-mygo-svc run --host user|helper [flags] | helper install|uninstall [--purge [--yes]]|status|approve-cert | dns-cleanup | version")
+	fmt.Fprintln(os.Stderr, "usage: easytier-mygo-svc run --host user|helper [flags] | helper install|uninstall [--purge [--yes]]|status|approve-cert|add-core|add-tailscale | dns-cleanup | version")
 	os.Exit(2)
 }
 

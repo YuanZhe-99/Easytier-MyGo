@@ -112,7 +112,8 @@ Verified on macOS 27.0.1, Apple M1 (2026-10-16, Go 1.27.2 from Homebrew, EasyTie
 
 Not verified on macOS: the `osascript` prompt from the GUI's install button, helper self-update,
 starting in the tray at login (fixed in 0.2.3), automatic app updates, EasyTier mini through
-the app, and the GUI's appearance (no screenshot was taken).
+the app, the GUI's appearance (no screenshot was taken), and Tailscale cores of any of the
+three macOS sources (MyGo build, Build here, Homebrew; [tailscale-upstream.md](tailscale-upstream.md)).
 
 ## Known limitations
 

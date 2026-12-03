@@ -166,3 +166,32 @@ func Verify(dir string, key ed25519.PublicKey) (Manifest, error) {
 	b, err := Read(dir, key)
 	return b.Manifest, err
 }
+
+// packageDomain separates a package signature from a bundle manifest's,
+// so neither can stand for the other.
+const packageDomain = "easytier-mygo package v1\n"
+
+func packageMessage(data []byte) []byte {
+	sum := sha256.Sum256(data)
+	return append([]byte(packageDomain), sum[:]...)
+}
+
+// SignPackage returns the signature of a downloadable package that the
+// release builds (MyGo's builds of Tailscale for macOS): base64 ed25519
+// over a domain prefix and the package's SHA-256.
+func SignPackage(data []byte, key ed25519.PrivateKey) []byte {
+	return []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(key, packageMessage(data))) + "\n")
+}
+
+// VerifyPackage checks a signature written by SignPackage.
+// Returns: nil only when key signed exactly these bytes.
+func VerifyPackage(data, sig []byte, key ed25519.PublicKey) error {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
+	if err != nil || len(raw) != ed25519.SignatureSize || len(key) != ed25519.PublicKeySize {
+		return errors.New("the package signature is malformed")
+	}
+	if !ed25519.Verify(key, packageMessage(data), raw) {
+		return errors.New("the package is not signed by EasyTier MyGo's release key")
+	}
+	return nil
+}

@@ -140,6 +140,24 @@ func helperCmd(args []string) error {
 			}
 		}
 		return nil
+	case "add-tailscale":
+		// Homebrew's tailscaled comes from a user-writable directory, so the
+		// helper (root) takes it only from an administrator, like add-core.
+		if !helper.Elevated() {
+			return errors.New("adding Homebrew's Tailscale to the helper needs administrator rights")
+		}
+		m := cores.Manager{Dir: filepath.Join(helper.StateDir, "cores")}
+		c, err := m.AddHomebrewTailscale()
+		if err != nil {
+			return err
+		}
+		for _, f := range []string{"tailscaled", "tailscale"} {
+			if err := os.Chown(filepath.Join(c.Dir, f), 0, 0); err != nil {
+				return err
+			}
+		}
+		fmt.Printf("Homebrew's Tailscale %s added to the helper\n", c.Version)
+		return nil
 	case "approve-cert":
 		return approveCert(args[1:])
 	}

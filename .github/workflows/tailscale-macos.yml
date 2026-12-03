@@ -1,0 +1,109 @@
+name: Tailscale for macOS
+
+# Tailscale publishes no standalone tailscaled for macOS (PLAN.md D1), so
+# this builds the pinned version and Tailscale's newest stable one from
+# their tagged source (tools/tsbuild), signs them and publishes each as a
+# release of its own, tailscale-v<version>. App updates take only tags
+# that start with "v", and these releases are never marked latest, so they
+# never stand for an app release. Installed apps download them from the
+# Tailscale settings page and verify them with the release key.
+on:
+  schedule:
+    - cron: "41 4 * * *" # daily: a new Tailscale release gets its build within a day
+  push:
+    branches: [main]
+    paths: ["third_party/tailscale.json", "internal/tsbuild/**", "tools/tsbuild/**", ".github/workflows/tailscale-macos.yml"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Build this Tailscale version again (empty: the pinned and the newest stable, if missing)"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tailscale-macos
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Versions to build
+        id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANT: ${{ inputs.version }}
+        run: |
+          if [ -n "$WANT" ]; then list="$WANT"; else list=$(go run ./tools/tsbuild versions); fi
+          todo=""
+          for v in $list; do
+            if [ -z "$WANT" ] && gh release view "tailscale-v$v" > /dev/null 2>&1; then
+              echo "Tailscale $v: already published"
+              continue
+            fi
+            todo="$todo $v"
+          done
+          echo "Building:${todo:- nothing}"
+          echo "todo=${todo# }" >> "$GITHUB_OUTPUT"
+
+      # The same certificate as the app (release.yml); unset, the programs
+      # keep the linker's ad hoc signature.
+      - name: Import the signing certificate
+        if: steps.versions.outputs.todo != ''
+        env:
+          CERT_P12: ${{ secrets.EASYTIER_MYGO_MACOS_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.EASYTIER_MYGO_MACOS_CERT_PASSWORD }}
+        run: |
+          if [ -z "$CERT_P12" ]; then echo "No signing certificate: ad hoc signature."; exit 0; fi
+          kc="$RUNNER_TEMP/easytier-mygo.keychain-db"
+          kcpw=$(openssl rand -hex 16)
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          openssl pkcs12 -in "$RUNNER_TEMP/cert.p12" -passin env:CERT_PASSWORD -nokeys -clcerts -legacy -out "$RUNNER_TEMP/cert.pem" 2>/dev/null \
+            || openssl pkcs12 -in "$RUNNER_TEMP/cert.p12" -passin env:CERT_PASSWORD -nokeys -clcerts -out "$RUNNER_TEMP/cert.pem"
+          if [ "$(openssl x509 -in "$RUNNER_TEMP/cert.pem" -noout -subject -nameopt RFC2253 | sed 's/^subject=//')" = \
+               "$(openssl x509 -in "$RUNNER_TEMP/cert.pem" -noout -issuer -nameopt RFC2253 | sed 's/^issuer=//')" ]; then
+            sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/cert.pem"
+          fi
+          rm -f "$RUNNER_TEMP/cert.p12"
+          id=$(openssl x509 -in "$RUNNER_TEMP/cert.pem" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
+          echo "MYGO_SIGN=$id" >> "$GITHUB_ENV"
+
+      - name: Build, check and publish
+        if: steps.versions.outputs.todo != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EASYTIER_MYGO_SIGNING_KEY: ${{ secrets.EASYTIER_MYGO_SIGNING_KEY }}
+          TODO: ${{ steps.versions.outputs.todo }}
+        run: |
+          for v in $TODO; do
+            rm -rf dist check && mkdir dist check
+            for arch in arm64 amd64; do
+              go run ./tools/tsbuild build -version "$v" -target "darwin/$arch" -out dist
+            done
+            # The native one must run and report its version.
+            tar -xzf "dist/tailscale-mygo_${v}_darwin_arm64.tgz" -C check
+            got=$(check/tailscale-mygo_${v}_darwin_arm64/tailscale version | head -1)
+            [ "$got" = "$v" ] || { echo "tailscale version printed '$got', not $v"; exit 1; }
+            codesign --verify --strict --verbose=2 check/*/tailscaled check/*/tailscale
+            notes="tailscaled and tailscale $v for macOS (Apple silicon and Intel), built by EasyTier MyGo's CI from Tailscale's tagged source (tailscale.com@v$v, checked by sum.golang.org) without cgo, and signed with EasyTier MyGo's release key. Not an official Tailscale build. EasyTier MyGo installs them from its Tailscale settings. Tailscale is BSD-3-Clause; its license is in each package."
+            if gh release view "tailscale-v$v" > /dev/null 2>&1; then
+              gh release upload "tailscale-v$v" dist/* --clobber
+            else
+              gh release create "tailscale-v$v" dist/* --title "Tailscale $v for macOS (MyGo build)" --notes "$notes" \
+                --latest=false --target "$GITHUB_SHA"
+            fi
+          done

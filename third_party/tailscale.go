@@ -14,9 +14,12 @@ var tailscaleJSON []byte
 // default, the versions verified with this build, and the root keys that
 // sign the server's signing keys (copied from tailscale.com, BSD-3-Clause).
 type TailscaleManifest struct {
-	Repository  string   `json:"repository"`
-	License     string   `json:"license"`
-	Pkgs        string   `json:"pkgs"`
+	Repository string `json:"repository"`
+	License    string `json:"license"`
+	Pkgs       string `json:"pkgs"`
+	// MacOSBuilds is where release CI publishes MyGo's macOS builds of
+	// tailscaled (PLAN.md D1): <MacOSBuilds>/tailscale-v<version>/<package>.
+	MacOSBuilds string   `json:"macos_builds"`
 	Pinned      string   `json:"pinned"`
 	Tested      []string `json:"tested"`
 	RootsSource string   `json:"roots_source"`

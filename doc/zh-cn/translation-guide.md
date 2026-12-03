@@ -103,6 +103,9 @@
 | update channel | 更新渠道 |
 | unattended install (of a core update) | 无人值守安装（自动安装更新） |
 | roll back (an update) | 回退 |
+| Build here (compile on this computer) | 在本机构建 |
+| MyGo build (of Tailscale for macOS) | MyGo 构建 |
+| source (where a core came from) | 来源 |
 
 ## 6. 审阅清单
 

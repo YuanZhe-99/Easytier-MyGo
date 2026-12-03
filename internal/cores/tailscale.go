@@ -23,6 +23,7 @@ import (
 
 	"golang.org/x/crypto/blake2s"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/bundlesig"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
 )
@@ -38,13 +39,34 @@ const (
 	TrackUnstable = "unstable"
 )
 
-// TailscaleRelease is one Tailscale package for this platform on
-// pkgs.tailscale.com.
+// TailscaleRelease is one Tailscale package for this platform: Tailscale's
+// own on pkgs.tailscale.com, or on macOS MyGo's build (MyGoBuild).
 type TailscaleRelease struct {
 	Version string `json:"version"` // "1.104.7"
 	Track   string `json:"track"`   // stable or unstable
 	Asset   string `json:"asset"`   // "tailscale_1.104.7_arm64.tgz"
 	URL     string `json:"url"`
+	// MyGoBuild marks MyGo's signed build of Tailscale's source (macOS,
+	// where Tailscale publishes no tailscaled), verified with the release
+	// key instead of Tailscale's signatures.
+	MyGoBuild bool `json:"mygo_build,omitempty"`
+}
+
+// ErrNotBuilt reports a Tailscale version that has no MyGo build for
+// macOS yet (release CI builds new stable versions daily) or can have none
+// (unstable versions have no tagged source).
+var ErrNotBuilt = errors.New("EasyTier MyGo has not built this Tailscale version for macOS yet")
+
+// MyGoBuildTag is the GitHub release holding MyGo's macOS builds of one
+// Tailscale version.
+func MyGoBuildTag(version string) string { return "tailscale-v" + version }
+
+// MyGoBuildAsset is the package name of MyGo's macOS build of one
+// Tailscale version for one architecture. The package holds
+// <name without .tgz>/tailscaled, tailscale and LICENSE, beside it
+// <name>.sha256 and <name>.sig (internal/bundlesig.SignPackage).
+func MyGoBuildAsset(version, goarch string) string {
+	return fmt.Sprintf("tailscale-mygo_%s_darwin_%s.tgz", version, goarch)
 }
 
 // TailscaleCore is one installed Tailscale core: tailscaled and tailscale
@@ -56,8 +78,19 @@ type TailscaleCore struct {
 	Package   string    `json:"package"`
 	SHA256    string    `json:"sha256"`
 	Installed time.Time `json:"installed"`
-	Dir       string    `json:"-"`
-	Tested    bool      `json:"-"`
+	// Source is where it came from ("": Tailscale's own package).
+	Source Source `json:"source,omitempty"`
+	Dir    string `json:"-"`
+	Tested bool   `json:"-"`
+}
+
+// Origin is where the core came from: SourceOfficial for Tailscale's own
+// package, otherwise SourceMyGoBuild, SourceBuiltHere or SourceHomebrew.
+func (c TailscaleCore) Origin() Source {
+	if c.Source == "" {
+		return SourceOfficial
+	}
+	return c.Source
 }
 
 // Binaries returns tailscaled and the tailscale CLI.
@@ -117,14 +150,29 @@ func (m *Manager) tailscalePkgs() string {
 	return strings.TrimRight(man.Pkgs, "/")
 }
 
+func (m *Manager) tailscaleBuilds() string {
+	if m.TailscaleBuilds != "" {
+		return strings.TrimRight(m.TailscaleBuilds, "/")
+	}
+	man, _ := third_party.Tailscale()
+	return strings.TrimRight(man.MacOSBuilds, "/")
+}
+
+// macBuild reports whether this platform's Tailscale cores are MyGo's
+// builds (macOS on Apple silicon or Intel).
+func (m *Manager) macBuild() bool {
+	goos, goarch := m.platform()
+	return goos == "darwin" && (goarch == "arm64" || goarch == "amd64")
+}
+
 // tailscaleAsset is this platform's package name for a version.
 func (m *Manager) tailscaleAsset(version string) (string, error) {
 	goos, goarch := m.platform()
+	if m.macBuild() {
+		return MyGoBuildAsset(version, goarch), nil
+	}
 	arch, ok := third_party.TailscaleArch(goos, goarch)
 	if !ok {
-		if goos == "darwin" {
-			return "", errors.New("Tailscale publishes no standalone tailscaled for macOS; it comes with EasyTier MyGo's own build")
-		}
 		return "", fmt.Errorf("Tailscale publishes no package for %s/%s", goos, goarch)
 	}
 	if goos == "windows" {
@@ -134,7 +182,9 @@ func (m *Manager) tailscaleAsset(version string) (string, error) {
 }
 
 // TailscaleReleaseOf returns the package of one version (to pin or roll
-// back to a version that is no longer the newest).
+// back to a version that is no longer the newest). On macOS it is MyGo's
+// build, which may not exist yet (InstallTailscale then fails with
+// ErrNotBuilt); an unstable version has none.
 func (m *Manager) TailscaleReleaseOf(version string) (TailscaleRelease, error) {
 	version = strings.TrimPrefix(version, "v")
 	if !validVersion(version) {
@@ -145,26 +195,34 @@ func (m *Manager) TailscaleReleaseOf(version string) (TailscaleRelease, error) {
 		return TailscaleRelease{}, err
 	}
 	track := TrackOf(version)
+	if m.macBuild() {
+		if track == TrackUnstable {
+			return TailscaleRelease{}, fmt.Errorf("Tailscale %s: %w (unstable versions have no tagged source)", version, ErrNotBuilt)
+		}
+		return TailscaleRelease{Version: version, Track: track, Asset: asset, MyGoBuild: true,
+			URL: m.tailscaleBuilds() + "/" + MyGoBuildTag(version) + "/" + asset}, nil
+	}
 	return TailscaleRelease{Version: version, Track: track, Asset: asset,
 		URL: m.tailscalePkgs() + "/" + track + "/" + asset}, nil
 }
 
-// TailscaleLatest asks pkgs.tailscale.com for the newest version on a
-// track ("stable" or "unstable").
+// TailscaleNewest asks pkgs.tailscale.com for the newest version number on
+// a track ("stable" or "unstable"), whatever package this platform takes
+// (a build on this computer needs only the number).
 // Side effects: one network request.
-func (m *Manager) TailscaleLatest(ctx context.Context, track string) (TailscaleRelease, error) {
+func (m *Manager) TailscaleNewest(ctx context.Context, track string) (string, error) {
 	if track != TrackStable && track != TrackUnstable {
-		return TailscaleRelease{}, fmt.Errorf("unknown Tailscale track %q", track)
+		return "", fmt.Errorf("unknown Tailscale track %q", track)
 	}
 	body, err := m.fetch(ctx, m.tailscalePkgs()+"/"+track+"/?mode=json", 1<<20)
 	if err != nil {
-		return TailscaleRelease{}, err
+		return "", err
 	}
 	var idx struct {
 		Version, TarballsVersion, MSIsVersion string
 	}
 	if err := json.Unmarshal(body, &idx); err != nil {
-		return TailscaleRelease{}, fmt.Errorf("Tailscale %s index: %w", track, err)
+		return "", fmt.Errorf("Tailscale %s index: %w", track, err)
 	}
 	v := idx.TarballsVersion
 	if goos, _ := m.platform(); goos == "windows" {
@@ -173,12 +231,54 @@ func (m *Manager) TailscaleLatest(ctx context.Context, track string) (TailscaleR
 	if v == "" {
 		v = idx.Version
 	}
+	return v, nil
+}
+
+// TailscaleLatest asks pkgs.tailscale.com for the newest version on a
+// track ("stable" or "unstable").
+// Returns: on macOS MyGo's build of it, or ErrNotBuilt while release CI
+// has not published one (and always for the unstable track).
+// Side effects: one network request (two on macOS).
+func (m *Manager) TailscaleLatest(ctx context.Context, track string) (TailscaleRelease, error) {
+	if track != TrackStable && track != TrackUnstable {
+		return TailscaleRelease{}, fmt.Errorf("unknown Tailscale track %q", track)
+	}
+	if m.macBuild() && track == TrackUnstable {
+		return TailscaleRelease{}, fmt.Errorf("Tailscale pre-releases: %w (they have no tagged source)", ErrNotBuilt)
+	}
+	v, err := m.TailscaleNewest(ctx, track)
+	if err != nil {
+		return TailscaleRelease{}, err
+	}
 	r, err := m.TailscaleReleaseOf(v)
 	if err != nil {
 		return TailscaleRelease{}, err
 	}
+	if r.MyGoBuild {
+		if _, err := m.fetch(ctx, r.URL+".sha256", 1024); err != nil {
+			if notFound(err) {
+				return TailscaleRelease{}, fmt.Errorf("Tailscale %s: %w", v, ErrNotBuilt)
+			}
+			return TailscaleRelease{}, err
+		}
+		return r, nil
+	}
 	r.Track, r.URL = track, m.tailscalePkgs()+"/"+track+"/"+r.Asset
 	return r, nil
+}
+
+// statusError is an HTTP answer other than 200.
+type statusError struct {
+	name, status string
+	code         int
+}
+
+func (e *statusError) Error() string { return e.name + ": " + e.status }
+
+// notFound reports a 404 answer.
+func notFound(err error) bool {
+	var se *statusError
+	return errors.As(err, &se) && se.code == http.StatusNotFound
 }
 
 // fetch GETs a URL into memory, refusing anything but 200 and more than
@@ -194,7 +294,7 @@ func (m *Manager) fetch(ctx context.Context, url string, limit int64) ([]byte, e
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: %s", path.Base(req.URL.Path), resp.Status)
+		return nil, &statusError{name: path.Base(req.URL.Path), status: resp.Status, code: resp.StatusCode}
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
@@ -275,30 +375,22 @@ func VerifyTailscalePackage(roots []ed25519.PublicKey, keyBundle, keyBundleSig, 
 }
 
 // InstallTailscale downloads a Tailscale package, verifies its published
-// SHA-256 and its distribution signature, and unpacks tailscaled and
+// SHA-256 and its signature (Tailscale's distribution signature, or for
+// MyGo's macOS build the release key), and unpacks tailscaled and
 // tailscale (and wintun.dll) into <Dir>/tailscale/<version>/. Other
 // installed versions stay, so a version can be rolled back to.
+// Returns: ErrNotBuilt (wrapped) when MyGo's build is not published.
 // Side effects: network downloads (tens of MB); on Windows it runs
 // `msiexec /a`, which extracts the MSI's files without installing anything.
 func (m *Manager) InstallTailscale(ctx context.Context, r TailscaleRelease) (TailscaleCore, error) {
 	if !validVersion(r.Version) || r.Asset == "" || strings.ContainsAny(r.Asset, `/\`) {
 		return TailscaleCore{}, fmt.Errorf("invalid Tailscale release %q", r.Version)
 	}
-	roots, err := m.tailscaleRoots()
-	if err != nil {
-		return TailscaleCore{}, err
-	}
-	base := m.tailscalePkgs()
-	keyBundle, err := m.fetch(ctx, base+"/distsign.pub", 1<<20)
-	if err != nil {
-		return TailscaleCore{}, err
-	}
-	keySig, err := m.fetch(ctx, base+"/distsign.pub.sig", 1024)
-	if err != nil {
-		return TailscaleCore{}, err
-	}
 	data, err := m.fetch(ctx, r.URL, 512<<20)
 	if err != nil {
+		if r.MyGoBuild && notFound(err) {
+			return TailscaleCore{}, fmt.Errorf("Tailscale %s: %w", r.Version, ErrNotBuilt)
+		}
 		return TailscaleCore{}, err
 	}
 	published, err := m.fetch(ctx, r.URL+".sha256", 1024)
@@ -312,10 +404,22 @@ func (m *Manager) InstallTailscale(ctx context.Context, r TailscaleRelease) (Tai
 	if err != nil {
 		return TailscaleCore{}, err
 	}
-	if err := VerifyTailscalePackage(roots, keyBundle, keySig, data, sig); err != nil {
+	source := Source("")
+	if r.MyGoBuild {
+		key := m.BuildKey
+		if key == nil {
+			if key, err = bundlesig.PublicKey(); err != nil {
+				return TailscaleCore{}, fmt.Errorf("this build cannot verify MyGo's Tailscale builds (%w); build Tailscale on this computer instead", err)
+			}
+		}
+		if err := bundlesig.VerifyPackage(data, sig, key); err != nil {
+			return TailscaleCore{}, fmt.Errorf("%s: %w", r.Asset, err)
+		}
+		source = SourceMyGoBuild
+	} else if err := m.verifyOfficial(ctx, data, sig); err != nil {
 		return TailscaleCore{}, fmt.Errorf("%s: %w", r.Asset, err)
 	}
-	c := TailscaleCore{Version: r.Version, Track: r.Track, Package: r.Asset, SHA256: SHA256(data), Installed: time.Now().UTC()}
+	c := TailscaleCore{Version: r.Version, Track: r.Track, Package: r.Asset, SHA256: SHA256(data), Installed: time.Now().UTC(), Source: source}
 	root := filepath.Join(m.Dir, TailscaleDir)
 	err = placeIn(root, r.Version, c, func(dir string) error {
 		if strings.HasSuffix(r.Asset, ".msi") {
@@ -329,6 +433,25 @@ func (m *Manager) InstallTailscale(ctx context.Context, r TailscaleRelease) (Tai
 	c.Dir = filepath.Join(root, r.Version)
 	c.Tested = isTestedTailscale(r.Version)
 	return c, nil
+}
+
+// verifyOfficial checks a package against Tailscale's distribution
+// signature, fetching its signing keys from the distribution server.
+func (m *Manager) verifyOfficial(ctx context.Context, data, sig []byte) error {
+	roots, err := m.tailscaleRoots()
+	if err != nil {
+		return err
+	}
+	base := m.tailscalePkgs()
+	keyBundle, err := m.fetch(ctx, base+"/distsign.pub", 1<<20)
+	if err != nil {
+		return err
+	}
+	keySig, err := m.fetch(ctx, base+"/distsign.pub.sig", 1024)
+	if err != nil {
+		return err
+	}
+	return VerifyTailscalePackage(roots, keyBundle, keySig, data, sig)
 }
 
 // unpackTarball extracts tailscaled and tailscale from a Linux tarball

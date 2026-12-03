@@ -109,9 +109,12 @@ From the Tailscale v1.104.7 source and release list:
   `.sig`) and then unpacked with `msiexec /a` (extract only) for `tailscaled.exe`,
   `tailscale.exe` and `wintun.dll`. macOS: pkgs.tailscale.com ships only the GUI app with its
   system extension (one per Mac, no standalone `tailscaled`), so release CI builds
-  `tailscaled`/`tailscale` from the pinned tag (`go mod download`, checked by sum.golang.org),
-  signs and notarizes them and signs them with `bundlesig`; labelled "MyGo build". Never bundled;
-  installed from the core manager (or by unattended update, D6).
+  `tailscaled`/`tailscale` from the pinned and newest stable tag (`go mod download`, checked by
+  sum.golang.org), codesigns them (not notarized) and signs the package with the release key;
+  labelled "MyGo build". Never bundled; installed from the core manager (or by unattended update,
+  D6). The maintainer added two more (2026-12-03): Build here (the same source compiled on the
+  Mac, leaving nothing behind) and Homebrew's tailscaled copied in. Built: `internal/tsbuild`,
+  `tools/tsbuild`, `tailscale-macos.yml` ([tailscale-upstream.md](doc/en-us/tailscale-upstream.md)).
 - **D2 run modes.** Userspace instances need no privileges anywhere: Linux and macOS
   `--tun=userspace-networking`; Windows also `--windows-mode=dev` with our own pipe name, which
   restricts the pipe to the daemon's own account (the default mode opens it to every local user,
@@ -183,6 +186,10 @@ beside the helper's TUN network); the exit-node page listing candidates of both 
 - [ ] M2.8 leftover: Add network with the Tailscale download (no Tailscale core installed yet).
 - [ ] M2.9 leftover: Tailscale's unattended update installing inside the helper (its policy was
   checked there; no newer release has appeared since).
+- [ ] macOS Tailscale cores on a real Mac: install a MyGo build from the first `tailscale-macos.yml`
+  release, Build here, Homebrew's (user daemon and, with the administrator prompt, the helper),
+  and a network running on each. So far: the CI tool's build installed through the core manager
+  as macOS would (WSL), and Build here through a scratch Linux daemon.
 - [ ] `helper uninstall --purge` warning: built and unit-tested, not run. Never on the
   maintainer's own Windows helper, which is in production; never uninstall it or clear its
   identities (maintainer, 2026-12-03).

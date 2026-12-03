@@ -39,6 +39,10 @@ The helper runs cores as root/SYSTEM, so:
   and on uninstall; this needs no prompt ([dns.md](dns.md));
 - official cores are downloaded and SHA-256-verified by the helper itself, never copied from a
   user-writable file;
+- on macOS a Tailscale core is MyGo's build, verified with the release key, or built by the helper
+  itself from Tailscale's source checked by sum.golang.org ([tailscale-upstream.md](tailscale-upstream.md));
+  Homebrew's tailscaled is copied in only by `easytier-mygo-svc helper add-tailscale`, run by an
+  administrator;
 - custom core binaries require administrator authorization each time;
 - a certificate writes to a folder of its own or runs a command (as root/SYSTEM) only while an
   administrator's approval covers exactly those settings, given by `easytier-mygo-svc helper

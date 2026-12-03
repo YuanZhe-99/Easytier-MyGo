@@ -168,6 +168,8 @@ func updateStatusText(u localapi.CoreUpdateStatus, name string) (string, bool) {
 		return L.UpdateDownloadFailed(day(u.Checked)), true
 	case u.Skipped == "custom-core":
 		return L.UpdateCustomCore(), false
+	case u.Skipped == "homebrew":
+		return L.UpdateHomebrew(), false
 	case u.Installed != "" && !u.InstalledAt.Before(u.Checked.Add(-time.Minute)):
 		return L.UpdateInstalledOn(name+" "+u.Installed, day(u.InstalledAt)), false
 	case !u.Checked.IsZero():

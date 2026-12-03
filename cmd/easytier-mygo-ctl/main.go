@@ -11,6 +11,9 @@
 //	easytier-mygo-ctl background on|off      helper only
 //	easytier-mygo-ctl cores | releases [--pre] | install-core TAG | remove-core TAG | use-core TAG
 //	easytier-mygo-ctl mini-releases | install-mini TAG   EasyTier mini (optional)
+//	easytier-mygo-ctl ts-cores | ts-releases [--pre] | ts-install VERSION | ts-remove VERSION   Tailscale cores
+//	easytier-mygo-ctl ts-build VERSION       build a stable Tailscale here from its source (macOS, Linux; minutes)
+//	easytier-mygo-ctl ts-homebrew            copy in Homebrew's tailscaled (macOS; the helper: `easytier-mygo-svc helper add-tailscale`)
 //	easytier-mygo-ctl updates                what unattended core updates last did
 //	easytier-mygo-ctl auto-update easytier|tailscale off|stable|pre [any|HOUR]   an engine's update policy and install hour (0–23)
 //	easytier-mygo-ctl mini-copy ID           copy a network for EasyTier mini
@@ -35,6 +38,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 )
 
 func main() {
@@ -188,6 +192,36 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 	case "add-core":
 		need(args, 3)
 		_, err := do(localapi.Request{Type: localapi.RequestCoreAdd, Name: args[1], Text: args[2]})
+		return err
+	case "ts-cores", "ts-releases":
+		ts := string(profiles.EngineTailscale)
+		if args[0] == "ts-cores" {
+			r, err := do(localapi.Request{Type: localapi.RequestCores, Engine: ts})
+			if err != nil {
+				return err
+			}
+			for _, c := range r.Cores {
+				fmt.Printf("%-10s %-10s tested=%v pre=%v in-use=%v\n", c.Tag, c.Source, c.Tested, c.Pre, c.InUse)
+			}
+			return nil
+		}
+		r, err := do(localapi.Request{Type: localapi.RequestReleases, Engine: ts, Pre: len(args) > 1 && args[1] == "--pre"})
+		if err != nil {
+			return err
+		}
+		for _, rel := range r.Releases {
+			fmt.Printf("%-10s pre=%v installed=%v tested=%v\n", rel.Tag, rel.Prerelease, rel.Installed, rel.Tested)
+		}
+	case "ts-install", "ts-build", "ts-remove":
+		need(args, 2)
+		req := localapi.Request{Type: localapi.RequestCoreInstall, Engine: string(profiles.EngineTailscale), Tag: args[1], Build: args[0] == "ts-build"}
+		if args[0] == "ts-remove" {
+			req.Type = localapi.RequestCoreRemove
+		}
+		_, err := do(req)
+		return err
+	case "ts-homebrew":
+		_, err := do(localapi.Request{Type: localapi.RequestCoreAdd, Engine: string(profiles.EngineTailscale)})
 		return err
 	case "updates":
 		r, err := do(localapi.Request{Type: localapi.RequestCoreUpdates})

@@ -93,3 +93,10 @@ func plistVersion(plist string) string {
 	}
 	return m[1]
 }
+
+// Homebrew finds Homebrew's open-source Tailscale (`brew install
+// tailscale`), which holds tailscaled and tailscale in one directory.
+// Returns: that directory, the version Homebrew installed ("" when its
+// path does not tell) and false when there is none (always, except on
+// macOS).
+func Homebrew() (dir, version string, ok bool) { return homebrew() }

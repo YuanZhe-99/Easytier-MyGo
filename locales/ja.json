@@ -891,5 +891,15 @@
   "TSSystemTUN": "インストール済みで、独自のネットワークデバイスを使って動いています。MyGo はこの情報を読むだけで、変更することはありません。この状態では、ここの「コンピューター全体」の Tailscale ネットワークは起動できません。「プロキシのみ」のネットワークは起動できます。",
   "TSSystemRunning": "インストール済みで、動いています。MyGo はこの情報を読むだけで、変更することはありません。そのネットワークとここのネットワークは同時に動かせます。",
   "TSSystemStopped": "インストール済みですが、動いていません。MyGo はこの情報を読むだけで、変更することはありません。",
-  "TSOlderAbout": "使用中のバージョンより古いバージョンです。古い Tailscale は新しいバージョンが書いた ID を読めないことがあります。移行の前に各 ID をバックアップし、再接続できなかったネットワークはそのバックアップに戻ります。それ以降の変更（再サインインなど）は残りません。"
+  "TSOlderAbout": "使用中のバージョンより古いバージョンです。古い Tailscale は新しいバージョンが書いた ID を読めないことがあります。移行の前に各 ID をバックアップし、再接続できなかったネットワークはそのバックアップに戻ります。それ以降の変更（再サインインなど）は残りません。",
+  "TSVersionsAboutMac": "Tailscale は macOS 向けの単体の tailscaled を公開していません。「インストール」は、EasyTier MyGo が Tailscale のタグ付きソースからビルドしたものをダウンロードします。リリース鍵で署名されており、使う前に検証します。「この Mac でビルド」は同じソースをこの Mac でコンパイルします（数分かかり、実行中は約 1 GB を使い、終わると何も残しません）。Homebrew の Tailscale も使えます。バージョンをインストールすると、バージョンを固定していないネットワークが 1 つずつ移行します。移行前に ID をバックアップします。",
+  "TSSourceMyGoBuild": "EasyTier MyGo が Tailscale のソースからビルドしたもの。署名を検証済み。",
+  "TSSourceBuiltHere": "このコンピューターで Tailscale のソースからビルドしました。自動更新でも次のバージョンをここでビルドします。",
+  "TSSourceHomebrew": "Homebrew からコピーしました。Homebrew 側の更新はこのコピーに反映されず、自動更新もされません。",
+  "ActionBuildHere": "この Mac でビルド",
+  "TSBuilding": "このコンピューターで Tailscale {version} をビルドしています…",
+  "TSBuildingAbout": "Go と Tailscale のソースをダウンロードしてコンパイルしています。数分かかります。ダウンロードしたものは終了後にすべて削除します。",
+  "TSHomebrewTitle": "Homebrew の Tailscale {version}",
+  "TSHomebrewAbout": "Homebrew でインストールされています。「使用」でここのネットワーク用にコピーします。Homebrew 側のインストールは変更しません。バックグラウンドサービスでは管理者の承認が必要です。",
+  "UpdateHomebrew": "Homebrew の Tailscale を使用中のため、Tailscale は自動更新されません。Homebrew で更新したら、もう一度「使用」してください。"
 }

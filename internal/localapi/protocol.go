@@ -135,6 +135,11 @@ type Request struct {
 	// Engine selects the engine of network.create ("": easytier) and the
 	// cores.* requests ("tailscale": Tailscale cores, Tag a version).
 	Engine string `json:"engine,omitempty"`
+	// Build asks cores.install for a Tailscale version to be compiled on
+	// this computer from Tailscale's tagged source instead of downloaded
+	// (macOS and Linux; takes minutes). cores.add with Engine "tailscale"
+	// copies in Homebrew's tailscaled instead of an EasyTier build.
+	Build bool `json:"build,omitempty"`
 	// Identity is a Tailscale network's tailscaled.state moved from the
 	// other daemon with network.create (a run-mode change). It holds the
 	// node's private keys: never logged, stored only as the identity.
@@ -683,6 +688,10 @@ type Client struct {
 	Timeout, LongTimeout time.Duration
 }
 
+// BuildTimeout bounds a cores.install that builds Tailscale on this
+// computer.
+const BuildTimeout = 45 * time.Minute
+
 // NewClient returns a client for path.
 func NewClient(path string) *Client {
 	return &Client{SocketPath: path, Timeout: 15 * time.Second, LongTimeout: 10 * time.Minute}
@@ -700,6 +709,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		RequestNetworkCore, RequestTSLogin, // a restart; waiting for the control server
 		RequestExitSet: // restarts the EasyTier networks involved
 		timeout = c.LongTimeout
+	}
+	if req.Type == RequestCoreInstall && req.Build && timeout < BuildTimeout {
+		timeout = BuildTimeout // a Go toolchain, the source and a compile
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

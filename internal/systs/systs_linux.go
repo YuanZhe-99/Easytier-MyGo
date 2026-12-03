@@ -28,3 +28,6 @@ func detect() Info {
 	}
 	return i
 }
+
+// homebrew: Homebrew's Tailscale is looked for on macOS only.
+func homebrew() (string, string, bool) { return "", "", false }

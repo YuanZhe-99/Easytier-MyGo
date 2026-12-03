@@ -8652,3 +8652,103 @@ func TSOlderAbout() string { return In(i18n.Locale()).TSOlderAbout() }
 func (msgs Messages) TSOlderAbout() string {
 	return Catalog.Format(msgs.locale, "TSOlderAbout", nil)
 }
+
+// TSVersionsAboutMac says "Tailscale publishes no standalone tailscaled for macOS. Install downloads EasyTier MyGo's build of Tailscale's tagged…"
+// in the language the app shows.
+func TSVersionsAboutMac() string { return In(i18n.Locale()).TSVersionsAboutMac() }
+
+// TSVersionsAboutMac says "Tailscale publishes no standalone tailscaled for macOS. Install downloads EasyTier MyGo's build of Tailscale's tagged…"
+// in the language of msgs.
+func (msgs Messages) TSVersionsAboutMac() string {
+	return Catalog.Format(msgs.locale, "TSVersionsAboutMac", nil)
+}
+
+// TSSourceMyGoBuild says "EasyTier MyGo's build of Tailscale's source, signature checked."
+// in the language the app shows.
+func TSSourceMyGoBuild() string { return In(i18n.Locale()).TSSourceMyGoBuild() }
+
+// TSSourceMyGoBuild says "EasyTier MyGo's build of Tailscale's source, signature checked."
+// in the language of msgs.
+func (msgs Messages) TSSourceMyGoBuild() string {
+	return Catalog.Format(msgs.locale, "TSSourceMyGoBuild", nil)
+}
+
+// TSSourceBuiltHere says "Built on this computer from Tailscale's source. Automatic updates build the next version here too."
+// in the language the app shows.
+func TSSourceBuiltHere() string { return In(i18n.Locale()).TSSourceBuiltHere() }
+
+// TSSourceBuiltHere says "Built on this computer from Tailscale's source. Automatic updates build the next version here too."
+// in the language of msgs.
+func (msgs Messages) TSSourceBuiltHere() string {
+	return Catalog.Format(msgs.locale, "TSSourceBuiltHere", nil)
+}
+
+// TSSourceHomebrew says "Copied from Homebrew. Homebrew's own updates do not reach this copy, and it is not updated automatically."
+// in the language the app shows.
+func TSSourceHomebrew() string { return In(i18n.Locale()).TSSourceHomebrew() }
+
+// TSSourceHomebrew says "Copied from Homebrew. Homebrew's own updates do not reach this copy, and it is not updated automatically."
+// in the language of msgs.
+func (msgs Messages) TSSourceHomebrew() string {
+	return Catalog.Format(msgs.locale, "TSSourceHomebrew", nil)
+}
+
+// ActionBuildHere says "Build here"
+// in the language the app shows.
+func ActionBuildHere() string { return In(i18n.Locale()).ActionBuildHere() }
+
+// ActionBuildHere says "Build here"
+// in the language of msgs.
+func (msgs Messages) ActionBuildHere() string {
+	return Catalog.Format(msgs.locale, "ActionBuildHere", nil)
+}
+
+// TSBuilding says "Building Tailscale {version} on this computer…"
+// in the language the app shows.
+func TSBuilding(version string) string { return In(i18n.Locale()).TSBuilding(version) }
+
+// TSBuilding says "Building Tailscale {version} on this computer…"
+// in the language of msgs.
+func (msgs Messages) TSBuilding(version string) string {
+	return Catalog.Format(msgs.locale, "TSBuilding", map[string]any{"version": version})
+}
+
+// TSBuildingAbout says "Downloading Go and Tailscale's source, then compiling. This takes several minutes; everything it downloads is removed…"
+// in the language the app shows.
+func TSBuildingAbout() string { return In(i18n.Locale()).TSBuildingAbout() }
+
+// TSBuildingAbout says "Downloading Go and Tailscale's source, then compiling. This takes several minutes; everything it downloads is removed…"
+// in the language of msgs.
+func (msgs Messages) TSBuildingAbout() string {
+	return Catalog.Format(msgs.locale, "TSBuildingAbout", nil)
+}
+
+// TSHomebrewTitle says "Homebrew's Tailscale {version}"
+// in the language the app shows.
+func TSHomebrewTitle(version string) string { return In(i18n.Locale()).TSHomebrewTitle(version) }
+
+// TSHomebrewTitle says "Homebrew's Tailscale {version}"
+// in the language of msgs.
+func (msgs Messages) TSHomebrewTitle(version string) string {
+	return Catalog.Format(msgs.locale, "TSHomebrewTitle", map[string]any{"version": version})
+}
+
+// TSHomebrewAbout says "Installed with Homebrew. Use copies it in for the networks here; Homebrew's own installation is never changed. In the…"
+// in the language the app shows.
+func TSHomebrewAbout() string { return In(i18n.Locale()).TSHomebrewAbout() }
+
+// TSHomebrewAbout says "Installed with Homebrew. Use copies it in for the networks here; Homebrew's own installation is never changed. In the…"
+// in the language of msgs.
+func (msgs Messages) TSHomebrewAbout() string {
+	return Catalog.Format(msgs.locale, "TSHomebrewAbout", nil)
+}
+
+// UpdateHomebrew says "Homebrew's Tailscale is in use, so Tailscale is not updated automatically. After Homebrew updates it, use it again."
+// in the language the app shows.
+func UpdateHomebrew() string { return In(i18n.Locale()).UpdateHomebrew() }
+
+// UpdateHomebrew says "Homebrew's Tailscale is in use, so Tailscale is not updated automatically. After Homebrew updates it, use it again."
+// in the language of msgs.
+func (msgs Messages) UpdateHomebrew() string {
+	return Catalog.Format(msgs.locale, "UpdateHomebrew", nil)
+}

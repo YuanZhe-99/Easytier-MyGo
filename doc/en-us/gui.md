@@ -169,7 +169,12 @@ screenshots (`SCREENSHOT_DIR`).
   Remove) and the releases from pkgs.tailscale.com with Install, Show pre-releases and Check for
   releases. A release older than the version in use states the limit of a downgrade: an older
   tailscaled may not read an identity a newer one wrote, and a network that does not come up
-  again goes back to the backup taken before the move.
+  again goes back to the backup taken before the move. On macOS (`tsView.mac`) each installed version
+  says where it came from (`tsSourceAbout`: MyGo build, built here, Homebrew), a stable release has
+  Build here beside Install, and Homebrew's Tailscale, when present, has Use (`useHomebrewTS`;
+  in the background service through the administrator prompt); while a version builds the list
+  shows it in progress ([tailscale-upstream.md](tailscale-upstream.md)).
+
 - **Exit node** (`exitPage`, [configuration.md](configuration.md)): This computer — None and
   Allow LAN access (only for a Tailscale exit node); then every running network's candidates by
   network: an EasyTier network's exit-node list and its peers, a tailnet's nodes that offer

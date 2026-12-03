@@ -1632,5 +1632,29 @@
   "TSSystemTUN": "Installed and running with its own network device. MyGo only reads this and never changes it. While it runs this way, a Whole computer Tailscale network here cannot start; Proxy only networks can.",
   "TSSystemRunning": "Installed and running. MyGo only reads this and never changes it; its network and the ones here run side by side.",
   "TSSystemStopped": "Installed, not running. MyGo only reads this and never changes it.",
-  "TSOlderAbout": "Older than the version in use. An older Tailscale may not read an identity a newer one wrote: each identity is backed up before the move, and a network that does not come up again goes back to that backup, without what changed since (a new sign-in, for one)."
+  "TSOlderAbout": "Older than the version in use. An older Tailscale may not read an identity a newer one wrote: each identity is backed up before the move, and a network that does not come up again goes back to that backup, without what changed since (a new sign-in, for one).",
+  "TSVersionsAboutMac": "Tailscale publishes no standalone tailscaled for macOS. Install downloads EasyTier MyGo's build of Tailscale's tagged source, signed with its release key and checked before it is used; Build here compiles the same source on this Mac instead (several minutes and about 1 GB while it runs; nothing is left behind); or use Homebrew's Tailscale. Installing a version moves the networks that are not pinned to it one at a time; their identities are backed up first.",
+  "TSSourceMyGoBuild": "EasyTier MyGo's build of Tailscale's source, signature checked.",
+  "TSSourceBuiltHere": "Built on this computer from Tailscale's source. Automatic updates build the next version here too.",
+  "TSSourceHomebrew": "Copied from Homebrew. Homebrew's own updates do not reach this copy, and it is not updated automatically.",
+  "ActionBuildHere": "Build here",
+  "TSBuilding": "Building Tailscale {version} on this computer…",
+  "@TSBuilding": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "TSBuildingAbout": "Downloading Go and Tailscale's source, then compiling. This takes several minutes; everything it downloads is removed afterwards.",
+  "TSHomebrewTitle": "Homebrew's Tailscale {version}",
+  "@TSHomebrewTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "TSHomebrewAbout": "Installed with Homebrew. Use copies it in for the networks here; Homebrew's own installation is never changed. In the background service this asks for an administrator's approval.",
+  "UpdateHomebrew": "Homebrew's Tailscale is in use, so Tailscale is not updated automatically. After Homebrew updates it, use it again."
 }

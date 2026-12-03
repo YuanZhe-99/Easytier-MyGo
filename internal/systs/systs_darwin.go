@@ -17,13 +17,10 @@ func detect() Info {
 	if b, err := os.ReadFile("/Applications/Tailscale.app/Contents/Info.plist"); err == nil {
 		i.Installed, i.Version = true, plistVersion(string(b))
 	}
-	for _, p := range []string{"/opt/homebrew/bin/tailscaled", "/usr/local/bin/tailscaled"} {
-		if t, err := filepath.EvalSymlinks(p); err == nil {
-			i.Installed = true
-			if i.Version == "" {
-				i.Version = cellarVersion(t)
-			}
-			break
+	if _, v, ok := homebrew(); ok {
+		i.Installed = true
+		if i.Version == "" {
+			i.Version = v
 		}
 	}
 	if st, err := os.Stat("/var/run/tailscaled.socket"); err == nil && st.Mode().Type() == fs.ModeSocket {
@@ -33,6 +30,17 @@ func detect() Info {
 		i.Installed, i.Running = true, true
 	}
 	return i
+}
+
+// homebrew follows Homebrew's tailscaled link (Apple silicon, then Intel)
+// into its Cellar directory.
+func homebrew() (string, string, bool) {
+	for _, p := range []string{"/opt/homebrew/bin/tailscaled", "/usr/local/bin/tailscaled"} {
+		if t, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Dir(t), cellarVersion(t), true
+		}
+	}
+	return "", "", false
 }
 
 // extensionRunning reports a process of the app's network extension,

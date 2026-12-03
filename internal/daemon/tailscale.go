@@ -284,7 +284,7 @@ func (d *Daemon) tailscaleCoreList() []localapi.CoreInfo {
 	}
 	var out []localapi.CoreInfo
 	for _, c := range d.opts.Cores.TailscaleCores() {
-		out = append(out, localapi.CoreInfo{Tag: c.Version, Source: string(cores.SourceOfficial), Tested: c.Tested,
+		out = append(out, localapi.CoreInfo{Tag: c.Version, Source: string(c.Origin()), Tested: c.Tested,
 			Pre: c.Track == cores.TrackUnstable, InUse: inUse[c.Version], Engine: string(profiles.EngineTailscale)})
 	}
 	return out
@@ -321,6 +321,9 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 		}
 		for _, tr := range tracks {
 			r, err := m.TailscaleLatest(ctx, tr)
+			if errors.Is(err, cores.ErrNotBuilt) {
+				continue // macOS: no MyGo build of it yet
+			}
 			if err != nil {
 				return failOf(err)
 			}
@@ -331,11 +334,29 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 		}
 		return localapi.Response{OK: true, Releases: out}
 	case localapi.RequestCoreInstall:
+		if req.Build {
+			if _, err := m.BuildTailscale(ctx, req.Tag, func(f string, a ...any) { d.opts.Logf("Tailscale build: "+f, a...) }); err != nil {
+				return failOf(err)
+			}
+			d.moveTailscale(ctx)
+			return localapi.Response{OK: true, Cores: d.tailscaleCoreList()}
+		}
 		r, err := m.TailscaleReleaseOf(req.Tag)
 		if err != nil {
 			return failOf(err)
 		}
 		if _, err := m.InstallTailscale(ctx, r); err != nil {
+			return failOf(err)
+		}
+		d.moveTailscale(ctx)
+		return localapi.Response{OK: true, Cores: d.tailscaleCoreList()}
+	case localapi.RequestCoreAdd:
+		if d.opts.Host == localapi.HostHelper {
+			// Root must not take a binary from a user-writable directory without
+			// an administrator's approval: `easytier-mygo-svc helper add-tailscale`.
+			return localapi.Fail(localapi.CodeNeedsAdmin, "adding Homebrew's Tailscale to the helper needs administrator approval")
+		}
+		if _, err := m.AddHomebrewTailscale(); err != nil {
 			return failOf(err)
 		}
 		d.moveTailscale(ctx)

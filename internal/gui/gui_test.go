@@ -360,6 +360,21 @@ func TestViewsRender(t *testing.T) {
 			a.tsView.system = systs.Info{Installed: true, Version: "1.106.3", Running: true, TUN: true}
 			a.tsView.sysAt = time.Now()
 		},
+		// macOS: one version of each source, releases to download or build
+		// here, and Homebrew's newer Tailscale offered.
+		"settings-tailscale-macos": func(a *App) {
+			demoTailscale(a)
+			a.settingsOpen, a.settingsAt = true, setTailscale
+			a.tsView.mac, a.tsView.sysAt = true, time.Now()
+			a.tsView.brewDir, a.tsView.brewVersion = "/opt/homebrew/Cellar/tailscale/1.106.4/bin", "1.106.4"
+			a.tsView.loaded, a.tsView.checked = true, true
+			a.tsView.cores = []localapi.CoreInfo{
+				{Tag: "1.106.3", Source: "mygo-build", Tested: true, InUse: true, Engine: engineTailscale},
+				{Tag: "1.106.2", Source: "built-here", Engine: engineTailscale},
+				{Tag: "1.104.7", Source: "homebrew", Tested: true, Engine: engineTailscale},
+			}
+			a.tsView.releases = []localapi.ReleaseInfo{{Tag: "1.108.0", Engine: engineTailscale}, {Tag: "1.104.8", Engine: engineTailscale}}
+		},
 		"ts-network": demoTailscale,
 		// A personal tailnet named by a long login, nodes by status with
 		// offline ones hidden.
@@ -755,4 +770,61 @@ func TestExitNodeViews(t *testing.T) {
 	if !tt.HasText("10.144.144.1") {
 		t.Errorf("stopped summary missing configured exit node")
 	}
+}
+
+// TestTailscaleMacSources: on macOS the Tailscale page says where each
+// installed version came from, offers Build here for stable releases only
+// and Homebrew's Tailscale until it is copied in; elsewhere none of that
+// shows.
+func TestTailscaleMacSources(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "en" })
+	setup := func(mac bool) *ui.Tester {
+		a := demoApp(t)
+		demoTailscale(a)
+		a.settingsOpen, a.settingsAt = true, setTailscale
+		a.tsView.mac, a.tsView.sysAt = mac, time.Now()
+		a.tsView.brewDir, a.tsView.brewVersion = "/opt/homebrew/Cellar/tailscale/1.106.4/bin", "1.106.4"
+		a.tsView.loaded, a.tsView.checked = true, true
+		a.tsView.cores = []localapi.CoreInfo{
+			{Tag: "1.106.3", Source: "mygo-build", Tested: true, InUse: true, Engine: engineTailscale},
+			{Tag: "1.106.2", Source: "built-here", Engine: engineTailscale},
+		}
+		a.tsView.releases = []localapi.ReleaseInfo{{Tag: "1.108.0", Engine: engineTailscale}, {Tag: "1.109.5", Prerelease: true, Engine: engineTailscale}}
+		tt := ui.NewTester(a.view, 1100, 2400)
+		tt.Frame()
+		if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" && mac {
+			f, err := os.Create(filepath.Join(dir, "en-settings-tailscale-macos-tall.png"))
+			if err == nil {
+				png.Encode(f, tt.Image())
+				f.Close()
+			}
+		}
+		return tt
+	}
+	mac := setup(true)
+	for _, want := range []string{L.TSSourceMyGoBuild(), L.TSSourceBuiltHere(), L.TSHomebrewTitle("1.106.4"), L.ActionBuildHere(), L.TSVersionsAboutMac()} {
+		if !mac.HasText(want) {
+			t.Errorf("macOS page lacks %q", want)
+		}
+	}
+	if n := countText(mac, L.ActionBuildHere()); n != 1 {
+		t.Errorf("Build here offered %d times; only the stable release builds", n)
+	}
+	other := setup(false)
+	for _, absent := range []string{L.TSHomebrewTitle("1.106.4"), L.ActionBuildHere(), L.TSVersionsAboutMac()} {
+		if other.HasText(absent) {
+			t.Errorf("non-macOS page shows %q", absent)
+		}
+	}
+}
+
+// countText counts the texts on screen equal to s.
+func countText(tt *ui.Tester, s string) int {
+	n := 0
+	for _, t := range tt.Texts() {
+		if t == s {
+			n++
+		}
+	}
+	return n
 }
