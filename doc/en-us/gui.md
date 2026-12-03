@@ -32,7 +32,8 @@ screenshots (`SCREENSHOT_DIR`).
   Networks with how many, and a row per network (`sidebarNetwork`): its tile with the state's dot
   on the corner (grey while the state is unknown), its name, and its virtual address while
   connected (with an Exit label when that network routes this computer's internet traffic), else
-  its state in words. The network shown stands out.
+  its state in words. The network shown stands out. A Tailscale network's tile shows waypoints
+  instead of the network icon (`networkIcon`).
 - At the foot: Activity, the appearance — follow the system, light and dark in turn (a sun with a
   moon, a sun, a moon) —, Settings, and the run mode as a dot and its name, or what keeps the
   background service away (Helper not installed, Helper not running, Service not running,
@@ -46,18 +47,22 @@ screenshots (`SCREENSHOT_DIR`).
 
 - **Header:** the network's name, its network name, the core version and "No virtual device"
   when it runs without one, the state as a pill; Edit configuration (the pencil) and Connect
-  (primary) or Disconnect.
+  (primary) or Disconnect. A Tailscale network shows its tailnet, "Tailscale <version>" and
+  "Proxy only" when it is not the whole-computer network; its pill says Sign-in needed or
+  Awaiting approval while the tailnet waits for the user.
 - **Connected:** why it is not fully connected when it is not (with Try again once automatic
   restarts gave up); saved changes not applied yet as an accent callout with Apply now; exit-node
   status callouts (`exitNotes`: active with Test and Edit, or why a configured exit node is not
   routing host traffic, plus IPv6-bypass and acting-as-exit notes); the
   traffic card (download, upload, the chart and its window); tiles for the virtual IPv4, the NAT
-  type, nodes online and how long it has been connected; then Nodes | Activity, with a hint that
-  a node's row copies its address on right-click, and the node list.
+  type (a Tailscale network: its tailnet), nodes online and how long it has been connected; then
+  Nodes | Activity, with a hint that a node's row copies its address on right-click, and the node
+  list. A Tailscale network adds its own callouts first ([Tailscale](#tailscale)).
 - **Disconnected** (`stoppedView`): that it is not connected, the callouts above, and its
   configuration as rows (`summaryOf`, read once per saved revision, never the secret): network
   name, peers, address, virtual device, listening addresses, and exit nodes when configured, with
-  Edit configuration; a document the summary cannot read says so.
+  Edit configuration; a document the summary cannot read says so. A Tailscale network's summary
+  (`tsSummary`) is how it connects, its device name, its proxies and the subnets it shares.
 - **Without current data** from the daemon (no session, or no update for a few seconds) the
   pill reads Unknown, Edit and Disconnect are off, and the pane shows only "No current data", so a
   last reported state never looks current (`shownStatus`).
@@ -79,11 +84,39 @@ screenshots (`SCREENSHOT_DIR`).
   ([configuration.md](configuration.md)). In a mini copy, the rows mini does not run (peers and
   listening addresses beyond TCP and UDP, subnets, exit nodes, MagicDNS, KCP, QUIC) say so in the
   warning color. Make a mini copy opens the new network with a notice of what was left out.
-- **Add network** (`createDialogView`) is a dialog over the dimmed window: name, network name,
-  secret, first peer and the virtual device as rows, then Import file…, Cancel and Create.
+- **Add network** (`createDialogView`) is a dialog over the dimmed window: EasyTier | Tailscale,
+  then for EasyTier name, network name, secret, first peer and the virtual device as rows, then
+  Import file…, Cancel and Create. For Tailscale: name, device name and Whole computer (off and
+  explained without the privileged helper), a note that Create downloads Tailscale when it is
+  not installed yet, Cancel and Create. Create installs a stable tested Tailscale version first
+  when none is (showing its progress), creates the network, connects it and opens Sign in
+  (`createTailscale`).
 - **Activity** (`logsView`, the sidebar's clock): every network's events, newest 100, by day
   (Today, Yesterday, else the date), each with its time, the state's dot, the sentence with its
   detail and the network; Export diagnostics… in the header.
+
+## Tailscale
+
+- **Callouts** (`tsNotes`) on a running Tailscale network: Sign in while the tailnet waits for
+  one (also for an expired key); the custom control server's host, a warning that it decides
+  which devices this computer can reach ([configuration.md](configuration.md)); a changed control
+  server with Sign in again; and when the node key expires within 30 days its date with the advice
+  to turn key expiry off for an unattended computer.
+- **Sign in** (`signInView`) is a dialog: the device name (saved into the document, and applied
+  when the network runs, before signing in), Browser | Auth key (the key is a password field, sent
+  once and never kept), and the control-server warning when the document names one. Sign in
+  connects the network when it is stopped, asks the daemon for a link for up to 45 seconds while
+  Tailscale starts, opens the browser on it and then shows the link with Copy link and Open in
+  browser until the tailnet accepts the device; an approval the tailnet asks for is said. Signed
+  in names the account and the tailnet. The link is never stored.
+- **Sign out** asks first: the computer leaves the tailnet until it signs in again, and the
+  identity's backups are deleted.
+- **Editing** a Tailscale network (`tsFormView`) shows its own form: Network (name, device name),
+  Connections (Proxy only | Whole computer, port, SOCKS5 and HTTP proxies, block incoming
+  connections), Routing (use shared subnets, subnets to share, offer as exit node), Advanced (the
+  control server) and Delete network. Saving rewrites only the values changed (`tsForm.text`).
+- **Peer rows** of a tailnet show the node's address and operating system, and capsules for an
+  exit node available, offline, direct, peer relay and the DERP relay's region (`tsPeerBadges`).
 
 ## Settings
 
@@ -92,7 +125,7 @@ screenshots (`SCREENSHOT_DIR`).
   sides, 48 from its top and 32 from its bottom, over the window dimmed. Its header says Settings
   with ×; Escape, a click outside or × closes it.
 - On the left a search field and the sections (`settingsGroups`): Preferences › General; This
-  computer › Run mode, EasyTier core, Certificates, DNS; EasyTier MyGo › About & updates. While the search holds
+  computer › Run mode, EasyTier core, Tailscale, Exit node, Certificates, DNS; EasyTier MyGo › About & updates. While the search holds
   words, the settings whose title or words hold every one of them, ignoring case, replace the
   sections, titles that match first, each with its page (`settingsHits`, `searchSettings`; every
   hit shows on its page, `TestSettingsHitsShow`); choosing one opens its page scrolled to it and
@@ -113,6 +146,18 @@ screenshots (`SCREENSHOT_DIR`).
   EasyTier mini, optional (`miniReleases`): what it is, Check for releases, and its releases, all
   of them since mini marks most as pre-releases. An installed mini core shows In use when mini
   copies run on it and has no Use: it is never the selected core.
+- **Tailscale** (`tailscalePage`): Accounts — each Tailscale network with its account (login,
+  tailnet, node name, or not signed in or not connected), Proxy only or Whole computer, and
+  Connect, Sign in or Sign out; its control server and its key's expiry as rows under it; Add
+  Tailscale network. Versions — what installing does, the versions installed (Tested, In use,
+  Remove) and the releases from pkgs.tailscale.com with Install, Show pre-releases and Check for
+  releases.
+- **Exit node** (`exitPage`, [configuration.md](configuration.md)): This computer — None and
+  Allow LAN access (only for a Tailscale exit node); then every running network's candidates by
+  network: an EasyTier network's exit-node list and its peers, a tailnet's nodes that offer
+  themselves, each with its address and how it is known to be an exit node, and Use, Chosen,
+  Active, or why it cannot be used (needs a whole-computer network, the virtual device, not on
+  EasyTier mini). The page reads the daemon's state every 5 seconds.
 - **Certificates** (`certsPage`, [certificates.md](certificates.md)): the certificate authority —
   Create or Import… while there is none, else its name and end date with Replace…; Export with
   Certificate… and With private key… (after a warning: one PEM file that Import accepts for both

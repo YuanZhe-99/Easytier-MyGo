@@ -1261,5 +1261,173 @@
         "type": "String"
       }
     }
-  }
+  },
+  "ActionAddTailscale": "Add Tailscale network",
+  "ActionCopyLink": "Copy link",
+  "ActionInstall": "Install",
+  "ActionOpenBrowser": "Open in browser",
+  "ActionSignIn": "Sign in",
+  "ActionSignInAgain": "Sign in again",
+  "ActionSignOut": "Sign out",
+  "ActionSigningIn": "Signing in…",
+  "ActionUseExit": "Use",
+  "CreateKind": "Network type",
+  "CreateTSAbout": "Joins a tailnet as a device of its own. You sign in after it connects.",
+  "CreateTSDownload": "If Tailscale is not installed yet, Create downloads it from pkgs.tailscale.com and checks its signature.",
+  "CreateTSDownloading": "Downloading Tailscale {version}…",
+  "@CreateTSDownloading": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "CreateTSWholeAbout": "A virtual network device for every app on this computer. One such network per computer.",
+  "CreateTSWholeNeedsHelper": "Needs the privileged helper (Settings › Run mode). Without it, programs reach the tailnet through a proxy.",
+  "DeleteTSConfirmBody": "This deletes the network's settings and this computer's identity in the tailnet. The device stays listed in the tailnet's admin console until you remove it there.",
+  "DetailTSKeyExpired": "This device's key expired. Sign in again to reconnect.",
+  "DetailTSNeedsApproval": "Waiting for an administrator to approve this device in the tailnet's admin console.",
+  "DetailTSNeedsLogin": "Sign in to add this computer to a tailnet.",
+  "DetailTSOtherUser": "Another user of this computer is signed in to this network.",
+  "EditBadPort": "The port must be a number from 0 to 65535.",
+  "EditDeleteTSAbout": "Removes its settings and this computer's identity in the tailnet.",
+  "ExitActivePill": "Active",
+  "ExitAllowLAN": "Allow LAN access",
+  "ExitAllowLANAbout": "Reach your local network directly while a Tailscale exit node carries the rest.",
+  "ExitCandidatesNone": "No running network offers an exit node.",
+  "ExitCapList": "The exit nodes in this network's settings, in order",
+  "ExitCapOffered": "Offers itself as an exit node",
+  "ExitCapUnknown": "Might act as an exit node; test it after choosing",
+  "ExitChosen": "Chosen",
+  "ExitListTitle": "Exit-node list: {nodes}",
+  "@ExitListTitle": {
+    "placeholders": {
+      "nodes": {
+        "type": "String"
+      }
+    }
+  },
+  "ExitNone": "None",
+  "ExitNoneAbout": "Internet traffic leaves through this computer's own connection.",
+  "ExitReasonMini": "Not on EasyTier mini",
+  "ExitReasonNoTun": "Needs the virtual device",
+  "ExitReasonProxy": "Needs a whole-computer network",
+  "FieldAcceptRoutes": "Use shared subnets",
+  "FieldAcceptRoutesAbout": "Reach the subnets other devices share in the tailnet.",
+  "FieldAdvertiseExit": "Offer as exit node",
+  "FieldAdvertiseExitAbout": "Let other devices send their internet traffic through this computer.",
+  "FieldAdvertiseRoutes": "Subnets to share",
+  "FieldAdvertiseRoutesAbout": "Networks this device shares with the tailnet, one per line, such as 192.168.1.0/24.",
+  "FieldAuthKey": "Auth key",
+  "FieldAuthKeyAbout": "From the tailnet's admin console. Used once, never stored.",
+  "FieldControlURL": "Control server",
+  "FieldControlURLAbout": "Advanced: a control server of your own, such as Headscale. HTTPS only; takes effect at the next sign-in.",
+  "FieldHTTPProxy": "HTTP proxy",
+  "FieldSOCKS5": "SOCKS5 proxy",
+  "FieldShieldsUp": "Block incoming connections",
+  "FieldShieldsUpAbout": "Other devices cannot connect to this computer; it can still connect to them.",
+  "FieldTSHostname": "Device name",
+  "FieldTSHostnameAbout": "This computer's name in the tailnet. Empty uses the computer's name.",
+  "FieldTSMode": "Connection",
+  "FieldTSModeAbout": "A whole-computer network needs the privileged helper; one per computer.",
+  "FieldTSPort": "Port",
+  "FieldTSPortAbout": "UDP port for direct connections. Empty picks a free one at each start.",
+  "FieldTSProxyAbout": "Programs on this computer reach the tailnet through these addresses, such as 127.0.0.1:1055.",
+  "PeerDERP": "Relay {region}",
+  "@PeerDERP": {
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "PeerExitOffered": "Exit node available",
+  "PeerOffline": "Offline",
+  "PeerPeerRelay": "Peer relay",
+  "SectionExitCandidates": "Exit nodes",
+  "SectionExitChoice": "This computer",
+  "SectionTSAccounts": "Accounts",
+  "SectionTSVersions": "Versions",
+  "SettingsExit": "Exit node",
+  "SettingsExitAbout": "This computer sends its internet traffic through one exit node at a time, from any of its networks.",
+  "SettingsTailscale": "Tailscale",
+  "SettingsTailscaleAbout": "Tailscale networks on this computer: their accounts and the Tailscale versions they run on.",
+  "SignInAbout": "Signing in adds this computer to a tailnet as a device of its own.",
+  "SignInApproval": "An administrator must approve this device in the tailnet's admin console before it connects.",
+  "SignInAuthKey": "Auth key",
+  "SignInBrowser": "Browser",
+  "SignInControlWarn": "This network signs in to {host}, not Tailscale. Continue only if you trust that server: it decides which devices this computer can reach.",
+  "@SignInControlWarn": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "SignInDone": "Signed in",
+  "SignInDoneAbout": "Signed in as {login} to {tailnet}.",
+  "@SignInDoneAbout": {
+    "placeholders": {
+      "login": {
+        "type": "String"
+      },
+      "tailnet": {
+        "type": "String"
+      }
+    }
+  },
+  "SignInLink": "Sign-in link",
+  "SignInMethod": "Sign in with",
+  "SignInTitle": "Sign in to {network}",
+  "@SignInTitle": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "SignInWaiting": "Finish signing in in your browser",
+  "SignInWaitingAbout": "This window updates once the tailnet accepts this device.",
+  "SignOutConfirmBody": "This computer leaves the tailnet until you sign in again, and the backups of its identity are deleted.",
+  "SignOutConfirmTitle": "Sign out of {network}?",
+  "@SignOutConfirmTitle": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "StateApproval": "Awaiting approval",
+  "StateSignIn": "Sign-in needed",
+  "SummaryTSProxies": "Proxies",
+  "TSAccountSignedOut": "Not signed in",
+  "TSAccountStopped": "Not connected",
+  "TSControlChanged": "The new control server takes effect the next time you sign in.",
+  "TSControlNote": "Control server {host}: it decides which devices this computer can reach.",
+  "@TSControlNote": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "TSKeyExpires": "The key expires on {date}.",
+  "@TSKeyExpires": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "TSKeyExpiryAdvice": "For a computer nobody signs in to, turn off key expiry for this device in the tailnet's admin console.",
+  "TSKeyNoExpiry": "The key does not expire.",
+  "TSNoAccounts": "No Tailscale networks yet",
+  "TSNoAccountsAbout": "Add one to join a tailnet; each network is a device of its own.",
+  "TSProxyOnly": "Proxy only",
+  "TSVersionsAbout": "Downloaded from pkgs.tailscale.com with their signatures checked. Installing a version moves the networks that are not pinned to it one at a time; their identities are backed up first.",
+  "TSVersionsTitle": "Tailscale versions",
+  "TSWholeComputer": "Whole computer",
+  "TileTailnet": "Tailnet",
+  "ToastSignedOut": "Signed out",
+  "TSProxyOnlyAbout": "Programs reach the tailnet through its proxies. No administrator rights needed."
 }

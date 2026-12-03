@@ -509,8 +509,14 @@ func (a *App) dnsDialogView(c *ui.Context) {
 // peerDNSName is the name a peer row copies: its MyGo name while MyGo DNS
 // answers the network's names, else EasyTier's own MagicDNS name.
 func peerDNSName(p localapi.PeerInfo, n localapi.NetworkStatus) string {
-	if n.DNSZone != "" {
+	if n.DNSZone != "" && p.DNSName != "" {
 		return p.DNSName
+	}
+	if p.NodeName != "" {
+		return p.NodeName
+	}
+	if n.DNSZone != "" {
+		return ""
 	}
 	return magicDNSName(p.Hostname, n.MagicDNSZone)
 }

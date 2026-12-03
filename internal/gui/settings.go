@@ -49,6 +49,8 @@ const (
 	setCerts
 	setDNS
 	setAbout
+	setTailscale
+	setExit
 )
 
 // settingsItem is a page in the sheet's sections.
@@ -72,6 +74,8 @@ func settingsGroups() []settingsGroup {
 		{L.SettingsGroupComputer(), []settingsItem{
 			{setRunMode, iconShield, L.SettingsRunMode()},
 			{setCore, iconCPU, L.SettingsCores()},
+			{setTailscale, iconTailnet, L.SettingsTailscale()},
+			{setExit, iconExit, L.SettingsExit()},
 			{setCerts, iconLock, L.SettingsCerts()},
 			{setDNS, iconGlobe, L.SettingsDNS()},
 		}},
@@ -157,6 +161,10 @@ func (a *App) settingsPageView(c *ui.Context, pg settingsPage) {
 		a.certsPage(c)
 	case setDNS:
 		a.dnsPage(c)
+	case setTailscale:
+		a.tailscalePage(c)
+	case setExit:
+		a.exitPage(c)
 	case setAbout:
 		a.aboutPage(c)
 	default:
@@ -301,6 +309,9 @@ func settingsHits() []settingsHit {
 		{setCore, L.SettingsCheckUpdates(), L.SettingsCheckUpdatesHint()},
 		{setCore, L.CoresAvailable(), join(L.ActionCheckReleases(), L.CoresShowPre())},
 		{setCore, L.CoreMini(), join(L.CoresMiniTitle(), L.CoresMiniAbout())},
+		{setTailscale, L.SectionTSAccounts(), join(L.SettingsTailscaleAbout(), L.ActionSignIn(), L.ActionSignOut(), L.ActionAddTailscale(), "Tailscale tailnet")},
+		{setTailscale, L.SectionTSVersions(), join(L.TSVersionsAbout(), L.ActionCheckReleases(), "Tailscale")},
+		{setExit, L.SectionExitChoice(), join(L.SettingsExitAbout(), L.ExitNone(), L.ExitAllowLAN(), "exit node VPN")},
 		{setCerts, L.SectionCertAuthority(), join(L.SettingsCertsAbout(), L.CertExportTitle(), L.ActionImportCA(), L.CertNotTrusted())},
 		{setCerts, L.SectionCerts(), join(L.ActionAddCert(), L.ActionRenewCert(), L.FieldCertHook(), "HTTPS MagicDNS")},
 		{setDNS, L.DNSNamesTitle(), join(L.SettingsDNSAbout(), L.DNSNamesAbout(), "MagicDNS mygo.internal")},

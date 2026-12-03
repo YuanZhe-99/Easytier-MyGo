@@ -16,7 +16,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   `third_party/tailscale.json`); Linux tarball, Windows MSI unpacked with `msiexec /a`; versions
   kept side by side for rollback. Verified with 1.104.7 on Windows (arm64 MSI) and Linux (arm64
   tarball). `tools/deps check` reports Tailscale.
-- Tailscale networks (engine `tailscale`, not yet in the GUI): a tailscaled of each network's own
+- Tailscale networks (engine `tailscale`): a tailscaled of each network's own
   with its own state, socket or pipe and port, userspace mode without privileges, TUN mode in the
   helper only (one per computer, not beside Tailscale's own app); a small TOML document
   (`internal/tsdoc`) whose preferences the daemon enforces, with apply and rollback; health per
@@ -52,6 +52,14 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   `exit.list` / `exit.set`, `easytier-mygo-ctl exit list | use | off`; the GUI's "Use as exit
   node" sets the choice. Verified on WSL with the signed-in userspace network (candidates listed,
   choosing one refused as proxy-only, clearing it); routing through an exit node not yet run.
+- The GUI for Tailscale networks ([gui.md](gui.md)): Add network chooses EasyTier or Tailscale
+  (downloading a tested Tailscale version when none is installed, then connecting and signing
+  in); a sign-in dialog (device name, browser or auth key, the control-server warning, the link
+  with Copy and Open); callouts for signing in, a custom control server and a key that expires
+  soon; the Tailscale form and stopped summary; tailnet peers with direct, peer relay and DERP;
+  Settings › Tailscale (accounts with Sign in and Sign out, versions) and Settings › Exit node
+  (the computer's one exit node across networks). Rendered in all four languages and both themes
+  by the view tests; not yet driven against a live daemon.
 - Tailscale follows its stable releases like MyGo and EasyTier: `tools/deps check` fails
   `-strict` on a newer one and `tools/deps update` pins it. Moved to 1.106.3 (tested: LocalAPI
   fixtures re-captured, adapter and install live tests on Linux and Windows, the signed-in test

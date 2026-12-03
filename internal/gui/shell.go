@@ -48,6 +48,7 @@ func (a *App) view(c *ui.Context) {
 	a.certJobDialogView(c)
 	a.caDialogView(c)
 	a.dnsDialogView(c)
+	a.signInView(c)
 }
 
 // welcomeShell is the first run: one pane, no sidebar. On macOS a strip
@@ -257,7 +258,7 @@ func networkTile(c *ui.Context, n localapi.NetworkStatus, selected bool) {
 		badge = t.TextMuted
 	}
 	ui.Box(c).Size(netTileSize, netTileSize).Shrink(0).Radius(8).Center().Background(face).Children(func() {
-		ui.Icon(c, iconNetwork).Size(navIconSize, navIconSize).TextColor(fg)
+		ui.Icon(c, networkIcon(n)).Size(navIconSize, navIconSize).TextColor(fg)
 		ui.Box(c).Absolute().Right(-2).Bottom(-2).Size(netBadgeSize, netBadgeSize).Radius(netBadgeSize/2).
 			Background(badge).Border(2, ring)
 	})

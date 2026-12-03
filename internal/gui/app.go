@@ -78,6 +78,11 @@ type App struct {
 	// dnsView is Settings > DNS; dnsDlg its dialog (nil while closed).
 	dnsView dnsState
 	dnsDlg  *dnsDialog
+	// tsView is Settings › Tailscale, exitView Settings › Exit node;
+	// signDlg a Tailscale network's sign-in dialog (nil while closed).
+	tsView   tsState
+	exitView exitState
+	signDlg  *signIn
 	// summaries are the disconnected networks' configuration summaries,
 	// read once per saved revision (stoppedView).
 	summaries map[string]netSummary

@@ -7064,3 +7064,1029 @@ func DNSLabelAutoAbout(label string) string { return In(i18n.Locale()).DNSLabelA
 func (msgs Messages) DNSLabelAutoAbout(label string) string {
 	return Catalog.Format(msgs.locale, "DNSLabelAutoAbout", map[string]any{"label": label})
 }
+
+// ActionAddTailscale says "Add Tailscale network"
+// in the language the app shows.
+func ActionAddTailscale() string { return In(i18n.Locale()).ActionAddTailscale() }
+
+// ActionAddTailscale says "Add Tailscale network"
+// in the language of msgs.
+func (msgs Messages) ActionAddTailscale() string {
+	return Catalog.Format(msgs.locale, "ActionAddTailscale", nil)
+}
+
+// ActionCopyLink says "Copy link"
+// in the language the app shows.
+func ActionCopyLink() string { return In(i18n.Locale()).ActionCopyLink() }
+
+// ActionCopyLink says "Copy link"
+// in the language of msgs.
+func (msgs Messages) ActionCopyLink() string {
+	return Catalog.Format(msgs.locale, "ActionCopyLink", nil)
+}
+
+// ActionInstall says "Install"
+// in the language the app shows.
+func ActionInstall() string { return In(i18n.Locale()).ActionInstall() }
+
+// ActionInstall says "Install"
+// in the language of msgs.
+func (msgs Messages) ActionInstall() string {
+	return Catalog.Format(msgs.locale, "ActionInstall", nil)
+}
+
+// ActionOpenBrowser says "Open in browser"
+// in the language the app shows.
+func ActionOpenBrowser() string { return In(i18n.Locale()).ActionOpenBrowser() }
+
+// ActionOpenBrowser says "Open in browser"
+// in the language of msgs.
+func (msgs Messages) ActionOpenBrowser() string {
+	return Catalog.Format(msgs.locale, "ActionOpenBrowser", nil)
+}
+
+// ActionSignIn says "Sign in"
+// in the language the app shows.
+func ActionSignIn() string { return In(i18n.Locale()).ActionSignIn() }
+
+// ActionSignIn says "Sign in"
+// in the language of msgs.
+func (msgs Messages) ActionSignIn() string {
+	return Catalog.Format(msgs.locale, "ActionSignIn", nil)
+}
+
+// ActionSignInAgain says "Sign in again"
+// in the language the app shows.
+func ActionSignInAgain() string { return In(i18n.Locale()).ActionSignInAgain() }
+
+// ActionSignInAgain says "Sign in again"
+// in the language of msgs.
+func (msgs Messages) ActionSignInAgain() string {
+	return Catalog.Format(msgs.locale, "ActionSignInAgain", nil)
+}
+
+// ActionSignOut says "Sign out"
+// in the language the app shows.
+func ActionSignOut() string { return In(i18n.Locale()).ActionSignOut() }
+
+// ActionSignOut says "Sign out"
+// in the language of msgs.
+func (msgs Messages) ActionSignOut() string {
+	return Catalog.Format(msgs.locale, "ActionSignOut", nil)
+}
+
+// ActionSigningIn says "Signing in…"
+// in the language the app shows.
+func ActionSigningIn() string { return In(i18n.Locale()).ActionSigningIn() }
+
+// ActionSigningIn says "Signing in…"
+// in the language of msgs.
+func (msgs Messages) ActionSigningIn() string {
+	return Catalog.Format(msgs.locale, "ActionSigningIn", nil)
+}
+
+// ActionUseExit says "Use"
+// in the language the app shows.
+func ActionUseExit() string { return In(i18n.Locale()).ActionUseExit() }
+
+// ActionUseExit says "Use"
+// in the language of msgs.
+func (msgs Messages) ActionUseExit() string {
+	return Catalog.Format(msgs.locale, "ActionUseExit", nil)
+}
+
+// CreateKind says "Network type"
+// in the language the app shows.
+func CreateKind() string { return In(i18n.Locale()).CreateKind() }
+
+// CreateKind says "Network type"
+// in the language of msgs.
+func (msgs Messages) CreateKind() string {
+	return Catalog.Format(msgs.locale, "CreateKind", nil)
+}
+
+// CreateTSAbout says "Joins a tailnet as a device of its own. You sign in after it connects."
+// in the language the app shows.
+func CreateTSAbout() string { return In(i18n.Locale()).CreateTSAbout() }
+
+// CreateTSAbout says "Joins a tailnet as a device of its own. You sign in after it connects."
+// in the language of msgs.
+func (msgs Messages) CreateTSAbout() string {
+	return Catalog.Format(msgs.locale, "CreateTSAbout", nil)
+}
+
+// CreateTSDownload says "If Tailscale is not installed yet, Create downloads it from pkgs.tailscale.com and checks its signature."
+// in the language the app shows.
+func CreateTSDownload() string { return In(i18n.Locale()).CreateTSDownload() }
+
+// CreateTSDownload says "If Tailscale is not installed yet, Create downloads it from pkgs.tailscale.com and checks its signature."
+// in the language of msgs.
+func (msgs Messages) CreateTSDownload() string {
+	return Catalog.Format(msgs.locale, "CreateTSDownload", nil)
+}
+
+// CreateTSDownloading says "Downloading Tailscale {version}…"
+// in the language the app shows.
+func CreateTSDownloading(version string) string {
+	return In(i18n.Locale()).CreateTSDownloading(version)
+}
+
+// CreateTSDownloading says "Downloading Tailscale {version}…"
+// in the language of msgs.
+func (msgs Messages) CreateTSDownloading(version string) string {
+	return Catalog.Format(msgs.locale, "CreateTSDownloading", map[string]any{"version": version})
+}
+
+// CreateTSWholeAbout says "A virtual network device for every app on this computer. One such network per computer."
+// in the language the app shows.
+func CreateTSWholeAbout() string { return In(i18n.Locale()).CreateTSWholeAbout() }
+
+// CreateTSWholeAbout says "A virtual network device for every app on this computer. One such network per computer."
+// in the language of msgs.
+func (msgs Messages) CreateTSWholeAbout() string {
+	return Catalog.Format(msgs.locale, "CreateTSWholeAbout", nil)
+}
+
+// CreateTSWholeNeedsHelper says "Needs the privileged helper (Settings › Run mode). Without it, programs reach the tailnet through a proxy."
+// in the language the app shows.
+func CreateTSWholeNeedsHelper() string { return In(i18n.Locale()).CreateTSWholeNeedsHelper() }
+
+// CreateTSWholeNeedsHelper says "Needs the privileged helper (Settings › Run mode). Without it, programs reach the tailnet through a proxy."
+// in the language of msgs.
+func (msgs Messages) CreateTSWholeNeedsHelper() string {
+	return Catalog.Format(msgs.locale, "CreateTSWholeNeedsHelper", nil)
+}
+
+// DeleteTSConfirmBody says "This deletes the network's settings and this computer's identity in the tailnet. The device stays listed in the tailn…"
+// in the language the app shows.
+func DeleteTSConfirmBody() string { return In(i18n.Locale()).DeleteTSConfirmBody() }
+
+// DeleteTSConfirmBody says "This deletes the network's settings and this computer's identity in the tailnet. The device stays listed in the tailn…"
+// in the language of msgs.
+func (msgs Messages) DeleteTSConfirmBody() string {
+	return Catalog.Format(msgs.locale, "DeleteTSConfirmBody", nil)
+}
+
+// DetailTSKeyExpired says "This device's key expired. Sign in again to reconnect."
+// in the language the app shows.
+func DetailTSKeyExpired() string { return In(i18n.Locale()).DetailTSKeyExpired() }
+
+// DetailTSKeyExpired says "This device's key expired. Sign in again to reconnect."
+// in the language of msgs.
+func (msgs Messages) DetailTSKeyExpired() string {
+	return Catalog.Format(msgs.locale, "DetailTSKeyExpired", nil)
+}
+
+// DetailTSNeedsApproval says "Waiting for an administrator to approve this device in the tailnet's admin console."
+// in the language the app shows.
+func DetailTSNeedsApproval() string { return In(i18n.Locale()).DetailTSNeedsApproval() }
+
+// DetailTSNeedsApproval says "Waiting for an administrator to approve this device in the tailnet's admin console."
+// in the language of msgs.
+func (msgs Messages) DetailTSNeedsApproval() string {
+	return Catalog.Format(msgs.locale, "DetailTSNeedsApproval", nil)
+}
+
+// DetailTSNeedsLogin says "Sign in to add this computer to a tailnet."
+// in the language the app shows.
+func DetailTSNeedsLogin() string { return In(i18n.Locale()).DetailTSNeedsLogin() }
+
+// DetailTSNeedsLogin says "Sign in to add this computer to a tailnet."
+// in the language of msgs.
+func (msgs Messages) DetailTSNeedsLogin() string {
+	return Catalog.Format(msgs.locale, "DetailTSNeedsLogin", nil)
+}
+
+// DetailTSOtherUser says "Another user of this computer is signed in to this network."
+// in the language the app shows.
+func DetailTSOtherUser() string { return In(i18n.Locale()).DetailTSOtherUser() }
+
+// DetailTSOtherUser says "Another user of this computer is signed in to this network."
+// in the language of msgs.
+func (msgs Messages) DetailTSOtherUser() string {
+	return Catalog.Format(msgs.locale, "DetailTSOtherUser", nil)
+}
+
+// EditBadPort says "The port must be a number from 0 to 65535."
+// in the language the app shows.
+func EditBadPort() string { return In(i18n.Locale()).EditBadPort() }
+
+// EditBadPort says "The port must be a number from 0 to 65535."
+// in the language of msgs.
+func (msgs Messages) EditBadPort() string {
+	return Catalog.Format(msgs.locale, "EditBadPort", nil)
+}
+
+// EditDeleteTSAbout says "Removes its settings and this computer's identity in the tailnet."
+// in the language the app shows.
+func EditDeleteTSAbout() string { return In(i18n.Locale()).EditDeleteTSAbout() }
+
+// EditDeleteTSAbout says "Removes its settings and this computer's identity in the tailnet."
+// in the language of msgs.
+func (msgs Messages) EditDeleteTSAbout() string {
+	return Catalog.Format(msgs.locale, "EditDeleteTSAbout", nil)
+}
+
+// ExitActivePill says "Active"
+// in the language the app shows.
+func ExitActivePill() string { return In(i18n.Locale()).ExitActivePill() }
+
+// ExitActivePill says "Active"
+// in the language of msgs.
+func (msgs Messages) ExitActivePill() string {
+	return Catalog.Format(msgs.locale, "ExitActivePill", nil)
+}
+
+// ExitAllowLAN says "Allow LAN access"
+// in the language the app shows.
+func ExitAllowLAN() string { return In(i18n.Locale()).ExitAllowLAN() }
+
+// ExitAllowLAN says "Allow LAN access"
+// in the language of msgs.
+func (msgs Messages) ExitAllowLAN() string {
+	return Catalog.Format(msgs.locale, "ExitAllowLAN", nil)
+}
+
+// ExitAllowLANAbout says "Reach your local network directly while a Tailscale exit node carries the rest."
+// in the language the app shows.
+func ExitAllowLANAbout() string { return In(i18n.Locale()).ExitAllowLANAbout() }
+
+// ExitAllowLANAbout says "Reach your local network directly while a Tailscale exit node carries the rest."
+// in the language of msgs.
+func (msgs Messages) ExitAllowLANAbout() string {
+	return Catalog.Format(msgs.locale, "ExitAllowLANAbout", nil)
+}
+
+// ExitCandidatesNone says "No running network offers an exit node."
+// in the language the app shows.
+func ExitCandidatesNone() string { return In(i18n.Locale()).ExitCandidatesNone() }
+
+// ExitCandidatesNone says "No running network offers an exit node."
+// in the language of msgs.
+func (msgs Messages) ExitCandidatesNone() string {
+	return Catalog.Format(msgs.locale, "ExitCandidatesNone", nil)
+}
+
+// ExitCapList says "The exit nodes in this network's settings, in order"
+// in the language the app shows.
+func ExitCapList() string { return In(i18n.Locale()).ExitCapList() }
+
+// ExitCapList says "The exit nodes in this network's settings, in order"
+// in the language of msgs.
+func (msgs Messages) ExitCapList() string {
+	return Catalog.Format(msgs.locale, "ExitCapList", nil)
+}
+
+// ExitCapOffered says "Offers itself as an exit node"
+// in the language the app shows.
+func ExitCapOffered() string { return In(i18n.Locale()).ExitCapOffered() }
+
+// ExitCapOffered says "Offers itself as an exit node"
+// in the language of msgs.
+func (msgs Messages) ExitCapOffered() string {
+	return Catalog.Format(msgs.locale, "ExitCapOffered", nil)
+}
+
+// ExitCapUnknown says "Might act as an exit node; test it after choosing"
+// in the language the app shows.
+func ExitCapUnknown() string { return In(i18n.Locale()).ExitCapUnknown() }
+
+// ExitCapUnknown says "Might act as an exit node; test it after choosing"
+// in the language of msgs.
+func (msgs Messages) ExitCapUnknown() string {
+	return Catalog.Format(msgs.locale, "ExitCapUnknown", nil)
+}
+
+// ExitChosen says "Chosen"
+// in the language the app shows.
+func ExitChosen() string { return In(i18n.Locale()).ExitChosen() }
+
+// ExitChosen says "Chosen"
+// in the language of msgs.
+func (msgs Messages) ExitChosen() string {
+	return Catalog.Format(msgs.locale, "ExitChosen", nil)
+}
+
+// ExitListTitle says "Exit-node list: {nodes}"
+// in the language the app shows.
+func ExitListTitle(nodes string) string { return In(i18n.Locale()).ExitListTitle(nodes) }
+
+// ExitListTitle says "Exit-node list: {nodes}"
+// in the language of msgs.
+func (msgs Messages) ExitListTitle(nodes string) string {
+	return Catalog.Format(msgs.locale, "ExitListTitle", map[string]any{"nodes": nodes})
+}
+
+// ExitNone says "None"
+// in the language the app shows.
+func ExitNone() string { return In(i18n.Locale()).ExitNone() }
+
+// ExitNone says "None"
+// in the language of msgs.
+func (msgs Messages) ExitNone() string {
+	return Catalog.Format(msgs.locale, "ExitNone", nil)
+}
+
+// ExitNoneAbout says "Internet traffic leaves through this computer's own connection."
+// in the language the app shows.
+func ExitNoneAbout() string { return In(i18n.Locale()).ExitNoneAbout() }
+
+// ExitNoneAbout says "Internet traffic leaves through this computer's own connection."
+// in the language of msgs.
+func (msgs Messages) ExitNoneAbout() string {
+	return Catalog.Format(msgs.locale, "ExitNoneAbout", nil)
+}
+
+// ExitReasonMini says "Not on EasyTier mini"
+// in the language the app shows.
+func ExitReasonMini() string { return In(i18n.Locale()).ExitReasonMini() }
+
+// ExitReasonMini says "Not on EasyTier mini"
+// in the language of msgs.
+func (msgs Messages) ExitReasonMini() string {
+	return Catalog.Format(msgs.locale, "ExitReasonMini", nil)
+}
+
+// ExitReasonNoTun says "Needs the virtual device"
+// in the language the app shows.
+func ExitReasonNoTun() string { return In(i18n.Locale()).ExitReasonNoTun() }
+
+// ExitReasonNoTun says "Needs the virtual device"
+// in the language of msgs.
+func (msgs Messages) ExitReasonNoTun() string {
+	return Catalog.Format(msgs.locale, "ExitReasonNoTun", nil)
+}
+
+// ExitReasonProxy says "Needs a whole-computer network"
+// in the language the app shows.
+func ExitReasonProxy() string { return In(i18n.Locale()).ExitReasonProxy() }
+
+// ExitReasonProxy says "Needs a whole-computer network"
+// in the language of msgs.
+func (msgs Messages) ExitReasonProxy() string {
+	return Catalog.Format(msgs.locale, "ExitReasonProxy", nil)
+}
+
+// FieldAcceptRoutes says "Use shared subnets"
+// in the language the app shows.
+func FieldAcceptRoutes() string { return In(i18n.Locale()).FieldAcceptRoutes() }
+
+// FieldAcceptRoutes says "Use shared subnets"
+// in the language of msgs.
+func (msgs Messages) FieldAcceptRoutes() string {
+	return Catalog.Format(msgs.locale, "FieldAcceptRoutes", nil)
+}
+
+// FieldAcceptRoutesAbout says "Reach the subnets other devices share in the tailnet."
+// in the language the app shows.
+func FieldAcceptRoutesAbout() string { return In(i18n.Locale()).FieldAcceptRoutesAbout() }
+
+// FieldAcceptRoutesAbout says "Reach the subnets other devices share in the tailnet."
+// in the language of msgs.
+func (msgs Messages) FieldAcceptRoutesAbout() string {
+	return Catalog.Format(msgs.locale, "FieldAcceptRoutesAbout", nil)
+}
+
+// FieldAdvertiseExit says "Offer as exit node"
+// in the language the app shows.
+func FieldAdvertiseExit() string { return In(i18n.Locale()).FieldAdvertiseExit() }
+
+// FieldAdvertiseExit says "Offer as exit node"
+// in the language of msgs.
+func (msgs Messages) FieldAdvertiseExit() string {
+	return Catalog.Format(msgs.locale, "FieldAdvertiseExit", nil)
+}
+
+// FieldAdvertiseExitAbout says "Let other devices send their internet traffic through this computer."
+// in the language the app shows.
+func FieldAdvertiseExitAbout() string { return In(i18n.Locale()).FieldAdvertiseExitAbout() }
+
+// FieldAdvertiseExitAbout says "Let other devices send their internet traffic through this computer."
+// in the language of msgs.
+func (msgs Messages) FieldAdvertiseExitAbout() string {
+	return Catalog.Format(msgs.locale, "FieldAdvertiseExitAbout", nil)
+}
+
+// FieldAdvertiseRoutes says "Subnets to share"
+// in the language the app shows.
+func FieldAdvertiseRoutes() string { return In(i18n.Locale()).FieldAdvertiseRoutes() }
+
+// FieldAdvertiseRoutes says "Subnets to share"
+// in the language of msgs.
+func (msgs Messages) FieldAdvertiseRoutes() string {
+	return Catalog.Format(msgs.locale, "FieldAdvertiseRoutes", nil)
+}
+
+// FieldAdvertiseRoutesAbout says "Networks this device shares with the tailnet, one per line, such as 192.168.1.0/24."
+// in the language the app shows.
+func FieldAdvertiseRoutesAbout() string { return In(i18n.Locale()).FieldAdvertiseRoutesAbout() }
+
+// FieldAdvertiseRoutesAbout says "Networks this device shares with the tailnet, one per line, such as 192.168.1.0/24."
+// in the language of msgs.
+func (msgs Messages) FieldAdvertiseRoutesAbout() string {
+	return Catalog.Format(msgs.locale, "FieldAdvertiseRoutesAbout", nil)
+}
+
+// FieldAuthKey says "Auth key"
+// in the language the app shows.
+func FieldAuthKey() string { return In(i18n.Locale()).FieldAuthKey() }
+
+// FieldAuthKey says "Auth key"
+// in the language of msgs.
+func (msgs Messages) FieldAuthKey() string {
+	return Catalog.Format(msgs.locale, "FieldAuthKey", nil)
+}
+
+// FieldAuthKeyAbout says "From the tailnet's admin console. Used once, never stored."
+// in the language the app shows.
+func FieldAuthKeyAbout() string { return In(i18n.Locale()).FieldAuthKeyAbout() }
+
+// FieldAuthKeyAbout says "From the tailnet's admin console. Used once, never stored."
+// in the language of msgs.
+func (msgs Messages) FieldAuthKeyAbout() string {
+	return Catalog.Format(msgs.locale, "FieldAuthKeyAbout", nil)
+}
+
+// FieldControlURL says "Control server"
+// in the language the app shows.
+func FieldControlURL() string { return In(i18n.Locale()).FieldControlURL() }
+
+// FieldControlURL says "Control server"
+// in the language of msgs.
+func (msgs Messages) FieldControlURL() string {
+	return Catalog.Format(msgs.locale, "FieldControlURL", nil)
+}
+
+// FieldControlURLAbout says "Advanced: a control server of your own, such as Headscale. HTTPS only; takes effect at the next sign-in."
+// in the language the app shows.
+func FieldControlURLAbout() string { return In(i18n.Locale()).FieldControlURLAbout() }
+
+// FieldControlURLAbout says "Advanced: a control server of your own, such as Headscale. HTTPS only; takes effect at the next sign-in."
+// in the language of msgs.
+func (msgs Messages) FieldControlURLAbout() string {
+	return Catalog.Format(msgs.locale, "FieldControlURLAbout", nil)
+}
+
+// FieldHTTPProxy says "HTTP proxy"
+// in the language the app shows.
+func FieldHTTPProxy() string { return In(i18n.Locale()).FieldHTTPProxy() }
+
+// FieldHTTPProxy says "HTTP proxy"
+// in the language of msgs.
+func (msgs Messages) FieldHTTPProxy() string {
+	return Catalog.Format(msgs.locale, "FieldHTTPProxy", nil)
+}
+
+// FieldSOCKS5 says "SOCKS5 proxy"
+// in the language the app shows.
+func FieldSOCKS5() string { return In(i18n.Locale()).FieldSOCKS5() }
+
+// FieldSOCKS5 says "SOCKS5 proxy"
+// in the language of msgs.
+func (msgs Messages) FieldSOCKS5() string {
+	return Catalog.Format(msgs.locale, "FieldSOCKS5", nil)
+}
+
+// FieldShieldsUp says "Block incoming connections"
+// in the language the app shows.
+func FieldShieldsUp() string { return In(i18n.Locale()).FieldShieldsUp() }
+
+// FieldShieldsUp says "Block incoming connections"
+// in the language of msgs.
+func (msgs Messages) FieldShieldsUp() string {
+	return Catalog.Format(msgs.locale, "FieldShieldsUp", nil)
+}
+
+// FieldShieldsUpAbout says "Other devices cannot connect to this computer; it can still connect to them."
+// in the language the app shows.
+func FieldShieldsUpAbout() string { return In(i18n.Locale()).FieldShieldsUpAbout() }
+
+// FieldShieldsUpAbout says "Other devices cannot connect to this computer; it can still connect to them."
+// in the language of msgs.
+func (msgs Messages) FieldShieldsUpAbout() string {
+	return Catalog.Format(msgs.locale, "FieldShieldsUpAbout", nil)
+}
+
+// FieldTSHostname says "Device name"
+// in the language the app shows.
+func FieldTSHostname() string { return In(i18n.Locale()).FieldTSHostname() }
+
+// FieldTSHostname says "Device name"
+// in the language of msgs.
+func (msgs Messages) FieldTSHostname() string {
+	return Catalog.Format(msgs.locale, "FieldTSHostname", nil)
+}
+
+// FieldTSHostnameAbout says "This computer's name in the tailnet. Empty uses the computer's name."
+// in the language the app shows.
+func FieldTSHostnameAbout() string { return In(i18n.Locale()).FieldTSHostnameAbout() }
+
+// FieldTSHostnameAbout says "This computer's name in the tailnet. Empty uses the computer's name."
+// in the language of msgs.
+func (msgs Messages) FieldTSHostnameAbout() string {
+	return Catalog.Format(msgs.locale, "FieldTSHostnameAbout", nil)
+}
+
+// FieldTSMode says "Connection"
+// in the language the app shows.
+func FieldTSMode() string { return In(i18n.Locale()).FieldTSMode() }
+
+// FieldTSMode says "Connection"
+// in the language of msgs.
+func (msgs Messages) FieldTSMode() string {
+	return Catalog.Format(msgs.locale, "FieldTSMode", nil)
+}
+
+// FieldTSModeAbout says "A whole-computer network needs the privileged helper; one per computer."
+// in the language the app shows.
+func FieldTSModeAbout() string { return In(i18n.Locale()).FieldTSModeAbout() }
+
+// FieldTSModeAbout says "A whole-computer network needs the privileged helper; one per computer."
+// in the language of msgs.
+func (msgs Messages) FieldTSModeAbout() string {
+	return Catalog.Format(msgs.locale, "FieldTSModeAbout", nil)
+}
+
+// FieldTSPort says "Port"
+// in the language the app shows.
+func FieldTSPort() string { return In(i18n.Locale()).FieldTSPort() }
+
+// FieldTSPort says "Port"
+// in the language of msgs.
+func (msgs Messages) FieldTSPort() string {
+	return Catalog.Format(msgs.locale, "FieldTSPort", nil)
+}
+
+// FieldTSPortAbout says "UDP port for direct connections. Empty picks a free one at each start."
+// in the language the app shows.
+func FieldTSPortAbout() string { return In(i18n.Locale()).FieldTSPortAbout() }
+
+// FieldTSPortAbout says "UDP port for direct connections. Empty picks a free one at each start."
+// in the language of msgs.
+func (msgs Messages) FieldTSPortAbout() string {
+	return Catalog.Format(msgs.locale, "FieldTSPortAbout", nil)
+}
+
+// FieldTSProxyAbout says "Programs on this computer reach the tailnet through these addresses, such as 127.0.0.1:1055."
+// in the language the app shows.
+func FieldTSProxyAbout() string { return In(i18n.Locale()).FieldTSProxyAbout() }
+
+// FieldTSProxyAbout says "Programs on this computer reach the tailnet through these addresses, such as 127.0.0.1:1055."
+// in the language of msgs.
+func (msgs Messages) FieldTSProxyAbout() string {
+	return Catalog.Format(msgs.locale, "FieldTSProxyAbout", nil)
+}
+
+// PeerDERP says "Relay {region}"
+// in the language the app shows.
+func PeerDERP(region string) string { return In(i18n.Locale()).PeerDERP(region) }
+
+// PeerDERP says "Relay {region}"
+// in the language of msgs.
+func (msgs Messages) PeerDERP(region string) string {
+	return Catalog.Format(msgs.locale, "PeerDERP", map[string]any{"region": region})
+}
+
+// PeerExitOffered says "Exit node available"
+// in the language the app shows.
+func PeerExitOffered() string { return In(i18n.Locale()).PeerExitOffered() }
+
+// PeerExitOffered says "Exit node available"
+// in the language of msgs.
+func (msgs Messages) PeerExitOffered() string {
+	return Catalog.Format(msgs.locale, "PeerExitOffered", nil)
+}
+
+// PeerOffline says "Offline"
+// in the language the app shows.
+func PeerOffline() string { return In(i18n.Locale()).PeerOffline() }
+
+// PeerOffline says "Offline"
+// in the language of msgs.
+func (msgs Messages) PeerOffline() string {
+	return Catalog.Format(msgs.locale, "PeerOffline", nil)
+}
+
+// PeerPeerRelay says "Peer relay"
+// in the language the app shows.
+func PeerPeerRelay() string { return In(i18n.Locale()).PeerPeerRelay() }
+
+// PeerPeerRelay says "Peer relay"
+// in the language of msgs.
+func (msgs Messages) PeerPeerRelay() string {
+	return Catalog.Format(msgs.locale, "PeerPeerRelay", nil)
+}
+
+// SectionExitCandidates says "Exit nodes"
+// in the language the app shows.
+func SectionExitCandidates() string { return In(i18n.Locale()).SectionExitCandidates() }
+
+// SectionExitCandidates says "Exit nodes"
+// in the language of msgs.
+func (msgs Messages) SectionExitCandidates() string {
+	return Catalog.Format(msgs.locale, "SectionExitCandidates", nil)
+}
+
+// SectionExitChoice says "This computer"
+// in the language the app shows.
+func SectionExitChoice() string { return In(i18n.Locale()).SectionExitChoice() }
+
+// SectionExitChoice says "This computer"
+// in the language of msgs.
+func (msgs Messages) SectionExitChoice() string {
+	return Catalog.Format(msgs.locale, "SectionExitChoice", nil)
+}
+
+// SectionTSAccounts says "Accounts"
+// in the language the app shows.
+func SectionTSAccounts() string { return In(i18n.Locale()).SectionTSAccounts() }
+
+// SectionTSAccounts says "Accounts"
+// in the language of msgs.
+func (msgs Messages) SectionTSAccounts() string {
+	return Catalog.Format(msgs.locale, "SectionTSAccounts", nil)
+}
+
+// SectionTSVersions says "Versions"
+// in the language the app shows.
+func SectionTSVersions() string { return In(i18n.Locale()).SectionTSVersions() }
+
+// SectionTSVersions says "Versions"
+// in the language of msgs.
+func (msgs Messages) SectionTSVersions() string {
+	return Catalog.Format(msgs.locale, "SectionTSVersions", nil)
+}
+
+// SettingsExit says "Exit node"
+// in the language the app shows.
+func SettingsExit() string { return In(i18n.Locale()).SettingsExit() }
+
+// SettingsExit says "Exit node"
+// in the language of msgs.
+func (msgs Messages) SettingsExit() string {
+	return Catalog.Format(msgs.locale, "SettingsExit", nil)
+}
+
+// SettingsExitAbout says "This computer sends its internet traffic through one exit node at a time, from any of its networks."
+// in the language the app shows.
+func SettingsExitAbout() string { return In(i18n.Locale()).SettingsExitAbout() }
+
+// SettingsExitAbout says "This computer sends its internet traffic through one exit node at a time, from any of its networks."
+// in the language of msgs.
+func (msgs Messages) SettingsExitAbout() string {
+	return Catalog.Format(msgs.locale, "SettingsExitAbout", nil)
+}
+
+// SettingsTailscale says "Tailscale"
+// in the language the app shows.
+func SettingsTailscale() string { return In(i18n.Locale()).SettingsTailscale() }
+
+// SettingsTailscale says "Tailscale"
+// in the language of msgs.
+func (msgs Messages) SettingsTailscale() string {
+	return Catalog.Format(msgs.locale, "SettingsTailscale", nil)
+}
+
+// SettingsTailscaleAbout says "Tailscale networks on this computer: their accounts and the Tailscale versions they run on."
+// in the language the app shows.
+func SettingsTailscaleAbout() string { return In(i18n.Locale()).SettingsTailscaleAbout() }
+
+// SettingsTailscaleAbout says "Tailscale networks on this computer: their accounts and the Tailscale versions they run on."
+// in the language of msgs.
+func (msgs Messages) SettingsTailscaleAbout() string {
+	return Catalog.Format(msgs.locale, "SettingsTailscaleAbout", nil)
+}
+
+// SignInAbout says "Signing in adds this computer to a tailnet as a device of its own."
+// in the language the app shows.
+func SignInAbout() string { return In(i18n.Locale()).SignInAbout() }
+
+// SignInAbout says "Signing in adds this computer to a tailnet as a device of its own."
+// in the language of msgs.
+func (msgs Messages) SignInAbout() string {
+	return Catalog.Format(msgs.locale, "SignInAbout", nil)
+}
+
+// SignInApproval says "An administrator must approve this device in the tailnet's admin console before it connects."
+// in the language the app shows.
+func SignInApproval() string { return In(i18n.Locale()).SignInApproval() }
+
+// SignInApproval says "An administrator must approve this device in the tailnet's admin console before it connects."
+// in the language of msgs.
+func (msgs Messages) SignInApproval() string {
+	return Catalog.Format(msgs.locale, "SignInApproval", nil)
+}
+
+// SignInAuthKey says "Auth key"
+// in the language the app shows.
+func SignInAuthKey() string { return In(i18n.Locale()).SignInAuthKey() }
+
+// SignInAuthKey says "Auth key"
+// in the language of msgs.
+func (msgs Messages) SignInAuthKey() string {
+	return Catalog.Format(msgs.locale, "SignInAuthKey", nil)
+}
+
+// SignInBrowser says "Browser"
+// in the language the app shows.
+func SignInBrowser() string { return In(i18n.Locale()).SignInBrowser() }
+
+// SignInBrowser says "Browser"
+// in the language of msgs.
+func (msgs Messages) SignInBrowser() string {
+	return Catalog.Format(msgs.locale, "SignInBrowser", nil)
+}
+
+// SignInControlWarn says "This network signs in to {host}, not Tailscale. Continue only if you trust that server: it decides which devices this…"
+// in the language the app shows.
+func SignInControlWarn(host string) string { return In(i18n.Locale()).SignInControlWarn(host) }
+
+// SignInControlWarn says "This network signs in to {host}, not Tailscale. Continue only if you trust that server: it decides which devices this…"
+// in the language of msgs.
+func (msgs Messages) SignInControlWarn(host string) string {
+	return Catalog.Format(msgs.locale, "SignInControlWarn", map[string]any{"host": host})
+}
+
+// SignInDone says "Signed in"
+// in the language the app shows.
+func SignInDone() string { return In(i18n.Locale()).SignInDone() }
+
+// SignInDone says "Signed in"
+// in the language of msgs.
+func (msgs Messages) SignInDone() string {
+	return Catalog.Format(msgs.locale, "SignInDone", nil)
+}
+
+// SignInDoneAbout says "Signed in as {login} to {tailnet}."
+// in the language the app shows.
+func SignInDoneAbout(login string, tailnet string) string {
+	return In(i18n.Locale()).SignInDoneAbout(login, tailnet)
+}
+
+// SignInDoneAbout says "Signed in as {login} to {tailnet}."
+// in the language of msgs.
+func (msgs Messages) SignInDoneAbout(login string, tailnet string) string {
+	return Catalog.Format(msgs.locale, "SignInDoneAbout", map[string]any{"login": login, "tailnet": tailnet})
+}
+
+// SignInLink says "Sign-in link"
+// in the language the app shows.
+func SignInLink() string { return In(i18n.Locale()).SignInLink() }
+
+// SignInLink says "Sign-in link"
+// in the language of msgs.
+func (msgs Messages) SignInLink() string {
+	return Catalog.Format(msgs.locale, "SignInLink", nil)
+}
+
+// SignInMethod says "Sign in with"
+// in the language the app shows.
+func SignInMethod() string { return In(i18n.Locale()).SignInMethod() }
+
+// SignInMethod says "Sign in with"
+// in the language of msgs.
+func (msgs Messages) SignInMethod() string {
+	return Catalog.Format(msgs.locale, "SignInMethod", nil)
+}
+
+// SignInTitle says "Sign in to {network}"
+// in the language the app shows.
+func SignInTitle(network string) string { return In(i18n.Locale()).SignInTitle(network) }
+
+// SignInTitle says "Sign in to {network}"
+// in the language of msgs.
+func (msgs Messages) SignInTitle(network string) string {
+	return Catalog.Format(msgs.locale, "SignInTitle", map[string]any{"network": network})
+}
+
+// SignInWaiting says "Finish signing in in your browser"
+// in the language the app shows.
+func SignInWaiting() string { return In(i18n.Locale()).SignInWaiting() }
+
+// SignInWaiting says "Finish signing in in your browser"
+// in the language of msgs.
+func (msgs Messages) SignInWaiting() string {
+	return Catalog.Format(msgs.locale, "SignInWaiting", nil)
+}
+
+// SignInWaitingAbout says "This window updates once the tailnet accepts this device."
+// in the language the app shows.
+func SignInWaitingAbout() string { return In(i18n.Locale()).SignInWaitingAbout() }
+
+// SignInWaitingAbout says "This window updates once the tailnet accepts this device."
+// in the language of msgs.
+func (msgs Messages) SignInWaitingAbout() string {
+	return Catalog.Format(msgs.locale, "SignInWaitingAbout", nil)
+}
+
+// SignOutConfirmBody says "This computer leaves the tailnet until you sign in again, and the backups of its identity are deleted."
+// in the language the app shows.
+func SignOutConfirmBody() string { return In(i18n.Locale()).SignOutConfirmBody() }
+
+// SignOutConfirmBody says "This computer leaves the tailnet until you sign in again, and the backups of its identity are deleted."
+// in the language of msgs.
+func (msgs Messages) SignOutConfirmBody() string {
+	return Catalog.Format(msgs.locale, "SignOutConfirmBody", nil)
+}
+
+// SignOutConfirmTitle says "Sign out of {network}?"
+// in the language the app shows.
+func SignOutConfirmTitle(network string) string {
+	return In(i18n.Locale()).SignOutConfirmTitle(network)
+}
+
+// SignOutConfirmTitle says "Sign out of {network}?"
+// in the language of msgs.
+func (msgs Messages) SignOutConfirmTitle(network string) string {
+	return Catalog.Format(msgs.locale, "SignOutConfirmTitle", map[string]any{"network": network})
+}
+
+// StateApproval says "Awaiting approval"
+// in the language the app shows.
+func StateApproval() string { return In(i18n.Locale()).StateApproval() }
+
+// StateApproval says "Awaiting approval"
+// in the language of msgs.
+func (msgs Messages) StateApproval() string {
+	return Catalog.Format(msgs.locale, "StateApproval", nil)
+}
+
+// StateSignIn says "Sign-in needed"
+// in the language the app shows.
+func StateSignIn() string { return In(i18n.Locale()).StateSignIn() }
+
+// StateSignIn says "Sign-in needed"
+// in the language of msgs.
+func (msgs Messages) StateSignIn() string {
+	return Catalog.Format(msgs.locale, "StateSignIn", nil)
+}
+
+// SummaryTSProxies says "Proxies"
+// in the language the app shows.
+func SummaryTSProxies() string { return In(i18n.Locale()).SummaryTSProxies() }
+
+// SummaryTSProxies says "Proxies"
+// in the language of msgs.
+func (msgs Messages) SummaryTSProxies() string {
+	return Catalog.Format(msgs.locale, "SummaryTSProxies", nil)
+}
+
+// TSAccountSignedOut says "Not signed in"
+// in the language the app shows.
+func TSAccountSignedOut() string { return In(i18n.Locale()).TSAccountSignedOut() }
+
+// TSAccountSignedOut says "Not signed in"
+// in the language of msgs.
+func (msgs Messages) TSAccountSignedOut() string {
+	return Catalog.Format(msgs.locale, "TSAccountSignedOut", nil)
+}
+
+// TSAccountStopped says "Not connected"
+// in the language the app shows.
+func TSAccountStopped() string { return In(i18n.Locale()).TSAccountStopped() }
+
+// TSAccountStopped says "Not connected"
+// in the language of msgs.
+func (msgs Messages) TSAccountStopped() string {
+	return Catalog.Format(msgs.locale, "TSAccountStopped", nil)
+}
+
+// TSControlChanged says "The new control server takes effect the next time you sign in."
+// in the language the app shows.
+func TSControlChanged() string { return In(i18n.Locale()).TSControlChanged() }
+
+// TSControlChanged says "The new control server takes effect the next time you sign in."
+// in the language of msgs.
+func (msgs Messages) TSControlChanged() string {
+	return Catalog.Format(msgs.locale, "TSControlChanged", nil)
+}
+
+// TSControlNote says "Control server {host}: it decides which devices this computer can reach."
+// in the language the app shows.
+func TSControlNote(host string) string { return In(i18n.Locale()).TSControlNote(host) }
+
+// TSControlNote says "Control server {host}: it decides which devices this computer can reach."
+// in the language of msgs.
+func (msgs Messages) TSControlNote(host string) string {
+	return Catalog.Format(msgs.locale, "TSControlNote", map[string]any{"host": host})
+}
+
+// TSKeyExpires says "The key expires on {date}."
+// in the language the app shows.
+func TSKeyExpires(date string) string { return In(i18n.Locale()).TSKeyExpires(date) }
+
+// TSKeyExpires says "The key expires on {date}."
+// in the language of msgs.
+func (msgs Messages) TSKeyExpires(date string) string {
+	return Catalog.Format(msgs.locale, "TSKeyExpires", map[string]any{"date": date})
+}
+
+// TSKeyExpiryAdvice says "For a computer nobody signs in to, turn off key expiry for this device in the tailnet's admin console."
+// in the language the app shows.
+func TSKeyExpiryAdvice() string { return In(i18n.Locale()).TSKeyExpiryAdvice() }
+
+// TSKeyExpiryAdvice says "For a computer nobody signs in to, turn off key expiry for this device in the tailnet's admin console."
+// in the language of msgs.
+func (msgs Messages) TSKeyExpiryAdvice() string {
+	return Catalog.Format(msgs.locale, "TSKeyExpiryAdvice", nil)
+}
+
+// TSKeyNoExpiry says "The key does not expire."
+// in the language the app shows.
+func TSKeyNoExpiry() string { return In(i18n.Locale()).TSKeyNoExpiry() }
+
+// TSKeyNoExpiry says "The key does not expire."
+// in the language of msgs.
+func (msgs Messages) TSKeyNoExpiry() string {
+	return Catalog.Format(msgs.locale, "TSKeyNoExpiry", nil)
+}
+
+// TSNoAccounts says "No Tailscale networks yet"
+// in the language the app shows.
+func TSNoAccounts() string { return In(i18n.Locale()).TSNoAccounts() }
+
+// TSNoAccounts says "No Tailscale networks yet"
+// in the language of msgs.
+func (msgs Messages) TSNoAccounts() string {
+	return Catalog.Format(msgs.locale, "TSNoAccounts", nil)
+}
+
+// TSNoAccountsAbout says "Add one to join a tailnet; each network is a device of its own."
+// in the language the app shows.
+func TSNoAccountsAbout() string { return In(i18n.Locale()).TSNoAccountsAbout() }
+
+// TSNoAccountsAbout says "Add one to join a tailnet; each network is a device of its own."
+// in the language of msgs.
+func (msgs Messages) TSNoAccountsAbout() string {
+	return Catalog.Format(msgs.locale, "TSNoAccountsAbout", nil)
+}
+
+// TSProxyOnly says "Proxy only"
+// in the language the app shows.
+func TSProxyOnly() string { return In(i18n.Locale()).TSProxyOnly() }
+
+// TSProxyOnly says "Proxy only"
+// in the language of msgs.
+func (msgs Messages) TSProxyOnly() string {
+	return Catalog.Format(msgs.locale, "TSProxyOnly", nil)
+}
+
+// TSVersionsAbout says "Downloaded from pkgs.tailscale.com with their signatures checked. Installing a version moves the networks that are no…"
+// in the language the app shows.
+func TSVersionsAbout() string { return In(i18n.Locale()).TSVersionsAbout() }
+
+// TSVersionsAbout says "Downloaded from pkgs.tailscale.com with their signatures checked. Installing a version moves the networks that are no…"
+// in the language of msgs.
+func (msgs Messages) TSVersionsAbout() string {
+	return Catalog.Format(msgs.locale, "TSVersionsAbout", nil)
+}
+
+// TSVersionsTitle says "Tailscale versions"
+// in the language the app shows.
+func TSVersionsTitle() string { return In(i18n.Locale()).TSVersionsTitle() }
+
+// TSVersionsTitle says "Tailscale versions"
+// in the language of msgs.
+func (msgs Messages) TSVersionsTitle() string {
+	return Catalog.Format(msgs.locale, "TSVersionsTitle", nil)
+}
+
+// TSWholeComputer says "Whole computer"
+// in the language the app shows.
+func TSWholeComputer() string { return In(i18n.Locale()).TSWholeComputer() }
+
+// TSWholeComputer says "Whole computer"
+// in the language of msgs.
+func (msgs Messages) TSWholeComputer() string {
+	return Catalog.Format(msgs.locale, "TSWholeComputer", nil)
+}
+
+// TileTailnet says "Tailnet"
+// in the language the app shows.
+func TileTailnet() string { return In(i18n.Locale()).TileTailnet() }
+
+// TileTailnet says "Tailnet"
+// in the language of msgs.
+func (msgs Messages) TileTailnet() string {
+	return Catalog.Format(msgs.locale, "TileTailnet", nil)
+}
+
+// ToastSignedOut says "Signed out"
+// in the language the app shows.
+func ToastSignedOut() string { return In(i18n.Locale()).ToastSignedOut() }
+
+// ToastSignedOut says "Signed out"
+// in the language of msgs.
+func (msgs Messages) ToastSignedOut() string {
+	return Catalog.Format(msgs.locale, "ToastSignedOut", nil)
+}
+
+// TSProxyOnlyAbout says "Programs reach the tailnet through its proxies. No administrator rights needed."
+// in the language the app shows.
+func TSProxyOnlyAbout() string { return In(i18n.Locale()).TSProxyOnlyAbout() }
+
+// TSProxyOnlyAbout says "Programs reach the tailnet through its proxies. No administrator rights needed."
+// in the language of msgs.
+func (msgs Messages) TSProxyOnlyAbout() string {
+	return Catalog.Format(msgs.locale, "TSProxyOnlyAbout", nil)
+}

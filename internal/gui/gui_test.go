@@ -110,6 +110,45 @@ func demoDNS(now time.Time) *dnsmanager.Status {
 	}
 }
 
+// tsDemoDoc is a Tailscale network's document as the editor shows it.
+const tsDemoDoc = "mode = \"userspace\"\nhostname = \"laptop\"\nport = 0\nsocks5 = \"127.0.0.1:1055\"\nhttp_proxy = \"\"\naccept_routes = true\nadvertise_routes = [\"192.168.1.0/24\"]\nadvertise_exit_node = false\nshields_up = false\ncontrol_url = \"\"\n"
+
+// demoTailscale adds a signed-in, proxy-only Tailscale network ("n3") with
+// peers reached directly, through a peer relay and through DERP, and
+// selects it.
+func demoTailscale(a *App) {
+	now := time.Now()
+	expiry := now.AddDate(0, 0, 12)
+	a.networks = append(a.networks, localapi.NetworkStatus{ID: "n3", Name: "Work tailnet", Engine: engineTailscale, Run: true,
+		State: localapi.StateConnected, Level: health.LevelHealthy, NetworkName: "example-corp.ts.net", Hostname: "laptop",
+		VirtualIPv4: "100.101.102.103/32", PeerCount: 4, NoTUN: true, CoreVersion: "1.106.3", CoreRelease: "1.106.3",
+		StartedAt: now.Add(-3 * time.Hour),
+		Tailscale: &localapi.TailscaleAccount{State: "Running", LoginName: "alex@example.com", DisplayName: "Alex",
+			Tailnet: "example-corp.ts.net", NodeName: "laptop.example-corp.ts.net", KeyExpiry: &expiry}})
+	a.details["n3"] = &localapi.NetworkDetail{Peers: []localapi.PeerInfo{
+		{Hostname: "laptop", IPv4: "100.101.102.103/32", Local: true, OS: "linux", NodeName: "laptop.example-corp.ts.net"},
+		{Hostname: "build-server", IPv4: "100.64.0.7/32", Direct: true, Tunnel: "direct", LatencyMS: 4.2, OS: "linux",
+			NodeName: "build-server.example-corp.ts.net", NodeID: "nBS1", ExitOption: true},
+		{Hostname: "alex-phone", IPv4: "100.64.0.9/32", Tunnel: "derp-fra", LatencyMS: 41, OS: "iOS", NodeName: "alex-phone.example-corp.ts.net"},
+		{Hostname: "office-nas", IPv4: "100.64.0.12/32", Tunnel: "peer-relay", LatencyMS: 18, OS: "linux",
+			NodeName: "office-nas.example-corp.ts.net", Subnets: []string{"10.20.0.0/16"}},
+		{Hostname: "old-mac", IPv4: "100.64.0.20/32", Offline: true, OS: "macOS", NodeName: "old-mac.example-corp.ts.net"},
+	}}
+	a.selected = "n3"
+	a.tsView = tsState{loaded: true, checked: true,
+		cores:    []localapi.CoreInfo{{Engine: engineTailscale, Tag: "1.106.3", Source: "official", Tested: true, InUse: true}},
+		releases: []localapi.ReleaseInfo{{Engine: engineTailscale, Tag: "1.106.3", Installed: true}, {Engine: engineTailscale, Tag: "1.104.7"}}}
+	a.exitView = exitState{loaded: true, loadedAt: now, page: &localapi.ExitPage{
+		Choice: localapi.ExitChoice{Network: "n1", Node: "10.144.144.1", Name: "nas"},
+		Candidates: []localapi.ExitCandidate{
+			{Network: "n1", NetworkName: "Home", Engine: "easytier", Hostname: "10.144.144.1", Online: true, Capability: "list", Selectable: true},
+			{Network: "n1", NetworkName: "Home", Engine: "easytier", Node: "10.144.144.1", Hostname: "nas", Addr: "10.144.144.1",
+				Online: true, Capability: "unknown", Selectable: true, Chosen: true, Active: true},
+			{Network: "n3", NetworkName: "Work tailnet", Engine: engineTailscale, Node: "nBS1", Hostname: "build-server",
+				Addr: "100.64.0.7", Online: true, Capability: "offered", Reason: "proxy-only"},
+		}}}
+}
+
 // tourPage shows the first-run tour at a step, with the computer of a
 // system in its illustrations.
 func tourPage(tr tour, goos string) func(a *App) {
@@ -270,6 +309,50 @@ func TestViewsRender(t *testing.T) {
 				ActiveIP:       "10.144.144.1",
 				ActiveHostname: "nas",
 			}
+		},
+		"ts-network": demoTailscale,
+		"ts-signin-needed": func(a *App) {
+			demoTailscale(a)
+			n := &a.networks[2]
+			n.State, n.Level, n.Reason, n.VirtualIPv4, n.PeerCount = localapi.StateConnecting, health.LevelDegraded, "needs-login", "", 0
+			n.Tailscale = &localapi.TailscaleAccount{State: "NeedsLogin", ControlHost: "headscale.example.org"}
+			a.details["n3"] = &localapi.NetworkDetail{}
+		},
+		"ts-stopped": func(a *App) {
+			demoTailscale(a)
+			n := &a.networks[2]
+			n.Run, n.State, n.Tailscale = false, localapi.StateStopped, nil
+			a.summaries["n3"] = summaryOfEngine(true, tsDemoDoc, "")
+		},
+		"settings-tailscale": func(a *App) {
+			demoTailscale(a)
+			a.settingsOpen, a.settingsAt = true, setTailscale
+		},
+		"settings-exit": func(a *App) {
+			demoTailscale(a)
+			a.settingsOpen, a.settingsAt = true, setExit
+		},
+		"signin": func(a *App) {
+			demoTailscale(a)
+			a.signDlg = &signIn{network: "n3", name: "Work tailnet", loaded: true, host: "laptop", savedHost: "laptop",
+				control: "headscale.example.org"}
+		},
+		"signin-browser": func(a *App) {
+			demoTailscale(a)
+			a.networks[2].Tailscale = &localapi.TailscaleAccount{State: "NeedsLogin"}
+			a.signDlg = &signIn{network: "n3", name: "Work tailnet", loaded: true, phase: signBrowser,
+				url: "https://login.tailscale.com/a/0123456789abc"}
+		},
+		"signin-done": func(a *App) {
+			demoTailscale(a)
+			a.signDlg = &signIn{network: "n3", name: "Work tailnet", loaded: true, phase: signDone}
+		},
+		"create-ts": func(a *App) { a.createDlg = &createDialog{engine: 1, name: "Work tailnet", host: "laptop"} },
+		"edit-ts": func(a *App) {
+			demoTailscale(a)
+			a.page = pageEdit
+			a.editor = &configEditor{id: "n3", name: "Work tailnet", tailscale: true}
+			a.editor.load(tsDemoDoc, "rev1")
 		},
 		"edit-exit-warn": func(a *App) {
 			a.page = pageEdit

@@ -13,6 +13,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
 
@@ -37,6 +38,11 @@ type configEditor struct {
 	mini                   bool
 	release                string
 	miniIgnored, conflicts []string
+
+	// tailscale marks a Tailscale network; ts is its form (nil while the
+	// document cannot be read as one).
+	tailscale bool
+	ts        *tsForm
 
 	// Form fields.
 	name, netName, secret, ipv4, hostname string
@@ -111,6 +117,7 @@ func (a *App) openEditor(id string) {
 			}
 			n, _ := a.networkByID(id)
 			e.name, e.mini, e.release, e.exitAutoRoute = n.Name, n.Mini, n.CoreRelease, n.ExitAutoRoute
+			e.tailscale = isTailscale(n)
 			e.load(doc.Config.Text, doc.Config.Revision)
 		})
 	}()
@@ -122,6 +129,16 @@ func (e *configEditor) load(text, rev string) {
 	b := editor.NewBuffer(text)
 	b.SetLanguage(editor.LanguageFor("network.toml"))
 	e.raw = editor.State{Buffer: b, Label: L.EditTomlLabel(), LineNumbers: editor.LineNumbersOn}
+	if e.tailscale {
+		s, err := tsdoc.Parse(text)
+		if err != nil {
+			// The form cannot represent this document; edit it as TOML.
+			e.tab, e.ts, e.err = 1, nil, describeError(err)
+			return
+		}
+		e.ts = newTSForm(s)
+		return
+	}
 	e.miniIgnored = nil
 	if e.mini {
 		e.miniIgnored, _ = configdoc.MiniUnsupported(text)
@@ -259,8 +276,14 @@ func (e *configEditor) formText() (string, error) {
 
 // text is what saving writes.
 func (e *configEditor) text() (string, error) {
-	if e.tab == 1 {
+	switch {
+	case e.tab == 1:
 		return e.raw.Buffer.String(), nil
+	case e.tailscale:
+		if e.ts == nil {
+			return "", errors.New(L.EditFormUnavailable())
+		}
+		return e.ts.text(e.baseText)
 	}
 	return e.formText()
 }
@@ -271,7 +294,7 @@ func (e *configEditor) switchTab(to int) {
 		return
 	}
 	if to == 1 {
-		text, err := e.formText()
+		text, err := e.text()
 		if err != nil {
 			e.err = err.Error()
 			return
@@ -281,6 +304,16 @@ func (e *configEditor) switchTab(to int) {
 		return
 	}
 	text := e.raw.Buffer.String()
+	if e.tailscale {
+		s, err := tsdoc.Parse(text)
+		if err != nil {
+			e.err = describeError(err)
+			return
+		}
+		e.baseText, e.ts = text, newTSForm(s)
+		e.tab, e.err = 0, ""
+		return
+	}
 	v, err := configdoc.Extract(text)
 	if err != nil {
 		e.err = L.EditFormUnavailable()
@@ -348,7 +381,13 @@ func (a *App) editView(c *ui.Context) {
 			})
 			return
 		}
-		pageColumn(c, "edit-form", pageColumnW, func() { a.formView(c, e) })
+		pageColumn(c, "edit-form", pageColumnW, func() {
+			if e.tailscale {
+				a.tsFormView(c, e)
+				return
+			}
+			a.formView(c, e)
+		})
 	})
 }
 
@@ -574,9 +613,15 @@ func (a *App) saveEditor(apply bool) {
 
 // createDialog adds a network: from a few fields, or by importing a file.
 type createDialog struct {
+	// engine is 0 for EasyTier, 1 for Tailscale (host its device name, tun
+	// whether it is the computer's whole-computer network).
+	engine                      int
 	name, netName, secret, peer string
-	noTun                       bool
+	host                        string
+	noTun, tun                  bool
 	err                         string
+	// progress says what a Tailscale network's creation is doing.
+	progress string
 }
 
 func (a *App) openCreate() {
@@ -590,6 +635,7 @@ func (a *App) createDialogView(c *ui.Context) {
 	a.mu.Lock()
 	d := a.createDlg
 	busy := a.busy["create"]
+	priv := a.info.Privileged
 	a.mu.Unlock()
 	if d == nil {
 		return
@@ -613,32 +659,47 @@ func (a *App) createDialogView(c *ui.Context) {
 			})
 			ui.Divider(c)
 			ui.Column(c.Key("create-body")).FillWidth().Padding(16, 20, 20, 20).Children(func() {
-				ui.Text(c, L.CreateBody()).TextColor(t.TextMuted)
+				ui.Segmented(c.Key("create-engine"), &d.engine, "EasyTier", "Tailscale").Label(L.CreateKind()).Disabled(busy)
+				about := L.CreateBody()
+				if d.engine == 1 {
+					about = L.CreateTSAbout()
+				}
+				ui.Text(c, about).TextColor(t.TextMuted).Margin(12, 0, 0, 0)
 				var r rows
 				field := func(key string, v *string, placeholder string) ui.Element {
 					return ui.TextInput(c.Key(key), v).Placeholder(placeholder).Width(rowControlW - 20)
 				}
-				r.section(c, "create-fields", L.EditSectionBasic(), nil, func(r *rows) {
-					r.row(c, "c-name", nil, L.FieldDisplayName(), L.EditNameAbout(), func() {
-						field("c-name-in", &d.name, L.CreateNamePlaceholder()).AutoFocus()
-					})
-					r.row(c, "c-net", nil, L.FieldNetworkName(), L.FieldSecretHint(), func() { field("c-net-in", &d.netName, "") })
-					r.row(c, "c-secret", nil, L.FieldNetworkSecret(), L.EditSecretAbout(), func() { field("c-secret-in", &d.secret, "").Password() })
-					r.row(c, "c-peer", nil, L.CreatePeer(), L.CreatePeerAbout(), func() {
-						field("c-peer-in", &d.peer, "tcp://public.easytier.cn:11010")
-					})
-					device := !d.noTun
-					r.row(c, "c-device", nil, L.SummaryDevice(), L.EditDeviceAbout(), func() {
-						if ui.Switch(c.Key("c-device-sw"), &device).Label(L.SummaryDevice()).Changed() {
-							d.noTun = !device
+				if d.engine == 1 {
+					r.section(c, "create-ts", L.EditSectionBasic(), nil, func(r *rows) {
+						r.row(c, "c-ts-name", nil, L.FieldDisplayName(), L.EditNameAbout(), func() {
+							field("c-ts-name-in", &d.name, L.CreateNamePlaceholder()).AutoFocus()
+						})
+						r.row(c, "c-ts-host", nil, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
+							field("c-ts-host-in", &d.host, L.FieldHostnamePlaceholder())
+						})
+						about, col := L.CreateTSWholeAbout(), ui.Color{}
+						if !priv {
+							about, col = L.CreateTSWholeNeedsHelper(), t.TextMuted
 						}
+						r.rowIn(c, "c-ts-tun", nil, L.TSWholeComputer(), about, col, func() {
+							ui.Switch(c.Key("c-ts-tun-sw"), &d.tun).Label(L.TSWholeComputer()).Disabled(!priv)
+						})
 					})
-				})
+					ui.Text(c, L.CreateTSDownload()).FontSize(sizeSmall).TextColor(t.TextMuted).Margin(10, 4, 0, 4)
+				} else {
+					createEasyTierFields(c, &r, d, field)
+				}
+				if d.progress != "" {
+					ui.Row(c.Key("create-progress")).Gap(8).AlignItems(ui.Center).Margin(10, 4, 0, 4).Children(func() {
+						ui.Spinner(c)
+						ui.Text(c, d.progress).FontSize(sizeSmall).TextColor(t.TextMuted)
+					})
+				}
 				if d.err != "" {
 					ui.Text(c, d.err).FontSize(sizeSmall).TextColor(tok(c).bad).Margin(10, 4, 0, 4)
 				}
 				ui.Row(c.Key("create-foot")).FillWidth().Gap(8).AlignItems(ui.Center).Margin(18, 0, 0, 0).Children(func() {
-					if ui.Button(c.Key("c-import"), L.ActionImport()).Disabled(busy).Clicked() {
+					if d.engine == 0 && ui.Button(c.Key("c-import"), L.ActionImport()).Disabled(busy).Clicked() {
 						a.importNetwork()
 					}
 					ui.Spacer(c)
@@ -661,11 +722,39 @@ func (a *App) createDialogView(c *ui.Context) {
 	}
 }
 
+// createEasyTierFields are Add network's rows for an EasyTier network.
+func createEasyTierFields(c *ui.Context, r *rows, d *createDialog, field func(string, *string, string) ui.Element) {
+	r.section(c, "create-fields", L.EditSectionBasic(), nil, func(r *rows) {
+		r.row(c, "c-name", nil, L.FieldDisplayName(), L.EditNameAbout(), func() {
+			field("c-name-in", &d.name, L.CreateNamePlaceholder()).AutoFocus()
+		})
+		r.row(c, "c-net", nil, L.FieldNetworkName(), L.FieldSecretHint(), func() { field("c-net-in", &d.netName, "") })
+		r.row(c, "c-secret", nil, L.FieldNetworkSecret(), L.EditSecretAbout(), func() { field("c-secret-in", &d.secret, "").Password() })
+		r.row(c, "c-peer", nil, L.CreatePeer(), L.CreatePeerAbout(), func() {
+			field("c-peer-in", &d.peer, "tcp://public.easytier.cn:11010")
+		})
+		device := !d.noTun
+		r.row(c, "c-device", nil, L.SummaryDevice(), L.EditDeviceAbout(), func() {
+			if ui.Switch(c.Key("c-device-sw"), &device).Label(L.SummaryDevice()).Changed() {
+				d.noTun = !device
+			}
+		})
+	})
+}
+
 // createNetwork builds a document from the template and the fields.
 func (a *App) createNetwork() {
 	a.mu.Lock()
 	d := *a.createDlg
 	a.mu.Unlock()
+	if d.engine == 1 {
+		if strings.TrimSpace(d.name) == "" {
+			a.update(func() { a.createDlg.err = L.CreateMissing() })
+			return
+		}
+		a.createTailscale(d)
+		return
+	}
 	if strings.TrimSpace(d.name) == "" || strings.TrimSpace(d.netName) == "" {
 		a.update(func() { a.createDlg.err = L.CreateMissing() })
 		return
@@ -719,14 +808,20 @@ func (a *App) submitCreate(name, text string) {
 	})
 }
 
-// confirmDelete asks before deleting a network and its configuration.
+// confirmDelete asks before deleting a network and its configuration (a
+// Tailscale network's identity too, which the dialog says).
 func (a *App) confirmDelete(id, name string) {
 	a.mu.Lock()
 	w := a.window
+	n, _ := a.networkByID(id)
 	a.mu.Unlock()
+	body := L.DeleteConfirmBody()
+	if isTailscale(n) {
+		body = L.DeleteTSConfirmBody()
+	}
 	go func() {
 		res, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: w, Type: mygo.MessageWarning,
-			Message: L.DeleteConfirmTitle(name), Detail: L.DeleteConfirmBody(),
+			Message: L.DeleteConfirmTitle(name), Detail: body,
 			Buttons: []string{L.ActionDeleteNetwork(), L.ActionCancel()}, DefaultButton: 1, CancelButton: 1})
 		if err != nil || res.Button != 0 {
 			return

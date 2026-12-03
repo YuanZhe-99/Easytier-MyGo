@@ -156,13 +156,19 @@ func stateLabel(n localapi.NetworkStatus) string {
 		return L.StateConnected()
 	case localapi.StateStarting:
 		return L.StateStarting()
-	case localapi.StateConnecting:
-		if n.Reason == "no-peers" {
+	case localapi.StateConnecting, localapi.StateDegraded:
+		switch n.Reason {
+		case "needs-login", "key-expired":
+			return L.StateSignIn()
+		case "needs-approval":
+			return L.StateApproval()
+		case "no-peers":
 			return L.StateWaitingPeers()
 		}
+		if n.State == localapi.StateDegraded {
+			return L.StateDegraded()
+		}
 		return L.StateConnecting()
-	case localapi.StateDegraded:
-		return L.StateDegraded()
 	case localapi.StateFailed:
 		return L.StateFailed()
 	case localapi.StateUnknown:
@@ -181,6 +187,8 @@ func stateDetail(n localapi.NetworkStatus) string {
 		return L.DetailRecoveryExhausted()
 	case n.State == localapi.StateFailed:
 		return L.DetailFailed()
+	case tsDetail(n) != "":
+		return tsDetail(n)
 	case n.Reason == "no-peers":
 		return L.DetailNoPeers()
 	case n.Reason == "awaiting-address":

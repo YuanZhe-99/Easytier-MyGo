@@ -90,6 +90,11 @@
 | split DNS | 分流 DNS |
 | extra record (tailnet) | 额外记录 |
 | search domain | 搜索域 |
+| whole computer (Tailscale network with a TUN) | 整机 |
+| peer relay (Tailscale) | 节点中继 |
+| device approval (tailnet) | 批准（设备） |
+| key expiry | 密钥过期 |
+| offer as exit node | 作为出口节点提供 |
 
 ## 6. 审阅清单
 

@@ -10,6 +10,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
 
@@ -78,17 +79,32 @@ func (a *App) networkHead(c *ui.Context, n localapi.NetworkStatus, stale bool) p
 	busy := a.busy["connect-"+n.ID]
 	a.mu.Unlock()
 	var sub []string
-	if n.NetworkName != "" {
-		sub = append(sub, n.NetworkName)
-	}
-	if n.CoreVersion != "" && !stale {
-		sub = append(sub, "EasyTier "+n.CoreVersion)
-	}
-	if n.NoTUN {
-		sub = append(sub, L.HeaderNoTun())
+	switch {
+	case isTailscale(n):
+		if n.Tailscale != nil && n.Tailscale.Tailnet != "" {
+			sub = append(sub, n.Tailscale.Tailnet)
+		}
+		if v := tsVersion(n.CoreVersion); v != "" && !stale {
+			sub = append(sub, "Tailscale "+v)
+		} else {
+			sub = append(sub, "Tailscale")
+		}
+		if n.NoTUN {
+			sub = append(sub, L.TSProxyOnly())
+		}
+	default:
+		if n.NetworkName != "" {
+			sub = append(sub, n.NetworkName)
+		}
+		if n.CoreVersion != "" && !stale {
+			sub = append(sub, "EasyTier "+n.CoreVersion)
+		}
+		if n.NoTUN {
+			sub = append(sub, L.HeaderNoTun())
+		}
 	}
 	return paneHead{
-		icon: iconNetwork, title: n.Name, sub: joinDot(sub),
+		icon: networkIcon(n), title: n.Name, sub: joinDot(sub),
 		badge: func() { statusBadge(c, n) },
 		actions: func() {
 			if iconButton(c, "edit", iconPencil, L.EditConfiguration(), false) && !stale {
@@ -117,7 +133,7 @@ func (a *App) networkHead(c *ui.Context, n localapi.NetworkStatus, stale bool) p
 // saved changes that are not applied yet, with Apply now.
 func (a *App) networkNotes(c *ui.Context, n localapi.NetworkStatus) {
 	k := tok(c)
-	if d := stateDetail(n); d != "" {
+	if d := stateDetail(n); d != "" && !needsSignIn(n) {
 		ui.Row(c.Key("detail")).FillWidth().Gap(8).AlignItems(ui.Center).Padding(0, 2).Children(func() {
 			ui.Text(c, d).TextColor(stateColor(k, n.State)).Grow(1).MinWidth(0)
 			if n.State == localapi.StateFailed && n.Recovery == health.RecoveryExhausted {
@@ -133,6 +149,9 @@ func (a *App) networkNotes(c *ui.Context, n localapi.NetworkStatus) {
 				a.do("apply-"+n.ID, localapi.Request{Type: localapi.RequestApply, Network: n.ID}, L.ToastApplied(), nil)
 			}
 		})
+	}
+	if isTailscale(n) {
+		a.tsNotes(c, n)
 	}
 	a.exitNotes(c, n)
 }
@@ -441,6 +460,21 @@ type netSummary struct {
 	dhcp             bool
 	ipv4             string
 	failed           bool
+	// ts is a Tailscale document's settings (nil for EasyTier).
+	ts *tsdoc.Settings
+}
+
+// summaryOfEngine reads the summary of a network's configuration: a
+// Tailscale document's settings, else summaryOf.
+func summaryOfEngine(tailscale bool, text, rev string) netSummary {
+	if !tailscale {
+		return summaryOf(text, rev)
+	}
+	s, err := tsdoc.Parse(text)
+	if err != nil {
+		return netSummary{rev: rev, failed: true}
+	}
+	return netSummary{rev: rev, ts: &s}
 }
 
 // summaryOf reads a configuration's summary.
@@ -478,7 +512,9 @@ func (a *App) loadSummary(id, rev string) {
 		return
 	}
 	a.busy[key] = true
+	n, _ := a.networkByID(id)
 	a.mu.Unlock()
+	tailscale := isTailscale(n)
 	go func() {
 		doc, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConfigGet, Network: id})
 		a.update(func() {
@@ -487,7 +523,7 @@ func (a *App) loadSummary(id, rev string) {
 				a.summaries[id] = netSummary{rev: rev, failed: true}
 				return
 			}
-			a.summaries[id] = summaryOf(doc.Config.Text, rev)
+			a.summaries[id] = summaryOfEngine(tailscale, doc.Config.Text, rev)
 		})
 	}()
 }
@@ -507,7 +543,7 @@ func (a *App) stoppedView(c *ui.Context, n localapi.NetworkStatus) {
 	pageColumn(c, "stopped", pageColumnW, func() {
 		ui.Row(c.Key("stopped-head")).FillWidth().Gap(16).AlignItems(ui.Center).Margin(14, 0, 0, 0).Children(func() {
 			ui.Box(c).Size(48, 48).Shrink(0).Radius(24).Center().Background(tileBackground(t)).Children(func() {
-				ui.Icon(c, iconNetwork).Size(22, 22).TextColor(t.TextMuted)
+				ui.Icon(c, networkIcon(n)).Size(22, 22).TextColor(t.TextMuted)
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 				ui.Text(c, L.StoppedTitle(n.Name)).FontSize(sizePageTitle).Bold()
@@ -525,6 +561,10 @@ func (a *App) stoppedView(c *ui.Context, n localapi.NetworkStatus) {
 				a.openEditor(n.ID)
 			}
 		}, func(r *rows) {
+			if have && s.ts != nil {
+				tsSummary(c, r, *s.ts)
+				return
+			}
 			r.row(c, "sum-name", iconTag, L.FieldNetworkName(), L.FieldSecretHint(), func() {
 				ui.Text(c, orDash(n.NetworkName)).Selectable()
 			})
@@ -563,6 +603,46 @@ func (a *App) stoppedView(c *ui.Context, n localapi.NetworkStatus) {
 			ui.Text(c, L.StoppedBackgroundNote()).FontSize(sizeSmall).TextColor(t.TextMuted).Margin(12, 4, 0, 4)
 		}
 	})
+}
+
+// tsSummary is a disconnected Tailscale network's configuration: how it
+// connects, its device name, its proxies and what it shares.
+func tsSummary(c *ui.Context, r *rows, s tsdoc.Settings) {
+	mode, about := L.TSProxyOnly(), L.TSProxyOnlyAbout()
+	if s.Mode == tsdoc.ModeTUN {
+		mode, about = L.TSWholeComputer(), L.CreateTSWholeAbout()
+	}
+	r.row(c, "sum-ts-mode", iconDevice, L.FieldTSMode(), about, func() { ui.Text(c, mode) })
+	r.row(c, "sum-ts-host", iconTag, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
+		ui.Text(c, orDash(s.Hostname)).Selectable()
+	})
+	if s.Mode != tsdoc.ModeTUN {
+		var px []string
+		if s.SOCKS5.IsValid() {
+			px = append(px, "SOCKS5 "+s.SOCKS5.String())
+		}
+		if s.HTTPProxy.IsValid() {
+			px = append(px, "HTTP "+s.HTTPProxy.String())
+		}
+		r.row(c, "sum-ts-proxy", iconEar, L.SummaryTSProxies(), L.FieldTSProxyAbout(), func() {
+			ui.Text(c, orDash(strings.Join(px, "\n"))).FontSize(sizeSmall).Selectable().TextAlign(ui.End)
+		})
+	}
+	var routes []string
+	for _, p := range s.AdvertiseRoutes {
+		routes = append(routes, p.String())
+	}
+	if s.AdvertiseExitNode {
+		routes = append(routes, L.SummaryActingAsExit())
+	}
+	if len(routes) > 0 {
+		r.row(c, "sum-ts-routes", iconRoute, L.FieldAdvertiseRoutes(), L.FieldAdvertiseRoutesAbout(), func() {
+			ui.Text(c, strings.Join(routes, "\n")).FontSize(sizeSmall).Selectable().TextAlign(ui.End)
+		})
+	}
+	if s.ControlURL != "" {
+		r.rowIn(c, "sum-ts-control", iconServer, L.FieldControlURL(), L.TSControlNote(tsdoc.ControlHost(s.ControlURL)), tok(c).warn, nil)
+	}
 }
 
 // trafficCard: current rates and the live chart.
@@ -605,7 +685,15 @@ func trafficItem(c *ui.Context, label string, rate float64, col ui.Color, stale 
 func (a *App) infoTiles(c *ui.Context, n localapi.NetworkStatus) {
 	ui.Row(c).Gap(gap).FillWidth().Children(func() {
 		tile(c, L.TileVirtualIP(), orDash(shortIP(n.VirtualIPv4)))
-		tile(c, L.TileNatType(), natLabel(n.NATType))
+		if isTailscale(n) {
+			tailnet := ""
+			if n.Tailscale != nil {
+				tailnet = n.Tailscale.Tailnet
+			}
+			tile(c, L.TileTailnet(), orDash(tailnet))
+		} else {
+			tile(c, L.TileNatType(), natLabel(n.NATType))
+		}
 		tile(c, L.TilePeers(), fmt.Sprint(n.PeerCount))
 		tile(c, L.TileUptime(), formatUptime(n.StartedAt))
 	})
@@ -747,6 +835,9 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 						}
 						ui.Text(c, title).Bold().Ellipsis("…").NoWrap()
 						sub := nonEmpty(ip, p.Tunnel, natLabel(p.NATType))
+						if isTailscale(n) {
+							sub = nonEmpty(ip, p.OS)
+						}
 						if p.PublicServer {
 							sub = append([]string{L.PeerPublicServer()}, sub...)
 						}
@@ -781,6 +872,10 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 						}
 						capsule(c, L.PeerExitNodeBadge(), col)
 					}
+					if isTailscale(n) {
+						tsPeerBadges(c, p)
+						return
+					}
 					if p.Direct {
 						capsule(c, L.PeerDirect(), k.peer)
 					} else {
@@ -797,6 +892,27 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 			}
 		}
 	})
+}
+
+// tsPeerBadges are a Tailscale node's labels: whether it offers itself as
+// an exit node, and offline or how it is reached (direct, a DERP relay, a
+// peer relay). Tailscale reports no latency or NAT type here, so none is
+// shown.
+func tsPeerBadges(c *ui.Context, p localapi.PeerInfo) {
+	t, k := c.Theme(), tok(c)
+	if p.ExitOption && !p.ExitNode {
+		capsule(c, L.PeerExitOffered(), t.TextMuted)
+	}
+	switch {
+	case p.Offline:
+		capsule(c, L.PeerOffline(), t.TextMuted)
+	case p.Tunnel == "direct":
+		capsule(c, L.PeerDirect(), k.peer)
+	case p.Tunnel == "peer-relay":
+		capsule(c, L.PeerPeerRelay(), k.relay)
+	case strings.HasPrefix(p.Tunnel, "derp-"):
+		capsule(c, L.PeerDERP(strings.TrimPrefix(p.Tunnel, "derp-")), k.relay)
+	}
 }
 
 func nonEmpty(xs ...string) []string {
