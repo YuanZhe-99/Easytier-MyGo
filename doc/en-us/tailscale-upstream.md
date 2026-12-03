@@ -77,11 +77,18 @@ preferences' key material (`"Config"`) is not decoded.
    returned as it is, a running node is done and one waiting for approval says so; nothing is
    restarted, so asking again never replaces a URL someone is opening.
 2. Otherwise it subscribes to the IPN bus first, sets `WantRunning` and the control server
-   (`PATCH prefs`), calls `start` (with the auth key, if any) and, without a key,
-   `login-interactive`.
+   (`PATCH prefs`), calls `start` (with the auth key, if any), then `login-interactive`: always
+   without a key, with one when the node has no node key yet or `Force` is set. `start` only
+   hands tailscaled the key; without `login-interactive` a new node waits in `NeedsLogin`
+   (seen against Headscale, as `tailscale up` does it).
 3. It waits (20 s) for the first of: a sign-in URL (`BrowseToURL`), `Running`, `NeedsMachineAuth`
    (an administrator must approve the device) or an error (`ErrMessage`, key removed). A forced
    sign-in of a running node waits for the new URL.
+
+Verified against Headscale 0.29.8 (2026-12-03, in a container, `control_url`
+`http://127.0.0.1:…`): one node signed in with an auth key, another through the sign-in URL
+approved with `headscale auth register`; both ran and saw each other. Such a node's status has
+no `CertDomains`, and its tailnet name is what Headscale reports.
 
 OAuth client secrets (`tskey-client-…`) are refused: turning one into an auth key needs
 Tailscale's API, which only its CLI does. Signing out (`logout`) also cancels a pending sign-in.

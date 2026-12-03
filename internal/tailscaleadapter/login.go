@@ -44,7 +44,9 @@ var ErrOAuthSecret = errors.New("an OAuth client secret cannot sign in here; cre
 
 // SignIn signs the node in, as `tailscale up` does: it subscribes to the
 // IPN bus, turns the backend on with the control server, starts it (with
-// the auth key, if any) and, without a key, asks for a sign-in URL.
+// the auth key, if any) and asks it to log in: with the key when there is
+// one (a node already holding a node key needs no asking), else for a
+// sign-in URL.
 // Returns: once a URL arrives, the node runs or waits for approval, or
 // Wait passes (with the state then); an error carries tailscaled's reason
 // with any key removed.
@@ -88,7 +90,9 @@ func (c *Client) SignIn(ctx context.Context, o SignInOptions) (SignInResult, err
 	if err := c.Start(ctx, Options{AuthKey: o.AuthKey}); err != nil {
 		return SignInResult{}, err
 	}
-	if o.AuthKey == "" {
+	// As `tailscale up`: Start only hands tailscaled the key; a node without
+	// a node key logs in (with that key, else for a URL) only when asked.
+	if o.AuthKey == "" || o.Force || !st.HaveNodeKey {
 		if err := c.LoginInteractive(ctx); err != nil {
 			return SignInResult{}, err
 		}

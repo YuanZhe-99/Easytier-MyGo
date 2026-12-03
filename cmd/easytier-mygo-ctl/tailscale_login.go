@@ -96,7 +96,7 @@ func printAccounts(ns []localapi.NetworkStatus) {
 		}
 		if a.CertDomain != "" {
 			line += "  HTTPS certificates on"
-		} else if a.NodeName != "" {
+		} else if a.NodeName != "" && a.ControlHost == "" { // never on a custom control server
 			line += "  HTTPS certificates off"
 		}
 		if a.KeyExpiry != nil {

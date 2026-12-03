@@ -68,7 +68,11 @@ Verified on the development machine (2026-10-16, EasyTier v2.6.4, isolated ports
   signed in by browser to two different tailnets beside two EasyTier `no_tun` networks peered over
   the interface address, all connected; each tailscaled on its own pipe and state; names per
   tailnet not mixed; killing both tailscaled (back in about 20 s) and restarting the daemon kept
-  both accounts without a new sign-in; the IPv4 route table unchanged. Not run: TUN mode in the
+  both accounts without a new sign-in; the IPv4 route table unchanged. Headscale 0.29.8 in a WSL
+  container (`wslc`, 2026-12-03, published on Windows loopback): two userspace networks signed
+  in, one with an auth key (which found and fixed that a key alone never signed a new node in),
+  one through the sign-in URL; both connected and saw each other, the account shows the control
+  server, and a Let's Encrypt certificate job was refused. Not run: TUN mode in the
   helper (this computer runs the maintainer's own 0.3.7 helper and Tailscale's app with its
   device, which a test build would replace or which refuses a second TUN). macOS has no tailscaled yet (PLAN.md D1).
 

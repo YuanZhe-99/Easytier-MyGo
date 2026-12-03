@@ -104,6 +104,11 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   Add certificate works without an authority while a Tailscale network exists; each certificate
   shows its issuer and, after a failure, when it tries again. `tailscale accounts` shows whether
   HTTPS certificates are on ([gui.md](gui.md)).
+- Headscale (M2.5, 2026-12-03): two test nodes signed in to Headscale 0.29.8 in a WSL container,
+  one with an auth key, one through the sign-in URL; a Let's Encrypt certificate is refused there.
+  Fixed: an auth key alone never signed a new node in; the sign-in now asks tailscaled to log in
+  after handing it the key, as `tailscale up` does ([tailscale-upstream.md](tailscale-upstream.md)).
+  `tailscale accounts` no longer says HTTPS certificates are off on a custom control server.
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes; checked again 2026-12-03, unchanged).
 

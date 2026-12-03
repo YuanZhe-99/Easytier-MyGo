@@ -173,9 +173,8 @@ From the Tailscale v1.104.7 source and release list:
   state directory, identities included, without one). Never run on the maintainer's own
   Windows helper: it is in production; never uninstall it or clear its identities
   (maintainer, 2026-12-03).
-- [ ] M2.5 leftovers (built and unit-tested, not yet run for real): signing in with an auth key,
-  a tailnet that requires device approval, and a Headscale server (the maintainer suggests one in
-  Docker, 2026-12-03) including the refusal of Let's Encrypt certificates there (M3.1).
+- [ ] M2.5 leftover (auth key and Headscale ran on 2026-12-03, Headscale 0.29.8 in a `wslc`
+  container): a tailnet that requires device approval; the GUI's sign-in against Headscale.
 - [ ] M2.6 leftovers (the helper answering a TUN network's names and DNS-over-HTTPS through an
   exit node ran on WSL): system routing of tailnet suffixes (needs systemd-resolved or Windows),
   and `tailnet_upstream` (needs a tailnet with global DNS servers).
@@ -264,6 +263,6 @@ signed in on WSL), M2.6 (tailnet DNS), M2.7 (one exit node across engines), M2.8
 (per-engine core updates) and M2.10 (userspace acceptance with two tailnets on WSL and Windows)
 done; TUN in the helper ran on WSL. Left in Phase 2: TUN on Windows (M2.4; the maintainer's own
 helper and Tailscale's app run there), the smaller leftovers above, driving the GUI against a live
-daemon (M2.8), the remaining sign-in paths (M2.5), `--purge` warning before removing identities (M2.4) and the
+daemon (M2.8), device approval (M2.5), `--purge` warning before removing identities (M2.4) and the
 `etm` naming decision. Phase 3 started (maintainer, 2026-12-03): M3.1 built and run against
-Let's Encrypt, M3.2 (GUI) built; next a Headscale server in Docker (M2.5), then M3.3.
+Let's Encrypt, M3.2 (GUI) built, Headscale run (M2.5); next M3.3.

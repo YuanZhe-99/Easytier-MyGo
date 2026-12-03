@@ -20,8 +20,8 @@ type fakeLogin struct {
 	calls    []string
 	patch    MaskedPrefs
 	startKey string
-	// after are bus messages sent after start (with a key) or
-	// login-interactive.
+	// after are bus messages sent after login-interactive (start alone
+	// only stores a key, as in tailscaled).
 	after []string
 	kick  chan struct{}
 }
@@ -49,11 +49,11 @@ func (f *fakeLogin) handler(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.startKey = o.AuthKey
 		f.mu.Unlock()
-		if o.AuthKey != "" {
-			f.kick <- struct{}{}
-		}
 	case "login-interactive":
-		f.kick <- struct{}{}
+		select {
+		case f.kick <- struct{}{}:
+		default:
+		}
 	case "watch-ipn-bus":
 		fl := w.(http.Flusher)
 		w.Write([]byte(`{"State":2}` + "\n"))
@@ -109,6 +109,9 @@ func TestSignInKeepsPendingURL(t *testing.T) {
 	}
 }
 
+// A new node given a key is asked to log in after Start, as `tailscale up`
+// does: Start alone only hands tailscaled the key (found against
+// Headscale, where the node otherwise waited in NeedsLogin).
 func TestSignInWithAuthKey(t *testing.T) {
 	const key = "tskey-auth-kAbCdE-0123456789"
 	f, c := newFakeLogin(t, Status{BackendState: StateNeedsLogin}, `{"State":6}`)
@@ -116,7 +119,7 @@ func TestSignInWithAuthKey(t *testing.T) {
 	if err != nil || !r.Done || r.State != StateRunning {
 		t.Fatalf("%+v, %v", r, err)
 	}
-	if f.startKey != key || strings.Contains(strings.Join(f.calls, ","), "login-interactive") {
+	if f.startKey != key || !strings.Contains(strings.Join(f.calls, ","), "start,login-interactive") {
 		t.Fatalf("start key %q, calls %v", f.startKey, f.calls)
 	}
 

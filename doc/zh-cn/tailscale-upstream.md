@@ -45,8 +45,10 @@ Tailscale 的代码与二进制采用 BSD-3-Clause，与 GPL-3.0 兼容。`inter
 `Client.SignIn` 按 `tailscale up` 的方式进行：
 
 1. 没有 auth key 且没有 `Force` 时，待处理的登录 URL（`status` → `AuthURL`）原样返回，正在运行的节点视为已完成，等待批准的节点如实报告；不会重启任何东西，因此再次请求绝不会替换别人正在打开的 URL。
-2. 否则先订阅 IPN bus，设置 `WantRunning` 与控制服务器（`PATCH prefs`），调用 `start`（有 auth key 时带上），没有 key 时再调用 `login-interactive`。
+2. 否则先订阅 IPN bus，设置 `WantRunning` 与控制服务器（`PATCH prefs`），调用 `start`（有 auth key 时带上），然后调用 `login-interactive`：没有 key 时总是调用；有 key 时，在节点还没有 node key 或设置了 `Force` 时调用。`start` 只是把 key 交给 tailscaled；不调用 `login-interactive`，新节点会一直停在 `NeedsLogin`（在 Headscale 上发现；`tailscale up` 也这样做）。
 3. 等待（20 秒）以下最先出现的一项：登录 URL（`BrowseToURL`）、`Running`、`NeedsMachineAuth`（需要管理员批准设备）或错误（`ErrMessage`，去掉 key）。对正在运行的节点强制登录时，等待新的 URL。
+
+已在 Headscale 0.29.8 上验证（2026-12-03，在容器中，`control_url` 为 `http://127.0.0.1:…`）：一个节点用 auth key 登录，另一个经登录 URL 登录并用 `headscale auth register` 批准；两者都运行并能看到对方。这类节点的状态中没有 `CertDomains`，其 tailnet 名称是 Headscale 报告的名称。
 
 拒绝 OAuth 客户端密钥（`tskey-client-…`）：把它换成 auth key 需要 Tailscale 的 API，只有其 CLI 会这样做。登出（`logout`）同时会取消待处理的登录。daemon 以 `tailscale.login` 与 `tailscale.logout`（写入级）提供这些操作；URL 和 key 只出现在该请求及其应答中，绝不进入状态、日志或事件。
 
