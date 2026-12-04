@@ -413,6 +413,30 @@ Acceptance:
   - **D5 Same app:** identifier `com.yuanzhe.easytiermygo`, this repository, and one version
     shared with the desktop.
 
+### Phase 5: from the maintainer's phone test (2026-12-04)
+
+Done in the interface: notifications switch, Import's Create on screen, the all-networks switch,
+typed trusted Wi-Fi names, Reconnect when leaving, the Always-on VPN explanation. Left:
+
+- **Slow connect with both engines on.** EasyTier and Tailscale together take long to connect on
+  the phone. Measure connect-to-connected for each engine alone and together (emulator: a test
+  EasyTier node of our own, never production; the phone's logcat), then find where the time
+  goes: each network's start rebuilds the VPN interface (`host.applyLoop`), EasyTier's
+  `set_tun_fd` waits for its own node, and Tailscale's netmon sees the interface change.
+  Acceptance: both together connect within a few seconds of the slower one alone.
+- **Battery use.** The maintainer reports heavy drain (still observing). Emulator, screen off:
+  about 1% of a core with EasyTier retrying a peer it cannot reach, about 1.5% with Tailscale
+  connected (12 peers) as well. Check on the phone: `dumpsys batterystats` for the app (CPU,
+  wakelocks, mobile radio wakeups), per-thread CPU (`/proc/<pid>/task`), the GUI's polling and
+  frames while the window is hidden, EasyTier's retry interval on unreachable peers, and
+  Tailscale's netmon polling without netlink. Then cut what burns it (stop polling when hidden,
+  back off retries on mobile data). Acceptance: idle drain with both networks connected close to
+  Tailscale's own app.
+- **Trusted Wi-Fi under Always-on VPN:** check on the emulator that the networks do turn off
+  (only the VPN stays); the maintainer saw no disconnect with Always-on on.
+- **Phone wording:** the Tailscale sign-in says "this computer"; on a phone it should say "this
+  phone".
+
 ## Next step
 
 v0.4.2 (Phase 4) is released. Left: the run-only leftovers

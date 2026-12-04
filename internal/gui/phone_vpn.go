@@ -122,9 +122,13 @@ func (a *App) phoneVPNRows(c *ui.Context, mc m3Colors) []func() {
 	}
 }
 
-// addTrustedWiFi adds the Wi-Fi the phone uses, asking for the location
-// permission its name needs.
-func (a *App) addTrustedWiFi() {
+// addTrustedWiFi adds a Wi-Fi by name, or the one the phone uses when
+// name is empty, asking for the location permission its name needs.
+func (a *App) addTrustedWiFi(name string) {
+	if name = strings.TrimSpace(name); name != "" {
+		a.trustWiFi(name)
+		return
+	}
 	go func() {
 		ssid := phonehost.CurrentWiFi()
 		if ssid == "" {
@@ -138,13 +142,18 @@ func (a *App) addTrustedWiFi() {
 			a.update(func() { a.phone.vpn.note = L.PhoneTrustedWifiNoName() })
 			return
 		}
-		a.update(func() { a.phone.vpn.note = "" })
-		a.setPolicy(func(p *phonehost.Policy) {
-			if !slices.ContainsFunc(p.TrustedWiFi, func(s string) bool { return strings.EqualFold(s, ssid) }) {
-				p.TrustedWiFi = append(p.TrustedWiFi, ssid)
-			}
-		})
+		a.trustWiFi(ssid)
 	}()
+}
+
+// trustWiFi adds a Wi-Fi name to the trusted ones (once, ignoring case).
+func (a *App) trustWiFi(ssid string) {
+	a.update(func() { a.phone.vpn.note = "" })
+	a.setPolicy(func(p *phonehost.Policy) {
+		if !slices.ContainsFunc(p.TrustedWiFi, func(s string) bool { return strings.EqualFold(s, ssid) }) {
+			p.TrustedWiFi = append(p.TrustedWiFi, ssid)
+		}
+	})
 }
 
 // phoneVPNSheets are the trusted Wi-Fi and apps sheets
@@ -161,6 +170,8 @@ func (a *App) phoneVPNSheets(c *ui.Context, mc m3Colors) {
 				ui.Text(c, L.PhoneTrustedWifiAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant)
 				if v.lockdown {
 					ui.Text(c, L.PhoneTrustedWifiLockdown()).FontSize(14).TextColor(mc.Error)
+				} else if v.alwaysOn {
+					ui.Text(c, L.PhoneTrustedWifiAlwaysOn()).FontSize(14).TextColor(mc.OnSurfaceVariant)
 				}
 				if len(v.pol.TrustedWiFi) == 0 {
 					ui.Text(c, L.PhoneTrustedWifiNone()).FontSize(14).TextColor(mc.OnSurfaceVariant)
@@ -186,8 +197,24 @@ func (a *App) phoneVPNSheets(c *ui.Context, mc m3Colors) {
 					ui.Text(c, v.note).FontSize(14).TextColor(mc.Error)
 				}
 				if m3Button(c, mc, "wifi-add", L.PhoneTrustedWifiAdd(), m3Filled, false) {
-					a.addTrustedWiFi()
+					a.addTrustedWiFi("")
 				}
+				ui.Text(c, L.PhoneTrustedWifiNameAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant)
+				ui.Row(c.Key("wifi-name-row")).FillWidth().Gap(8).AlignItems(ui.End).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+						m3Field(c, mc, "wifi-name", L.PhoneTrustedWifiName(), &s.wifiName, "", false)
+					})
+					if m3Button(c, mc, "wifi-name-add", L.PhoneAdd(), m3Tonal, strings.TrimSpace(s.wifiName) == "") {
+						a.addTrustedWiFi(s.wifiName)
+						s.wifiName = ""
+					}
+				})
+				back := !v.pol.TrustedStayOff
+				m3ListCard(c, mc, "wifi-resume-card", func() {
+					if m3SwitchRow(c, mc, "wifi-resume", iconWifi, L.PhoneTrustedWifiResume(), L.PhoneTrustedWifiResumeAbout(), &back) {
+						a.setPolicy(func(p *phonehost.Policy) { p.TrustedStayOff = !back })
+					}
+				})
 			})
 		})
 	})

@@ -104,7 +104,9 @@ func (a *App) phoneImport(c *ui.Context, mc m3Colors) {
 			m3Field(c, mc, "import-name", L.FieldDisplayName(), &d.name, L.CreateNamePlaceholder(), false)
 			ui.Column(c.Key("import-doc")).FillWidth().Gap(6).Children(func() {
 				ui.Text(c, L.PhoneImportDoc()).FontSize(13).FontWeight(500).TextColor(mc.OnSurfaceVariant)
-				ui.TextArea(c.Key("import-doc-in"), &d.doc).FillWidth().MinHeight(220).FontSize(13)
+				// A fixed height: the area scrolls a long document itself,
+				// and Create stays reachable below it.
+				ui.TextArea(c.Key("import-doc-in"), &d.doc).FillWidth().Height(phoneImportDocHeight).FontSize(13)
 			})
 			ui.Row(c.Key("import-src")).FillWidth().Gap(8).Wrap().Children(func() {
 				if m3Button(c, mc, "import-paste", L.PhoneActionPaste(), m3Tonal, busy) {

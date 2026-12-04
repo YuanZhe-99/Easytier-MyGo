@@ -71,12 +71,17 @@ type phoneState struct {
 // forever. Only the UI thread reads and writes them.
 type phoneSheets struct {
 	chooser, nav, rail, theme, lang, wifi, apps bool
+	// wifiName is the trusted Wi-Fi sheet's typed name.
+	wifiName string
 }
 
 // anyOpen reports whether a sheet is open.
 func (s phoneSheets) anyOpen() bool {
 	return s.chooser || s.nav || s.rail || s.theme || s.lang || s.wifi || s.apps
 }
+
+// phoneImportDocHeight is the height of Import a configuration's text.
+const phoneImportDocHeight = 260
 
 // The full screens a phone opens over its destinations (phoneState.page).
 const (
@@ -466,7 +471,42 @@ func (a *App) vpnCard(c *ui.Context, mc m3Colors) {
 			ui.Text(c, title).FontSize(22).FontWeight(500).TextColor(fg)
 			ui.Text(c, about).FontSize(14).TextColor(sub)
 		})
+		if a.hasSlotNetwork() {
+			on := running > 0
+			if mobile.Switch(c.Key("vpn-all"), &on).Label(L.PhoneAllNetworks()).Changed() {
+				a.phoneConnectAll(on)
+			}
+		}
 	})
+}
+
+// hasSlotNetwork reports whether a slot has a network to turn on.
+func (a *App) hasSlotNetwork() bool {
+	for _, e := range []string{engineEasyTier, engineTailscale} {
+		if _, _, ok := a.slotNetwork(e); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// phoneConnectAll turns every slot's network on, or every running
+// network off (the home card's switch).
+// Side effects: phoneConnect for each.
+func (a *App) phoneConnectAll(on bool) {
+	for _, e := range []string{engineEasyTier, engineTailscale} {
+		if on {
+			if n, _, ok := a.slotNetwork(e); ok && !n.Run {
+				a.phoneConnect(n, true)
+			}
+			continue
+		}
+		for _, n := range a.slotNetworks(e) {
+			if n.Run {
+				a.phoneConnect(n, false)
+			}
+		}
+	}
 }
 
 // engineOf is a network's slot.
@@ -830,7 +870,7 @@ func (a *App) phoneDevices(c *ui.Context, mc m3Colors) {
 // sheet of choices.
 func (a *App) phoneSettings(c *ui.Context, mc m3Colors) {
 	a.mu.Lock()
-	lang, theme := a.prefs.Language, a.prefs.Theme
+	lang, theme, notify := a.prefs.Language, a.prefs.Theme, a.prefs.Notify
 	place, right := a.prefs.PhoneNav, a.prefs.PhoneRailRight
 	a.mu.Unlock()
 	open := func(page string) { a.update(func() { a.phone.page = page }) }
@@ -854,6 +894,14 @@ func (a *App) phoneSettings(c *ui.Context, mc m3Colors) {
 		)
 		m3Section(c, mc, "set-app", L.PhoneSectionApp(), nil)
 		appRows := []func(){
+			func() {
+				if m3SwitchRow(c, mc, "set-notify", iconBell, L.NotifyConnections(), L.NotifyConnectionsAbout(), &notify) {
+					a.update(func() {
+						a.prefs.Notify = notify
+						_ = savePrefs(a.prefs)
+					})
+				}
+			},
 			func() {
 				if m3ListRow(c, mc, "set-theme", iconSunMoon, L.SettingsTheme(), themeName(theme), true) {
 					sheet(&a.phone.sheets.theme)

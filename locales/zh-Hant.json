@@ -974,7 +974,7 @@
   "PhoneRailSideLeft": "左側",
   "PhoneRailSideRight": "右側",
   "PhoneTrustedWifi": "信任的 Wi-Fi",
-  "PhoneTrustedWifiAbout": "在這些 Wi-Fi 下自動關閉 VPN，離開後重新開啟",
+  "PhoneTrustedWifiAbout": "在這些 Wi-Fi 下自動關閉你的網路",
   "ToastVpnDenied": "Android 未允許 VPN，網路無法連線。",
   "PhoneAlwaysOnOn": "已開啟",
   "PhoneAlwaysOnLockdown": "已開啟，並封鎖未使用 VPN 的連線",
@@ -993,5 +993,11 @@
   "PhoneTSAdding": "正在新增 Tailscale 網路…",
   "AboutLicenseAndroid": "GPL-3.0。內建 EasyTier（LGPL-3.0）與 Tailscale（BSD-3-Clause）。",
   "PhoneAbout": "關於",
-  "PhoneTSHostnameAbout": "本機在 tailnet 中的名稱。留空則使用手機名稱。"
+  "PhoneTSHostnameAbout": "本機在 tailnet 中的名稱。留空則使用手機名稱。",
+  "PhoneAllNetworks": "全部網路",
+  "PhoneTrustedWifiName": "Wi-Fi 名稱",
+  "PhoneTrustedWifiNameAbout": "也可以輸入 Wi-Fi 名稱，與手機 Wi-Fi 清單中顯示的完全一致。",
+  "PhoneTrustedWifiAlwaysOn": "永久連線的 VPN 已開啟，Android 會讓 VPN 一直執行：在受信任的 Wi-Fi 上你的網路會關閉，但 VPN 的鑰匙圖示和通知仍在，VPN 不傳輸任何流量。要在受信任的 Wi-Fi 上完全不執行 VPN，請在 Android 的 VPN 設定中關閉永久連線的 VPN。",
+  "PhoneTrustedWifiResume": "離開後重新連線",
+  "PhoneTrustedWifiResumeAbout": "受信任的 Wi-Fi 關閉的網路，會在手機離開該 Wi-Fi 後重新開啟。關閉此項時，它們保持關閉，直到你手動開啟。"
 }

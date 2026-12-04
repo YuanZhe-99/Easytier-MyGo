@@ -251,6 +251,23 @@ func m3ListRow(c *ui.Context, mc m3Colors, key string, icon *ui.SVG, title, sub 
 	return row.Clicked()
 }
 
+// m3SwitchRow is a list row with a switch at its end.
+// Returns: whether the user flipped it (*on is then the new value).
+func m3SwitchRow(c *ui.Context, mc m3Colors, key string, icon *ui.SVG, title, sub string, on *bool) bool {
+	changed := false
+	ui.Row(c.Key(key)).FillWidth().MinHeight(72).Padding(12, m3Pad).Gap(m3Pad).AlignItems(ui.Center).Children(func() {
+		m3Avatar(c, icon, m3Badge, mc.OnSecondaryContainer, mc.SecondaryContainer)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Text(c, title).FontSize(16).TextColor(mc.OnSurface)
+			if sub != "" {
+				ui.Text(c, sub).FontSize(14).TextColor(mc.OnSurfaceVariant)
+			}
+		})
+		changed = mobile.Switch(c.Key(key+"-sw"), on).Label(title).Changed()
+	})
+	return changed
+}
+
 // m3ListCard is a card holding list rows, divided by inset hairlines.
 func m3ListCard(c *ui.Context, mc m3Colors, key string, rows ...func()) {
 	ui.Column(c.Key(key)).FillWidth().Radius(m3CardRadius).Background(mc.SurfaceLow).

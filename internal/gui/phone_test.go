@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -88,3 +89,24 @@ func settings(a *App) { a.phone.tab = tabSettings }
 
 // adding shows Add network.
 func adding(a *App) { a.phone.adding = true }
+
+// TestPhoneImportCreateInView checks that Import a configuration's Create
+// stays on screen with a long document: the text grew with it and pushed
+// Create out of reach.
+func TestPhoneImportCreateInView(t *testing.T) {
+	a := demoApp(t)
+	a.phone.force = true
+	doc := strings.Repeat("[[peer]]\nuri = \"tcp://192.0.2.1:11010\"\n", 200)
+	a.createDlg, a.phone.page = &createDialog{doc: doc}, phonePageImport
+	const h = 915
+	tt := ui.NewTester(a.view, 412, h)
+	tt.Frame()
+	tt.Frame()
+	r, ok := tt.Find(L.ActionCreate())
+	if !ok {
+		t.Fatal("Create is not shown")
+	}
+	if r.Y+r.H > h {
+		t.Errorf("Create ends at %v, below the %v-high screen", r.Y+r.H, h)
+	}
+}

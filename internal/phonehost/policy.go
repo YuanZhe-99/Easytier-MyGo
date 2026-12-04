@@ -10,6 +10,9 @@ import (
 type Policy struct {
 	// TrustedWiFi are Wi-Fi names (SSIDs) on which the VPN turns off.
 	TrustedWiFi []string `json:"trusted_wifi,omitempty"`
+	// TrustedStayOff keeps the networks a trusted Wi-Fi turned off off
+	// after the phone leaves it (by default they come back).
+	TrustedStayOff bool `json:"trusted_stay_off,omitempty"`
 	// WiFiOnly are networks that run on Wi-Fi only, never on mobile data.
 	WiFiOnly []string `json:"wifi_only,omitempty"`
 	// Outside are apps kept outside the VPN.
@@ -54,7 +57,8 @@ func (p Policy) held(id string, l Link) bool {
 // paused list. A connection the phone has lost changes nothing: the
 // networks wait for the next one.
 // Notes: a network the user turned off by hand is never in Paused, so it
-// is never brought back.
+// is never brought back; with TrustedStayOff neither is one a trusted
+// Wi-Fi turned off (unless it was already paused for Wi-Fi only).
 func (p Policy) Decide(l Link, running []string) (stop, start, paused []string) {
 	if !l.Connected {
 		return nil, nil, slices.Clone(p.Paused)
@@ -72,6 +76,9 @@ func (p Policy) Decide(l Link, running []string) (stop, start, paused []string) 
 		}
 	}
 	for _, id := range stop {
+		if p.TrustedStayOff && p.Trusted(l) {
+			continue // not remembered: it stays off after this Wi-Fi
+		}
 		if !slices.Contains(paused, id) {
 			paused = append(paused, id)
 		}

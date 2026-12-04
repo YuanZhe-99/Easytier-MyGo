@@ -1778,7 +1778,7 @@
   "PhoneRailSideLeft": "Left",
   "PhoneRailSideRight": "Right",
   "PhoneTrustedWifi": "Trusted Wi-Fi",
-  "PhoneTrustedWifiAbout": "The VPN turns off on these and back on when you leave",
+  "PhoneTrustedWifiAbout": "Your networks turn off on these Wi-Fi networks",
   "ToastVpnDenied": "Android did not allow the VPN, so the network cannot connect.",
   "PhoneAlwaysOnOn": "On",
   "PhoneAlwaysOnLockdown": "On, blocking connections without VPN",
@@ -1804,5 +1804,11 @@
   "PhoneTSAdding": "Adding the Tailscale network…",
   "AboutLicenseAndroid": "GPL-3.0. Includes EasyTier (LGPL-3.0) and Tailscale (BSD-3-Clause).",
   "PhoneAbout": "About",
-  "PhoneTSHostnameAbout": "This phone's name in the tailnet. Leave it empty to use the phone's name."
+  "PhoneTSHostnameAbout": "This phone's name in the tailnet. Leave it empty to use the phone's name.",
+  "PhoneAllNetworks": "All networks",
+  "PhoneTrustedWifiName": "Wi-Fi name",
+  "PhoneTrustedWifiNameAbout": "Or type a Wi-Fi's name exactly as the phone's Wi-Fi list shows it.",
+  "PhoneTrustedWifiAlwaysOn": "Always-on VPN is on, so Android keeps the VPN running: on a trusted Wi-Fi your networks turn off, but the VPN's key icon and notification stay, and the VPN carries nothing. To have no VPN at all on a trusted Wi-Fi, turn Always-on VPN off in Android's VPN settings.",
+  "PhoneTrustedWifiResume": "Reconnect when leaving",
+  "PhoneTrustedWifiResumeAbout": "Networks a trusted Wi-Fi turned off come back on when the phone leaves it. When this is off, they stay off until you turn them on."
 }

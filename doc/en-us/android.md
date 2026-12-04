@@ -89,11 +89,14 @@ Other names go to the DNS servers of the phone's own connection.
 - **Revoke.** When another VPN takes over or the user withdraws consent, every network is turned
   off.
 - **The phone's own settings**, kept in `<state>/phone.json`:
-  - **Trusted Wi-Fi:** on Wi-Fi networks the user lists, the networks turn off by themselves;
-    leaving them brings back those the phone turned off. A network the user turned on or off by
-    hand is not brought back. Reading the Wi-Fi's name needs the location permission, asked for
-    only when adding one. Always-on VPN's lockdown mode blocks all traffic while the VPN is off,
-    so the setting says the two do not go together.
+  - **Trusted Wi-Fi:** on Wi-Fi networks the user lists (the current one, or a name typed in),
+    the networks turn off by themselves; leaving them brings back those the phone turned off,
+    unless Reconnect when leaving is off (`trusted_stay_off`). A network the user turned on or
+    off by hand is not brought back. Reading the Wi-Fi's name needs the location permission,
+    asked for only when adding the current one. Under Always-on VPN the networks turn off but the
+    VPN stays, with no routes (Android would restart it), so its key icon and notification
+    remain; the setting explains this. Always-on VPN's lockdown mode blocks all traffic while the
+    VPN carries nothing, so the setting says the two do not go together.
   - **Wi-Fi only** per network: off on mobile data, back on Wi-Fi.
   - **Apps outside the VPN**; or, written into the file by hand (`inside`), the only apps that use
     it.

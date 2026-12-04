@@ -974,7 +974,7 @@
   "PhoneRailSideLeft": "左",
   "PhoneRailSideRight": "右",
   "PhoneTrustedWifi": "信頼する Wi-Fi",
-  "PhoneTrustedWifiAbout": "これらの Wi-Fi では VPN をオフにし、離れると再びオンにします",
+  "PhoneTrustedWifiAbout": "これらの Wi-Fi ではネットワークをオフにします",
   "ToastVpnDenied": "Android が VPN を許可しなかったため、ネットワークに接続できません。",
   "PhoneAlwaysOnOn": "オン",
   "PhoneAlwaysOnLockdown": "オン（VPN なしの接続をブロック）",
@@ -993,5 +993,11 @@
   "PhoneTSAdding": "Tailscale ネットワークを追加しています…",
   "AboutLicenseAndroid": "GPL-3.0。EasyTier（LGPL-3.0）と Tailscale（BSD-3-Clause）を同梱しています。",
   "PhoneAbout": "このアプリについて",
-  "PhoneTSHostnameAbout": "tailnet でのこのスマートフォンの名前。空欄ならスマートフォンの名前を使います。"
+  "PhoneTSHostnameAbout": "tailnet でのこのスマートフォンの名前。空欄ならスマートフォンの名前を使います。",
+  "PhoneAllNetworks": "すべてのネットワーク",
+  "PhoneTrustedWifiName": "Wi-Fi 名",
+  "PhoneTrustedWifiNameAbout": "または、スマートフォンの Wi-Fi 一覧に表示されるとおりに Wi-Fi 名を入力します。",
+  "PhoneTrustedWifiAlwaysOn": "常時接続 VPN がオンなので、Android は VPN を動かし続けます。信頼できる Wi-Fi ではネットワークはオフになりますが、VPN の鍵アイコンと通知は残り、VPN は何も通しません。信頼できる Wi-Fi で VPN を完全に止めるには、Android の VPN 設定で常時接続 VPN をオフにしてください。",
+  "PhoneTrustedWifiResume": "離れたら再接続",
+  "PhoneTrustedWifiResumeAbout": "信頼できる Wi-Fi でオフになったネットワークを、その Wi-Fi から離れたときに再びオンにします。これをオフにすると、自分でオンにするまでオフのままです。"
 }

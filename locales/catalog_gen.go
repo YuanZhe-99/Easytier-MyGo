@@ -9475,11 +9475,11 @@ func (msgs Messages) PhoneTrustedWifi() string {
 	return Catalog.Format(msgs.locale, "PhoneTrustedWifi", nil)
 }
 
-// PhoneTrustedWifiAbout says "The VPN turns off on these and back on when you leave"
+// PhoneTrustedWifiAbout says "Your networks turn off on these Wi-Fi networks"
 // in the language the app shows.
 func PhoneTrustedWifiAbout() string { return In(i18n.Locale()).PhoneTrustedWifiAbout() }
 
-// PhoneTrustedWifiAbout says "The VPN turns off on these and back on when you leave"
+// PhoneTrustedWifiAbout says "Your networks turn off on these Wi-Fi networks"
 // in the language of msgs.
 func (msgs Messages) PhoneTrustedWifiAbout() string {
 	return Catalog.Format(msgs.locale, "PhoneTrustedWifiAbout", nil)
@@ -9673,4 +9673,64 @@ func PhoneTSHostnameAbout() string { return In(i18n.Locale()).PhoneTSHostnameAbo
 // in the language of msgs.
 func (msgs Messages) PhoneTSHostnameAbout() string {
 	return Catalog.Format(msgs.locale, "PhoneTSHostnameAbout", nil)
+}
+
+// PhoneAllNetworks says "All networks"
+// in the language the app shows.
+func PhoneAllNetworks() string { return In(i18n.Locale()).PhoneAllNetworks() }
+
+// PhoneAllNetworks says "All networks"
+// in the language of msgs.
+func (msgs Messages) PhoneAllNetworks() string {
+	return Catalog.Format(msgs.locale, "PhoneAllNetworks", nil)
+}
+
+// PhoneTrustedWifiName says "Wi-Fi name"
+// in the language the app shows.
+func PhoneTrustedWifiName() string { return In(i18n.Locale()).PhoneTrustedWifiName() }
+
+// PhoneTrustedWifiName says "Wi-Fi name"
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiName() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiName", nil)
+}
+
+// PhoneTrustedWifiNameAbout says "Or type a Wi-Fi's name exactly as the phone's Wi-Fi list shows it."
+// in the language the app shows.
+func PhoneTrustedWifiNameAbout() string { return In(i18n.Locale()).PhoneTrustedWifiNameAbout() }
+
+// PhoneTrustedWifiNameAbout says "Or type a Wi-Fi's name exactly as the phone's Wi-Fi list shows it."
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiNameAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiNameAbout", nil)
+}
+
+// PhoneTrustedWifiAlwaysOn says "Always-on VPN is on, so Android keeps the VPN running: on a trusted Wi-Fi your networks turn off, but the VPN's key i…"
+// in the language the app shows.
+func PhoneTrustedWifiAlwaysOn() string { return In(i18n.Locale()).PhoneTrustedWifiAlwaysOn() }
+
+// PhoneTrustedWifiAlwaysOn says "Always-on VPN is on, so Android keeps the VPN running: on a trusted Wi-Fi your networks turn off, but the VPN's key i…"
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiAlwaysOn() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiAlwaysOn", nil)
+}
+
+// PhoneTrustedWifiResume says "Reconnect when leaving"
+// in the language the app shows.
+func PhoneTrustedWifiResume() string { return In(i18n.Locale()).PhoneTrustedWifiResume() }
+
+// PhoneTrustedWifiResume says "Reconnect when leaving"
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiResume() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiResume", nil)
+}
+
+// PhoneTrustedWifiResumeAbout says "Networks a trusted Wi-Fi turned off come back on when the phone leaves it. When this is off, they stay off until you …"
+// in the language the app shows.
+func PhoneTrustedWifiResumeAbout() string { return In(i18n.Locale()).PhoneTrustedWifiResumeAbout() }
+
+// PhoneTrustedWifiResumeAbout says "Networks a trusted Wi-Fi turned off come back on when the phone leaves it. When this is off, they stay off until you …"
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiResumeAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiResumeAbout", nil)
 }

@@ -34,3 +34,19 @@ func TestDecide(t *testing.T) {
 		}
 	}
 }
+
+// With TrustedStayOff a trusted Wi-Fi turns networks off without
+// remembering them, so leaving it brings none back; a network already
+// paused for Wi-Fi only still comes back.
+func TestDecideTrustedStayOff(t *testing.T) {
+	p := Policy{TrustedWiFi: []string{"Home"}, TrustedStayOff: true, Paused: []string{"ts"}}
+	stop, _, paused := p.Decide(Link{Connected: true, WiFi: true, SSID: "Home"}, []string{"et"})
+	if !slices.Equal(stop, []string{"et"}) || !slices.Equal(paused, []string{"ts"}) {
+		t.Fatalf("on trusted wifi: stop %v paused %v", stop, paused)
+	}
+	p.Paused = paused
+	_, start, paused := p.Decide(Link{Connected: true, WiFi: true, SSID: "Cafe"}, nil)
+	if !slices.Equal(start, []string{"ts"}) || len(paused) != 0 {
+		t.Fatalf("after leaving: start %v paused %v", start, paused)
+	}
+}

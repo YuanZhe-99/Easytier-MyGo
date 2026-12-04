@@ -371,7 +371,8 @@ for MyGo). A phone runs one EasyTier network and one Tailscale network at a time
   because MyGo's `mobile.Sheet` keeps a sheet's position under the address of that bool; a bool
   of the frame would be a new sheet every frame, never shown and redrawing without end.
 - **Networks** (`App.phoneHome`): the VPN card, tinted by its state (primary container when
-  connected, error container when a network needs attention), then one card per engine
+  connected, error container when a network needs attention), with a switch that turns every
+  slot's network on or every running one off (`App.phoneConnectAll`), then one card per engine
   (`App.phoneSlot`): avatar, name, a status chip and the switch; while it runs, a tile with the
   address, nodes online and a sparkline with the download rate. With none saved a dashed card
   offers Add; with several saved and none running, Change opens a sheet (`Prefs.PhoneSlots`
@@ -383,19 +384,22 @@ for MyGo). A phone runs one EasyTier network and one Tailscale network at a time
   Exit node, Wi-Fi only (`App.phoneWiFiOnlyRow`), then the node rows.
 - **Devices** (`App.phoneDevices`): the nodes of every running network, network by network.
 - **Settings** (`App.phoneSettings`): VPN (Always-on VPN, trusted Wi-Fi, apps that use the VPN),
-  Networks (DNS, Exit node), App (appearance, navigation, language, About). DNS and Exit node
+  Networks (DNS, Exit node), App (connection notifications, `Prefs.Notify`; appearance,
+  navigation, language, About). DNS and Exit node
   open the desktop's Settings pages full screen (`App.phonePage`), the DNS page's dialogs
   narrowed to the window; appearance, navigation and language open a sheet of choices; About is
   the versions, the source code, the license of what the app includes and the design's credit
   (`App.phoneAbout`). The VPN rows
   (`App.phoneVPNRows`, `App.phoneVPNSheets`): Always-on VPN shows Android's setting (off, on, or
   on and blocking connections without the VPN) and opens Android's VPN settings; Trusted Wi-Fi
-  opens a sheet that lists the names with a remove button and adds the current Wi-Fi
-  (`App.addTrustedWiFi`, which asks for the location permission first), and warns while lockdown
-  is on; Apps that use the VPN opens a sheet with a switch per launchable app.
+  opens a sheet that lists the names with a remove button, adds the current Wi-Fi
+  (`App.addTrustedWiFi`, which asks for the location permission first) or a typed name, has the
+  Reconnect when leaving switch, explains under Always-on VPN why the VPN stays and warns while
+  lockdown is on; Apps that use the VPN opens a sheet with a switch per launchable app.
 - **Add network** (`App.phoneAdd`): Join a network (`App.phoneJoin`: display name, network name,
   secret, a peer); Import a configuration (`App.phoneImport`: a name and a TOML document, pasted
-  or opened with the system's picker); Sign in to Tailscale (`App.phoneAddTailscale`), which
+  or opened with the system's picker, in a text area of fixed height that scrolls a long
+  document so Create stays on screen); Sign in to Tailscale (`App.phoneAddTailscale`), which
   adds a network named Tailscale (numbered when taken), connects it and opens its sign-in. The
   app carries Tailscale, so nothing is downloaded first. Connecting asks for the VPN consent
   first (`App.connectNetwork`).

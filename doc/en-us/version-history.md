@@ -18,6 +18,10 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
 - Android: a Tailscale network starts on phones that deny apps netlink (it failed with
   "netlinkrib: permission denied" and never offered its sign-in), and a failed start no longer
   closes its packet socket twice.
+- Android screens: a switch on the VPN card turns all networks on or off; Settings › App has
+  the connection notifications switch; trusted Wi-Fi takes a typed name, has Reconnect when
+  leaving, and explains why the VPN stays under Always-on VPN; Import a configuration keeps
+  Create on screen with a long document.
 - Settings: the Same computer page is labelled Beta, like Tailscale.
 - Settings forms: below 600 px wide, a row's control moves under its label when the two do not
   fit side by side.

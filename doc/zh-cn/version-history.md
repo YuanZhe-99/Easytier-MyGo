@@ -7,6 +7,7 @@
 - Android 应用（[android.md](android.md)），arm64，Android 10 及以上：一个进程中包含界面、daemon、EasyTier 的库和 Tailscale 的引擎；一个 EasyTier 网络和一个 Tailscale 网络共用一个 VPN，分发器按目标地址路由，MyGo DNS 位于 `100.100.100.53`，VPN 授权、带“断开”的通知、快捷设置磁贴、始终开启的 VPN、撤销、受信任的 Wi-Fi、仅限 Wi-Fi、不经过 VPN 的应用。本地 API 宿主类型 `android`（新增，版本 2 不变）。Go 1.27.4（tsnet）。
 - Android 界面：添加网络（加入、带粘贴和导入文件的导入、登录 Tailscale）、登录，以及设置 › DNS、出口节点、外观、导航、语言和关于，都以全屏或面板打开；面板不再使窗口卡死；登录 Tailscale 网络能连到应用内的节点。
 - Android：在不允许应用使用 netlink 的手机上，Tailscale 网络也能启动（此前以“netlinkrib: permission denied”失败，始终不显示登录）；启动失败时不再把数据包套接字关闭两次。
+- Android 界面：VPN 卡片上的开关可打开或关闭全部网络；设置 › 应用中有连接通知开关；受信任的 Wi-Fi 可以输入名称，有“离开后重新连接”，并说明始终开启的 VPN 下 VPN 为何保留；导入配置在文档很长时“创建”仍留在屏幕上。
 - 设置：“同一台电脑”页面与 Tailscale 一样标注为 Beta。
 - 设置表单：宽度小于 600 px 时，若行的标签与控件放不下，控件会移到标签下方。
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-04 检查；Tailscale 迁到 1.106.4：LocalAPI 未变，fixture 已重新采集，实测检查通过，已加入 tested）。
