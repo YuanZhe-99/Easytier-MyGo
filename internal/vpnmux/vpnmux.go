@@ -1,4 +1,4 @@
-//go:build unix
+//go:build linux
 
 // Package vpnmux is the dispatcher behind Android's one VPN interface
 // (doc/en-us/android.md, "One VPN, two engines"): it reads the interface's
