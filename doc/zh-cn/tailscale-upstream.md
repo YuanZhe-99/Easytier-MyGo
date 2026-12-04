@@ -82,7 +82,7 @@ Tailscale 引擎（`supervisor.NewTailscale`）以如下参数启动每个网络
 
 `TS_LOGS_DIR` 让 tailscaled 自己的日志缓冲留在身份的数据目录中。可选参数按每个二进制从 `tailscaled --help` 读取一次。daemon 从不在命令行上传递 auth key。
 
-引擎所依赖的事实（1.104.7 源码，1.106.3 中未变）：
+引擎所依赖的事实（1.104.7 源码，1.106.3 与 1.106.4 中未变）：
 
 - 状态文件为空或缺失时，tailscaled 会作为新节点启动（`store.NewFileStore`）；不是 JSON 的文件会使其退出。daemon 会先从备份恢复这两种情况。
 - 在 Windows 上，没有 LocalAPI 客户端连接时，tailscaled 会切换到“后台配置文件”：没有无人值守模式（`ForceDaemon`）时它会断开连接，并丢弃尚未保存的配置文件的首选项。daemon 的每个请求各用一个连接，所以每个受管实例都打开 `ForceDaemon`（在其他系统上没有作用）。
@@ -91,7 +91,7 @@ Tailscale 引擎（`supervisor.NewTailscale`）以如下参数启动每个网络
 
 ## 已验证的行为
 
-tailscaled 1.104.7 与 1.106.3，linux-arm64 官方压缩包，用户态模式，从未登录（2026-12-02；fixture 位于 `internal/tailscaleadapter/testdata`，已从 1.106.3 重新采集）：
+tailscaled 1.104.7、1.106.3 与 1.106.4，linux-arm64 官方压缩包，用户态模式，从未登录（2026-12-02 与 2026-12-04；fixture 位于 `internal/tailscaleadapter/testdata`，已从 1.106.4 重新采集）：
 
 - 使用其他主机名的请求被以 403 拒绝；未知端点返回 404。
 - 没有网络映射时，`dns-config` 返回 503 与文本 `no netmap`；`dns-query` 仍会应答（空应答，没有解析器）。
@@ -108,6 +108,8 @@ tailscaled 1.104.7 与 1.106.3，linux-arm64 官方压缩包，用户态模式�
 - 停止后不留下 tailscaled；删除网络会删除其身份目录。
 
 迁到 1.106.3（2026-12-02）：1.104.7 与 1.106.3 之间，LocalAPI 处理器、tailscaled 的参数和签名根密钥都没有变化；首选项新增 `Tailnet`（登录提示，未使用），IPN 总线新增 `NodeGUIVisibility`（未请求）。在 WSL 测试 daemon 中安装 1.106.3 后，已登录的网络迁到该版本，身份已先备份：节点不变，仍保持登录，其对端、MagicDNS 名称、分流 DNS 路由、出口节点候选和强制执行的首选项都与之前相同。MSI（Windows arm64）与压缩包（Linux arm64）安装均已校验。
+
+迁到 1.106.4（2026-12-04）：1.106.3 与 1.106.4 之间，LocalAPI 处理器、tailscaled 的参数和签名根密钥都没有变化；对端状态和 IPN 总线的对端状态新增 `Protocol`（`wg-v1`，后量子混合会话为 `wg-v1-ts-pqh-v1`；未使用）。未登录的 fixture 只有版本、会话 ID 和时间不同。两个 WSL 测试网络都迁到该版本：节点不变，仍保持登录，对端、出口节点候选以及经 MyGo DNS 解析的 MagicDNS 名称都与之前相同。MSI（Windows arm64）与压缩包（Linux arm64）安装均已校验。
 
 登录（WSL Debian 13 arm64，2026-12-02，维护者的 tailnet，用户态模式，开启 shields up；夹具 `status-signedin.json` 与 `dns-config-signedin.json`，已脱敏）：
 

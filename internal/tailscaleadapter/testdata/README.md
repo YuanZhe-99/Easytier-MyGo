@@ -1,6 +1,6 @@
 # LocalAPI fixtures
 
-Captured on 2026-12-02 from tailscaled 1.106.3 (linux-arm64, official tarball, SHA-256 and
+Captured on 2026-12-04 from tailscaled 1.106.4 (linux-arm64, official tarball, SHA-256 and
 signature checked), run as a normal user with `--tun=userspace-networking --no-logs-no-support
 --encrypt-state=false`, never signed in. The machine's hostname is replaced by `fixture-host`.
 

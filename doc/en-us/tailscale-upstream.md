@@ -148,7 +148,7 @@ The Tailscale engine (`supervisor.NewTailscale`) starts each network's tailscale
 are read once per binary from `tailscaled --help`. The daemon never passes an auth key on the
 command line.
 
-Facts the engine relies on (1.104.7 source, unchanged in 1.106.3):
+Facts the engine relies on (1.104.7 source, unchanged in 1.106.3 and 1.106.4):
 
 - An empty or missing state file makes tailscaled start as a new node (`store.NewFileStore`); a
   file that is not JSON makes it exit. The daemon restores either from a backup first.
@@ -169,8 +169,9 @@ Facts the engine relies on (1.104.7 source, unchanged in 1.106.3):
 
 ## Verified behavior
 
-tailscaled 1.104.7 and 1.106.3, linux-arm64 official tarball, userspace mode, never signed in
-(2026-12-02; fixtures in `internal/tailscaleadapter/testdata`, re-captured from 1.106.3):
+tailscaled 1.104.7, 1.106.3 and 1.106.4, linux-arm64 official tarball, userspace mode, never
+signed in (2026-12-02 and 2026-12-04; fixtures in `internal/tailscaleadapter/testdata`,
+re-captured from 1.106.4):
 
 - A request with another host name is refused with 403; unknown endpoints answer 404.
 - Without a network map, `dns-config` answers 503 with the text `no netmap`; `dns-query` still
@@ -203,6 +204,13 @@ used) and the IPN bus `NodeGUIVisibility` (not requested). Installing 1.106.3 in
 daemon moved the signed-in network to it with its identity backed up: same node, still signed
 in, its peers, MagicDNS names, split DNS route, exit-node candidates and enforced preferences as
 before. The MSI (Windows arm64) and the tarball (Linux arm64) install verified.
+
+Moving to 1.106.4 (2026-12-04): between 1.106.3 and 1.106.4 the LocalAPI handlers, tailscaled's
+flags and the signing root keys are unchanged; peer status and the IPN bus's peer state gained
+`Protocol` (`wg-v1`, or `wg-v1-ts-pqh-v1` for a post-quantum hybrid session; not used). The
+signed-out fixtures differ only in the version, session ID and times. Both WSL test networks
+moved to it: same nodes, still signed in, the same peers, exit-node candidate and MagicDNS names
+through MyGo DNS. The MSI (Windows arm64) and the tarball (Linux arm64) install verified.
 
 Signing in (WSL Debian 13 arm64, 2026-12-02, the maintainer's tailnet, userspace mode, shields
 up; fixtures `status-signedin.json` and `dns-config-signedin.json`, sanitized):

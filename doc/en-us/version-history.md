@@ -6,6 +6,10 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
 ## Unreleased
 
 - Settings: the Same computer page is labelled Beta, like Tailscale.
+- Settings forms: below 600 px wide, a row's control moves under its label when the two do not
+  fit side by side.
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-04; Tailscale moved to
+  1.106.4: LocalAPI unchanged, fixtures re-captured, live checks passed, added to tested).
 
 ## 0.4.2 (2026-12-03)
 

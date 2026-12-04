@@ -3,10 +3,11 @@
   "license": "BSD-3-Clause",
   "pkgs": "https://pkgs.tailscale.com",
   "macos_builds": "https://github.com/YuanZhe-99/Easytier-MyGo/releases/download",
-  "pinned": "1.106.3",
+  "pinned": "1.106.4",
   "tested": [
     "1.104.7",
-    "1.106.3"
+    "1.106.3",
+    "1.106.4"
   ],
   "roots_source": "tailscale.com v1.104.7 clientupdate/distsign/roots (BSD-3-Clause)",
   "roots": [
