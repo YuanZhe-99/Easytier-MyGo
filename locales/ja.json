@@ -974,5 +974,17 @@
   "PhoneRailSideLeft": "左",
   "PhoneRailSideRight": "右",
   "PhoneTrustedWifi": "信頼する Wi-Fi",
-  "PhoneTrustedWifiAbout": "これらの Wi-Fi では VPN をオフにし、離れると再びオンにします"
+  "PhoneTrustedWifiAbout": "これらの Wi-Fi では VPN をオフにし、離れると再びオンにします",
+  "ToastVpnDenied": "Android が VPN を許可しなかったため、ネットワークに接続できません。",
+  "PhoneAlwaysOnOn": "オン",
+  "PhoneAlwaysOnLockdown": "オン（VPN なしの接続をブロック）",
+  "PhoneTrustedWifiAdd": "この Wi-Fi を追加",
+  "PhoneTrustedWifiNone": "信頼できる Wi-Fi はまだありません。接続してからここで追加してください。",
+  "PhoneTrustedWifiNoName": "Wi-Fi の名前がわかりません。位置情報へのアクセスを許可し、位置情報をオンにしてからもう一度お試しください。",
+  "PhoneTrustedWifiLockdown": "常時接続 VPN が VPN なしの接続をブロックしているため、信頼できる Wi-Fi ではこのスマートフォンはインターネットに接続できません。信頼できる Wi-Fi を使うには、Android の VPN 設定でこのオプションをオフにしてください。",
+  "PhoneAppsAbout": "ここでオフにしたアプリは VPN を通らずに直接インターネットに接続します。",
+  "PhoneAppsLoading": "アプリを読み込んでいます…",
+  "PhoneWifiOnly": "Wi-Fi のみ",
+  "PhoneWifiOnlyAbout": "モバイルデータではオフになり、Wi-Fi に戻るとオンになります",
+  "PhoneAppsOutside": "{count} 個のアプリが VPN の外"
 }

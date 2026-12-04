@@ -112,13 +112,14 @@ is removed.
 | Linux | systemd-resolved per-link settings on a dummy interface `etmdns`: DNS server, `~zone` routing domains (`~.` and default route for all DNS), LLMNR, mDNS, DNSSEC and DNS over TLS off | `169.254.53.53:53` on `etmdns` | deleting `etmdns`, which drops its settings |
 | Windows | NRPT rules under `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`, keys `{00000000-5b7f-4e2a-9c1d-e7a5…}` (one rule per forward zone and `.` for all DNS so a colliding third-party rule cannot drop unrelated zones, plus reverse zones in chunks of at most 50; leading zeros sort ahead of random GUIDs such as leftover EasyTier MagicDNS rules; legacy `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}` keys are cleaned up too), then a machine policy refresh (`RefreshPolicyEx`, which makes the DNS Client reread NRPT), `ipconfig /registerdns` and `/flushdns` | `127.0.0.153:53` | deleting the keys with that prefix |
 | macOS | `/etc/resolver/<zone>` files marked with the app's header; for all DNS a supplemental entry in the dynamic store (`scutil`) | `127.0.0.1:53` | deleting the marked files and the entry |
+| Android | the app's VPN: its DNS server is `100.100.100.53`, which the dispatcher relays to the resolver; the networks' search domains ([android.md](android.md)) | a loopback port inside the app | the VPN closing |
 
 - Linux is supported only when `/etc/resolv.conf` points at resolved's stub (or `nsswitch.conf`
   asks `resolve` first) and resolved answers; otherwise nothing is changed and the reason is
   shown. Windows refuses when group policy holds NRPT rules of its own (Windows then ignores the
   local table).
 - This computer's own servers: resolved's upstreams (`/run/systemd/resolve/resolv.conf`), the DNS
-  servers of the network adapters that are up (Windows), `/etc/resolv.conf` (macOS).
+  servers of the network adapters that are up (Windows), `/etc/resolv.conf` (macOS), the phone's connection (Android).
 - **Nothing is left behind.** The daemon removes its routing when it stops. At start it first
   removes whatever an earlier daemon left. On Linux the helper unit also runs
   `easytier-mygo-svc dns-cleanup` after every stop (`ExecStopPost`), so a crash cannot leave

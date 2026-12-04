@@ -52,6 +52,31 @@ func serve(body []byte, status int) http.HandlerFunc {
 	}
 }
 
+// A node restarted in the same process listens anew: after SetDial the
+// client reaches the new one, not the first it dialed (regression: the
+// transport kept the first dialer and every status read failed).
+func TestSetDialAfterUse(t *testing.T) {
+	handler := func(w http.ResponseWriter, r *http.Request) { w.Write(fixture(t, "status-needslogin.json")) }
+	first, second := fakeAPI(t, handler), fakeAPI(t, handler)
+	dialer := func(sock string) func(context.Context) (net.Conn, error) {
+		return func(ctx context.Context) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", sock)
+		}
+	}
+	c := &Client{Dial: dialer(first.Socket), Timeout: time.Second}
+	if _, err := c.Status(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(first.Socket); err != nil {
+		t.Fatal(err)
+	}
+	c.SetDial(dialer(second.Socket))
+	if _, err := c.Status(context.Background(), false); err != nil {
+		t.Fatalf("after SetDial: %v", err)
+	}
+}
+
 func TestStatusSignedOut(t *testing.T) {
 	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/localapi/v0/status" || r.URL.Query().Get("peers") != "false" {

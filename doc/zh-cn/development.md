@@ -2,7 +2,7 @@
 
 ## 要求
 
-- Go 1.27.3（`go.mod`）；MyGo 是 Go 工具依赖（`go tool mygo …`）。
+- Go 1.27.4（`go.mod`）；MyGo 是 Go 工具依赖（`go tool mygo …`）。
 - 运行 GUI 需要 Linux 桌面；托盘需要 `libayatana-appindicator3-1`。macOS 主机同样可以构建和运行本应用；
   在 macOS 上用 Homebrew 安装 Go（`brew install go`）。
 - 在 Linux 和 Windows 上用 `upx` 解压内置的 EasyTier 二进制（见
@@ -20,6 +20,11 @@ CGO_ENABLED=0 go test ./...
 go tool mygo vet .
 go run ./tools/checkdocs           # doc/en-us and doc/zh-cn mirror each other
 ```
+
+Android 应用的构建及其 EasyTier 库见 [android.md](android.md)（构建）。需要 Android SDK、NDK 和
+JDK 17；仅限 Android 的包用 NDK 的编译器做 vet
+（`GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC=<NDK>/aarch64-linux-android29-clang`）。模拟器在任何
+VPN 下的怪异行为见 [platform-notes.md](platform-notes.md)。
 
 ## 开发循环
 

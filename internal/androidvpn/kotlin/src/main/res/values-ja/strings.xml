@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mygo_vpn_title">EasyTier MyGo</string>
+    <string name="mygo_vpn_starting">接続しています…</string>
+    <string name="mygo_vpn_disconnect">切断</string>
+    <string name="mygo_vpn_idle">接続中のネットワークはありません</string>
+</resources>

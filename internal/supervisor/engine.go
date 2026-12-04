@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"path/filepath"
+	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -55,10 +56,32 @@ type Engine interface {
 	Finish(r *Round, run, alive bool)
 }
 
-// newEngineProcess prepares the engine's process with its log filter
+// runner runs a network's engine: a child process on desktops
+// (coreProcess), a library inside the daemon's process on Android
+// (libRunner).
+type runner interface {
+	// Start starts the engine with an Engine.Args result.
+	Start(args []string) error
+	// Stop stops it, waiting up to timeout.
+	Stop(timeout time.Duration) error
+	// Alive reports whether it runs; otherwise detail says why not.
+	Alive() (alive bool, detail string)
+	// StartedAt is when the running engine started (zero when none).
+	StartedAt() time.Time
+	// Exited receives one value whenever a started engine stops by itself.
+	Exited() <-chan struct{}
+}
+
+// newEngineProcess prepares the engine's runner: the engine's own when it
+// runs inside this process, else a child process with its log filter
 // (errors only unless the engine has its own) and extra environment, its
 // output going to core.log in the network's directory.
-func newEngineProcess(e Engine, dir string) *coreProcess {
+func newEngineProcess(e Engine, dir string) runner {
+	if r, ok := e.(interface{ newRunner(dir string) runner }); ok {
+		if x := r.newRunner(dir); x != nil {
+			return x
+		}
+	}
 	var filter logFilter
 	if f, ok := e.(interface{ logFilter() logFilter }); ok {
 		filter = f.logFilter()

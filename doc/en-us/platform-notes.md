@@ -4,6 +4,7 @@
 |---|---|
 | Linux (systemd) | Primary platform. New daemon, run modes and helper implemented and verified (below); the GUI's shell is rebuilt in 0.2.0 (verified in the view tests and screenshots, not yet on a real desktop). |
 | macOS | Implemented; CI smoke tests (user daemon and helper, `no_tun`) pass on GitHub runners; the user daemon, the GUI's daemon child and the LaunchDaemon helper (installed with `sudo`, `no_tun` and TUN) are verified on a real machine (below); not verified on a real machine: administrator prompt through `osascript`, signed self-update. |
+| Android (arm64) | Built ([android.md](android.md)); run on the emulator: both engines under one VPN, MyGo DNS, Always-on after a reboot and an update, the tile (below). Not yet on a real phone. |
 | Windows (x64, ARM64) | Implemented; CI smoke tests (user daemon and helper, `no_tun`) pass on GitHub runners; the user daemon and the service helper (installed through UAC, SID authorization over AF_UNIX, `no_tun`) are verified on a real ARM64 machine (below); not verified on a real machine: the GUI, TUN (WinTun), job object for cores, signed self-update. |
 
 ## Linux
@@ -117,6 +118,77 @@ Not verified on macOS: the `osascript` prompt from the GUI's install button, hel
 starting in the tray at login (fixed in 0.2.3), automatic app updates, EasyTier mini through
 the app, the GUI's appearance (no screenshot was taken), and Tailscale cores of any of the
 three macOS sources (MyGo build, Build here, Homebrew; [tailscale-upstream.md](tailscale-upstream.md)).
+
+## Android
+
+The app ([android.md](android.md)) ran on 2026-12-04 on the Android 16 emulator (Play Store
+image, arm64, WHPX on Windows 11 arm64), installed from `mygo build` (release APK, 51.1 MB; the
+bundle 21.6 MB); no real phone yet. Driven through the app's local API as the app's own user and
+through its switch, Quick Settings and Android's settings:
+
+- **EasyTier through the VPN.** A network joined a test peer on the host: 20 of 20 pings
+  answered, 1.4 ms. The peer's MyGo DNS name resolved through Android's own resolver at
+  `100.100.100.53`, and internet names were forwarded.
+- **Both engines at once.** A Tailscale network on the test node's existing identity (moved in
+  from the feasibility test app; no new sign-in) reached Running with 10 peers. 20 of 20 pings to
+  a tailnet server (28.9 ms) and 20 of 20 to the EasyTier peer (1.4 ms), at the same time; a
+  tailnet name resolved through MyGo DNS.
+- **Always-on VPN.** After a reboot and after an app update, Android started the app without a
+  window and both networks came back.
+- **Tile and notification.** Disconnect from the tile stopped both networks; under Always-on the
+  interface stayed with MyGo DNS's address only. Tapping the tile again brought both back. The
+  tile follows while Quick Settings is open; the notification names the networks.
+- **The app's switch** removed one network's addresses from the VPN while the other kept
+  running, and added them back. Connecting a second EasyTier network disconnected the first.
+- **Fixed in the run:** a VPN started without the window (daemon, tile, Always-on) was refused
+  until the app was prepared again; IPv6 was blocked while no network had an IPv6 route; a
+  Tailscale network restarted in the same process kept reading the stopped node; Disconnect
+  under Always-on came straight back; the open tile kept its old state.
+- **Not run yet:** revoke by another VPN; trusted Wi-Fi and Wi-Fi only (the emulator reports no
+  Wi-Fi name and has no mobile data; the rules are unit-tested); Doze and battery over 24 h;
+  browser sign-in in the app.
+
+Feasibility was checked before the app, with a debug test APK (both engines in a Go library,
+the VPN service in Java, built without Gradle):
+
+- **Both engines under one VPN.** EasyTier runs through `libeasytier_ffi`
+  ([easytier-upstream.md](easytier-upstream.md)) and Tailscale through tsnet
+  ([tailscale-upstream.md](tailscale-upstream.md)), each on a socketpair. A dispatcher owns the
+  VPN's fd and routes each packet by destination. 20 of 20 pings answered on each network, alone
+  and at once: EasyTier 1.1 ms to a peer on the host, Tailscale 40–49 ms to a tailnet server.
+- **Source addresses.** The VPN interface carries both networks' addresses. Each is added with
+  its network's prefix (Tailscale `/10` and `/48`, EasyTier its own), so the kernel picks the
+  right source address for each network's routes. With `/32` the first address added is used,
+  and Tailscale drops the packets.
+- **Rebuilding.** The VPN is rebuilt when an engine's addresses change: establish the new one,
+  then close the old fd. The fd from `establish()` is non-blocking. Read it through Go's poller
+  (`os.NewFile`); otherwise a blocked read keeps the old interface alive after its fd is closed.
+- **Always-on VPN.** After a reboot, Android started the service 1.5 s after
+  `LOCKED_BOOT_COMPLETED` (the emulator has no screen lock), with no one touching it; both
+  engines and the VPN came up.
+- **Foreground service.** Type `systemExempted` with `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` was
+  accepted both when the app starts the VPN and when Always-on does.
+- **Underlay.** The app is excluded from its own VPN (`addDisallowedApplication`), so the
+  engines' sockets use the underlying network without `protect()`.
+- **Idle hour** (screen off, unplugged, both engines connected; an emulator does not enter
+  real Doze): 14.6 s of CPU time in the hour (0.4 % of one core), no wake locks or alarms held
+  by the app, 1.6 MB and about 13,000 packets on the network (the engines' keep-alives).
+- **Size.** The debug APK is 16.8 MB; its native libraries are 41 MB unpacked
+  (`libeasytier_ffi.so` 21.5 MB, the Go library with tsnet 19.5 MB).
+
+Emulator quirks, not Android behavior:
+
+- **No traffic reaches any VPN.** The emulator puts its default route in the kernel's `local`
+  table, which is consulted before Android's per-network rules. The tests routed the networks'
+  ranges into the VPN interface in that table, with the source addresses Android's own VPN table
+  picks.
+- **System restarts.** A VPN that covers system UIDs restarts the framework within a second (the
+  display service dies first). The tests limited the VPN to `com.android.shell`
+  (`addAllowedApplication`; in the app, `inside` in `phone.json`).
+- **adb outside the VPN.** `adb shell` runs as root, so it is outside a VPN limited to the shell
+  app.
+- **Sign-in dropped.** Tailscale's sign-in request to the control server was dropped silently
+  after about 15 idle minutes.
 
 ## Known limitations
 

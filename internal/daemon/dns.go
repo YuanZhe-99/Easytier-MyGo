@@ -39,11 +39,15 @@ func (d *Daemon) openDNS() {
 		d.opts.Logf("dns: %v", err)
 	}
 	var sys dnsmanager.System
-	if d.opts.Host == localapi.HostHelper && d.opts.Privileged {
+	switch {
+	case d.opts.Host == localapi.HostHelper && d.opts.Privileged:
 		sys = d.opts.DNSSystem
 		if sys == nil {
 			sys = dnsmanager.DefaultSystem()
 		}
+	case d.opts.Host == localapi.HostAndroid:
+		// The app's VPN carries the phone's DNS while a network runs.
+		sys = d.opts.DNSSystem
 	}
 	d.migrateDNSLabels()
 	d.dnsDocs.docs = map[string]dnsDoc{}

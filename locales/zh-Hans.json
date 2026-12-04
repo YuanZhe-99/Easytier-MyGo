@@ -974,5 +974,17 @@
   "PhoneRailSideLeft": "左侧",
   "PhoneRailSideRight": "右侧",
   "PhoneTrustedWifi": "受信任的 Wi-Fi",
-  "PhoneTrustedWifiAbout": "在这些 Wi-Fi 下自动关闭 VPN，离开后重新打开"
+  "PhoneTrustedWifiAbout": "在这些 Wi-Fi 下自动关闭 VPN，离开后重新打开",
+  "ToastVpnDenied": "Android 未允许 VPN，网络无法连接。",
+  "PhoneAlwaysOnOn": "已开启",
+  "PhoneAlwaysOnLockdown": "已开启，并屏蔽未使用 VPN 的连接",
+  "PhoneTrustedWifiAdd": "添加当前 Wi-Fi",
+  "PhoneTrustedWifiNone": "还没有受信任的 Wi-Fi。连接到一个 Wi-Fi 后在这里添加。",
+  "PhoneTrustedWifiNoName": "无法读取 Wi-Fi 的名称。请允许位置权限、打开位置信息后重试。",
+  "PhoneTrustedWifiLockdown": "始终开启的 VPN 正在屏蔽未使用 VPN 的连接，因此在受信任的 Wi-Fi 上手机将无法上网。要使用受信任的 Wi-Fi，请在 Android 的 VPN 设置中关闭该选项。",
+  "PhoneAppsAbout": "在此关闭的应用将直接上网，不经过 VPN。",
+  "PhoneAppsLoading": "正在读取应用…",
+  "PhoneWifiOnly": "仅限 Wi-Fi",
+  "PhoneWifiOnlyAbout": "使用移动数据时断开，回到 Wi-Fi 时重新连接",
+  "PhoneAppsOutside": "{count} 个应用不经过 VPN"
 }

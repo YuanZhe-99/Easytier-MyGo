@@ -1,0 +1,36 @@
+package phonehost
+
+import (
+	"slices"
+	"testing"
+)
+
+// The phone turns networks off on a trusted Wi-Fi and on mobile data for
+// Wi-Fi-only ones, brings back only what it turned off itself, and does
+// nothing while it has no connection.
+func TestDecide(t *testing.T) {
+	p := Policy{TrustedWiFi: []string{"Home"}, WiFiOnly: []string{"ts"}}
+	home := Link{Connected: true, WiFi: true, SSID: "home"}
+	cafe := Link{Connected: true, WiFi: true, SSID: "Cafe"}
+	mobile := Link{Connected: true}
+	for _, c := range []struct {
+		name              string
+		paused, running   []string
+		link              Link
+		stop, start, want []string
+	}{
+		{"trusted wifi pauses all", nil, []string{"et", "ts"}, home, []string{"et", "ts"}, nil, []string{"et", "ts"}},
+		{"leaving brings them back", []string{"et", "ts"}, nil, cafe, nil, []string{"et", "ts"}, nil},
+		{"mobile data holds wifi-only", []string{"et", "ts"}, nil, mobile, nil, []string{"et"}, []string{"ts"}},
+		{"wifi-only stops on mobile", nil, []string{"et", "ts"}, mobile, []string{"ts"}, nil, []string{"ts"}},
+		{"no connection waits", []string{"et"}, nil, Link{}, nil, nil, []string{"et"}},
+		{"unknown wifi name is not trusted", nil, []string{"et"}, Link{Connected: true, WiFi: true}, nil, nil, nil},
+	} {
+		q := p
+		q.Paused = c.paused
+		stop, start, paused := q.Decide(c.link, c.running)
+		if !slices.Equal(stop, c.stop) || !slices.Equal(start, c.start) || !slices.Equal(paused, c.want) {
+			t.Errorf("%s: stop %v start %v paused %v", c.name, stop, start, paused)
+		}
+	}
+}

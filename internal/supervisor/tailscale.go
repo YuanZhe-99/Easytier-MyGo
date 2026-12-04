@@ -49,8 +49,12 @@ type TailscaleConfig struct {
 	// reachable while it is used.
 	ExitNode     string
 	ExitAllowLAN bool
-	Logf         func(string, ...any)
-	Now          func() time.Time
+	// Host runs the node inside this process (Android; nil: tailscaled runs
+	// as a child process); Tun then carries its packets.
+	Host TailscaleHost
+	Tun  TunHost
+	Logf func(string, ...any)
+	Now  func() time.Time
 }
 
 // tailscale is the Tailscale engine: a tailscaled of the network's own,
@@ -89,6 +93,9 @@ type tailscale struct {
 	// network's (PLAN.md D7).
 	exitNode string
 	exitLAN  bool
+	// host and tun run the node in this process (Android).
+	host TailscaleHost
+	tun  TunHost
 }
 
 // dnsRecheck is how often a running node's DNS config is read again.
@@ -110,6 +117,7 @@ func NewTailscale(c TailscaleConfig) Engine {
 		client: &ts.Client{Socket: c.Socket},
 		ident:  c.Identity, helper: c.Helper, logf: c.Logf, now: c.Now,
 		exitNode: c.ExitNode, exitLAN: c.ExitAllowLAN,
+		host: c.Host, tun: c.Tun,
 	}
 }
 
@@ -124,7 +132,7 @@ func (e *tailscale) SetExitNode(node string, allowLAN bool) {
 // mode; never in userspace mode, where it would carry the proxy's traffic
 // only (one exit node for the whole computer, PLAN.md D7).
 func (e *tailscale) wantExit() string {
-	if e.settings.Mode != tsdoc.ModeTUN {
+	if e.settings.Mode != tsdoc.ModeTUN && e.host == nil {
 		return ""
 	}
 	return e.exitNode
@@ -214,6 +222,10 @@ func readTSDoc(path string) (tsdoc.Settings, error) {
 }
 
 func (e *tailscale) check(ctx context.Context, s tsdoc.Settings) error {
+	if e.host != nil {
+		// Android: the node runs in this process, under the app's VPN.
+		return nil
+	}
 	if s.Mode == tsdoc.ModeTUN && !e.helper {
 		return &ConfigError{Detail: `mode "tun" needs the privileged helper; use "userspace"`}
 	}
@@ -253,7 +265,10 @@ func (e *tailscale) Prepare(path string) error {
 		return err
 	}
 	probe, pcancel := context.WithTimeout(ctx, time.Second)
-	_, err = e.client.Status(probe, false)
+	err = errors.New("in process")
+	if e.host == nil {
+		_, err = e.client.Status(probe, false)
+	}
 	pcancel()
 	if err == nil {
 		return errStillRunning
@@ -381,6 +396,10 @@ func (e *tailscale) Observe(ctx context.Context, starting bool) Round {
 	e.backupIfNew(st)
 	e.readDNS(qctx, st)
 	observeTSInstance(&r.Instance, st, e.now())
+	if e.host != nil && e.tun != nil {
+		addrs, routes := tsRanges(st, e.settings.AcceptRoutes)
+		e.tun.SetRanges(e.id, addrs, routes)
+	}
 	r.Answered, r.Counted = true, true
 	for key, p := range st.Peer {
 		if p == nil {

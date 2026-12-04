@@ -1778,5 +1778,24 @@
   "PhoneRailSideLeft": "Left",
   "PhoneRailSideRight": "Right",
   "PhoneTrustedWifi": "Trusted Wi-Fi",
-  "PhoneTrustedWifiAbout": "The VPN turns off on these and back on when you leave"
+  "PhoneTrustedWifiAbout": "The VPN turns off on these and back on when you leave",
+  "ToastVpnDenied": "Android did not allow the VPN, so the network cannot connect.",
+  "PhoneAlwaysOnOn": "On",
+  "PhoneAlwaysOnLockdown": "On, blocking connections without VPN",
+  "PhoneTrustedWifiAdd": "Add this Wi-Fi",
+  "PhoneTrustedWifiNone": "No trusted Wi-Fi yet. Connect to one and add it here.",
+  "PhoneTrustedWifiNoName": "The Wi-Fi's name is unknown. Allow location access, turn location on and try again.",
+  "PhoneTrustedWifiLockdown": "Always-on VPN blocks connections without VPN, so on a trusted Wi-Fi this phone would have no internet. Turn that option off in Android's VPN settings to use trusted Wi-Fi.",
+  "PhoneAppsAbout": "Apps switched off here reach the internet directly, outside the VPN.",
+  "PhoneAppsLoading": "Reading the apps…",
+  "PhoneWifiOnly": "Wi-Fi only",
+  "PhoneWifiOnlyAbout": "Turns off on mobile data and back on with Wi-Fi",
+  "PhoneAppsOutside": "{count, plural, one {# app} other {# apps}} outside the VPN",
+  "@PhoneAppsOutside": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

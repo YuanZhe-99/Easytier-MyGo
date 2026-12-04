@@ -4,6 +4,7 @@
 |---|---|
 | Linux（systemd） | 主平台。新 daemon、运行方式与助手已实现并验证（见下）；GUI 外壳在 0.2.0 中重建（已在视图测试和截图中验证，尚未在真实桌面上验证）。 |
 | macOS | 已实现；CI 冒烟测试（用户态 daemon 与助手，`no_tun`）在 GitHub runner 上通过；用户态 daemon、GUI 启动的 daemon 子进程与 LaunchDaemon 助手（用 `sudo` 安装，`no_tun` 与 TUN）已在真机验证（见下）；未经真机验证：经 `osascript` 的管理员授权、签名自更新。 |
+| Android（arm64） | 已构建（[android.md](android.md)）；已在模拟器上运行：两个引擎共用一个 VPN、MyGo DNS、重启和更新后由“始终开启的 VPN”启动、快捷设置磁贴（见下）。尚未在真机上运行。 |
 | Windows（x64、ARM64） | 已实现；CI 冒烟测试（用户态 daemon 与助手，`no_tun`）在 GitHub runner 上通过；用户态 daemon 与服务助手（经 UAC 安装，AF_UNIX 上按 SID 授权，`no_tun`）已在 ARM64 真机验证（见下）；未经真机验证：GUI、TUN（WinTun）、内核的作业对象、签名自更新。 |
 
 ## Linux
@@ -75,6 +76,36 @@
 | 代码签名（2026-10-17） | 设置 `MYGO_SIGN` 构建：应用、其可执行文件与 `.dmg` 都带 `TeamIdentifier=982C6JDNCS` 和 hardened runtime，并通过严格校验；签名后的 daemon 能运行签名后的内核（`no_tun` 网络启动）；重新构建后指定要求保持不变 |
 
 macOS 上未验证：GUI 安装按钮触发的 `osascript` 授权、助手自更新、登录时在托盘中启动（0.2.3 修复）、应用自动更新、通过本应用运行 EasyTier mini、GUI 外观（未截图），以及三种 macOS 来源（MyGo 构建、在本机构建、Homebrew；[tailscale-upstream.md](tailscale-upstream.md)）的 Tailscale 内核。
+
+## Android
+
+应用（[android.md](android.md)）于 2026-12-04 在 Android 16 模拟器（Play 商店镜像，arm64，Windows 11 arm64 上的 WHPX）上运行，安装的是 `mygo build` 的产物（发布版 APK 51.1 MB；bundle 21.6 MB）；尚未在真机上运行。以应用自己的用户通过本地 API 操作，也通过应用的开关、快捷设置和 Android 的设置操作：
+
+- **经 VPN 的 EasyTier。** 一个网络加入了主机上的测试节点：20 个 ping 全部收到回复，1.4 ms。该节点的 MyGo DNS 名称经 Android 自己的解析器在 `100.100.100.53` 解析成功，互联网名称也被转发。
+- **两个引擎同时运行。** 一个 Tailscale 网络使用测试节点已有的身份（从可行性测试应用移入；无需重新登录），进入 Running，有 10 个节点。同时向 tailnet 中一台服务器 ping 20 次（28.9 ms）和向 EasyTier 节点 ping 20 次（1.4 ms），全部收到回复；一个 tailnet 名称经 MyGo DNS 解析成功。
+- **始终开启的 VPN。** 重启后以及应用更新后，Android 在没有窗口的情况下启动了应用，两个网络都恢复了。
+- **磁贴和通知。** 从磁贴断开后两个网络都停止；在始终开启的 VPN 下，接口保留，只剩 MyGo DNS 的地址。再点按磁贴，两个网络都恢复。快捷设置打开时磁贴会随之更新；通知列出各网络。
+- **应用的开关**把一个网络的地址从 VPN 中移除，另一个网络继续运行，再打开时地址被加回。连接第二个 EasyTier 网络会断开第一个。
+- **运行中修复的问题：** 没有窗口时启动的 VPN（daemon、磁贴、始终开启）在应用重新准备之前会被拒绝；没有网络带 IPv6 路由时 IPv6 被阻断；在同一进程中重启的 Tailscale 网络仍读取已停止的节点；始终开启下的“断开”会立刻恢复；打开着的磁贴保持旧状态。
+- **尚未运行：** 被其他 VPN 撤销；受信任的 Wi-Fi 和仅限 Wi-Fi（模拟器报告不出 Wi-Fi 名称，也没有移动数据；规则已有单元测试）；Doze 以及 24 小时的电量；在应用中通过浏览器登录。
+
+在应用之前，先用一个调试测试 APK 检查了可行性（两个引擎都在一个 Go 库中，VPN 服务用 Java 编写，不经 Gradle 构建）：
+
+- **两个引擎共用一个 VPN。** EasyTier 经 `libeasytier_ffi`（[easytier-upstream.md](easytier-upstream.md)）运行，Tailscale 经 tsnet（[tailscale-upstream.md](tailscale-upstream.md)）运行，各自使用一个 socketpair。分发器持有 VPN 的 fd，按目标地址分发每个数据包。两个网络各 20 个 ping 全部收到回复，单独与同时都是如此：EasyTier 到主机上的节点 1.1 ms，Tailscale 到 tailnet 中的服务器 40–49 ms。
+- **源地址。** VPN 网卡同时带有两个网络的地址。每个地址都按其网络的前缀长度添加（Tailscale 为 `/10` 与 `/48`，EasyTier 用自己的前缀），这样内核会为每个网络的路由选对源地址。若用 `/32`，内核会用最先添加的地址，Tailscale 会丢弃这些数据包。
+- **重建。** 引擎的地址变化时重建 VPN：先建立新的，再关闭旧 fd。`establish()` 返回的 fd 是非阻塞的。要经 Go 的 poller（`os.NewFile`）读取；否则阻塞中的读取会在旧 fd 关闭后仍让旧网卡存活。
+- **始终开启的 VPN。** 重启后，Android 在 `LOCKED_BOOT_COMPLETED` 之后 1.5 秒启动了服务（模拟器没有锁屏），无需任何操作；两个引擎和 VPN 都已启动。
+- **前台服务。** 类型 `systemExempted` 加 `FOREGROUND_SERVICE_SYSTEM_EXEMPTED`：应用自己启动 VPN 时和“始终开启的 VPN”启动时都被接受。
+- **底层网络。** 应用把自己排除在自己的 VPN 之外（`addDisallowedApplication`），因此引擎的套接字无需 `protect()` 即走底层网络。
+- **空闲一小时**（息屏、未充电、两个引擎都已连接；模拟器不会进入真正的 Doze）：一小时内 CPU 时间 14.6 秒（单核的 0.4%），应用没有持有唤醒锁或闹钟，网络上 1.6 MB、约 13,000 个数据包（引擎的保活）。
+- **大小。** 调试 APK 为 16.8 MB；原生库解压后 41 MB（`libeasytier_ffi.so` 21.5 MB，含 tsnet 的 Go 库 19.5 MB）。
+
+模拟器的怪癖，而非 Android 本身的行为：
+
+- **任何 VPN 都收不到流量。** 模拟器把默认路由放在内核的 `local` 表中，该表在 Android 的按网络规则之前查询。测试时在该表中把各网络的地址段指向 VPN 网卡，并使用 Android 自己的 VPN 路由表所选的源地址。
+- **系统重启。** 覆盖系统 UID 的 VPN 会在一秒内使框架重启（显示服务最先退出）。测试时把 VPN 限定为 `com.android.shell`（`addAllowedApplication`；在应用中为 `phone.json` 里的 `inside`）。
+- **adb 在 VPN 之外。** `adb shell` 以 root 运行，因此不在限定为 shell 应用的 VPN 之内。
+- **登录请求被断开。** Tailscale 向控制服务器发出的登录请求空闲约 15 分钟后被静默断开。
 
 ## 已知限制
 

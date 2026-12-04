@@ -111,6 +111,9 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 				return failOf(err)
 			}
 		}
+		if run {
+			d.disconnectSameEngine(req.Network)
+		}
 		if _, err := d.store.SetRun(req.Network, run); err != nil {
 			return failOf(err)
 		}

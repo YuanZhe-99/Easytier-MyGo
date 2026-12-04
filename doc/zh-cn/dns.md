@@ -56,9 +56,10 @@ Tailscale 下发的网络 DNS 在 `NetworkDetail.Tailnet` 中（后缀、分流�
 | Linux | 在虚拟接口 `etmdns` 上设置 systemd-resolved 的链路配置：DNS 服务器、`~zone` 路由域（接管全部 DNS 时为 `~.` 并设为默认路由），关闭 LLMNR、mDNS、DNSSEC 与 DNS over TLS | `etmdns` 上的 `169.254.53.53:53` | 删除 `etmdns`，其配置随之消失 |
 | Windows | `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig` 下的 NRPT 规则，键名为 `{00000000-5b7f-4e2a-9c1d-e7a5…}`（每个正向区域以及接管全部 DNS 的 `.` 各自单独成一条规则，避免其他程序的冲突规则连带丢弃无关区域；反向区域另按最多 50 个分组；前导零排在随机 GUID 之前，例如残留的 EasyTier MagicDNS 规则；旧前缀 `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}` 的键也会一并清理），然后刷新计算机策略（`RefreshPolicyEx`，使 DNS 客户端重新读取 NRPT），再执行 `ipconfig /registerdns` 与 `/flushdns` | `127.0.0.153:53` | 删除带此前缀的键 |
 | macOS | 带本应用标记头的 `/etc/resolver/<zone>` 文件；接管全部 DNS 时在动态存储中加一条补充项（`scutil`） | `127.0.0.1:53` | 删除带标记的文件和该条目 |
+| Android | 应用的 VPN：DNS 服务器为 `100.100.100.53`，由分发器转给解析器；以及各网络的搜索域（[android.md](android.md)） | 应用内的回环端口 | VPN 关闭 |
 
 - Linux 仅在 `/etc/resolv.conf` 指向 resolved 的存根（或 `nsswitch.conf` 先查询 `resolve`）且 resolved 能应答时受支持；否则不做任何改动并显示原因。若组策略自带 NRPT 规则，Windows 会拒绝（此时 Windows 忽略本地规则表）。
-- 本机自己的服务器：resolved 的上游（`/run/systemd/resolve/resolv.conf`）、已启用网络适配器的 DNS 服务器（Windows）、`/etc/resolv.conf`（macOS）。
+- 本机自己的服务器：resolved 的上游（`/run/systemd/resolve/resolv.conf`）、已启用网络适配器的 DNS 服务器（Windows）、`/etc/resolv.conf`（macOS）、手机的网络连接（Android）。
 - **不留残余。** 守护进程停止时移除自己的路由。启动时先清除之前的守护进程留下的设置。在 Linux 上，助手的单元每次停止后还会运行 `easytier-mygo-svc dns-cleanup`（`ExecStopPost`），因此崩溃不会把名称留给已不存在的解析器；`helper uninstall` 也会运行它。MyGo DNS 未写入的设置（其他链路、其他 NRPT 规则、其他 resolver 文件）一律不碰。
 - 自己做 DNS 解析的程序（开启安全 DNS 的浏览器、Windows 上的 `nslookup`、macOS 上的 `dig`）看不到这些名称。
 

@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui/mobile"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
@@ -51,8 +52,10 @@ type phoneState struct {
 	// chooser is the slot whose network list is open ("" when none).
 	chooser string
 	// sheet is the Settings choice open in a sheet ("" none, "nav",
-	// "rail").
+	// "rail", "wifi", "apps").
 	sheet string
+	// vpn is what the VPN settings show (Android).
+	vpn phoneVPN
 	// navInset is the room a screen leaves at its bottom for the floating
 	// bar over it, this frame.
 	navInset float32
@@ -613,6 +616,7 @@ func sparkline(c *ui.Context, pts []localapi.TrafficPoint, col ui.Color) {
 // runs one network of each engine.
 // Side effects: remembers the network as its slot's choice (Prefs).
 func (a *App) phoneConnect(n localapi.NetworkStatus, on bool) {
+	phonehost.Unpause(n.ID) // the user decides again
 	req := localapi.RequestDisconnect
 	if on {
 		req = localapi.RequestConnect
@@ -624,7 +628,19 @@ func (a *App) phoneConnect(n localapi.NetworkStatus, on bool) {
 		_ = savePrefs(a.prefs)
 		a.mu.Unlock()
 	}
-	a.do("connect-"+n.ID, localapi.Request{Type: req, Network: n.ID}, "", nil)
+	if !on {
+		a.do("connect-"+n.ID, localapi.Request{Type: req, Network: n.ID}, "", nil)
+		return
+	}
+	// Android asks the user to allow the VPN the first time (and after
+	// another app's VPN took over).
+	go func() {
+		if !phonehost.Consent(a.ctx) {
+			a.showToast(L.ToastVpnDenied(), true)
+			return
+		}
+		a.do("connect-"+n.ID, localapi.Request{Type: req, Network: n.ID}, "", func(*localapi.Response) { phonehost.Retry() })
+	}()
 }
 
 // phoneNetworkScreen is a network's screen with its top bar: full screen
@@ -729,6 +745,9 @@ func (a *App) phoneNetwork(c *ui.Context, mc m3Colors, n localapi.NetworkStatus)
 			})
 		}
 		m3ListCard(c, mc, "net-actions", rows...)
+		if runtime.GOOS == "android" {
+			a.phoneWiFiOnlyRow(c, mc, n)
+		}
 		if running {
 			m3Section(c, mc, "net-peers-head", L.TabPeers(), nil)
 			a.peerList(c, n, d)
@@ -786,11 +805,7 @@ func (a *App) phoneSettings(c *ui.Context, mc m3Colors) {
 	m3TopBar(c, mc, L.PageSettings(), nil, nil)
 	a.phoneScroll(c, "phone-settings", func() {
 		m3Section(c, mc, "set-vpn", L.PhoneSectionVPN(), nil)
-		m3ListCard(c, mc, "set-vpn-card",
-			func() { m3ListRow(c, mc, "set-always", iconPower, L.PhoneAlwaysOn(), L.PhoneAlwaysOnAbout(), true) },
-			func() { m3ListRow(c, mc, "set-wifi", iconWifi, L.PhoneTrustedWifi(), L.PhoneTrustedWifiAbout(), true) },
-			func() { m3ListRow(c, mc, "set-apps", iconPhone, L.PhoneApps(), L.PhoneAppsAll(), true) },
-		)
+		m3ListCard(c, mc, "set-vpn-card", a.phoneVPNRows(c, mc)...)
 		m3Section(c, mc, "set-nets", L.PhoneSectionNetworks(), nil)
 		m3ListCard(c, mc, "set-nets-card",
 			func() { m3ListRow(c, mc, "set-dns", iconGlobe, "DNS", L.PhoneDNSAbout(), true) },
@@ -962,7 +977,8 @@ func (a *App) phoneSettingSheets(c *ui.Context) {
 	}
 	mobile.ActionSheet(c, &navOpen, mobile.ActionSheetOptions{Title: L.PhoneNavPlacement()}, navActs...)
 	mobile.ActionSheet(c, &railOpen, mobile.ActionSheetOptions{Title: L.PhoneRailSide()}, railActs...)
-	if sheet != "" && !navOpen && !railOpen {
+	vpnOpen := a.phoneVPNSheets(c, m3Scheme(c.Theme().Dark), sheet)
+	if sheet != "" && !navOpen && !railOpen && !vpnOpen {
 		a.mu.Lock()
 		a.phone.sheet = ""
 		a.mu.Unlock()

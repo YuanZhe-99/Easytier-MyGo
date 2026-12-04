@@ -255,3 +255,5 @@ tailnet as a test node:
   dropped silently after about 15 idle minutes; an approval given later never arrived and a new
   link was needed. The app asks for a new link when one has waited too long.
 - The program with the engine and nothing else is 19.5 MB (stripped).
+- In the app the engine is `internal/tsengine` ([android.md](android.md)). Importing
+  `tailscale.com` raises the module's Go version to 1.27.4; desktop builds do not link it.

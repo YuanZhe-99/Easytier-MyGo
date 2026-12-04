@@ -254,7 +254,8 @@ Asked by the maintainer (2026-12-04): design the interface first, then run the n
 Android's VPN. Decided by the maintainer (2026-12-04): the phone runs at most **one EasyTier
 network and one Tailscale network** at a time, both inside the app's own process, under one
 Android VPN. Several networks may be saved; connecting a second one of the same engine
-disconnects the first. This section is the plan; nothing is built yet.
+disconnects the first. Built on 2026-12-04 as `doc/en-us/android.md` describes; run on the
+emulator (`platform-notes.md`); what is left is below.
 
 ### Starting point (checked 2026-12-04)
 
@@ -358,41 +359,34 @@ disconnects the first. This section is the plan; nothing is built yet.
 
 ### Phase 5 milestones
 
-- [ ] M5.0 Feasibility, on the emulator and a phone:
-  - (a) done 2026-12-04: `easytier-upstream.md` › Android library (attach the fd only after
-    start-up);
-  - (b) done 2026-12-04: `tailscale-upstream.md` › Engine on Android (tsnet with a socketpair
-    device; ask for a new sign-in link when one has waited too long);
-  - (c) both at once through the dispatcher under one VPN. A debug APK built without Gradle
-    (javac, d8, aapt2; `.dev/m50app`) runs both engines in the app's process and routes the VPN's
-    packets by destination; the EasyTier side comes up in 2 s and the VPN is established;
-  - (d) Go started by Always-on VPN after a reboot (`startHeadless`);
-  - (e) the foreground service type a VPN needs on Android 14 and later: `systemExempted` with
-    `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` starts on Android 16 for a VPN started from the app;
-    still to check when Always-on starts it;
-  - (f) CPU time and wakeups over an idle hour (`dumpsys batterystats`), and the APK's size
-    (debug spike: 16.8 MB, 41 MB of native libraries unpacked).
-
-  The emulator (Android 16 Play Store image, WHPX on Windows arm64) restarts its framework within
-  a second of any VPN being established, a Java-only control included, so (c) to (f) need a real
-  phone. The VPN fd from `establish()` is non-blocking.
-  Record the results in `easytier-upstream.md` and `tailscale-upstream.md`.
+- [x] M5.0 Feasibility (2026-12-04, emulator): (a) `easytier-upstream.md` › Android library;
+  (b) `tailscale-upstream.md` › Engine on Android; (c)–(f) `platform-notes.md` › Android (both
+  engines under one VPN, Always-on after a reboot, `systemExempted`, an idle hour: 14.6 s of CPU,
+  no wake locks). Emulator quirks (the `local` table, framework restarts) are recorded there.
 - [x] M5.1 Interface design: phone and two-pane layouts with made-up state; reviewed by the
   maintainer 2026-12-04.
-- [ ] M5.2 Android build of the app: in-process daemon, the VPN module (establish, rebuild,
-  revoke), the dispatcher with DNS; the EasyTier network end to end.
-- [ ] M5.3 EasyTier engine complete: status, peers, routes, traffic, recovery, apply with
-  rollback.
-- [ ] M5.4 Tailscale engine: browser sign-in, identity backups, exit nodes; together with
-  EasyTier in one VPN.
-- [ ] M5.5 Lifecycle: Always-on, revoke, Doze, network changes, Wi-Fi-only and metered policies,
-  trusted Wi-Fi (off on chosen Wi-Fi, back on after leaving it), notification, Quick Settings
-  tile; battery and data use measured over 24 h.
-- [ ] M5.6 Packaging and docs:
-  - a release APK signed in CI (keystore in GitHub secrets);
-  - EasyTier built in CI from the pinned tag;
-  - LGPL and BSD notices;
-  - `android.md`, platform notes and the INDEX rows, in both languages.
+- [x] M5.2 Android build (2026-12-04): in-process daemon (host `android`), the VPN module, the
+  dispatcher with MyGo DNS at `100.100.100.53`; the EasyTier network end to end on the emulator.
+- [ ] M5.3 EasyTier engine: status, peers, routes and traffic run through `collect_network_infos`
+  (seen on the emulator). Left: a recovery (an instance that fails) and apply with rollback, run
+  on the phone.
+- [ ] M5.4 Tailscale engine: runs in the process with the test node's identity, backed up after
+  sign-in, together with EasyTier under one VPN (emulator). Left: browser sign-in from the app,
+  an exit node (the default route through the VPN).
+- [ ] M5.5 Lifecycle: built (Always-on, revoke, network changes, Wi-Fi only, trusted Wi-Fi, apps
+  outside or inside, notification, tile). Run on the emulator: Always-on after a reboot and an
+  update, the tile's Disconnect and reconnect, the notification. Left, needing a real phone:
+  revoke by another VPN, trusted Wi-Fi and Wi-Fi only on real Wi-Fi and mobile data, Doze,
+  battery and data use over 24 h.
+- [ ] M5.6 Packaging:
+  - done: release signing keystore (in the maintainer's secrets store) and the GitHub secrets
+    `EASYTIER_MYGO_ANDROID_KEYSTORE`, `…_KEYSTORE_PASSWORD`, `…_KEY_ALIAS`, `…_KEY_PASSWORD`;
+    `android.md`, platform notes and the INDEX rows in both languages;
+  - left: a release APK built and signed in CI (`mygo.json` › `android.keystore` from the
+    secret); `libeasytier_ffi.so` built in CI from the pinned tag (cargo-ndk); LGPL and BSD
+    notices in the APK and About; the dynamic colours of `m3Scheme`;
+  - MyGo v0.11.1: a second `mygo build` fails while the first build's Gradle daemon runs
+    (`android.md` › Build); report upstream.
 
 Acceptance:
 
@@ -422,5 +416,5 @@ Acceptance:
 ## Next step
 
 v0.4.2 (Phase 4) is released. Left: the run-only leftovers
-above (Phase 4's Windows run first), the `etm` naming decision. Phase 5:
-M5.0 (a) done, (b)–(f) next; M5.1 reviewed (2026-12-04).
+above (Phase 4's Windows run first), the `etm` naming decision. Phase 5: M5.0–M5.2 done; M5.3–M5.5
+built and run on the emulator, their phone-only checks left; M5.6 (CI release APK) next.

@@ -36,24 +36,42 @@ type Client struct {
 	// Socket is the instance's LocalAPI socket: a Unix socket path, or a
 	// named pipe on Windows.
 	Socket string
-	// Dial overrides how the socket is reached (tests).
+	// Dial overrides how the socket is reached (tests, a node inside this
+	// process). Set it before the first request; later, use SetDial.
 	Dial func(ctx context.Context) (net.Conn, error)
 	// Timeout bounds one request (default 5 s); WatchIPNBus is bounded by
 	// its context only.
 	Timeout time.Duration
 
-	once sync.Once
-	hc   *http.Client
+	once   sync.Once
+	hc     *http.Client
+	dialMu sync.Mutex
 }
 
+// SetDial replaces how the LocalAPI is reached: a node restarted inside
+// this process listens anew, and the next request must reach it.
+func (c *Client) SetDial(f func(ctx context.Context) (net.Conn, error)) {
+	c.dialMu.Lock()
+	c.Dial = f
+	c.dialMu.Unlock()
+}
+
+// dial opens one connection to the LocalAPI with the current dialer.
+func (c *Client) dial(ctx context.Context) (net.Conn, error) {
+	c.dialMu.Lock()
+	f := c.Dial
+	c.dialMu.Unlock()
+	if f == nil {
+		return dialSocket(ctx, c.Socket)
+	}
+	return f(ctx)
+}
+
+// http is the client's transport, built once; each connection asks dial.
 func (c *Client) http() *http.Client {
 	c.once.Do(func() {
-		dial := c.Dial
-		if dial == nil {
-			dial = func(ctx context.Context) (net.Conn, error) { return dialSocket(ctx, c.Socket) }
-		}
 		c.hc = &http.Client{Transport: &http.Transport{
-			DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
+			DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return c.dial(ctx) },
 			DisableKeepAlives: true,
 			// tailscaled speaks plain HTTP/1.1 on its socket.
 			ForceAttemptHTTP2: false,

@@ -76,9 +76,19 @@ type Options struct {
 	// uses exitroute.DefaultBackend().
 	ExitBackend exitroute.Backend
 	// DNSSystem overrides how a privileged helper routes system DNS
-	// (tests); nil uses dnsmanager.DefaultSystem().
+	// (tests); nil uses dnsmanager.DefaultSystem(). On Android it is the
+	// VPN's DNS (vpnmux.DNS).
 	DNSSystem dnsmanager.System
-	Logf      func(string, ...any)
+	// EasyTierLib runs EasyTier networks inside this process (Android);
+	// nil runs easytier-core.
+	EasyTierLib supervisor.EasyTierLib
+	// Tun carries the packets of networks that run inside this process
+	// (Android's VPN).
+	Tun supervisor.TunHost
+	// TailscaleHost runs Tailscale nodes inside this process (Android; nil:
+	// tailscaled runs as a child process).
+	TailscaleHost supervisor.TailscaleHost
+	Logf          func(string, ...any)
 }
 
 // daemonExitLease lets one network at a time own the computer's exit
@@ -339,6 +349,10 @@ func (d *Daemon) addWorker(id string) {
 		cfg.Project = nil
 	case p.Mini:
 		cfg.RPC = cores.MiniRPC
+	case d.opts.EasyTierLib != nil:
+		// Android: the network runs in EasyTier's library, its packets
+		// going to the VPN.
+		cfg.Engine = supervisor.NewEasyTierLib(cfg, d.opts.EasyTierLib, d.opts.Tun)
 	default:
 		d.mu.Lock()
 		port = d.allocPortLocked(id)
@@ -593,7 +607,8 @@ func (d *Daemon) checkPrivilege(id string) error {
 			return &supervisor.ConfigError{Detail: err.Error()}
 		}
 	}
-	if d.opts.Privileged {
+	if d.opts.Privileged || d.opts.Host == localapi.HostAndroid {
+		// Android's networks get their packets from the app's VPN.
 		return nil
 	}
 	if sum, err := configdoc.Parse(text); err == nil && sum.NoTun {
@@ -643,4 +658,30 @@ func (d *Daemon) touch() {
 	d.mu.Lock()
 	d.lastUse = time.Now()
 	d.mu.Unlock()
+}
+
+// disconnectSameEngine disconnects, on Android, the running network of
+// the same engine as id: a phone runs at most one EasyTier and one
+// Tailscale network (PLAN.md Phase 5).
+// Side effects: the other network's run intent is turned off.
+func (d *Daemon) disconnectSameEngine(id string) {
+	if d.opts.Host != localapi.HostAndroid {
+		return
+	}
+	p, err := d.store.Get(id)
+	if err != nil {
+		return
+	}
+	for _, o := range d.store.List() {
+		if o.ID == id || !o.Run || o.EngineKind() != p.EngineKind() {
+			continue
+		}
+		if _, err := d.store.SetRun(o.ID, false); err != nil {
+			d.opts.Logf("network %s: disconnect: %v", o.ID, err)
+			continue
+		}
+		if err := d.applyIntent(o.ID); err != nil {
+			d.opts.Logf("network %s: disconnect: %v", o.ID, err)
+		}
+	}
 }

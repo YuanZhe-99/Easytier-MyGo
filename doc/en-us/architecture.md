@@ -13,7 +13,8 @@
 The daemon runs in one of two privilege contexts, chosen by the run mode
 ([run-modes.md](run-modes.md)): a user-level child of the GUI, or the privileged helper registered
 once with the operating system. The API and behavior are the same in both; only authorization,
-paths and lifetime differ.
+paths and lifetime differ. On Android the GUI, the daemon and both engines run in the app's one
+process, under one VPN ([android.md](android.md)).
 
 ## Packages
 
@@ -30,7 +31,7 @@ paths and lifetime differ.
 | `internal/systs` | Tailscale's own installation on this computer, detected read only: installed, version, running, network device ([run-modes.md](run-modes.md)). |
 | `internal/tsbuild` | Compiles tailscaled and the CLI from Tailscale's tagged source in an isolated scratch environment (macOS cores: release CI and Build here) ([tailscale-upstream.md](tailscale-upstream.md)). |
 | `internal/profiles` | Network store: raw documents, metadata (engine and Tailscale version pin included), run intent, frozen applied revisions. |
-| `internal/supervisor` | One worker per network: engine process, checks, bounded recovery, apply with rollback, traffic. The engine-specific parts sit behind `supervisor.Engine`: EasyTier (full and mini) and Tailscale. |
+| `internal/supervisor` | One worker per network: engine process, checks, bounded recovery, apply with rollback, traffic. The engine-specific parts sit behind `supervisor.Engine`: EasyTier (full and mini) and Tailscale; the engine runs as a child process, or on Android as a library in the process (`runner`). |
 | `internal/daemon` | The host: workers, run-mode decisions, sessions, API handlers. |
 | `internal/helper` | Installing, removing and inspecting the privileged helper (Linux: systemd). |
 | `internal/bundlesig` | Signing and verifying the app bundle the helper updates itself from (Linux, Windows; macOS checks the code signature); verified files are returned as bytes, never re-read. |
@@ -40,6 +41,11 @@ paths and lifetime differ.
 | `internal/routemap` | Ranges the running TUN networks route into this computer that overlap a local network or each other; reported, never changed ([configuration.md](configuration.md)). |
 | `internal/dnsmanager` | MyGo DNS: the names of every running network, tailnets' own names and split DNS, the resolver and forwarder (plain DNS and DNS-over-HTTPS), and routing this computer's DNS to it (systemd-resolved, NRPT, resolver files) ([dns.md](dns.md)). |
 | `internal/samehost` | This computer's ID, the answer on port 25880 that proves which computer owns an address, asking and probing peers ([same-computer.md](same-computer.md)). |
+| `internal/phonehost` | Android: the daemon in the app's process, the VPN it builds, the phone's own settings (trusted Wi-Fi, Wi-Fi only, apps outside) ([android.md](android.md)). |
+| `internal/androidvpn` | Android's `VpnService`, notification and Quick Settings tile, as a MyGo native module in Kotlin. |
+| `internal/vpnmux` | The dispatcher that owns the Android VPN's descriptor, routes packets to each network by destination and relays MyGo DNS's address. |
+| `internal/etffi` | EasyTier's C library (`libeasytier_ffi.so`) opened on Android. |
+| `internal/tsengine` | Tailscale's engine (tsnet) inside the process, Android only. |
 | `internal/balancer` | The helper's adapter and user-space TCP/IP stack that spread this computer's new connections to a computer over its working paths; its routes and rules ([same-computer.md](same-computer.md)). |
 | `internal/fsutil` | Atomic file writes and JSON documents. |
 | `internal/gui` | The GUI: daemon connection, session, views, tray. |

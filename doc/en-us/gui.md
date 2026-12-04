@@ -348,8 +348,8 @@ screenshots (`SCREENSHOT_DIR`).
 
 ## Phones
 
-The Android client's screens (`phone.go`, `phone_theme.go`; designed, not yet built for Android:
-see `PLAN.md`, Phase 5). They follow Material Design 3 Expressive as the My Apps family does
+The Android client's screens (`phone.go`, `phone_theme.go`, `phone_vpn.go`; the app itself is in
+[android.md](android.md)). They follow Material Design 3 Expressive as the My Apps family does
 ([MyApps UI](https://github.com/YuanZhe-99/MyApps-UI); Kyokai's Android client is the model
 for MyGo). A phone runs one EasyTier network and one Tailscale network at a time.
 
@@ -373,13 +373,19 @@ for MyGo). A phone runs one EasyTier network and one Tailscale network at a time
   address, nodes online and a sparkline with the download rate. With none saved a dashed card
   offers Add; with several saved and none running, Change opens a sheet (`Prefs.PhoneSlots`
   remembers the choice). Turning a network on stops the other network of its engine first
-  (`App.phoneConnect`).
+  (`App.phoneConnect`). The first connection asks for Android's VPN consent; refused, a toast
+  says the networks cannot connect.
 - **A network** (`App.phoneNetworkScreen`): Back, its name and Edit; state and switch, the
   desktop's notes, the traffic chart (its hint says to touch), four tiles, Edit configuration and
-  Exit node, then the node rows.
+  Exit node, Wi-Fi only (`App.phoneWiFiOnlyRow`), then the node rows.
 - **Devices** (`App.phoneDevices`): the nodes of every running network, network by network.
 - **Settings** (`App.phoneSettings`): VPN (Always-on VPN, trusted Wi-Fi, apps that use the VPN),
-  Networks (DNS, Exit node), App (appearance, navigation, language, About).
+  Networks (DNS, Exit node), App (appearance, navigation, language, About). The VPN rows
+  (`App.phoneVPNRows`, `App.phoneVPNSheets`): Always-on VPN shows Android's setting (off, on, or
+  on and blocking connections without the VPN) and opens Android's VPN settings; Trusted Wi-Fi
+  opens a sheet that lists the names with a remove button and adds the current Wi-Fi
+  (`App.addTrustedWiFi`, which asks for the location permission first), and warns while lockdown
+  is on; Apps that use the VPN opens a sheet with a switch per launchable app.
 - **Add network** (`App.phoneAdd`): EasyTier by a form or an imported TOML document; Tailscale by
   signing in in the browser.
 - **Editing** (`App.phoneEdit`): Form or TOML in a segmented button, the desktop's rows, and

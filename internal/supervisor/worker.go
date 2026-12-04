@@ -150,7 +150,7 @@ type command struct {
 type Worker struct {
 	cfg    Config
 	eng    Engine
-	proc   *coreProcess
+	proc   runner
 	engine *health.Engine
 	ring   *telemetry.Ring
 	track  *telemetry.Tracker
@@ -236,7 +236,7 @@ func (w *Worker) Run(ctx context.Context) {
 				continue
 			}
 			w.isFast = f
-		case <-w.proc.exitNotify:
+		case <-w.proc.Exited():
 		case <-w.poke:
 		case <-timer.C:
 		}

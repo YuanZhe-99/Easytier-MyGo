@@ -74,6 +74,7 @@ func (d *Daemon) tailscaleEngine(p profiles.Profile) supervisor.Engine {
 		ID: p.ID, Daemon: daemon, CLI: cli, Socket: d.tsSocket(p.ID), Identity: d.identity(p.ID),
 		Helper: d.opts.Host == localapi.HostHelper && d.opts.Privileged, Logf: d.opts.Logf,
 		ExitNode: exit, ExitAllowLAN: lan,
+		Host: d.opts.TailscaleHost, Tun: d.opts.Tun,
 	})
 }
 
@@ -95,10 +96,11 @@ func (d *Daemon) checkTailscale(id, text string) error {
 	if err != nil {
 		return &supervisor.ConfigError{Detail: supervisor.ScrubDetail(err.Error())}
 	}
-	if sock := d.tsSocket(id); runtime.GOOS != "windows" && len(sock) > maxSocketPath {
+	if sock := d.tsSocket(id); runtime.GOOS != "windows" && d.opts.TailscaleHost == nil && len(sock) > maxSocketPath {
 		return errLongSocket
 	}
-	if s.Mode != tsdoc.ModeTUN {
+	if s.Mode != tsdoc.ModeTUN || d.opts.Host == localapi.HostAndroid {
+		// Android runs every node under the app's VPN.
 		return nil
 	}
 	if !d.opts.Privileged || d.opts.Host != localapi.HostHelper {

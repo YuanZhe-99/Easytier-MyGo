@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Go 1.27.3 (`go.mod`); MyGo is a Go tool dependency (`go tool mygo …`).
+- Go 1.27.4 (`go.mod`); MyGo is a Go tool dependency (`go tool mygo …`).
 - Linux desktop for the GUI; `libayatana-appindicator3-1` for the tray. macOS hosts build and run
   the app too; install Go there with Homebrew (`brew install go`).
 - `upx` to unpack the bundled EasyTier binaries on Linux and Windows (see
@@ -20,6 +20,11 @@ CGO_ENABLED=0 go test ./...
 go tool mygo vet .
 go run ./tools/checkdocs           # doc/en-us and doc/zh-cn mirror each other
 ```
+
+The Android app's build and its EasyTier library are in [android.md](android.md) (Build). Android
+SDK, NDK and JDK 17 are needed; Android-only packages are vetted with the NDK's compiler
+(`GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC=<NDK>/aarch64-linux-android29-clang`). The
+emulator's quirks with any VPN are in [platform-notes.md](platform-notes.md).
 
 ## Dev loop
 

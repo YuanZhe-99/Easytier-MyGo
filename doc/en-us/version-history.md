@@ -5,6 +5,12 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
 
 ## Unreleased
 
+- Android app ([android.md](android.md)), arm64, Android 10 and later: one process with the
+  GUI, the daemon, EasyTier's library and Tailscale's engine; one EasyTier and one Tailscale
+  network under one VPN, a dispatcher routing by destination, MyGo DNS at `100.100.100.53`,
+  consent, notification with Disconnect, Quick Settings tile, Always-on VPN, revoke, trusted
+  Wi-Fi, Wi-Fi only, apps outside the VPN. Local API host kind `android` (added, version 2
+  unchanged). Go 1.27.4 (tsnet).
 - Settings: the Same computer page is labelled Beta, like Tailscale.
 - Settings forms: below 600 px wide, a row's control moves under its label when the two do not
   fit side by side.

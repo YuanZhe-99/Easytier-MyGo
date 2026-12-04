@@ -147,15 +147,7 @@ func (e *easyTier) Observe(ctx context.Context, starting bool) Round {
 	observeCore(&r.Core, &r.Instance, node, pairs, err, starting)
 	r.Answered = node != nil
 	r.Counted = node != nil && pairs != nil
-	for _, p := range pairs {
-		for _, c := range p.Peer.Conns {
-			if c.IsClosed {
-				continue
-			}
-			r.Conns = append(r.Conns, telemetry.ConnSample{ConnID: c.ConnID, PeerID: c.PeerID,
-				RxBytes: uint64(c.Stats.RxBytes), TxBytes: uint64(c.Stats.TxBytes), RxPackets: uint64(c.Stats.RxPackets), TxPackets: uint64(c.Stats.TxPackets)})
-		}
-	}
+	r.Conns = connSamples(pairs)
 	r.data = etRound{node: node, pairs: pairs}
 	return r
 }
@@ -451,4 +443,19 @@ func detailOf(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, act
 		d.Peers = append(d.Peers, pi)
 	}
 	return d
+}
+
+// connSamples are the traffic counters of the peers' open connections.
+func connSamples(pairs []coreadapter.PeerRoutePair) []telemetry.ConnSample {
+	var out []telemetry.ConnSample
+	for _, p := range pairs {
+		for _, c := range p.Peer.Conns {
+			if c.IsClosed {
+				continue
+			}
+			out = append(out, telemetry.ConnSample{ConnID: c.ConnID, PeerID: c.PeerID,
+				RxBytes: uint64(c.Stats.RxBytes), TxBytes: uint64(c.Stats.TxBytes), RxPackets: uint64(c.Stats.RxPackets), TxPackets: uint64(c.Stats.TxPackets)})
+		}
+	}
+	return out
 }

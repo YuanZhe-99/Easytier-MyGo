@@ -10,6 +10,8 @@ package gui
 import (
 	"context"
 	"errors"
+	"log"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 )
 
@@ -234,11 +237,17 @@ func (a *App) connectLoop() {
 			continue
 		}
 		var err error
-		switch mode {
-		case ModeUnset:
+		switch {
+		case runtime.GOOS == "android":
+			// The daemon runs in this process (internal/phonehost).
+			var sock string
+			if sock, err = phonehost.Start(log.Printf); err == nil {
+				err = a.runSession(sock)
+			}
+		case mode == ModeUnset:
 			a.update(func() { a.connected, a.connErr = false, "" })
 			err = errWaitForChoice
-		case ModeHelper:
+		case mode == ModeHelper:
 			st := helper.Inspect()
 			a.update(func() { a.helperSt = st })
 			if !st.Installed {

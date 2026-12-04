@@ -9484,3 +9484,123 @@ func PhoneTrustedWifiAbout() string { return In(i18n.Locale()).PhoneTrustedWifiA
 func (msgs Messages) PhoneTrustedWifiAbout() string {
 	return Catalog.Format(msgs.locale, "PhoneTrustedWifiAbout", nil)
 }
+
+// ToastVpnDenied says "Android did not allow the VPN, so the network cannot connect."
+// in the language the app shows.
+func ToastVpnDenied() string { return In(i18n.Locale()).ToastVpnDenied() }
+
+// ToastVpnDenied says "Android did not allow the VPN, so the network cannot connect."
+// in the language of msgs.
+func (msgs Messages) ToastVpnDenied() string {
+	return Catalog.Format(msgs.locale, "ToastVpnDenied", nil)
+}
+
+// PhoneAlwaysOnOn says "On"
+// in the language the app shows.
+func PhoneAlwaysOnOn() string { return In(i18n.Locale()).PhoneAlwaysOnOn() }
+
+// PhoneAlwaysOnOn says "On"
+// in the language of msgs.
+func (msgs Messages) PhoneAlwaysOnOn() string {
+	return Catalog.Format(msgs.locale, "PhoneAlwaysOnOn", nil)
+}
+
+// PhoneAlwaysOnLockdown says "On, blocking connections without VPN"
+// in the language the app shows.
+func PhoneAlwaysOnLockdown() string { return In(i18n.Locale()).PhoneAlwaysOnLockdown() }
+
+// PhoneAlwaysOnLockdown says "On, blocking connections without VPN"
+// in the language of msgs.
+func (msgs Messages) PhoneAlwaysOnLockdown() string {
+	return Catalog.Format(msgs.locale, "PhoneAlwaysOnLockdown", nil)
+}
+
+// PhoneTrustedWifiAdd says "Add this Wi-Fi"
+// in the language the app shows.
+func PhoneTrustedWifiAdd() string { return In(i18n.Locale()).PhoneTrustedWifiAdd() }
+
+// PhoneTrustedWifiAdd says "Add this Wi-Fi"
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiAdd() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiAdd", nil)
+}
+
+// PhoneTrustedWifiNone says "No trusted Wi-Fi yet. Connect to one and add it here."
+// in the language the app shows.
+func PhoneTrustedWifiNone() string { return In(i18n.Locale()).PhoneTrustedWifiNone() }
+
+// PhoneTrustedWifiNone says "No trusted Wi-Fi yet. Connect to one and add it here."
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiNone() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiNone", nil)
+}
+
+// PhoneTrustedWifiNoName says "The Wi-Fi's name is unknown. Allow location access, turn location on and try again."
+// in the language the app shows.
+func PhoneTrustedWifiNoName() string { return In(i18n.Locale()).PhoneTrustedWifiNoName() }
+
+// PhoneTrustedWifiNoName says "The Wi-Fi's name is unknown. Allow location access, turn location on and try again."
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiNoName() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiNoName", nil)
+}
+
+// PhoneTrustedWifiLockdown says "Always-on VPN blocks connections without VPN, so on a trusted Wi-Fi this phone would have no internet. Turn that opti…"
+// in the language the app shows.
+func PhoneTrustedWifiLockdown() string { return In(i18n.Locale()).PhoneTrustedWifiLockdown() }
+
+// PhoneTrustedWifiLockdown says "Always-on VPN blocks connections without VPN, so on a trusted Wi-Fi this phone would have no internet. Turn that opti…"
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiLockdown() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiLockdown", nil)
+}
+
+// PhoneAppsAbout says "Apps switched off here reach the internet directly, outside the VPN."
+// in the language the app shows.
+func PhoneAppsAbout() string { return In(i18n.Locale()).PhoneAppsAbout() }
+
+// PhoneAppsAbout says "Apps switched off here reach the internet directly, outside the VPN."
+// in the language of msgs.
+func (msgs Messages) PhoneAppsAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneAppsAbout", nil)
+}
+
+// PhoneAppsLoading says "Reading the apps…"
+// in the language the app shows.
+func PhoneAppsLoading() string { return In(i18n.Locale()).PhoneAppsLoading() }
+
+// PhoneAppsLoading says "Reading the apps…"
+// in the language of msgs.
+func (msgs Messages) PhoneAppsLoading() string {
+	return Catalog.Format(msgs.locale, "PhoneAppsLoading", nil)
+}
+
+// PhoneWifiOnly says "Wi-Fi only"
+// in the language the app shows.
+func PhoneWifiOnly() string { return In(i18n.Locale()).PhoneWifiOnly() }
+
+// PhoneWifiOnly says "Wi-Fi only"
+// in the language of msgs.
+func (msgs Messages) PhoneWifiOnly() string {
+	return Catalog.Format(msgs.locale, "PhoneWifiOnly", nil)
+}
+
+// PhoneWifiOnlyAbout says "Turns off on mobile data and back on with Wi-Fi"
+// in the language the app shows.
+func PhoneWifiOnlyAbout() string { return In(i18n.Locale()).PhoneWifiOnlyAbout() }
+
+// PhoneWifiOnlyAbout says "Turns off on mobile data and back on with Wi-Fi"
+// in the language of msgs.
+func (msgs Messages) PhoneWifiOnlyAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneWifiOnlyAbout", nil)
+}
+
+// PhoneAppsOutside says "{count, plural, one {# app} other {# apps}} outside the VPN"
+// in the language the app shows.
+func PhoneAppsOutside(count int) string { return In(i18n.Locale()).PhoneAppsOutside(count) }
+
+// PhoneAppsOutside says "{count, plural, one {# app} other {# apps}} outside the VPN"
+// in the language of msgs.
+func (msgs Messages) PhoneAppsOutside(count int) string {
+	return Catalog.Format(msgs.locale, "PhoneAppsOutside", map[string]any{"count": count})
+}

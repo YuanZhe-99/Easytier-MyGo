@@ -6,8 +6,8 @@ multi-step plan is active it lives only in the repository's `PLAN.md`.
 
 EasyTier MyGo is a native desktop client for [EasyTier](https://github.com/EasyTier/EasyTier),
 written in Go with [MyGo](https://github.com/egoist/mygo). Linux is the primary platform; the
-Windows and macOS backends are experimental and partly verified on real machines (see
-[platform-notes.md](platform-notes.md)).
+Windows and macOS backends are experimental and partly verified on real machines, and an Android
+app is being built (see [platform-notes.md](platform-notes.md) and [android.md](android.md)).
 
 | Document | Covers |
 |---|---|
@@ -18,6 +18,7 @@ Windows and macOS backends are experimental and partly verified on real machines
 | [certificates.md](certificates.md) | Private CA, TLS certificates for MagicDNS names, renewal, hooks, trust store |
 | [dns.md](dns.md) | MyGo DNS: names of every network, forwarding, system DNS routing, cleanup |
 | [same-computer.md](same-computer.md) | One computer on several networks: its ID, recognition, paths, spreading connections |
+| [android.md](android.md) | The Android app: one process, both engines under one VPN, DNS, lifecycle, the phone's own settings, build |
 | [gui.md](gui.md) | Window, sidebar, network pane, editing, Settings, first run, peer rows, wording, charts, tray, languages |
 | [easytier-upstream.md](easytier-upstream.md) | The EasyTier CLI contract, release assets and verified quirks |
 | [tailscale-upstream.md](tailscale-upstream.md) | The Tailscale LocalAPI contract, licensing and verified behavior |
@@ -33,6 +34,6 @@ Windows and macOS backends are experimental and partly verified on real machines
 
 | Component | Version | Source of truth |
 |---|---|---|
-| Go | 1.27.3 | `go.mod` |
+| Go | 1.27.4 | `go.mod` |
 | MyGo | v0.11.1 | `go.mod` |
 | EasyTier (bundled) | v2.6.4 | `third_party/easytier.json` |

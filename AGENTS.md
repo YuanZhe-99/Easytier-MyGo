@@ -35,6 +35,7 @@ about to change, verify against the code, then fix the docs in the same commit.
 | Interface structure, wording, charts, tray, languages | `doc/en-us/gui.md` |
 | EasyTier CLI contract, release assets, verified quirks | `doc/en-us/easytier-upstream.md` |
 | Tailscale LocalAPI contract, licensing, verified behavior | `doc/en-us/tailscale-upstream.md` |
+| Android app: one process, one VPN, lifecycle, build | `doc/en-us/android.md` |
 | What is implemented and verified per platform | `doc/en-us/platform-notes.md` |
 | Environment, commands, dev loop | `doc/en-us/development.md` |
 | Workflows, upstream update procedure, releases | `doc/en-us/ci-cd.md`, `doc/en-us/packaging.md` |

@@ -2,7 +2,7 @@
 
 **本文档是代码的权威说明。** `doc/en-us/` 为源文本，`doc/zh-cn/` 逐文件镜像。计划与待办不写在这里；有进行中的多步计划时，只写在仓库根目录的 `PLAN.md` 中。
 
-EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier) 的原生桌面客户端，使用 Go 与 [MyGo](https://github.com/egoist/mygo) 编写。Linux 是主平台；Windows 与 macOS 后端为实验性质，已在真机上部分验证（见 [platform-notes.md](platform-notes.md)）。
+EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier) 的原生桌面客户端，使用 Go 与 [MyGo](https://github.com/egoist/mygo) 编写。Linux 是主平台；Windows 与 macOS 后端为实验性质，已在真机上部分验证；Android 应用正在构建中（见 [platform-notes.md](platform-notes.md) 与 [android.md](android.md)）。
 
 | 文档 | 内容 |
 |---|---|
@@ -13,6 +13,7 @@ EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier) 的原生桌�
 | [certificates.md](certificates.md) | 私有 CA、为 MagicDNS 名称签发 TLS 证书、续期、Hook、信任库 |
 | [dns.md](dns.md) | MyGo DNS：所有网络的名称、转发、系统 DNS 路由、清理 |
 | [same-computer.md](same-computer.md) | 多个网络上的同一台电脑：电脑 ID、识别、路径、分摊连接 |
+| [android.md](android.md) | Android 应用：一个进程、两个引擎共用一个 VPN、DNS、生命周期、手机自己的设置、构建 |
 | [gui.md](gui.md) | 窗口、侧边栏、网络小窗、编辑、设置、首次运行、节点行、文案、图表、托盘、语言 |
 | [easytier-upstream.md](easytier-upstream.md) | EasyTier CLI 契约、发布资产与已验证的怪癖 |
 | [tailscale-upstream.md](tailscale-upstream.md) | Tailscale LocalAPI 契约、许可与已验证的行为 |
@@ -28,6 +29,6 @@ EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier) 的原生桌�
 
 | 组件 | 版本 | 唯一来源 |
 |---|---|---|
-| Go | 1.27.3 | `go.mod` |
+| Go | 1.27.4 | `go.mod` |
 | MyGo | v0.11.1 | `go.mod` |
 | EasyTier（内置） | v2.6.4 | `third_party/easytier.json` |

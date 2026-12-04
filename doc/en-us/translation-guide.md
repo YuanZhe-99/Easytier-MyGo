@@ -121,6 +121,13 @@ and Latin words only where it helps readability.
 | path (one address of a computer on one network) | 路径 |
 | spread connections (balance new connections over paths) | 分摊连接 |
 | computer ID | 电脑 ID |
+| Quick Settings tile | 快捷设置磁贴 |
+| VPN consent | VPN 授权 |
+| lockdown (Always-on VPN) | 锁定模式（屏蔽未使用 VPN 的连接） |
+| Wi-Fi only | 仅限 Wi-Fi |
+| apps outside the VPN | 不经过 VPN 的应用 |
+| dispatcher (`vpnmux`) | 分发器 |
+| foreground service | 前台服务 |
 
 ## 6. Review checklist
 

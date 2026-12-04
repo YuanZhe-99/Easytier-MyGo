@@ -376,6 +376,9 @@ func (p *coreProcess) Alive() (alive bool, detail string) {
 	}
 }
 
+// Exited receives one value whenever a started process exits.
+func (p *coreProcess) Exited() <-chan struct{} { return p.exitNotify }
+
 // StartedAt returns when the running process started (zero when none).
 func (p *coreProcess) StartedAt() time.Time {
 	p.mu.Lock()

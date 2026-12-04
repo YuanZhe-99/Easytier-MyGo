@@ -25,5 +25,19 @@
     ],
     "command": "easytier-mygo",
     "webview": false
+  },
+  "android": {
+    "minSdk": 29,
+    "abis": [
+      "arm64"
+    ],
+    "permissions": [
+      "INTERNET",
+      "ACCESS_NETWORK_STATE",
+      "ACCESS_WIFI_STATE",
+      "FOREGROUND_SERVICE",
+      "FOREGROUND_SERVICE_SYSTEM_EXEMPTED",
+      "POST_NOTIFICATIONS"
+    ]
   }
 }

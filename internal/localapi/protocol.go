@@ -298,6 +298,9 @@ const (
 	HostUser Host = "user"
 	// HostHelper is the privileged helper registered with the OS.
 	HostHelper Host = "helper"
+	// HostAndroid is the daemon inside the Android app, whose networks run in
+	// the app's process under one VPN (doc/en-us/android.md).
+	HostAndroid Host = "android"
 )
 
 // Info describes the daemon.

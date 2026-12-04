@@ -10,7 +10,7 @@
 | Tailscale | `tailscaled`（+ `tailscale`） | 继承 daemon | 每个 Tailscale 网络一个，有自己的 socket、状态与端口；从不使用 Tailscale 自己的安装（[tailscale-upstream.md](tailscale-upstream.md)）。 |
 | 控制 CLI | `easytier-mygo-ctl` | 当前用户 | 可脚本化的本地 API 客户端。 |
 
-Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环境之一：GUI 的用户态子进程，或在系统中一次性注册的特权助手。两者的 API 与行为相同，只有授权、路径和生命周期不同。
+Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环境之一：GUI 的用户态子进程，或在系统中一次性注册的特权助手。两者的 API 与行为相同，只有授权、路径和生命周期不同。在 Android 上，GUI、daemon 和两个引擎都运行在应用的同一个进程中，共用一个 VPN（[android.md](android.md)）。
 
 ## 包
 
@@ -27,7 +27,7 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/systs` | 以只读方式检测本机上 Tailscale 自己的安装：是否安装、版本、是否运行、网络设备（[run-modes.md](run-modes.md)）。 |
 | `internal/tsbuild` | 在隔离的临时环境中用 Tailscale 打了标签的源码编译 tailscaled 与命令行（macOS 内核：发布 CI 与“在本机构建”）（[tailscale-upstream.md](tailscale-upstream.md)）。 |
 | `internal/profiles` | 网络存储：原文文档、元数据（含引擎与 Tailscale 版本固定）、运行意图、冻结的已应用 revision。 |
-| `internal/supervisor` | 每个网络一个 worker：引擎进程、检查、有限恢复、带回滚的应用、流量。引擎相关部分位于 `supervisor.Engine` 之后：EasyTier（完整版与 mini）和 Tailscale。 |
+| `internal/supervisor` | 每个网络一个 worker：引擎进程、检查、有限恢复、带回滚的应用、流量。引擎相关部分位于 `supervisor.Engine` 之后：EasyTier（完整版与 mini）和 Tailscale；引擎作为子进程运行，在 Android 上则作为进程内的库运行（`runner`）。 |
 | `internal/daemon` | 宿主：worker、运行方式判断、会话、API 处理。 |
 | `internal/helper` | 安装、卸载与检查特权助手（Linux：systemd）。 |
 | `internal/bundlesig` | 签名并校验助手用来自更新的应用包（Linux、Windows；macOS 校验代码签名）；校验过的文件以字节返回，绝不重新读取。 |
@@ -37,6 +37,11 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/routemap` | 运行中的 TUN 网络路由进本机、且与本地网络或彼此重叠的网段；只报告，从不更改（[configuration.md](configuration.md)）。 |
 | `internal/dnsmanager` | MyGo DNS：所有运行中网络的名称、tailnet 自己的名称与分流 DNS、解析器与转发器（普通 DNS 与 DNS-over-HTTPS），以及把本机 DNS 路由给它（systemd-resolved、NRPT、resolver 文件）（[dns.md](dns.md)）。 |
 | `internal/samehost` | 本机的电脑 ID、证明某个地址属于哪台电脑的 25880 端口应答、向节点询问与探测（[same-computer.md](same-computer.md)）。 |
+| `internal/phonehost` | Android：应用进程中的 daemon、它构建的 VPN、手机自己的设置（受信任的 Wi-Fi、仅限 Wi-Fi、不经过 VPN 的应用）（[android.md](android.md)）。 |
+| `internal/androidvpn` | Android 的 `VpnService`、通知和快捷设置磁贴，作为 Kotlin 写的 MyGo 原生模块。 |
+| `internal/vpnmux` | 持有 Android VPN 描述符的分发器，按目标地址把数据包发给各网络，并转发 MyGo DNS 地址的查询。 |
+| `internal/etffi` | 在 Android 上打开的 EasyTier C 库（`libeasytier_ffi.so`）。 |
+| `internal/tsengine` | 进程内的 Tailscale 引擎（tsnet），仅 Android。 |
 | `internal/balancer` | 特权助手的网卡和用户态 TCP/IP 协议栈，把本机发往某台电脑的新连接分摊到它可用的路径上；以及它的路由与规则（[same-computer.md](same-computer.md)）。 |
 | `internal/fsutil` | 原子文件写入与 JSON 文档。 |
 | `internal/gui` | GUI：连接 daemon、会话、视图、托盘。 |

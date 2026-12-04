@@ -1,0 +1,252 @@
+package gui
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/mobile"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
+	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+)
+
+// phoneVPN is what the phone's VPN settings show, read from the VPN
+// module and the phone's settings file (doc/en-us/android.md,
+// "Lifecycle").
+type phoneVPN struct {
+	loaded   bool
+	loading  bool
+	pol      phonehost.Policy
+	alwaysOn bool
+	lockdown bool
+	// apps are the phone's apps, read when their sheet opens (nil: not
+	// read yet).
+	apps []phonehost.App
+	// note is the trusted Wi-Fi sheet's message ("" none).
+	note string
+}
+
+// loadPhoneVPN reads the VPN settings off the UI thread.
+// Side effects: fills a.phone.vpn through a.update.
+func (a *App) loadPhoneVPN() {
+	a.mu.Lock()
+	busy := a.phone.vpn.loading
+	a.phone.vpn.loading = true
+	a.mu.Unlock()
+	if busy {
+		return
+	}
+	go func() {
+		pol := phonehost.GetPolicy()
+		on, lock := phonehost.AlwaysOn()
+		a.update(func() {
+			a.phone.vpn.pol, a.phone.vpn.alwaysOn, a.phone.vpn.lockdown, a.phone.vpn.loaded, a.phone.vpn.loading = pol, on, lock, true, false
+		})
+	}()
+}
+
+// setPolicy saves a changed policy and applies it.
+// Side effects: phonehost.SetPolicy (a file write and a re-evaluation).
+func (a *App) setPolicy(change func(p *phonehost.Policy)) {
+	a.mu.Lock()
+	p := a.phone.vpn.pol
+	p.TrustedWiFi = slices.Clone(p.TrustedWiFi)
+	p.WiFiOnly = slices.Clone(p.WiFiOnly)
+	p.Outside = slices.Clone(p.Outside)
+	change(&p)
+	a.phone.vpn.pol = p
+	a.mu.Unlock()
+	go phonehost.SetPolicy(p)
+}
+
+// alwaysOnText is the Always-on row's state.
+func (v phoneVPN) alwaysOnText() string {
+	switch {
+	case v.lockdown:
+		return L.PhoneAlwaysOnLockdown()
+	case v.alwaysOn:
+		return L.PhoneAlwaysOnOn()
+	}
+	return L.PhoneAlwaysOnAbout()
+}
+
+// trustedText is the trusted Wi-Fi row's subtitle.
+func (v phoneVPN) trustedText() string {
+	if len(v.pol.TrustedWiFi) == 0 {
+		return L.PhoneTrustedWifiAbout()
+	}
+	return strings.Join(v.pol.TrustedWiFi, ", ")
+}
+
+// appsText is the apps row's subtitle.
+func (v phoneVPN) appsText() string {
+	if len(v.pol.Outside) == 0 {
+		return L.PhoneAppsAll()
+	}
+	return L.PhoneAppsOutside(len(v.pol.Outside))
+}
+
+// phoneVPNRows are the VPN section's rows of the phone's Settings.
+func (a *App) phoneVPNRows(c *ui.Context, mc m3Colors) []func() {
+	a.mu.Lock()
+	v := a.phone.vpn
+	a.mu.Unlock()
+	if !v.loaded {
+		a.loadPhoneVPN()
+	}
+	return []func(){
+		func() {
+			if m3ListRow(c, mc, "set-always", iconPower, L.PhoneAlwaysOn(), v.alwaysOnText(), true) {
+				go phonehost.OpenSettings()
+				a.update(func() { a.phone.vpn.loaded = false }) // read again on return
+			}
+		},
+		func() {
+			if m3ListRow(c, mc, "set-wifi", iconWifi, L.PhoneTrustedWifi(), v.trustedText(), true) {
+				a.update(func() { a.phone.sheet, a.phone.vpn.note = "wifi", "" })
+			}
+		},
+		func() {
+			if m3ListRow(c, mc, "set-apps", iconPhone, L.PhoneApps(), v.appsText(), true) {
+				a.update(func() { a.phone.sheet = "apps" })
+				go func() {
+					apps := phonehost.Apps()
+					a.update(func() { a.phone.vpn.apps = apps })
+				}()
+			}
+		},
+	}
+}
+
+// addTrustedWiFi adds the Wi-Fi the phone uses, asking for the location
+// permission its name needs.
+func (a *App) addTrustedWiFi() {
+	go func() {
+		ssid := phonehost.CurrentWiFi()
+		if ssid == "" {
+			ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
+			if phonehost.AskLocation(ctx) {
+				ssid = phonehost.CurrentWiFi()
+			}
+			cancel()
+		}
+		if ssid == "" {
+			a.update(func() { a.phone.vpn.note = L.PhoneTrustedWifiNoName() })
+			return
+		}
+		a.update(func() { a.phone.vpn.note = "" })
+		a.setPolicy(func(p *phonehost.Policy) {
+			if !slices.ContainsFunc(p.TrustedWiFi, func(s string) bool { return strings.EqualFold(s, ssid) }) {
+				p.TrustedWiFi = append(p.TrustedWiFi, ssid)
+			}
+		})
+	}()
+}
+
+// phoneVPNSheets are the trusted Wi-Fi and apps sheets.
+// Inputs: sheet is the open one; open reports whether it stays open.
+func (a *App) phoneVPNSheets(c *ui.Context, mc m3Colors, sheet string) (open bool) {
+	a.mu.Lock()
+	v := a.phone.vpn
+	a.mu.Unlock()
+	wifiOpen, appsOpen := sheet == "wifi", sheet == "apps"
+	mobile.Sheet(c.Key("sheet-wifi"), &wifiOpen, mobile.SheetOptions{Detents: []float32{0.6, 0.92}, Label: L.PhoneTrustedWifi()}, func() {
+		ui.Column(c).FillWidth().Gap(m3Pad).Padding(m3Pad, m3Pad, m3Pad, m3Pad).Children(func() {
+			ui.Text(c, L.PhoneTrustedWifi()).FontSize(22).TextColor(mc.OnSurface)
+			ui.Text(c, L.PhoneTrustedWifiAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant)
+			if v.lockdown {
+				ui.Text(c, L.PhoneTrustedWifiLockdown()).FontSize(14).TextColor(mc.Error)
+			}
+			if len(v.pol.TrustedWiFi) == 0 {
+				ui.Text(c, L.PhoneTrustedWifiNone()).FontSize(14).TextColor(mc.OnSurfaceVariant)
+			}
+			var rows []func()
+			for _, ssid := range v.pol.TrustedWiFi {
+				rows = append(rows, func() {
+					ui.Row(c.Key("wifi-"+ssid)).FillWidth().Gap(m3Pad).AlignItems(ui.Center).Padding(8, m3Pad, 8, m3Pad).Children(func() {
+						m3Avatar(c, iconWifi, 36, mc.OnSecondaryContainer, mc.SecondaryContainer)
+						ui.Text(c, ssid).FontSize(16).TextColor(mc.OnSurface).Grow(1).SingleLine().Ellipsis("…")
+						if m3Button(c, mc, "wifi-rm-"+ssid, L.ActionRemove(), m3Text, false) {
+							a.setPolicy(func(p *phonehost.Policy) {
+								p.TrustedWiFi = slices.DeleteFunc(p.TrustedWiFi, func(s string) bool { return s == ssid })
+							})
+						}
+					})
+				})
+			}
+			if len(rows) > 0 {
+				m3ListCard(c, mc, "wifi-list", rows...)
+			}
+			if v.note != "" {
+				ui.Text(c, v.note).FontSize(14).TextColor(mc.Error)
+			}
+			if m3Button(c, mc, "wifi-add", L.PhoneTrustedWifiAdd(), m3Filled, false) {
+				a.addTrustedWiFi()
+			}
+		})
+	})
+	mobile.Sheet(c.Key("sheet-apps"), &appsOpen, mobile.SheetOptions{Detents: []float32{0.92}, Label: L.PhoneApps()}, func() {
+		ui.Column(c).FillWidth().Gap(m3Pad).Padding(m3Pad, m3Pad, m3Pad, m3Pad).Children(func() {
+			ui.Text(c, L.PhoneApps()).FontSize(22).TextColor(mc.OnSurface)
+			ui.Text(c, L.PhoneAppsAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant)
+			if v.apps == nil {
+				ui.Text(c, L.PhoneAppsLoading()).FontSize(14).TextColor(mc.OnSurfaceVariant)
+				return
+			}
+			ui.Scroll(c.Key("apps-scroll")).FillWidth().Grow(1).Children(func() {
+				ui.Column(c).FillWidth().Children(func() {
+					for _, app := range v.apps {
+						ui.Row(c.Key("app-"+app.Package)).FillWidth().Gap(m3Pad).AlignItems(ui.Center).Padding(8, 0, 8, 0).Children(func() {
+							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+								ui.Text(c, app.Label).FontSize(16).TextColor(mc.OnSurface).SingleLine().Ellipsis("…")
+								ui.Text(c, app.Package).FontSize(12).TextColor(mc.OnSurfaceVariant).SingleLine().Ellipsis("…")
+							})
+							in := !slices.Contains(v.pol.Outside, app.Package)
+							if mobile.Switch(c.Key("app-sw-"+app.Package), &in).Label(app.Label).Changed() {
+								a.setPolicy(func(p *phonehost.Policy) {
+									p.Outside = slices.DeleteFunc(p.Outside, func(s string) bool { return s == app.Package })
+									if !in {
+										p.Outside = append(p.Outside, app.Package)
+									}
+								})
+							}
+						})
+					}
+				})
+			})
+		})
+	})
+	return wifiOpen || appsOpen
+}
+
+// phoneWiFiOnlyRow is a network's "Wi-Fi only" switch.
+func (a *App) phoneWiFiOnlyRow(c *ui.Context, mc m3Colors, n localapi.NetworkStatus) {
+	a.mu.Lock()
+	v := a.phone.vpn
+	a.mu.Unlock()
+	if !v.loaded {
+		a.loadPhoneVPN()
+	}
+	m3Card(c, mc, "net-wifi-only").Children(func() {
+		ui.Row(c).FillWidth().Gap(m3Pad).AlignItems(ui.Center).Children(func() {
+			m3Avatar(c, iconWifi, 40, mc.OnSecondaryContainer, mc.SecondaryContainer)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				ui.Text(c, L.PhoneWifiOnly()).FontSize(16).TextColor(mc.OnSurface)
+				ui.Text(c, L.PhoneWifiOnlyAbout()).FontSize(13).TextColor(mc.OnSurfaceVariant)
+			})
+			on := slices.Contains(v.pol.WiFiOnly, n.ID)
+			if mobile.Switch(c.Key("net-wifi-only-sw"), &on).Label(L.PhoneWifiOnly()).Changed() {
+				a.setPolicy(func(p *phonehost.Policy) {
+					p.WiFiOnly = slices.DeleteFunc(p.WiFiOnly, func(s string) bool { return s == n.ID })
+					if on {
+						p.WiFiOnly = append(p.WiFiOnly, n.ID)
+					}
+				})
+			}
+		})
+	})
+}
