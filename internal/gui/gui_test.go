@@ -406,6 +406,15 @@ func TestViewsRender(t *testing.T) {
 			demoTailscale(a)
 			a.settingsOpen, a.settingsAt = true, setExit
 		},
+		"settings-computers": func(a *App) {
+			demoTailscale(a)
+			a.settingsOpen, a.settingsAt = true, setComputers
+			a.compView = computersState{loaded: true, loadedAt: time.Now(), view: &localapi.Computers{Self: "1a2b3c4d5e6f7081", Balance: localapi.BalanceOn, Open: 3,
+				List: []localapi.ComputerInfo{{ID: "9f8e7d6c5b4a3921", Name: "nas", Balanced: true, Paths: []localapi.ComputerPath{
+					{Network: "n1", NetworkName: "Home", Addr: "10.126.126.2", Up: true, RTTMS: 4.2, Connections: 12},
+					{Network: "n3", NetworkName: "Work tailnet", Addr: "100.101.102.103", Up: true, RTTMS: 38, Relayed: true, Connections: 3},
+				}}}}}
+		},
 		"signin": func(a *App) {
 			demoTailscale(a)
 			a.signDlg = &signIn{network: "n3", name: "Work tailnet", loaded: true, host: "laptop", savedHost: "laptop",

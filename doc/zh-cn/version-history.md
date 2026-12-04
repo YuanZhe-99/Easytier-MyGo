@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- 同一台电脑（[same-computer.md](same-computer.md)）：当另一台运行 EasyTier MyGo 的电脑同时在本机的两个网络中时，无需配对即可识别为同一台电脑。每个 daemon 都有电脑 ID，并在其虚拟地址的 25880 端口上应答：对所询问的地址签名，并附上只有该网络成员才能生成的标签。特权助手询问其 TUN 网络上的节点，每 10 秒探测每条路径，并把本机发往任一地址的新连接分摊到可用的路径上（使用自己的网卡、用户态 TCP/IP 协议栈，并经所选网络重新建立连接；Linux 和 Windows；macOS 只显示）。网络停止后，它的地址仍可经由另一条路径访问。新增：设置 › 同一台电脑、节点列表中的“与 … 上的是同一台电脑”、`path-changed` 事件、`easytier-mygo-ctl computers`；本地 API `computers`、`PeerInfo.Computer`、`Settings.NoBalance` 与 `NoBalanceComputers`。已在 Linux 网络命名空间中验证（[platform-notes.md](platform-notes.md)）；Windows 只经过单元测试。
 - Windows：当进程本身以完整管理员身份运行时（已提升，或像 CI 运行器那样关闭了 UAC；在那里 0.4.1 的默认所有者检查仍会拒绝测试管道），管道检查也接受由 Administrators 组拥有的管道。管理员本来就能控制这样的进程，因此不会让新的人进来；受限令牌永远不接受它。已有单元测试；管理员情形在 CI 上运行。
 - `helper uninstall --purge` 已在真实助手上运行（WSL，[platform-notes.md](platform-notes.md)）：它会列出将被删除身份的网络，只有输入 `yes` 或带 `--yes` 时才继续。已修复：来自 `/dev/null` 的输入被当作终端，因此清除时会询问而不是提示使用 `--yes`（仍会拒绝）；Linux 上 `/run` 下的空 socket 目录现在也会删除。
 - macOS 上的 Tailscale（[tailscale-upstream.md](tailscale-upstream.md)）：“保留构建工具”会保留“在本机构建”所用的 Go 工具链、Tailscale 源码和构建缓存，以后的构建只下载和编译有变化的部分（go.dev 有更新的稳定版 Go 时替换工具链；关闭该选项会删除它们；页面显示它们的大小）。“在这台 Mac 上构建新版本”让自动安装在本机编译最新的稳定版本，而不是下载 MyGo 构建。现在由这个开关决定：自动更新不再因为已安装的最新版本是在本机构建的就在本机构建。本地 API：`Settings.KeepTailscaleBuild`、`CoreUpdatePolicy.Build`、`Response.BuildTools`；命令行：`ts-keep-tools`、`ts-auto-build`。

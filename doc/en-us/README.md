@@ -17,6 +17,7 @@ Windows and macOS backends are experimental and partly verified on real machines
 | [configuration.md](configuration.md) | Raw config documents, form projection, save vs. apply |
 | [certificates.md](certificates.md) | Private CA, TLS certificates for MagicDNS names, renewal, hooks, trust store |
 | [dns.md](dns.md) | MyGo DNS: names of every network, forwarding, system DNS routing, cleanup |
+| [same-computer.md](same-computer.md) | One computer on several networks: its ID, recognition, paths, spreading connections |
 | [gui.md](gui.md) | Window, sidebar, network pane, editing, Settings, first run, peer rows, wording, charts, tray, languages |
 | [easytier-upstream.md](easytier-upstream.md) | The EasyTier CLI contract, release assets and verified quirks |
 | [tailscale-upstream.md](tailscale-upstream.md) | The Tailscale LocalAPI contract, licensing and verified behavior |

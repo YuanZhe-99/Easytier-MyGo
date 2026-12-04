@@ -107,6 +107,10 @@
 | MyGo build (of Tailscale for macOS) | MyGo 构建 |
 | build tools (Go and Tailscale's source kept for Build here) | 构建工具 |
 | source (where a core came from) | 来源 |
+| same computer (one computer on several networks) | 同一台电脑 |
+| path (one address of a computer on one network) | 路径 |
+| spread connections (balance new connections over paths) | 分摊连接 |
+| computer ID | 电脑 ID |
 
 ## 6. 审阅清单
 

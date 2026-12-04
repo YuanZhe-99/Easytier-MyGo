@@ -19,7 +19,8 @@ Decided by the maintainer on 2026-11-30:
 | v0.3.5 | Phase 0 and Phase 1, tested | done (MyGo DNS, `doc/en-us/dns.md`) |
 | v0.4.0 | Phase 2 (Tailscale, labelled Beta) and Phase 3 as far as built | released 2026-12-03 (the maintainer chose to release here) |
 | v0.4.1 | Phase 2 and 3 work after 0.4.0 (macOS Tailscale cores, system Tailscale view, M2.8) | released 2026-12-03 |
-| v0.4.x | Phase 2 and 3 leftovers below, Phase 4 | next |
+| v0.4.2 | Phase 4 (same computer, spreading connections; `doc/en-us/same-computer.md`) | built, waiting for release |
+| v0.4.x | Phase 2, 3 and 4 leftovers below | |
 | v0.5.0 | Phase 5, tested | |
 
 ## Ground rules
@@ -225,16 +226,27 @@ Tailscale network; the overlap check reporting a real EasyTier network against a
 - Acceptance: private-CA and Tailscale certificates issue and renew from one page; permission
   tests pass; switching or stopping networks leaves no wrong DNS or routes.
 
-## Phase 4: one device across networks, path choice (v0.4.x)
+## Phase 4: one computer across networks, spreading connections (v0.4.2)
 
-- [ ] App device ID and key; explicit, verifiable proof that endpoints on several networks are
-  one MyGo device; user confirm, unlink, correct; never merged by hostname, vendor or IP.
-- [ ] Path scoring (RTT, loss, direct or relay, failures, metering, preference) with
-  hysteresis and manual lock; `<host>.mygo.internal` answers the preferred address for new
-  connections (note: such a name must not collide with a network label in the same zone);
-  failover for new connections with recorded reasons; no bridging across networks or ACLs.
-- [ ] Experimental, off by default: moving existing connections and multipath aggregation
-  (proxy, MPTCP, QUIC multipath); never calling ECMP aggregation.
+Decided by the maintainer (2026-12-03): no pairing and no confirmation; two addresses answering
+"I am computer A" with a valid signature are one computer, and this computer's new connections to
+either are spread over both networks. Built as described in `doc/en-us/same-computer.md` (the
+helper's own adapter and a re-opened connection instead of DNAT, so Windows needs no WinDivert,
+which has no ARM64 build). Verified on Linux in network namespaces (`platform-notes.md`).
+
+Left:
+
+- [ ] Windows live run: the helper's WinTun adapter, `IP_UNICAST_IF`, the firewall rule, and a
+  real peer (needs the helper installed with administrator rights; ask first, and leave the
+  maintainer's production helper alone).
+- [ ] A tailnet as the second network in a live run (a TUN Tailscale network beside an EasyTier
+  one).
+- [ ] Whether EasyTier `no_tun` and Tailscale userspace hand a peer's connection to the answer on
+  `127.0.0.1`; record the result in `easytier-upstream.md` and `tailscale-upstream.md`.
+- [ ] A killed helper on Linux: its next start removes the rules (`balancer.Cleanup`).
+- [ ] macOS spreading: needs a way to route only this computer's own connections (a Mac to test
+  on).
+- Out of v0.4.x: moving existing connections between paths, multipath (MPTCP, QUIC), IPv6.
 
 ## Phase 5: Android, one VPN (v0.5.0)
 
@@ -246,5 +258,5 @@ Tailscale network; the overlap check reporting a real EasyTier network against a
 
 ## Next step
 
-v0.4.1 is released. Left: the run-only leftovers above, the `etm` naming
-decision, then Phase 4.
+v0.4.2 (Phase 4) is built and waits for the maintainer's release. Left: the run-only leftovers
+above (Phase 4's Windows run first), the `etm` naming decision, then Phase 5.

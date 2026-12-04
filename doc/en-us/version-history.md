@@ -5,6 +5,18 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
 
 ## Unreleased
 
+- Same computer ([same-computer.md](same-computer.md)): when another computer running EasyTier
+  MyGo is on two of this computer's networks, it is recognized as one computer, with no pairing.
+  Each daemon has a computer ID and answers on port 25880 of its virtual addresses with a
+  signature for the address asked and a tag only that network's members can make. The
+  privileged helper asks its TUN networks' peers, probes each path every 10 s, and spreads this
+  computer's new connections to either address over the working paths (its own adapter, a
+  user-space TCP/IP stack and a connection re-opened over the chosen network; Linux and Windows;
+  macOS shows only). A stopped network's address keeps working over the other path. New:
+  Settings › Same computer, the peer list's "Same computer as on …", `path-changed` events,
+  `easytier-mygo-ctl computers`; local API `computers`, `PeerInfo.Computer`,
+  `Settings.NoBalance` and `NoBalanceComputers`. Verified on Linux in network namespaces
+  ([platform-notes.md](platform-notes.md)); Windows unit-tested only.
 - Windows: the pipe check also accepts a pipe owned by the Administrators group while the
   process itself runs as a full administrator (elevated, or with UAC off as on CI runners, where
   the default-owner check of 0.4.1 still refused the test pipe). Administrators can already

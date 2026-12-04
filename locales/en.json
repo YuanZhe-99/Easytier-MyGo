@@ -1670,5 +1670,61 @@
     }
   },
   "TSHomebrewAbout": "Installed with Homebrew. Use copies it in for the networks here; Homebrew's own installation is never changed. In the background service this asks for an administrator's approval.",
-  "UpdateHomebrew": "Homebrew's Tailscale is in use, so Tailscale is not updated automatically. After Homebrew updates it, use it again."
+  "UpdateHomebrew": "Homebrew's Tailscale is in use, so Tailscale is not updated automatically. After Homebrew updates it, use it again.",
+  "SettingsComputers": "Same computer",
+  "SettingsComputersAbout": "When another computer running EasyTier MyGo is on two of your networks, it is recognized as one computer, and new connections to either of its addresses are spread over both networks.",
+  "SectionBalancing": "Spreading connections",
+  "BalanceSwitch": "Spread connections over every network",
+  "BalanceSwitchAbout": "Each new connection uses one working network, faster ones more often. A connection stays on the network it started on.",
+  "BalanceNeedsHelper": "Spreading connections needs the privileged helper (Settings › Run mode). Without it, other computers still recognize this one.",
+  "BalanceUnsupported": "Spreading connections is not available on this system.",
+  "BalanceError": "Spreading connections could not start: {error}",
+  "@BalanceError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "ComputersNone": "No computer is on two of your networks yet",
+  "ComputersNoneAbout": "The other computer needs EasyTier MyGo, and both networks must be running here with a network adapter.",
+  "ComputerBalance": "Spread connections to this computer",
+  "ComputerSpreading": "Spreading",
+  "PathWorking": "Working, {rtt}",
+  "@PathWorking": {
+    "placeholders": {
+      "rtt": {
+        "type": "String"
+      }
+    }
+  },
+  "PathDown": "Not responding",
+  "PathRelayed": "Relayed",
+  "PathConnections": "Connections: {count}",
+  "@PathConnections": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "PeerSameComputer": "Same computer as on {networks}",
+  "@PeerSameComputer": {
+    "placeholders": {
+      "networks": {
+        "type": "String"
+      }
+    }
+  },
+  "PeerSameComputerSpread": "Same computer as on {networks} · connections spread",
+  "@PeerSameComputerSpread": {
+    "placeholders": {
+      "networks": {
+        "type": "String"
+      }
+    }
+  },
+  "EventPathUp": "A path to the same computer works again",
+  "EventPathDown": "A path to the same computer stopped responding; new connections avoid it",
+  "EventPathGone": "A path to the same computer is gone"
 }

@@ -42,6 +42,7 @@
 | 路由重叠（WSL Debian 13 aarch64，2026-12-03） | 以 root 身份在独立目录中运行的临时 daemon（未安装任何东西），用虚拟网卡 `192.168.77.1/24` 代表本地网络。两个 EasyTier TUN 网络分别为 `192.168.77.10/24` 和 `192.168.77.130/25`，第三个 TUN 网络的 `no_tun` 节点共享 `192.168.77.0/24`：`easytier-mygo-ctl list` 报告了全部九处重叠（各自与本地网络以及与另外两个网络），不包括 `no_tun` 网络，也没有把网络自己的网卡当作本地网络；停止其中一个网络后，它的重叠随之消失。已拆除，无残留。未运行：开启 `accept_routes` 的 Tailscale TUN 网络、Windows、macOS |
 | 助手 `--purge` 卸载（WSL Debian 13 aarch64，2026-12-03） | 以 root 安装的开发版助手，其中的 Tailscale 网络启动过，随后换上一个编造的身份（节点从未登录，因此不存在 tailnet 设备）。输入来自 `/dev/null` 且不带 `--yes` 时：列出该网络，提示“Run again with --yes”，没有删除任何东西；在终端中回答 `no` 时没有删除任何东西；回答 `yes` 时删除了单元、程序、状态和用户组。从未登录的节点（状态为 `{}`）无需回答。本次运行中修复：`/dev/null` 被当作终端（清除时会询问而不是拒绝），以及会留下空的 `/run/easytier-mygo`。未运行：Windows、macOS、已登录的节点 |
 | 保留的“在本机构建”工具（WSL Debian 13 aarch64，2026-12-03） | 开启“保留构建工具”的临时用户 daemon：在本机构建 1.106.2 用时 110 秒，并保留了 Go 1.27.4 工具链、模块和构建缓存（约 2 GB）；开启“在这台 Mac 上构建新版本”和自动安装后，daemon 立即检查，并用保留的工具在约 11 秒内构建了 1.106.3（`tailscale version` 为 1.106.3，带 Tailscale 的提交号和 `-mygo`）。关闭该选项后工具被删除。daemon 目录之外没有写入任何东西（对比了前后的主目录和 `/tmp`）。Linux 与 macOS 的构建方式相同；尚未在 Mac 上运行 |
+| 同一台电脑（WSL Debian 13 aarch64，2026-12-03） | 两个以助手身份运行的 daemon，在非特权网络命名空间中运行（`unshare -rn`，未安装任何东西），通过虚拟局域网相连，共享两个 EasyTier TUN 网络（[same-computer.md](same-computer.md)）。双方在 14 秒内在两个网络上都识别出对方，并以两条路径列出一次；询问方把对方的两个地址都路由到 `mygobal0`（路由表 5280）。向对方电脑上的服务发起 20 个连接，两个地址各一半，经由两个网络到达（每个地址 7 个和 3 个）；`ping` 有应答；节点列表把该节点标为同一台电脑。对方电脑停止一个网络后，该路径在 12 秒内变为无响应，发往其地址的新连接（10 个中 10 个）经由另一个网络到达；重新启动后 16 秒路径恢复，新连接再次使用两个网络；每次变化都是一个 `path-changed` 事件。对方电脑发起的连接的回复没有被截获。停止后没有遗留规则、路由或网卡。未运行：以 tailnet 作为第二个网络、Windows、崩溃的助手的遗留物 |
 | 证书（WSL Debian 13 aarch64，2026-11-27） | `internal/certmanager` 测试（CA、SAN、续期判断、原子写入、TLS 握手、超时结束进程组的 Hook）与 daemon 测试（任务跟随运行中网络的名称；助手拒绝 Hook 和输出目录）通过；未运行安装到信任库（需要 root） |
 
 ## macOS 与 Windows
@@ -79,6 +80,7 @@ macOS 上未验证：GUI 安装按钮触发的 `osascript` 授权、助手自更
 
 - EasyTier 内核自带的 RPC portal（回环 TCP，端口从 25888 起）对本机所有用户可达，本机用户可以通过 `easytier-cli` 查询或修改运行中的内核。本应用的本地 API 受保护，内核的 portal 不受保护。目标场景是单用户桌面。
 - 特权助手以 root/SYSTEM 运行内核；其 API 仅限 operator 与 `easytier-mygo` 组，并拒绝路径类配置项。
+- 同一台电脑（[same-computer.md](same-computer.md)）：分摊连接为 Linux 和 Windows 实现；Windows（WinTun 网卡、`IP_UNICAST_IF`、防火墙规则）只经过单元测试。macOS 会识别并显示这些电脑，但不分摊连接。没有虚拟网卡的网络在 `127.0.0.1` 上应答；EasyTier `no_tun` 和 Tailscale 用户态是否把节点的连接交给它，尚未验证。
 - Windows 只验证过 `no_tun` 网络；WinTun 未测试。macOS 的 TUN（utun）已通过助手验证。
 - EasyTier mini 同一时间只运行一个网络（其管理端口固定为 15888，可能被其他程序占用），且没有 `--check-config`：文档无法加载的 mini 副本会在启动时失败，并回到之前的 revision。在 Windows 上，mini 曾在 ARM64 上单独运行（x64 版本，经仿真），但尚未通过本应用运行。
 - 标为未测试的内核可能改变 CLI 输出或配置格式；应用会降级为“无法读取状态”而不重启任何东西，也可以重新选回之前的内核。

@@ -5,7 +5,7 @@
 | Process | Binary | Runs as | Role |
 |---|---|---|---|
 | GUI | `easytier-mygo` | the user, never elevated | Window, tray, settings. A client of the daemon; holds no network state of its own. |
-| Daemon | `easytier-mygo-svc` | the user (no-privilege mode) or root/SYSTEM (privileged helper) | Owns network profiles, starts one engine process (`easytier-core` or `tailscaled`) per running network, monitors health, performs bounded recovery, answers the networks' names (MyGo DNS), serves the local API. |
+| Daemon | `easytier-mygo-svc` | the user (no-privilege mode) or root/SYSTEM (privileged helper) | Owns network profiles, starts one engine process (`easytier-core` or `tailscaled`) per running network, monitors health, performs bounded recovery, answers the networks' names (MyGo DNS), recognizes computers seen on several networks and spreads connections to them ([same-computer.md](same-computer.md)), serves the local API. |
 | Core | `easytier-core` + `easytier-cli` | inherited from the daemon | The EasyTier network itself and its management CLI, always a matching pair from one release. |
 | Tailscale | `tailscaled` (+ `tailscale`) | inherited from the daemon | One per Tailscale network, with its own socket, state and port; never Tailscale's own installation ([tailscale-upstream.md](tailscale-upstream.md)). |
 | Control CLI | `easytier-mygo-ctl` | the user | Scriptable client of the local API. |
@@ -39,6 +39,8 @@ paths and lifetime differ.
 | `internal/exitroute` | OS default-route inspection, managed split default routes (`0.0.0.0/1`, `128.0.0.0/1`), underlay `/32` bypass routes, orphan cleanup, and exit-node internet probes. |
 | `internal/routemap` | Ranges the running TUN networks route into this computer that overlap a local network or each other; reported, never changed ([configuration.md](configuration.md)). |
 | `internal/dnsmanager` | MyGo DNS: the names of every running network, tailnets' own names and split DNS, the resolver and forwarder (plain DNS and DNS-over-HTTPS), and routing this computer's DNS to it (systemd-resolved, NRPT, resolver files) ([dns.md](dns.md)). |
+| `internal/samehost` | This computer's ID, the answer on port 25880 that proves which computer owns an address, asking and probing peers ([same-computer.md](same-computer.md)). |
+| `internal/balancer` | The helper's adapter and user-space TCP/IP stack that spread this computer's new connections to a computer over its working paths; its routes and rules ([same-computer.md](same-computer.md)). |
 | `internal/fsutil` | Atomic file writes and JSON documents. |
 | `internal/gui` | The GUI: daemon connection, session, views, tray. |
 | `internal/version` | The single product version. |
@@ -143,7 +145,9 @@ hour waits for the next day.
   with `Running` and `Next`), `NetworkStatus.Overlaps`, and after 0.4.0 `Request.Build` (build a
   Tailscale version here) with `cores.add` for Tailscale (Homebrew's) and the Tailscale core
   sources `mygo-build`, `built-here` and `homebrew`, then `Settings.KeepTailscaleBuild`,
-  `CoreUpdatePolicy.Build` and `Response.BuildTools`;
+  `CoreUpdatePolicy.Build` and `Response.BuildTools`, and in 0.4.2 the `computers` request
+(`Response.Computers`), `PeerInfo.Computer`, `Settings.NoBalance` and `NoBalanceComputers`
+([same-computer.md](same-computer.md));
   an older daemon answers
   a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.

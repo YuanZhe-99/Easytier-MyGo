@@ -44,7 +44,10 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 			}
 		}
 		d.decorateDNS(&detail, p.ID)
+		d.decorateSame(&detail, p.ID)
 		return localapi.Response{OK: true, Detail: &detail}
+	case localapi.RequestComputers:
+		return localapi.Response{OK: true, Computers: d.computers()}
 	case localapi.RequestTraffic:
 		e, _, fail := d.lookup(req.Network)
 		if fail != nil {

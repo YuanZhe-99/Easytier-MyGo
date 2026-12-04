@@ -17,6 +17,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/samehost"
 )
 
 // ServiceName is the Windows service of the helper.
@@ -178,8 +179,9 @@ func stopService() {
 	}
 }
 
-// Uninstall stops and deletes the service and its files, and the
-// `EasyTier MyGo` folders above them once they are empty.
+// Uninstall stops and deletes the service and its files, its Windows
+// Firewall rule, and the `EasyTier MyGo` folders above them once they are
+// empty.
 func Uninstall(purge bool) error {
 	if !Elevated() {
 		return errors.New("removing the helper needs administrator rights")
@@ -192,6 +194,7 @@ func Uninstall(purge bool) error {
 		}
 		m.Disconnect()
 	}
+	_ = samehost.RemoveInbound()
 	if err := removeWithParent(BinDir); err != nil {
 		return err
 	}

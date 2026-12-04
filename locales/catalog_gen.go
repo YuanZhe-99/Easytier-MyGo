@@ -8822,3 +8822,215 @@ func UpdateHomebrew() string { return In(i18n.Locale()).UpdateHomebrew() }
 func (msgs Messages) UpdateHomebrew() string {
 	return Catalog.Format(msgs.locale, "UpdateHomebrew", nil)
 }
+
+// SettingsComputers says "Same computer"
+// in the language the app shows.
+func SettingsComputers() string { return In(i18n.Locale()).SettingsComputers() }
+
+// SettingsComputers says "Same computer"
+// in the language of msgs.
+func (msgs Messages) SettingsComputers() string {
+	return Catalog.Format(msgs.locale, "SettingsComputers", nil)
+}
+
+// SettingsComputersAbout says "When another computer running EasyTier MyGo is on two of your networks, it is recognized as one computer, and new con…"
+// in the language the app shows.
+func SettingsComputersAbout() string { return In(i18n.Locale()).SettingsComputersAbout() }
+
+// SettingsComputersAbout says "When another computer running EasyTier MyGo is on two of your networks, it is recognized as one computer, and new con…"
+// in the language of msgs.
+func (msgs Messages) SettingsComputersAbout() string {
+	return Catalog.Format(msgs.locale, "SettingsComputersAbout", nil)
+}
+
+// SectionBalancing says "Spreading connections"
+// in the language the app shows.
+func SectionBalancing() string { return In(i18n.Locale()).SectionBalancing() }
+
+// SectionBalancing says "Spreading connections"
+// in the language of msgs.
+func (msgs Messages) SectionBalancing() string {
+	return Catalog.Format(msgs.locale, "SectionBalancing", nil)
+}
+
+// BalanceSwitch says "Spread connections over every network"
+// in the language the app shows.
+func BalanceSwitch() string { return In(i18n.Locale()).BalanceSwitch() }
+
+// BalanceSwitch says "Spread connections over every network"
+// in the language of msgs.
+func (msgs Messages) BalanceSwitch() string {
+	return Catalog.Format(msgs.locale, "BalanceSwitch", nil)
+}
+
+// BalanceSwitchAbout says "Each new connection uses one working network, faster ones more often. A connection stays on the network it started on."
+// in the language the app shows.
+func BalanceSwitchAbout() string { return In(i18n.Locale()).BalanceSwitchAbout() }
+
+// BalanceSwitchAbout says "Each new connection uses one working network, faster ones more often. A connection stays on the network it started on."
+// in the language of msgs.
+func (msgs Messages) BalanceSwitchAbout() string {
+	return Catalog.Format(msgs.locale, "BalanceSwitchAbout", nil)
+}
+
+// BalanceNeedsHelper says "Spreading connections needs the privileged helper (Settings › Run mode). Without it, other computers still recogniz…"
+// in the language the app shows.
+func BalanceNeedsHelper() string { return In(i18n.Locale()).BalanceNeedsHelper() }
+
+// BalanceNeedsHelper says "Spreading connections needs the privileged helper (Settings › Run mode). Without it, other computers still recogniz…"
+// in the language of msgs.
+func (msgs Messages) BalanceNeedsHelper() string {
+	return Catalog.Format(msgs.locale, "BalanceNeedsHelper", nil)
+}
+
+// BalanceUnsupported says "Spreading connections is not available on this system."
+// in the language the app shows.
+func BalanceUnsupported() string { return In(i18n.Locale()).BalanceUnsupported() }
+
+// BalanceUnsupported says "Spreading connections is not available on this system."
+// in the language of msgs.
+func (msgs Messages) BalanceUnsupported() string {
+	return Catalog.Format(msgs.locale, "BalanceUnsupported", nil)
+}
+
+// BalanceError says "Spreading connections could not start: {error}"
+// in the language the app shows.
+func BalanceError(error string) string { return In(i18n.Locale()).BalanceError(error) }
+
+// BalanceError says "Spreading connections could not start: {error}"
+// in the language of msgs.
+func (msgs Messages) BalanceError(error string) string {
+	return Catalog.Format(msgs.locale, "BalanceError", map[string]any{"error": error})
+}
+
+// ComputersNone says "No computer is on two of your networks yet"
+// in the language the app shows.
+func ComputersNone() string { return In(i18n.Locale()).ComputersNone() }
+
+// ComputersNone says "No computer is on two of your networks yet"
+// in the language of msgs.
+func (msgs Messages) ComputersNone() string {
+	return Catalog.Format(msgs.locale, "ComputersNone", nil)
+}
+
+// ComputersNoneAbout says "The other computer needs EasyTier MyGo, and both networks must be running here with a network adapter."
+// in the language the app shows.
+func ComputersNoneAbout() string { return In(i18n.Locale()).ComputersNoneAbout() }
+
+// ComputersNoneAbout says "The other computer needs EasyTier MyGo, and both networks must be running here with a network adapter."
+// in the language of msgs.
+func (msgs Messages) ComputersNoneAbout() string {
+	return Catalog.Format(msgs.locale, "ComputersNoneAbout", nil)
+}
+
+// ComputerBalance says "Spread connections to this computer"
+// in the language the app shows.
+func ComputerBalance() string { return In(i18n.Locale()).ComputerBalance() }
+
+// ComputerBalance says "Spread connections to this computer"
+// in the language of msgs.
+func (msgs Messages) ComputerBalance() string {
+	return Catalog.Format(msgs.locale, "ComputerBalance", nil)
+}
+
+// ComputerSpreading says "Spreading"
+// in the language the app shows.
+func ComputerSpreading() string { return In(i18n.Locale()).ComputerSpreading() }
+
+// ComputerSpreading says "Spreading"
+// in the language of msgs.
+func (msgs Messages) ComputerSpreading() string {
+	return Catalog.Format(msgs.locale, "ComputerSpreading", nil)
+}
+
+// PathWorking says "Working, {rtt}"
+// in the language the app shows.
+func PathWorking(rtt string) string { return In(i18n.Locale()).PathWorking(rtt) }
+
+// PathWorking says "Working, {rtt}"
+// in the language of msgs.
+func (msgs Messages) PathWorking(rtt string) string {
+	return Catalog.Format(msgs.locale, "PathWorking", map[string]any{"rtt": rtt})
+}
+
+// PathDown says "Not responding"
+// in the language the app shows.
+func PathDown() string { return In(i18n.Locale()).PathDown() }
+
+// PathDown says "Not responding"
+// in the language of msgs.
+func (msgs Messages) PathDown() string {
+	return Catalog.Format(msgs.locale, "PathDown", nil)
+}
+
+// PathRelayed says "Relayed"
+// in the language the app shows.
+func PathRelayed() string { return In(i18n.Locale()).PathRelayed() }
+
+// PathRelayed says "Relayed"
+// in the language of msgs.
+func (msgs Messages) PathRelayed() string {
+	return Catalog.Format(msgs.locale, "PathRelayed", nil)
+}
+
+// PathConnections says "Connections: {count}"
+// in the language the app shows.
+func PathConnections(count int) string { return In(i18n.Locale()).PathConnections(count) }
+
+// PathConnections says "Connections: {count}"
+// in the language of msgs.
+func (msgs Messages) PathConnections(count int) string {
+	return Catalog.Format(msgs.locale, "PathConnections", map[string]any{"count": count})
+}
+
+// PeerSameComputer says "Same computer as on {networks}"
+// in the language the app shows.
+func PeerSameComputer(networks string) string { return In(i18n.Locale()).PeerSameComputer(networks) }
+
+// PeerSameComputer says "Same computer as on {networks}"
+// in the language of msgs.
+func (msgs Messages) PeerSameComputer(networks string) string {
+	return Catalog.Format(msgs.locale, "PeerSameComputer", map[string]any{"networks": networks})
+}
+
+// PeerSameComputerSpread says "Same computer as on {networks} · connections spread"
+// in the language the app shows.
+func PeerSameComputerSpread(networks string) string {
+	return In(i18n.Locale()).PeerSameComputerSpread(networks)
+}
+
+// PeerSameComputerSpread says "Same computer as on {networks} · connections spread"
+// in the language of msgs.
+func (msgs Messages) PeerSameComputerSpread(networks string) string {
+	return Catalog.Format(msgs.locale, "PeerSameComputerSpread", map[string]any{"networks": networks})
+}
+
+// EventPathUp says "A path to the same computer works again"
+// in the language the app shows.
+func EventPathUp() string { return In(i18n.Locale()).EventPathUp() }
+
+// EventPathUp says "A path to the same computer works again"
+// in the language of msgs.
+func (msgs Messages) EventPathUp() string {
+	return Catalog.Format(msgs.locale, "EventPathUp", nil)
+}
+
+// EventPathDown says "A path to the same computer stopped responding; new connections avoid it"
+// in the language the app shows.
+func EventPathDown() string { return In(i18n.Locale()).EventPathDown() }
+
+// EventPathDown says "A path to the same computer stopped responding; new connections avoid it"
+// in the language of msgs.
+func (msgs Messages) EventPathDown() string {
+	return Catalog.Format(msgs.locale, "EventPathDown", nil)
+}
+
+// EventPathGone says "A path to the same computer is gone"
+// in the language the app shows.
+func EventPathGone() string { return In(i18n.Locale()).EventPathGone() }
+
+// EventPathGone says "A path to the same computer is gone"
+// in the language of msgs.
+func (msgs Messages) EventPathGone() string {
+	return Catalog.Format(msgs.locale, "EventPathGone", nil)
+}

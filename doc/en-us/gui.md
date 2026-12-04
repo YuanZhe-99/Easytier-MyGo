@@ -130,7 +130,7 @@ screenshots (`SCREENSHOT_DIR`).
   sides, 48 from its top and 32 from its bottom, over the window dimmed. Its header says Settings
   with ×; Escape, a click outside or × closes it.
 - On the left a search field and the sections (`settingsGroups`): Preferences › General; This
-  computer › Run mode, EasyTier, Tailscale (Beta), Exit node, Certificates, DNS; EasyTier MyGo › About & updates. While the search holds
+  computer › Run mode, EasyTier, Tailscale (Beta), Exit node, Certificates, DNS, Same computer; EasyTier MyGo › About & updates. While the search holds
   words, the settings whose title or words hold every one of them, ignoring case, replace the
   sections, titles that match first, each with its page (`settingsHits`, `searchSettings`; every
   hit shows on its page, `TestSettingsHitsShow`); choosing one opens its page scrolled to it and
@@ -217,6 +217,14 @@ screenshots (`SCREENSHOT_DIR`).
   the DNS servers (empty: this computer's, listed) and the forwarding rules (Add rule: a domain
   and its servers; Remove); Look up — a name and Look up, showing its addresses and what answered.
   The page reads the daemon's state every 5 seconds.
+- **Same computer** (`computersPage`, [same-computer.md](same-computer.md)): a callout when
+  connections are not spread (needs the privileged helper, not available on this system, could not
+  start with the reason); Spreading connections — the switch for every computer; then each computer
+  seen on two or more networks, titled by its name with Spreading while its connections are spread:
+  each path as a row (its network; address, working with the round trip or not responding, direct
+  or relayed, connections) and the switch for that computer. With none, a row says the other
+  computer needs EasyTier MyGo and both networks running here with a network adapter. The page
+  reads the daemon's list every 5 seconds.
 - **About & updates:** the version with Source code, the license with EasyTier's source code,
   the design credit with EasyTier-iOS; the app's updates — a new version with Install and
   restart, the download's progress, or when it was last checked with Check for updates — and the
@@ -286,6 +294,9 @@ screenshots (`SCREENSHOT_DIR`).
   peers; a copy button beside the address appears while the row is hovered or focused. A toast
   confirms what was copied. Active/selected exit peers and this device when acting as an exit node
   carry badges.
+- **Same computer:** a peer that is a computer recognized on other running networks says so under
+  its address ("Same computer as on <networks>", with "connections spread" while they are;
+  `PeerInfo.Computer`, [same-computer.md](same-computer.md)).
 - **MagicDNS name** (`peerDNSName`): while MyGo DNS answers the network (`NetworkStatus.DNSZone`),
   the node's MyGo name `PeerInfo.DNSName` (`nas.home.mygo.internal`; not offered for a name two
   nodes claim). Otherwise (`magicDNSName`) `<hostname>.<zone>` in lower case, offered only when the

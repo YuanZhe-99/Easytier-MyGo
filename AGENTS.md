@@ -31,6 +31,7 @@ about to change, verify against the code, then fix the docs in the same commit.
 | Health vocabulary, policy, recovery semantics | `doc/en-us/health-monitoring.md` |
 | Raw config documents, form projection, save vs. apply | `doc/en-us/configuration.md` |
 | MyGo DNS: names, forwarding, system DNS routing and cleanup | `doc/en-us/dns.md` |
+| One computer on several networks, spreading connections | `doc/en-us/same-computer.md` |
 | Interface structure, wording, charts, tray, languages | `doc/en-us/gui.md` |
 | EasyTier CLI contract, release assets, verified quirks | `doc/en-us/easytier-upstream.md` |
 | Tailscale LocalAPI contract, licensing, verified behavior | `doc/en-us/tailscale-upstream.md` |
@@ -136,6 +137,11 @@ Do not change these without the user explicitly deciding to:
   the next start after a crash and on uninstall. Names of networks that are not running are never
   answered; a name two nodes claim is never answered; private names are never forwarded. Turning
   EasyTier's `accept_dns` off is a projection of the started copy, never an edit of the document.
+- **Same computer.** Two addresses are one computer only with a valid signature for the address
+  dialed and the network's tag; the computer's private key never leaves its file. Only the
+  privileged helper spreads connections, only this computer's own new outgoing ones, and only
+  over its own adapter, routes and rules, which are removed on stop and at its next start.
+  Nothing is forwarded between networks.
 - **Cores.** Download only when the user asks, or when the user switched on that engine's
   unattended install (off by default, per engine, with its own channel). An unattended install
   verifies like a manual one, confirms every network it restarts and rolls back binary and

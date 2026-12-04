@@ -72,7 +72,9 @@ defaults):
 
 Level changes, recovery schedule/start/finish and exhaustion are events with time, component,
 levels, cause, reason, scrubbed detail and attempt number. They are persisted, so a GUI opened
-later sees what happened while it was closed.
+later sees what happened while it was closed. A path to a computer seen on several networks
+going down, up or away is an event too (kind `computer`, `path-changed`,
+[same-computer.md](same-computer.md)); it never triggers recovery.
 
 ## Presentation
 

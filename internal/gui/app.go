@@ -82,6 +82,8 @@ type App struct {
 	// signDlg a Tailscale network's sign-in dialog (nil while closed).
 	tsView   tsState
 	exitView exitState
+	// compView is Settings › Same computer.
+	compView computersState
 	signDlg  *signIn
 	// updView is what the daemon's unattended core updates last did.
 	updView updatesState

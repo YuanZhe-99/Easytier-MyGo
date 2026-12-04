@@ -928,6 +928,14 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 						if len(p.Subnets) > 0 {
 							ui.Text(c, L.PeerSubnets(strings.Join(p.Subnets, ", "))).FontSize(sizeSmall).TextColor(t.TextMuted).Selectable()
 						}
+						if pc := p.Computer; pc != nil && len(pc.Others) > 0 {
+							others := strings.Join(pc.Others, ", ")
+							text := L.PeerSameComputer(others)
+							if pc.Balanced {
+								text = L.PeerSameComputerSpread(others)
+							}
+							ui.Text(c, text).FontSize(sizeSmall).TextColor(t.TextMuted)
+						}
 					})
 					if p.Local {
 						if ex != nil && ex.ActingAsExit {

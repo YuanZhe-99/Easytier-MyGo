@@ -120,6 +120,8 @@ const (
 	KindInstance
 	// KindProbe is a user-configured reachability target.
 	KindProbe
+	// KindComputer is another MyGo computer seen on several networks.
+	KindComputer
 )
 
 func (k Kind) String() string {
@@ -132,6 +134,8 @@ func (k Kind) String() string {
 		return "instance"
 	case KindProbe:
 		return "probe"
+	case KindComputer:
+		return "computer"
 	default:
 		return "unknown"
 	}
@@ -315,6 +319,9 @@ const (
 	EventConfigStarted
 	EventConfigFailed
 	EventConfigRollback
+	// EventPathChanged reports a path to a computer seen on several
+	// networks going up, down or away (Component.Kind is KindComputer).
+	EventPathChanged
 )
 
 func (k EventKind) String() string {
@@ -337,6 +344,8 @@ func (k EventKind) String() string {
 		return "config-failed"
 	case EventConfigRollback:
 		return "config-rollback"
+	case EventPathChanged:
+		return "path-changed"
 	default:
 		return "unknown"
 	}

@@ -5,7 +5,7 @@
 | 进程 | 二进制 | 运行身份 | 职责 |
 |---|---|---|---|
 | GUI | `easytier-mygo` | 当前用户，永不提权 | 窗口、托盘、设置。是 daemon 的客户端，自身不持有网络状态。 |
-| Daemon | `easytier-mygo-svc` | 当前用户（免授权方式）或 root/SYSTEM（特权助手） | 管理网络配置，为每个运行中的网络启动一个引擎进程（`easytier-core` 或 `tailscaled`），监测健康，执行有限恢复，解析各网络的名称（MyGo DNS），提供本地 API。 |
+| Daemon | `easytier-mygo-svc` | 当前用户（免授权方式）或 root/SYSTEM（特权助手） | 管理网络配置，为每个运行中的网络启动一个引擎进程（`easytier-core` 或 `tailscaled`），监测健康，执行有限恢复，解析各网络的名称（MyGo DNS），识别在多个网络上出现的同一台电脑并把连接分摊过去（[same-computer.md](same-computer.md)），提供本地 API。 |
 | 内核 | `easytier-core` + `easytier-cli` | 继承 daemon | EasyTier 网络本身及其管理 CLI，始终是同一 release 的配套组合。 |
 | Tailscale | `tailscaled`（+ `tailscale`） | 继承 daemon | 每个 Tailscale 网络一个，有自己的 socket、状态与端口；从不使用 Tailscale 自己的安装（[tailscale-upstream.md](tailscale-upstream.md)）。 |
 | 控制 CLI | `easytier-mygo-ctl` | 当前用户 | 可脚本化的本地 API 客户端。 |
@@ -36,6 +36,8 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/exitroute` | 操作系统默认路由巡检、托管双半段默认路由（`0.0.0.0/1`、`128.0.0.0/1`）、底层 `/32` 绕行路由、残留路由清理与出口节点外网探测。 |
 | `internal/routemap` | 运行中的 TUN 网络路由进本机、且与本地网络或彼此重叠的网段；只报告，从不更改（[configuration.md](configuration.md)）。 |
 | `internal/dnsmanager` | MyGo DNS：所有运行中网络的名称、tailnet 自己的名称与分流 DNS、解析器与转发器（普通 DNS 与 DNS-over-HTTPS），以及把本机 DNS 路由给它（systemd-resolved、NRPT、resolver 文件）（[dns.md](dns.md)）。 |
+| `internal/samehost` | 本机的电脑 ID、证明某个地址属于哪台电脑的 25880 端口应答、向节点询问与探测（[same-computer.md](same-computer.md)）。 |
+| `internal/balancer` | 特权助手的网卡和用户态 TCP/IP 协议栈，把本机发往某台电脑的新连接分摊到它可用的路径上；以及它的路由与规则（[same-computer.md](same-computer.md)）。 |
 | `internal/fsutil` | 原子文件写入与 JSON 文档。 |
 | `internal/gui` | GUI：连接 daemon、会话、视图、托盘。 |
 | `internal/version` | 唯一的产品版本。 |
@@ -65,7 +67,7 @@ Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不
 ## 本地 API
 
 - 传输：Unix 域 socket（Windows 命名管道在计划中）；按行 JSON，带 `version` 字段。每个连接一个请求，会话（`session.attach`）除外：它保持连接并接收推送（网络状态、新的流量点、新事件），最多每 500 ms 一次。错误带代码（`not-found`、`conflict`、`invalid-config`、`needs-helper` 等）。
-- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine` 与 `CorePin`、`PeerInfo.Offline` 与 `OS`、`Request.Engine`（Tailscale 网络与内核）与 `Request.Identity`，`network.core` 和 `network.identity` 请求，以及 `tailscale.login`（`Request.Login`、`Response.Login`）、`tailscale.logout` 与 `NetworkStatus.Tailscale`，`PeerInfo.NodeName`、`NetworkDetail.Tailnet` 以及 DNS 设置 `tailnet_upstream`，`exit.list` 与 `exit.set` 请求（`Request.Exit`、`Response.Exit`），`PeerInfo.NodeID` 与 `ExitOption` 以及 `TailnetDNS.ExitDNS`，更新策略 `Settings.EasyTierUpdates` 与 `TailscaleUpdates`（含 `Daily` 和 `Hour`）以及 `cores.updates` 请求（`Response.Updates`，含 `Running` 和 `Next`），`NetworkStatus.Overlaps`，0.4.0 之后新增了 `Request.Build`（在本机构建 Tailscale 版本）、用于 Tailscale 的 `cores.add`（Homebrew 的）以及 Tailscale 内核来源 `mygo-build`、`built-here` 与 `homebrew`，之后又新增 `Settings.KeepTailscaleBuild`、`CoreUpdatePolicy.Build` 与 `Response.BuildTools`；旧 daemon 会以 “unknown request” 回应新请求）。
+- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine` 与 `CorePin`、`PeerInfo.Offline` 与 `OS`、`Request.Engine`（Tailscale 网络与内核）与 `Request.Identity`，`network.core` 和 `network.identity` 请求，以及 `tailscale.login`（`Request.Login`、`Response.Login`）、`tailscale.logout` 与 `NetworkStatus.Tailscale`，`PeerInfo.NodeName`、`NetworkDetail.Tailnet` 以及 DNS 设置 `tailnet_upstream`，`exit.list` 与 `exit.set` 请求（`Request.Exit`、`Response.Exit`），`PeerInfo.NodeID` 与 `ExitOption` 以及 `TailnetDNS.ExitDNS`，更新策略 `Settings.EasyTierUpdates` 与 `TailscaleUpdates`（含 `Daily` 和 `Hour`）以及 `cores.updates` 请求（`Response.Updates`，含 `Running` 和 `Next`），`NetworkStatus.Overlaps`，0.4.0 之后新增了 `Request.Build`（在本机构建 Tailscale 版本）、用于 Tailscale 的 `cores.add`（Homebrew 的）以及 Tailscale 内核来源 `mygo-build`、`built-here` 与 `homebrew`，之后又新增 `Settings.KeepTailscaleBuild`、`CoreUpdatePolicy.Build` 与 `Response.BuildTools`，0.4.2 新增 `computers` 请求（`Response.Computers`）、`PeerInfo.Computer`、`Settings.NoBalance` 与 `NoBalanceComputers`（[same-computer.md](same-computer.md)）；旧 daemon 会以 “unknown request” 回应新请求）。
 - 授权来自操作系统提供的对端凭据，绝不来自请求内容。只读与写入两级保护的是本应用的控制入口。
 - 内核自己的 `--rpc-portal`（回环 TCP）是另一个入口，本机用户都能访问；本应用不声称将其关闭。
 

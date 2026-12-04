@@ -53,7 +53,7 @@ func (k *Kind) UnmarshalJSON(b []byte) error {
 	if err != nil {
 		return err
 	}
-	for _, v := range []Kind{KindService, KindCore, KindInstance, KindProbe} {
+	for _, v := range []Kind{KindService, KindCore, KindInstance, KindProbe, KindComputer} {
 		if strings.EqualFold(s, v.String()) {
 			*k = v
 			return nil
@@ -111,7 +111,7 @@ func (k *EventKind) UnmarshalJSON(b []byte) error {
 	if err != nil {
 		return err
 	}
-	for _, v := range []EventKind{EventLevelChanged, EventRecoveryScheduled, EventRecoveryStarted, EventRecoveryFinished, EventRecoveryExhausted, EventConfigApplied, EventConfigStarted, EventConfigFailed, EventConfigRollback} {
+	for _, v := range []EventKind{EventLevelChanged, EventRecoveryScheduled, EventRecoveryStarted, EventRecoveryFinished, EventRecoveryExhausted, EventConfigApplied, EventConfigStarted, EventConfigFailed, EventConfigRollback, EventPathChanged} {
 		if strings.EqualFold(s, v.String()) {
 			*k = v
 			return nil

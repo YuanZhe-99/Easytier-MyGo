@@ -99,6 +99,11 @@ const (
 	RequestDNSQuery  RequestType = "dns.query"  // DNS.Name, DNS.Type: answered as the resolver would
 	RequestDNSBind   RequestType = "dns.bind"   // DNS.Name (a legacy name) stays with Network
 	RequestDNSLabel  RequestType = "dns.label"  // Network's names move to <DNS.Label>.mygo.internal ("": follow its name)
+
+	// RequestComputers lists the MyGo computers seen on several running
+	// networks, their paths and whether connections to them are balanced
+	// (Response.Computers).
+	RequestComputers RequestType = "computers"
 )
 
 // ErrorCode classifies a failed request for clients that react to it.
@@ -211,6 +216,8 @@ type Response struct {
 	Login *LoginResult `json:"login,omitempty"`
 	// Exit answers exit.list and exit.set.
 	Exit *ExitPage `json:"exit,omitempty"`
+	// Computers answers computers.
+	Computers *Computers `json:"computers,omitempty"`
 }
 
 // TailscaleAccount is the account and node of a Tailscale network.
@@ -320,6 +327,11 @@ type Settings struct {
 	// source and the build cache for the next build (macOS and Linux);
 	// switching it off deletes them.
 	KeepTailscaleBuild bool `json:"keep_tailscale_build,omitempty"`
+	// NoBalance stops spreading connections to a computer seen on several
+	// networks over all of them (on by default); NoBalanceComputers
+	// leaves out single computers (their IDs).
+	NoBalance          bool     `json:"no_balance,omitempty"`
+	NoBalanceComputers []string `json:"no_balance_computers,omitempty"`
 }
 
 // CoreUpdatePolicy is one engine's update channel and whether this
@@ -630,10 +642,13 @@ type PeerInfo struct {
 	NodeID     string `json:"node_id,omitempty"`
 	ExitOption bool   `json:"exit_option,omitempty"`
 	// OS is the peer's operating system as Tailscale reports it.
-	OS      string     `json:"os,omitempty"`
-	RxBytes uint64     `json:"rx_bytes"`
-	TxBytes uint64     `json:"tx_bytes"`
-	Conns   []ConnInfo `json:"conns,omitempty"`
+	// Computer is the MyGo computer this peer proved to be, while it is
+	// also seen on another running network (nil otherwise).
+	Computer *PeerComputer `json:"computer,omitempty"`
+	OS       string        `json:"os,omitempty"`
+	RxBytes  uint64        `json:"rx_bytes"`
+	TxBytes  uint64        `json:"tx_bytes"`
+	Conns    []ConnInfo    `json:"conns,omitempty"`
 }
 
 // ConnInfo is one tunnel connection to a peer.
@@ -822,4 +837,60 @@ func readResponse(r *bufio.Reader) (*Response, error) {
 // Fail builds an error response.
 func Fail(code ErrorCode, format string, args ...any) Response {
 	return Response{OK: false, Code: code, Error: fmt.Sprintf(format, args...)}
+}
+
+// PeerComputer is the computer a peer is, seen from one of its networks.
+type PeerComputer struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	// Others names the other running networks it is on.
+	Others []string `json:"others,omitempty"`
+	// Balanced reports that new connections to it are spread over its
+	// networks now.
+	Balanced bool `json:"balanced,omitempty"`
+}
+
+// Balance states of Computers.Balance.
+const (
+	BalanceOn          = "on"           // the helper balances (when a computer has two working paths)
+	BalanceOff         = "off"          // switched off in the settings
+	BalanceNeedsHelper = "needs-helper" // this daemon runs without privileges: it only answers
+	BalanceUnsupported = "unsupported"  // not available on this system
+	BalanceError       = "error"        // the adapter could not be created (Error says why)
+)
+
+// Computers answers RequestComputers.
+type Computers struct {
+	// Self is this computer's ID.
+	Self string `json:"self"`
+	// Balance is one of the Balance* states; Error says why for "error".
+	Balance string `json:"balance"`
+	Error   string `json:"error,omitempty"`
+	// Open is how many balanced connections are open now.
+	Open int64          `json:"open,omitempty"`
+	List []ComputerInfo `json:"list,omitempty"`
+}
+
+// ComputerInfo is one MyGo computer seen on several running networks.
+type ComputerInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	// Balanced: new connections to it are spread over its paths now;
+	// Excluded: the user left it out of balancing.
+	Balanced bool           `json:"balanced,omitempty"`
+	Excluded bool           `json:"excluded,omitempty"`
+	Paths    []ComputerPath `json:"paths"`
+}
+
+// ComputerPath is one network a computer is reached on.
+type ComputerPath struct {
+	Network     string  `json:"network"`
+	NetworkName string  `json:"network_name"`
+	Addr        string  `json:"addr"`
+	Up          bool    `json:"up"`
+	RTTMS       float64 `json:"rtt_ms,omitempty"`
+	Relayed     bool    `json:"relayed,omitempty"`
+	// Connections counts balanced connections opened over it since the
+	// helper started.
+	Connections uint64 `json:"connections,omitempty"`
 }

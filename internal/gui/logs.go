@@ -133,6 +133,14 @@ func eventSentence(e health.Event, k tokens) (string, ui.Color) {
 		return L.EventConfigApplied(), k.good
 	case health.EventConfigRollback:
 		return L.EventConfigRollback(), k.bad
+	case health.EventPathChanged:
+		switch e.Reason {
+		case "up":
+			return L.EventPathUp(), k.good
+		case "down":
+			return L.EventPathDown(), k.warn
+		}
+		return L.EventPathGone(), k.muted
 	}
 	return e.Kind.String(), k.muted
 }

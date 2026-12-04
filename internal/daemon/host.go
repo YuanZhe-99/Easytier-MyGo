@@ -156,6 +156,9 @@ type Daemon struct {
 	upd coreUpdater
 	// routes caches what the route overlap check reads (PLAN.md M3.3).
 	routes routeState
+	// same recognizes computers seen on several networks and balances
+	// connections to them (same.go).
+	same sameState
 }
 
 type workerEntry struct {
@@ -237,6 +240,8 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	d.wg.Add(1)
 	go func() { defer d.wg.Done(); d.runCoreUpdates(ctx) }()
+	d.wg.Add(1)
+	go func() { defer d.wg.Done(); d.runSame(ctx) }()
 
 	if opts.Lifeline != nil {
 		go func() {
