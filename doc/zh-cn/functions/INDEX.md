@@ -34,7 +34,7 @@
 | `internal/androidvpn` | Android 的 VPN 服务、通知与磁贴（原生模块） | `VPN`, `Config`, `Event`, `Underlying`, `AlwaysOn` |
 | `internal/vpnmux` | Android VPN 分发器与 MyGo DNS 地址 | `Mux`, `Mux.Attach`, `Mux.SetRanges`, `Mux.Config`, `Mux.SetVPN`, `Mux.dispatch`, `Mux.answer`, `DNS`, `DNSAddr` |
 | `internal/etffi` | Android 上的 EasyTier C 库 | `Open`, `Lib.Run`, `Lib.SetTunFD`, `Lib.Collect`, `Lib.Retain` |
-| `internal/tsengine` | Android 上进程内的 Tailscale 引擎 | `Host`, `Host.Start`, `Host.Stop`, `pairTun` |
+| `internal/tsengine` | Android 上进程内的 Tailscale 引擎 | `Host`, `Host.Start`（经 `feature/androidbin` 不用 netlink 列出网卡）, `Host.Stop`, `pairTun` |
 | `internal/fsutil` | 原子写入 | `WriteFileAtomic`, `WriteJSON` |
 | `internal/sdnotify` | systemd 通知、socket 激活 | `FromEnv`, `Listeners` |
 | `internal/version` | 产品版本 | `Version` |

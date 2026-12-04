@@ -14,6 +14,11 @@ import (
 	"time"
 
 	"github.com/tailscale/wireguard-go/tun"
+	// Interfaces when Android denies the app netlink (net.Interfaces
+	// fails with "netlinkrib: permission denied" on most phones): the
+	// addresses the kernel picks for outbound sockets. Inert where
+	// net.Interfaces works; its DNS part is off in cgo builds.
+	_ "tailscale.com/feature/androidbin"
 	"tailscale.com/ipn/store"
 	"tailscale.com/tsnet"
 
@@ -30,6 +35,10 @@ type Host struct {
 	mu    sync.Mutex
 	nodes map[string]node
 }
+
+// startServer starts a node's server (tests replace it to make a start
+// fail).
+var startServer = (*tsnet.Server).Start
 
 // node is one running network's server and its log file.
 type node struct {
@@ -88,26 +97,33 @@ func (h *Host) Start(id, stateFile, dataDir string, s tsdoc.Settings) (func(cont
 	if name == "" && h.Hostname != nil {
 		name = h.Hostname()
 	}
+	dev := newPairTun(fds[1]) // owns fds[1] from here on
 	srv := &tsnet.Server{
 		Dir:        dataDir,
 		Store:      st,
 		Hostname:   name,
 		ControlURL: s.ControlURL,
 		Port:       s.Port,
-		Tun:        newPairTun(fds[1]),
+		Tun:        dev,
 		Logf:       logf,
 		UserLogf:   logf,
 	}
-	if err := srv.Start(); err != nil {
+	// A failed start closes the server and the device through their own
+	// Close: closing fds[1] by number left the device's file to close that
+	// number again later, by then another file's (Android aborts the app
+	// for that).
+	fail := func(err error) (func(context.Context) (net.Conn, error), int, error) {
+		srv.Close()
+		dev.Close()
 		syscall.Close(fds[0])
-		syscall.Close(fds[1])
 		return nil, -1, err
+	}
+	if err := startServer(srv); err != nil {
+		return fail(err)
 	}
 	lc, err := srv.LocalClient()
 	if err != nil {
-		srv.Close()
-		syscall.Close(fds[0])
-		return nil, -1, err
+		return fail(err)
 	}
 	h.nodes[id] = node{srv: srv, log: f}
 	ok = true

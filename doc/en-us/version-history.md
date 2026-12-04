@@ -15,6 +15,9 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   the sign-in, and Settings › DNS, Exit node, Appearance, Navigation, Language and About open
   full screen or as a sheet; sheets no longer freeze the window; signing a Tailscale network in
   reaches the node inside the app.
+- Android: a Tailscale network starts on phones that deny apps netlink (it failed with
+  "netlinkrib: permission denied" and never offered its sign-in), and a failed start no longer
+  closes its packet socket twice.
 - Settings: the Same computer page is labelled Beta, like Tailscale.
 - Settings forms: below 600 px wide, a row's control moves under its label when the two do not
   fit side by side.

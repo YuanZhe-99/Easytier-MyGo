@@ -32,6 +32,9 @@ VPN。同一时间最多运行**一个 EasyTier 网络和一个 Tailscale 网络
   `tailscaled.state` 中。它的 LocalAPI 在进程内访问：daemon 使用引擎自己的客户端（没有 socket），所以轻量客户端、
   浏览器登录、退出登录、MyGo DNS、身份备份和出口节点照常工作。引擎的设备是 socketpair 的一端（[tailscale-upstream.md](tailscale-upstream.md)）。日志从不
   上传。节点名称默认为手机的名称（设置 › 关于手机）。
+  大多数手机不允许应用使用 netlink，因此 Go 的 `net.Interfaces` 会失败（`route ip+net: netlinkrib:
+  permission denied`）；引擎链接了 Tailscale 的 `feature/androidbin`，此时它报告一个网卡，带有内核为
+  外发套接字选择的地址。启动失败时，通过节点服务器和设备自己的 `Close` 关闭它们，从不按编号关闭描述符。
 
 ## VPN
 
@@ -93,6 +96,10 @@ go tool mygo build -platform android/arm64 .   # build/android/*.apk and *.aab
   `internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/`（不提交）。模块的 Gradle 脚本只打包正在
   构建的 ABI。
 - Go 部分需要 `go 1.27.4`（tsnet 的要求）。
+- `internal/tsengine` 的测试在设备或模拟器上运行：用
+  `GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC=<NDK clang> go test -c ./internal/tsengine` 构建，推送
+  该程序，并在 `TMPDIR` 指向可写目录的情况下运行。`TestStartWithoutNetlink` 会禁止进程使用 netlink
+  （seccomp 过滤器），因此要单独运行（`-test.run`）；设置 `MYGO_LIVE_TS=1` 时它还会向 Tailscale 请求登录链接。
 - 发布签名：`mygo.json` › `android.keystore` 和 `keyAlias`，密码放在
   `MYGO_ANDROID_KEYSTORE_PASSWORD` 和 `MYGO_ANDROID_KEY_PASSWORD`。密钥库与维护者的其他签名材料放在
   一起，从不放进本仓库，也从不重新生成：用其他密钥签名的 APK 无法更新已安装的应用。CI 从 GitHub 机密

@@ -131,4 +131,8 @@ MyGo DNS 配合已登录的用户态网络（WSL，用户 daemon，2026-12-02）
 - `TS_NO_LOGS_NO_SUPPORT=true` 使引擎不上传日志。
 - 登录时会向控制服务器发出一个长时间等待的请求。在模拟器上，这个请求空闲约 15 分钟后被静默断开；之后给出的批准再也没有送达，只能换新链接。应用在一个链接等待过久时会申请新链接。
 - 只含引擎的程序为 19.5 MB（已去除符号）。
+- tsnet 的网络监视器用 Go 的 `net.Interfaces` 列出网卡，而大多数手机不允许应用这样做
+  （`tsnet: route ip+net: netlinkrib: permission denied`，见于维护者的手机；模拟器允许）。程序不链接
+  `tailscale.com/feature/androidbin` 时，节点永远无法启动。链接之后，一个被 seccomp 过滤器禁止使用
+  netlink 的测试程序启动了新节点，并在 1.3 秒内得到登录链接（模拟器，2026-12-04）。
 - 在应用中，引擎是 `internal/tsengine`（[android.md](android.md)）。导入 `tailscale.com` 会把模块的 Go 版本提高到 1.27.4；桌面版本不链接它。

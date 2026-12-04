@@ -38,6 +38,10 @@ revisions, confirmation, rollback and recovery are unchanged.
   sign-out, MyGo DNS, identity backups and exit nodes work as today. The engine's
   device is one end of a socketpair ([tailscale-upstream.md](tailscale-upstream.md)). Logs are
   never uploaded. The node's name defaults to the phone's name (Settings › About phone).
+  Most phones deny apps netlink, so Go's `net.Interfaces` fails (`route ip+net: netlinkrib:
+  permission denied`); the engine links Tailscale's `feature/androidbin`, which then reports one
+  interface carrying the addresses the kernel picks for outbound sockets. A failed start closes
+  the node's server and device through their own `Close`, never a descriptor by number.
 
 ## VPN
 
@@ -112,6 +116,11 @@ go tool mygo build -platform android/arm64 .   # build/android/*.apk and *.aab
   in `internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/` (not committed). The module's
   Gradle script packs only the ABIs being built.
 - The Go side needs `go 1.27.4` (tsnet's requirement).
+- `internal/tsengine`'s tests run on a device or emulator: build them with
+  `GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC=<NDK clang> go test -c ./internal/tsengine`, push the
+  binary, and run it with `TMPDIR` set to a writable folder. `TestStartWithoutNetlink` denies the
+  process netlink (a seccomp filter), so run it on its own (`-test.run`); with `MYGO_LIVE_TS=1` it
+  also asks Tailscale for a sign-in link.
 - Release signing: `mygo.json` › `android.keystore` and `keyAlias`, the passwords in
   `MYGO_ANDROID_KEYSTORE_PASSWORD` and `MYGO_ANDROID_KEY_PASSWORD`. The keystore lives with the
   maintainer's other signing material, never in this repository, and is never regenerated: an

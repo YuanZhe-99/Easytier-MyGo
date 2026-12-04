@@ -36,7 +36,7 @@ effects and notes where non-trivial).
 | `internal/androidvpn` | Android's VPN service, notification and tile (native module) | `VPN`, `Config`, `Event`, `Underlying`, `AlwaysOn` |
 | `internal/vpnmux` | Android VPN dispatcher and MyGo DNS's address | `Mux`, `Mux.Attach`, `Mux.SetRanges`, `Mux.Config`, `Mux.SetVPN`, `Mux.dispatch`, `Mux.answer`, `DNS`, `DNSAddr` |
 | `internal/etffi` | EasyTier's C library on Android | `Open`, `Lib.Run`, `Lib.SetTunFD`, `Lib.Collect`, `Lib.Retain` |
-| `internal/tsengine` | Tailscale's engine in the process on Android | `Host`, `Host.Start`, `Host.Stop`, `pairTun` |
+| `internal/tsengine` | Tailscale's engine in the process on Android | `Host`, `Host.Start` (interfaces without netlink via `feature/androidbin`), `Host.Stop`, `pairTun` |
 | `internal/fsutil` | Atomic writes | `WriteFileAtomic`, `WriteJSON` |
 | `internal/sdnotify` | systemd notifications, socket activation | `FromEnv`, `Listeners` |
 | `internal/version` | Product version | `Version` |

@@ -155,6 +155,12 @@ through its switch, Quick Settings and Android's settings:
   Add network's rows, Sign in and most Settings rows did nothing; sheets kept their open state
   in a bool of the frame, so they never showed and the window redrew without end (the freezes);
   Sign in asked for a tailscaled socket, which a node inside the app does not have.
+- **On the maintainer's phone** (release APK, 2026-12-04): a new Tailscale network never offered
+  its sign-in; it failed with `route ip+net: netlinkrib: permission denied` (the phone denies apps
+  netlink, the emulator does not), and the app then closed. Fixed: the engine lists interfaces
+  without netlink, and a failed start no longer closes the node's packet socket twice (the second
+  close hit whichever file had that number by then; the likely cause of the close). Verified with
+  the engine's tests on the emulator, netlink denied by a seccomp filter; not yet on the phone.
 - **Not run yet:** revoke by another VPN; trusted Wi-Fi and Wi-Fi only (the emulator reports no
   Wi-Fi name and has no mobile data; the rules are unit-tested); Doze and battery over 24 h;
   finishing a browser sign-in (the login page opened; signing in needs the maintainer's account).

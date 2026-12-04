@@ -255,5 +255,10 @@ tailnet as a test node:
   dropped silently after about 15 idle minutes; an approval given later never arrived and a new
   link was needed. The app asks for a new link when one has waited too long.
 - The program with the engine and nothing else is 19.5 MB (stripped).
+- tsnet's network monitor lists interfaces with Go's `net.Interfaces`, which most phones deny an
+  app (`tsnet: route ip+net: netlinkrib: permission denied`, seen on the maintainer's phone; the
+  emulator allows it). Unless the program links `tailscale.com/feature/androidbin`, the node
+  never starts. With it, a test binary denied netlink by a seccomp filter started a new node and
+  got a sign-in link in 1.3 s (emulator, 2026-12-04).
 - In the app the engine is `internal/tsengine` ([android.md](android.md)). Importing
   `tailscale.com` raises the module's Go version to 1.27.4; desktop builds do not link it.
