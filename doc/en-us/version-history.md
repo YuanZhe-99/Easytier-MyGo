@@ -3,7 +3,7 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
-## Unreleased
+## 0.4.2 (2026-12-03)
 
 - Same computer ([same-computer.md](same-computer.md)): when another computer running EasyTier
   MyGo is on two of this computer's networks, it is recognized as one computer, with no pairing.
@@ -34,6 +34,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   This switch now decides: automatic updates no longer build here just because the newest
   installed version was built here. Local API: `Settings.KeepTailscaleBuild`,
   `CoreUpdatePolicy.Build`, `Response.BuildTools`; CLI: `ts-keep-tools`, `ts-auto-build`.
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-03, unchanged).
 
 ## 0.4.1 (2026-12-03)
 

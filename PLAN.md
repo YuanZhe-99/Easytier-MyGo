@@ -19,7 +19,7 @@ Decided by the maintainer on 2026-11-30:
 | v0.3.5 | Phase 0 and Phase 1, tested | done (MyGo DNS, `doc/en-us/dns.md`) |
 | v0.4.0 | Phase 2 (Tailscale, labelled Beta) and Phase 3 as far as built | released 2026-12-03 (the maintainer chose to release here) |
 | v0.4.1 | Phase 2 and 3 work after 0.4.0 (macOS Tailscale cores, system Tailscale view, M2.8) | released 2026-12-03 |
-| v0.4.2 | Phase 4 (same computer, spreading connections; `doc/en-us/same-computer.md`) | built, waiting for release |
+| v0.4.2 | Phase 4 (same computer, spreading connections; `doc/en-us/same-computer.md`) | released 2026-12-03 |
 | v0.4.x | Phase 2, 3 and 4 leftovers below | |
 | v0.5.0 | Phase 5, tested | |
 
@@ -258,5 +258,5 @@ Left:
 
 ## Next step
 
-v0.4.2 (Phase 4) is built and waits for the maintainer's release. Left: the run-only leftovers
+v0.4.2 (Phase 4) is released. Left: the run-only leftovers
 above (Phase 4's Windows run first), the `etm` naming decision, then Phase 5.
