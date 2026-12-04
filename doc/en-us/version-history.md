@@ -3,6 +3,10 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## Unreleased
+
+- Settings: the Same computer page is labelled Beta, like Tailscale.
+
 ## 0.4.2 (2026-12-03)
 
 - Same computer ([same-computer.md](same-computer.md)): when another computer running EasyTier

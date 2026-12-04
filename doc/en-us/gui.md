@@ -130,7 +130,7 @@ screenshots (`SCREENSHOT_DIR`).
   sides, 48 from its top and 32 from its bottom, over the window dimmed. Its header says Settings
   with ×; Escape, a click outside or × closes it.
 - On the left a search field and the sections (`settingsGroups`): Preferences › General; This
-  computer › Run mode, EasyTier, Tailscale (Beta), Exit node, Certificates, DNS, Same computer; EasyTier MyGo › About & updates. While the search holds
+  computer › Run mode, EasyTier, Tailscale (Beta), Exit node, Certificates, DNS, Same computer (Beta); EasyTier MyGo › About & updates. While the search holds
   words, the settings whose title or words hold every one of them, ignoring case, replace the
   sections, titles that match first, each with its page (`settingsHits`, `searchSettings`; every
   hit shows on its page, `TestSettingsHitsShow`); choosing one opens its page scrolled to it and
@@ -217,7 +217,7 @@ screenshots (`SCREENSHOT_DIR`).
   the DNS servers (empty: this computer's, listed) and the forwarding rules (Add rule: a domain
   and its servers; Remove); Look up — a name and Look up, showing its addresses and what answered.
   The page reads the daemon's state every 5 seconds.
-- **Same computer** (`computersPage`, [same-computer.md](same-computer.md)): a callout when
+- **Same computer (Beta)** (`computersPage`, [same-computer.md](same-computer.md)): a callout when
   connections are not spread (needs the privileged helper, not available on this system, could not
   start with the reason); Spreading connections — the switch for every computer; then each computer
   seen on two or more networks, titled by its name with Spreading while its connections are spread:

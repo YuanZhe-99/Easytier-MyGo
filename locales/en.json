@@ -1671,7 +1671,7 @@
   },
   "TSHomebrewAbout": "Installed with Homebrew. Use copies it in for the networks here; Homebrew's own installation is never changed. In the background service this asks for an administrator's approval.",
   "UpdateHomebrew": "Homebrew's Tailscale is in use, so Tailscale is not updated automatically. After Homebrew updates it, use it again.",
-  "SettingsComputers": "Same computer",
+  "SettingsComputers": "Same computer (Beta)",
   "SettingsComputersAbout": "When another computer running EasyTier MyGo is on two of your networks, it is recognized as one computer, and new connections to either of its addresses are spread over both networks.",
   "SectionBalancing": "Spreading connections",
   "BalanceSwitch": "Spread connections over every network",

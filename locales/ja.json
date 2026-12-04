@@ -909,7 +909,7 @@
   "TSHomebrewTitle": "Homebrew の Tailscale {version}",
   "TSHomebrewAbout": "Homebrew でインストールされています。「使用」でここのネットワーク用にコピーします。Homebrew 側のインストールは変更しません。バックグラウンドサービスでは管理者の承認が必要です。",
   "UpdateHomebrew": "Homebrew の Tailscale を使用中のため、Tailscale は自動更新されません。Homebrew で更新したら、もう一度「使用」してください。",
-  "SettingsComputers": "同じコンピューター",
+  "SettingsComputers": "同じコンピューター（ベータ）",
   "SettingsComputersAbout": "EasyTier MyGo を実行している別のコンピューターがあなたの 2 つのネットワークに参加していると、同じコンピューターとして認識され、そのどちらのアドレスへの新しい接続も両方のネットワークに分散されます。",
   "SectionBalancing": "接続の分散",
   "BalanceSwitch": "接続をすべてのネットワークに分散",

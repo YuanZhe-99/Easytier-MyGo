@@ -909,7 +909,7 @@
   "TSHomebrewTitle": "Homebrew 的 Tailscale {version}",
   "TSHomebrewAbout": "通过 Homebrew 安装。“使用”会把它复制过来供这里的网络使用，不会改动 Homebrew 自己的安装。在后台服务模式下需要管理员批准。",
   "UpdateHomebrew": "正在使用 Homebrew 的 Tailscale，因此 Tailscale 不会自动更新。Homebrew 更新它之后，请再次使用。",
-  "SettingsComputers": "同一台电脑",
+  "SettingsComputers": "同一台电脑（Beta）",
   "SettingsComputersAbout": "当另一台运行 EasyTier MyGo 的电脑同时在你的两个网络中时，会被识别为同一台电脑；发往它任一地址的新连接会分摊到这两个网络上。",
   "SectionBalancing": "分摊连接",
   "BalanceSwitch": "将连接分摊到所有网络",

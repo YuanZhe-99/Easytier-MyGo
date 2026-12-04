@@ -2,6 +2,10 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 未发布
+
+- 设置：“同一台电脑”页面与 Tailscale 一样标注为 Beta。
+
 ## 0.4.2（2026-12-03）
 
 - 同一台电脑（[same-computer.md](same-computer.md)）：当另一台运行 EasyTier MyGo 的电脑同时在本机的两个网络中时，无需配对即可识别为同一台电脑。每个 daemon 都有电脑 ID，并在其虚拟地址的 25880 端口上应答：对所询问的地址签名，并附上只有该网络成员才能生成的标签。特权助手询问其 TUN 网络上的节点，每 10 秒探测每条路径，并把本机发往任一地址的新连接分摊到可用的路径上（使用自己的网卡、用户态 TCP/IP 协议栈，并经所选网络重新建立连接；Linux 和 Windows；macOS 只显示）。网络停止后，它的地址仍可经由另一条路径访问。新增：设置 › 同一台电脑、节点列表中的“与 … 上的是同一台电脑”、`path-changed` 事件、`easytier-mygo-ctl computers`；本地 API `computers`、`PeerInfo.Computer`、`Settings.NoBalance` 与 `NoBalanceComputers`。已在 Linux 网络命名空间中验证（[platform-notes.md](platform-notes.md)）；Windows 只经过单元测试。

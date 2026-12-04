@@ -8823,11 +8823,11 @@ func (msgs Messages) UpdateHomebrew() string {
 	return Catalog.Format(msgs.locale, "UpdateHomebrew", nil)
 }
 
-// SettingsComputers says "Same computer"
+// SettingsComputers says "Same computer (Beta)"
 // in the language the app shows.
 func SettingsComputers() string { return In(i18n.Locale()).SettingsComputers() }
 
-// SettingsComputers says "Same computer"
+// SettingsComputers says "Same computer (Beta)"
 // in the language of msgs.
 func (msgs Messages) SettingsComputers() string {
 	return Catalog.Format(msgs.locale, "SettingsComputers", nil)
