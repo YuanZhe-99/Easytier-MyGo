@@ -186,6 +186,9 @@ type Response struct {
 	Settings *Settings       `json:"settings,omitempty"`
 	Cores    []CoreInfo      `json:"cores,omitempty"`
 	Releases []ReleaseInfo   `json:"releases,omitempty"`
+	// BuildTools is how many bytes Build here's kept tools use, with the
+	// Tailscale cores list (0: none kept).
+	BuildTools int64 `json:"build_tools,omitempty"`
 	// Updates answers cores.updates.
 	Updates []CoreUpdateStatus `json:"updates,omitempty"`
 	Push    *Push              `json:"push,omitempty"`
@@ -313,6 +316,10 @@ type Settings struct {
 	// policy (PLAN.md D6); the zero value checks and notifies only.
 	EasyTierUpdates  CoreUpdatePolicy `json:"easytier_updates,omitzero"`
 	TailscaleUpdates CoreUpdatePolicy `json:"tailscale_updates,omitzero"`
+	// KeepTailscaleBuild keeps Build here's Go toolchain, Tailscale's
+	// source and the build cache for the next build (macOS and Linux);
+	// switching it off deletes them.
+	KeepTailscaleBuild bool `json:"keep_tailscale_build,omitempty"`
 }
 
 // CoreUpdatePolicy is one engine's update channel and whether this
@@ -329,6 +336,11 @@ type CoreUpdatePolicy struct {
 	// daily check runs at any time, a day after the last one.
 	Daily bool `json:"daily,omitempty"`
 	Hour  int  `json:"hour,omitempty"`
+	// Build makes Auto compile the newest stable release on this computer
+	// (Build here) instead of downloading it. Tailscale only, on macOS and
+	// Linux; pre-releases have no tagged source, so only the stable
+	// channel is followed.
+	Build bool `json:"build,omitempty"`
 }
 
 // CoreUpdateStatus is what the unattended update of one engine last did

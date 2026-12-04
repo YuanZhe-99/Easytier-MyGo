@@ -397,6 +397,9 @@ type tsState struct {
 	brewDir, brewVersion string
 	// building is the version being built here while the cores are busy.
 	building string
+	// buildTools is how many bytes Build here's kept tools use (read
+	// with cores).
+	buildTools int64
 	// mac: Tailscale cores come from MyGo's builds, a build here or Homebrew
 	// (PLAN.md D1); set with system, so views render for macOS anywhere.
 	mac bool
@@ -529,6 +532,16 @@ func (a *App) tailscalePage(c *ui.Context) {
 				}
 			})
 			a.coreUpdateRows(c, r, engineTailscale, "Tailscale")
+			if pol := a.settingsCopy().TailscaleUpdates; tv.mac && pol.Auto {
+				// MyGo's build is downloaded unless new versions are built here.
+				build := pol.Build
+				r.row(c, "ts-auto-build", iconCPU, L.TSAutoBuild(), L.TSAutoBuildAbout(), func() {
+					if ui.Switch(c.Key("ts-auto-build-sw"), &build).Label(L.TSAutoBuild()).Disabled(!connected || a.isBusy("core-policy")).Changed() {
+						pol.Build = build
+						a.setUpdatePolicy(engineTailscale, pol)
+					}
+				})
+			}
 		})
 		r.section(c, "ts-versions", L.SectionTSVersions(), func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -548,6 +561,18 @@ func (a *App) tailscalePage(c *ui.Context) {
 				verAbout = L.TSVersionsAboutMac()
 			}
 			r.row(c, "ts-ver-about", iconInfo, L.TSVersionsTitle(), verAbout, nil)
+			if tv.mac {
+				keep := a.settingsCopy().KeepTailscaleBuild
+				about := L.TSKeepToolsAbout()
+				if tv.buildTools > 0 {
+					about += " " + L.TSKeepToolsSize(formatBytes(float64(tv.buildTools)))
+				}
+				r.row(c, "ts-keep-tools", iconCPU, L.TSKeepTools(), about, func() {
+					if ui.Switch(c.Key("ts-keep-tools-sw"), &keep).Label(L.TSKeepTools()).Disabled(!connected || busy || a.isBusy("core-policy")).Changed() {
+						a.setKeepTSBuild(keep)
+					}
+				})
+			}
 			for _, core := range tv.cores {
 				r.row(c, "ts-core-"+core.Tag, iconCPU, "Tailscale "+core.Tag, tsSourceAbout(core.Source), func() {
 					if core.Tested {
@@ -579,7 +604,11 @@ func (a *App) tailscalePage(c *ui.Context) {
 			}
 			switch {
 			case busy && tv.building != "":
-				r.row(c, "ts-busy", iconDownload, L.TSBuilding(tv.building), L.TSBuildingAbout(), func() { ui.Spinner(c) })
+				about := L.TSBuildingAbout()
+				if a.settingsCopy().KeepTailscaleBuild {
+					about = L.TSBuildingAboutKept()
+				}
+				r.row(c, "ts-busy", iconDownload, L.TSBuilding(tv.building), about, func() { ui.Spinner(c) })
 			case busy:
 				r.row(c, "ts-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner(c) })
 			case !tv.checked:
@@ -697,6 +726,7 @@ func (a *App) loadTSCores(releases bool) {
 				return
 			}
 			a.tsView.cores = list.Cores
+			a.tsView.buildTools = list.BuildTools
 			if rels != nil {
 				a.tsView.releases, a.tsView.checked = rels.Releases, true
 			}

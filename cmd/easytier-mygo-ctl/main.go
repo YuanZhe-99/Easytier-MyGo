@@ -14,6 +14,8 @@
 //	easytier-mygo-ctl ts-cores | ts-releases [--pre] | ts-install VERSION | ts-remove VERSION   Tailscale cores
 //	easytier-mygo-ctl ts-build VERSION       build a stable Tailscale here from its source (macOS, Linux; minutes)
 //	easytier-mygo-ctl ts-homebrew            copy in Homebrew's tailscaled (macOS; the helper: `easytier-mygo-svc helper add-tailscale`)
+//	easytier-mygo-ctl ts-keep-tools on|off   keep Build here's Go and Tailscale source for faster builds (off deletes them)
+//	easytier-mygo-ctl ts-auto-build on|off   unattended Tailscale updates build the newest stable version here
 //	easytier-mygo-ctl updates                what unattended core updates last did
 //	easytier-mygo-ctl auto-update easytier|tailscale off|stable|pre [any|HOUR]   an engine's update policy and install hour (0–23)
 //	easytier-mygo-ctl mini-copy ID           copy a network for EasyTier mini
@@ -203,6 +205,9 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 			for _, c := range r.Cores {
 				fmt.Printf("%-10s %-10s tested=%v pre=%v in-use=%v\n", c.Tag, c.Source, c.Tested, c.Pre, c.InUse)
 			}
+			if r.BuildTools > 0 {
+				fmt.Printf("kept build tools: %d MB\n", r.BuildTools>>20)
+			}
 			return nil
 		}
 		r, err := do(localapi.Request{Type: localapi.RequestReleases, Engine: ts, Pre: len(args) > 1 && args[1] == "--pre"})
@@ -222,6 +227,23 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 		return err
 	case "ts-homebrew":
 		_, err := do(localapi.Request{Type: localapi.RequestCoreAdd, Engine: string(profiles.EngineTailscale)})
+		return err
+	case "ts-keep-tools", "ts-auto-build":
+		need(args, 2)
+		if args[1] != "on" && args[1] != "off" {
+			return fmt.Errorf("%s: on or off", args[0])
+		}
+		cur, err := do(localapi.Request{Type: localapi.RequestSettingsGet})
+		if err != nil {
+			return err
+		}
+		s := *cur.Settings
+		if args[0] == "ts-keep-tools" {
+			s.KeepTailscaleBuild = args[1] == "on"
+		} else {
+			s.TailscaleUpdates.Build = args[1] == "on"
+		}
+		_, err = do(localapi.Request{Type: localapi.RequestSettingsSet, Settings: &s})
 		return err
 	case "updates":
 		r, err := do(localapi.Request{Type: localapi.RequestCoreUpdates})
@@ -244,8 +266,8 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 			if !u.Next.IsZero() {
 				next = u.Next.Local().Format("2006-01-02 15:04")
 			}
-			fmt.Printf("%-9s auto=%v pre=%v at=%s next=%s running=%v checked=%s installed=%s untested=%v failed=%s skipped=%s error=%q\n",
-				u.Engine, p.Auto, p.PreRelease, at, next, u.Running, checked, u.Installed, u.Untested, u.Failed, u.Skipped, u.Error)
+			fmt.Printf("%-9s auto=%v pre=%v build=%v at=%s next=%s running=%v checked=%s installed=%s untested=%v failed=%s skipped=%s error=%q\n",
+				u.Engine, p.Auto, p.PreRelease, p.Build, at, next, u.Running, checked, u.Installed, u.Untested, u.Failed, u.Skipped, u.Error)
 		}
 	case "auto-update":
 		need(args, 3)

@@ -301,7 +301,7 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 	m := d.opts.Cores
 	switch req.Type {
 	case localapi.RequestCores:
-		return localapi.Response{OK: true, Cores: d.tailscaleCoreList()}
+		return localapi.Response{OK: true, Cores: d.tailscaleCoreList(), BuildTools: m.BuildToolsSize()}
 	case localapi.RequestReleases:
 		man, _ := third_party.Tailscale()
 		tracks := []string{cores.TrackStable}
@@ -335,7 +335,10 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 		return localapi.Response{OK: true, Releases: out}
 	case localapi.RequestCoreInstall:
 		if req.Build {
-			if _, err := m.BuildTailscale(ctx, req.Tag, func(f string, a ...any) { d.opts.Logf("Tailscale build: "+f, a...) }); err != nil {
+			d.mu.Lock()
+			keep := d.settings.KeepTailscaleBuild
+			d.mu.Unlock()
+			if _, err := m.BuildTailscale(ctx, req.Tag, keep, func(f string, a ...any) { d.opts.Logf("Tailscale build: "+f, a...) }); err != nil {
 				return failOf(err)
 			}
 			d.moveTailscale(ctx)

@@ -142,7 +142,8 @@ hour waits for the next day.
   `TailscaleUpdates` (with `Daily` and `Hour`) and the `cores.updates` request (`Response.Updates`,
   with `Running` and `Next`), `NetworkStatus.Overlaps`, and after 0.4.0 `Request.Build` (build a
   Tailscale version here) with `cores.add` for Tailscale (Homebrew's) and the Tailscale core
-  sources `mygo-build`, `built-here` and `homebrew`;
+  sources `mygo-build`, `built-here` and `homebrew`, then `Settings.KeepTailscaleBuild`,
+  `CoreUpdatePolicy.Build` and `Response.BuildTools`;
   an older daemon answers
   a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.

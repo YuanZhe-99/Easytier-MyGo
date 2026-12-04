@@ -51,19 +51,26 @@ func pickGo(list []goRelease, goos, goarch string) (goFile, bool) {
 	return goFile{}, false
 }
 
-// FetchGo downloads the newest stable Go toolchain for this kind of
-// computer from go.dev, checks the SHA-256 that go.dev lists for it and
-// unpacks it under dir.
+// FetchGo provides the newest stable Go toolchain for this kind of
+// computer under dir: a toolchain already there that is that release
+// (kept from an earlier build) is used as it is; otherwise it is
+// downloaded from go.dev, checked against the SHA-256 go.dev lists for it
+// and unpacked, replacing an older one.
 // Returns: the path of its go command.
-// Side effects: about 70 MB downloaded and 250 MB written under dir,
-// which the caller removes (Remove).
-// Notes: macOS and Linux only (the archive is a .tar.gz).
+// Side effects: about 70 MB downloaded and 250 MB written under dir when
+// it is not there yet; the caller removes dir (Remove) unless it keeps it.
+// Notes: macOS and Linux only (the archive is a .tar.gz). When go.dev
+// cannot be reached, a kept toolchain is used.
 func FetchGo(ctx context.Context, client *http.Client, dir, goos, goarch string) (string, error) {
 	if client == nil {
 		client = http.DefaultClient
 	}
+	kept, keptVersion := keptGo(dir)
 	body, err := get(ctx, client, GoDownloads, 4<<20)
 	if err != nil {
+		if kept != "" {
+			return kept, nil
+		}
 		return "", fmt.Errorf("the list of Go releases: %w", err)
 	}
 	var list []goRelease
@@ -74,6 +81,9 @@ func FetchGo(ctx context.Context, client *http.Client, dir, goos, goarch string)
 	if !ok {
 		return "", ErrNoToolchain
 	}
+	if kept != "" && keptVersion == f.Version {
+		return kept, nil
+	}
 	data, err := get(ctx, client, "https://dl.google.com/go/"+f.Filename, 512<<20)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", f.Filename, err)
@@ -81,6 +91,9 @@ func FetchGo(ctx context.Context, client *http.Client, dir, goos, goarch string)
 	sum := sha256.Sum256(data)
 	if got := hex.EncodeToString(sum[:]); got != strings.ToLower(f.SHA256) {
 		return "", fmt.Errorf("%s: SHA-256 %s does not match go.dev's %s", f.Filename, got, f.SHA256)
+	}
+	if err := Remove(filepath.Join(dir, "go")); err != nil {
+		return "", fmt.Errorf("removing the older Go toolchain: %w", err)
 	}
 	if err := untar(data, dir); err != nil {
 		return "", fmt.Errorf("%s: %w", f.Filename, err)
@@ -90,6 +103,22 @@ func FetchGo(ctx context.Context, client *http.Client, dir, goos, goarch string)
 		return "", fmt.Errorf("%s holds no go command", f.Filename)
 	}
 	return gocmd, nil
+}
+
+// keptGo finds a toolchain unpacked under dir by an earlier FetchGo.
+// Returns: its go command and release ("go1.27.4", the first line of its
+// VERSION file), or empty strings when there is none.
+func keptGo(dir string) (gocmd, version string) {
+	gocmd = filepath.Join(dir, "go", "bin", "go")
+	data, err := os.ReadFile(filepath.Join(dir, "go", "VERSION"))
+	if err != nil {
+		return "", ""
+	}
+	if _, err := os.Stat(gocmd); err != nil {
+		return "", ""
+	}
+	version, _, _ = strings.Cut(string(data), "\n")
+	return gocmd, strings.TrimSpace(version)
 }
 
 // get fetches a URL into memory, refusing anything but 200 and more than

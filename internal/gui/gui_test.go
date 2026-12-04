@@ -374,6 +374,8 @@ func TestViewsRender(t *testing.T) {
 				{Tag: "1.104.7", Source: "homebrew", Tested: true, Engine: engineTailscale},
 			}
 			a.tsView.releases = []localapi.ReleaseInfo{{Tag: "1.108.0", Engine: engineTailscale}, {Tag: "1.104.8", Engine: engineTailscale}}
+			a.settings.TailscaleUpdates = localapi.CoreUpdatePolicy{Auto: true, Build: true}
+			a.settings.KeepTailscaleBuild, a.tsView.buildTools = true, 1300<<20
 		},
 		"ts-network": demoTailscale,
 		// A personal tailnet named by a long login, nodes by status with
@@ -790,6 +792,8 @@ func TestTailscaleMacSources(t *testing.T) {
 			{Tag: "1.106.2", Source: "built-here", Engine: engineTailscale},
 		}
 		a.tsView.releases = []localapi.ReleaseInfo{{Tag: "1.108.0", Engine: engineTailscale}, {Tag: "1.109.5", Prerelease: true, Engine: engineTailscale}}
+		a.settings.TailscaleUpdates = localapi.CoreUpdatePolicy{Auto: true, Build: true}
+		a.settings.KeepTailscaleBuild, a.tsView.buildTools = true, 1300<<20
 		tt := ui.NewTester(a.view, 1100, 2400)
 		tt.Frame()
 		if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" && mac {
@@ -802,7 +806,7 @@ func TestTailscaleMacSources(t *testing.T) {
 		return tt
 	}
 	mac := setup(true)
-	for _, want := range []string{L.TSSourceMyGoBuild(), L.TSSourceBuiltHere(), L.TSHomebrewTitle("1.106.4"), L.ActionBuildHere(), L.TSVersionsAboutMac()} {
+	for _, want := range []string{L.TSSourceMyGoBuild(), L.TSSourceBuiltHere(), L.TSHomebrewTitle("1.106.4"), L.ActionBuildHere(), L.TSVersionsAboutMac(), L.TSKeepTools(), L.TSAutoBuild()} {
 		if !mac.HasText(want) {
 			t.Errorf("macOS page lacks %q", want)
 		}
@@ -811,7 +815,7 @@ func TestTailscaleMacSources(t *testing.T) {
 		t.Errorf("Build here offered %d times; only the stable release builds", n)
 	}
 	other := setup(false)
-	for _, absent := range []string{L.TSHomebrewTitle("1.106.4"), L.ActionBuildHere(), L.TSVersionsAboutMac()} {
+	for _, absent := range []string{L.TSHomebrewTitle("1.106.4"), L.ActionBuildHere(), L.TSVersionsAboutMac(), L.TSKeepTools(), L.TSAutoBuild()} {
 		if other.HasText(absent) {
 			t.Errorf("non-macOS page shows %q", absent)
 		}

@@ -177,3 +177,24 @@ func updateStatusText(u localapi.CoreUpdateStatus, name string) (string, bool) {
 	}
 	return "", false
 }
+
+// settingsCopy is the daemon's settings as last read.
+func (a *App) settingsCopy() localapi.Settings {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.settings
+}
+
+// setKeepTSBuild saves whether Build here keeps its Go toolchain and
+// Tailscale's source for the next build; switched off, the daemon deletes
+// them.
+func (a *App) setKeepTSBuild(keep bool) {
+	s := a.settingsCopy()
+	s.KeepTailscaleBuild = keep
+	a.do("core-policy", localapi.Request{Type: localapi.RequestSettingsSet, Settings: &s}, "", func(r *localapi.Response) {
+		a.settings = *r.Settings
+		if !keep {
+			a.tsView.buildTools = 0
+		}
+	})
+}

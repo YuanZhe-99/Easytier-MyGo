@@ -15,26 +15,33 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsbuild"
 )
 
-// buildDir is the scratch directory of a build on this computer, under
-// <Dir>/tailscale/ (never listed as a core: not a version).
+// buildDir is the directory of builds on this computer, under
+// <Dir>/tailscale/ (never listed as a core: not a version). It holds the
+// Go toolchain ("toolchain"), the build's GOPATH, caches and HOME ("w")
+// and its output ("out").
 const buildDir = ".build"
 
 // buildMu allows one build at a time in this process, so a build never
-// removes another's scratch directory.
+// removes another's directory.
 var buildMu sync.Mutex
 
 // BuildTailscale compiles a stable Tailscale version on this computer from
 // Tailscale's tagged source (internal/tsbuild) and installs it like a
 // downloaded core, recorded as SourceBuiltHere.
-// Inputs: logf receives progress (optional).
+// Inputs: keep keeps the build tools for the next build (Settings'
+// KeepTailscaleBuild); logf receives progress (optional).
 // Side effects: downloads the newest Go toolchain (SHA-256 checked against
 // go.dev; Manager.GoCommand skips this) and the source (checked by
-// sum.golang.org) into <Dir>/tailscale/.build, which is removed afterwards
-// whatever happens, as is one left by an interrupted build. Nothing is
-// written anywhere else: not the user's Go settings, caches or home.
-// Notes: macOS and Linux; takes minutes and about 1 GB of disk while it
-// runs.
-func (m *Manager) BuildTailscale(ctx context.Context, version string, logf func(string, ...any)) (TailscaleCore, error) {
+// sum.golang.org) into <Dir>/tailscale/.build. Without keep that directory
+// is removed afterwards whatever happens, as is one left by an earlier
+// build. With keep only the output and temporary files go: the toolchain
+// (replaced when go.dev has a newer one), downloaded modules and the build
+// cache stay, so the next build downloads and compiles only what changed.
+// Nothing is written anywhere else: not the user's Go settings, caches or
+// home.
+// Notes: macOS and Linux; takes minutes and about 2 GB of disk while it
+// runs (more, slowly growing, when kept).
+func (m *Manager) BuildTailscale(ctx context.Context, version string, keep bool, logf func(string, ...any)) (TailscaleCore, error) {
 	version = strings.TrimPrefix(version, "v")
 	if !validVersion(version) {
 		return TailscaleCore{}, fmt.Errorf("invalid Tailscale version %q", version)
@@ -51,28 +58,41 @@ func (m *Manager) BuildTailscale(ctx context.Context, version string, logf func(
 	}
 	buildMu.Lock()
 	defer buildMu.Unlock()
-	root := filepath.Join(m.Dir, TailscaleDir)
-	work := filepath.Join(root, buildDir)
-	if err := tsbuild.Remove(work); err != nil {
+	work := m.buildWork()
+	out := filepath.Join(work, "out")
+	// What a build leaves when the tools are kept: never its output or
+	// temporary files.
+	scratch := []string{out, filepath.Join(work, "w", "tmp")}
+	clean := func() error {
+		if !keep {
+			return tsbuild.Remove(work)
+		}
+		for _, d := range scratch {
+			if err := tsbuild.Remove(d); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := clean(); err != nil {
 		return TailscaleCore{}, fmt.Errorf("removing an earlier build: %w", err)
 	}
 	if err := os.MkdirAll(work, 0o700); err != nil {
 		return TailscaleCore{}, err
 	}
 	defer func() {
-		if err := tsbuild.Remove(work); err != nil {
-			logf("could not remove %s: %v", work, err)
+		if err := clean(); err != nil {
+			logf("could not remove the build's files in %s: %v", work, err)
 		}
 	}()
 	gocmd := m.GoCommand
 	if gocmd == "" {
-		logf("downloading the Go toolchain")
+		logf("preparing the Go toolchain")
 		var err error
 		if gocmd, err = tsbuild.FetchGo(ctx, m.client(), filepath.Join(work, "toolchain"), runtime.GOOS, runtime.GOARCH); err != nil {
 			return TailscaleCore{}, err
 		}
 	}
-	out := filepath.Join(work, "out")
 	res, err := tsbuild.Build(ctx, tsbuild.Options{Go: gocmd, Version: version, GOOS: goos, GOARCH: goarch,
 		Work: filepath.Join(work, "w"), Out: out, Logf: logf})
 	if err != nil {
@@ -80,6 +100,33 @@ func (m *Manager) BuildTailscale(ctx context.Context, version string, logf func(
 	}
 	pkg := tsbuild.Module + "@v" + version + " (" + res.GoVersion + ")"
 	return m.addTailscale(out, version, TrackStable, pkg, SourceBuiltHere)
+}
+
+// buildWork is the directory of builds on this computer.
+func (m *Manager) buildWork() string { return filepath.Join(m.Dir, TailscaleDir, buildDir) }
+
+// BuildToolsSize is how much disk the kept build tools use (0: none).
+// Notes: walks the directory; while a build runs the number includes its
+// output.
+func (m *Manager) BuildToolsSize() int64 {
+	var n int64
+	_ = filepath.WalkDir(m.buildWork(), func(_ string, d os.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				n += fi.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+// RemoveBuildTools deletes the kept build tools (after a running build
+// finishes, which keeps or removes them as it was asked to).
+func (m *Manager) RemoveBuildTools() error {
+	buildMu.Lock()
+	defer buildMu.Unlock()
+	return tsbuild.Remove(m.buildWork())
 }
 
 // AddHomebrewTailscale copies Homebrew's tailscaled and tailscale (the

@@ -8683,11 +8683,11 @@ func (msgs Messages) TSSourceMyGoBuild() string {
 	return Catalog.Format(msgs.locale, "TSSourceMyGoBuild", nil)
 }
 
-// TSSourceBuiltHere says "Built on this computer from Tailscale's source. Automatic updates build the next version here too."
+// TSSourceBuiltHere says "Built on this computer from Tailscale's source."
 // in the language the app shows.
 func TSSourceBuiltHere() string { return In(i18n.Locale()).TSSourceBuiltHere() }
 
-// TSSourceBuiltHere says "Built on this computer from Tailscale's source. Automatic updates build the next version here too."
+// TSSourceBuiltHere says "Built on this computer from Tailscale's source."
 // in the language of msgs.
 func (msgs Messages) TSSourceBuiltHere() string {
 	return Catalog.Format(msgs.locale, "TSSourceBuiltHere", nil)
@@ -8731,6 +8731,66 @@ func TSBuildingAbout() string { return In(i18n.Locale()).TSBuildingAbout() }
 // in the language of msgs.
 func (msgs Messages) TSBuildingAbout() string {
 	return Catalog.Format(msgs.locale, "TSBuildingAbout", nil)
+}
+
+// TSBuildingAboutKept says "Compiling with the kept Go toolchain and Tailscale source; only what changed is downloaded."
+// in the language the app shows.
+func TSBuildingAboutKept() string { return In(i18n.Locale()).TSBuildingAboutKept() }
+
+// TSBuildingAboutKept says "Compiling with the kept Go toolchain and Tailscale source; only what changed is downloaded."
+// in the language of msgs.
+func (msgs Messages) TSBuildingAboutKept() string {
+	return Catalog.Format(msgs.locale, "TSBuildingAboutKept", nil)
+}
+
+// TSKeepTools says "Keep the build tools"
+// in the language the app shows.
+func TSKeepTools() string { return In(i18n.Locale()).TSKeepTools() }
+
+// TSKeepTools says "Keep the build tools"
+// in the language of msgs.
+func (msgs Messages) TSKeepTools() string {
+	return Catalog.Format(msgs.locale, "TSKeepTools", nil)
+}
+
+// TSKeepToolsAbout says "Keeps the Go toolchain and Tailscale's source after Build here, so later builds download less and finish sooner. Swit…"
+// in the language the app shows.
+func TSKeepToolsAbout() string { return In(i18n.Locale()).TSKeepToolsAbout() }
+
+// TSKeepToolsAbout says "Keeps the Go toolchain and Tailscale's source after Build here, so later builds download less and finish sooner. Swit…"
+// in the language of msgs.
+func (msgs Messages) TSKeepToolsAbout() string {
+	return Catalog.Format(msgs.locale, "TSKeepToolsAbout", nil)
+}
+
+// TSKeepToolsSize says "They use {size} now."
+// in the language the app shows.
+func TSKeepToolsSize(size string) string { return In(i18n.Locale()).TSKeepToolsSize(size) }
+
+// TSKeepToolsSize says "They use {size} now."
+// in the language of msgs.
+func (msgs Messages) TSKeepToolsSize(size string) string {
+	return Catalog.Format(msgs.locale, "TSKeepToolsSize", map[string]any{"size": size})
+}
+
+// TSAutoBuild says "Build new versions on this Mac"
+// in the language the app shows.
+func TSAutoBuild() string { return In(i18n.Locale()).TSAutoBuild() }
+
+// TSAutoBuild says "Build new versions on this Mac"
+// in the language of msgs.
+func (msgs Messages) TSAutoBuild() string {
+	return Catalog.Format(msgs.locale, "TSAutoBuild", nil)
+}
+
+// TSAutoBuildAbout says "Automatic installs compile the newest stable version here instead of downloading MyGo's build. Pre-releases have no s…"
+// in the language the app shows.
+func TSAutoBuildAbout() string { return In(i18n.Locale()).TSAutoBuildAbout() }
+
+// TSAutoBuildAbout says "Automatic installs compile the newest stable version here instead of downloading MyGo's build. Pre-releases have no s…"
+// in the language of msgs.
+func (msgs Messages) TSAutoBuildAbout() string {
+	return Catalog.Format(msgs.locale, "TSAutoBuildAbout", nil)
 }
 
 // TSHomebrewTitle says "Homebrew's Tailscale {version}"

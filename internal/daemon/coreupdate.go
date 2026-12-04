@@ -269,7 +269,9 @@ func (d *Daemon) updateEasyTier(ctx context.Context, pol localapi.CoreUpdatePoli
 }
 
 // updateTailscale installs the channel's newest Tailscale when it is newer
-// than the newest installed version, then moves the networks that are not
+// than the newest installed version (with the policy's Build, compiles the
+// newest stable one here instead, keeping the build tools when
+// Settings.KeepTailscaleBuild says so), then moves the networks that are not
 // pinned to it one at a time, confirming each that was up; on a failure it
 // moves every one back (identity included) and removes the new version.
 // Notes: with no Tailscale version installed nothing uses one, and nothing
@@ -289,8 +291,10 @@ func (d *Daemon) updateTailscale(ctx context.Context, pol localapi.CoreUpdatePol
 		d.record(profiles.EngineTailscale, func(s *localapi.CoreUpdateStatus) { s.Checked, s.Skipped = time.Now(), "homebrew" })
 		return
 	}
-	// A version built here is followed by building the next one here.
-	build := prev.Origin() == cores.SourceBuiltHere
+	// The policy chooses: compile the newest stable version here, or
+	// download it (MyGo's build on macOS), whichever way the version in
+	// use came.
+	build := pol.Build
 	tracks := []string{cores.TrackStable}
 	if pol.PreRelease && !build {
 		tracks = append(tracks, cores.TrackUnstable)
@@ -328,7 +332,10 @@ func (d *Daemon) updateTailscale(ctx context.Context, pol localapi.CoreUpdatePol
 	var next cores.TailscaleCore
 	var err error
 	if build {
-		next, err = m.BuildTailscale(ctx, v, func(f string, a ...any) { d.opts.Logf("core updates: Tailscale build: "+f, a...) })
+		d.mu.Lock()
+		keep := d.settings.KeepTailscaleBuild
+		d.mu.Unlock()
+		next, err = m.BuildTailscale(ctx, v, keep, func(f string, a ...any) { d.opts.Logf("core updates: Tailscale build: "+f, a...) })
 	} else {
 		next, err = m.InstallTailscale(ctx, rels[slices.Index(versions, v)])
 	}

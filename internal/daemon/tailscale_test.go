@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 )
@@ -98,4 +100,34 @@ func TestTailscaleIdentityMove(t *testing.T) {
 
 func (h *harness) identityDir(id string) string {
 	return h.dir + "/state/identities/" + id
+}
+
+// Build here's kept tools: the setting is accepted on macOS and Linux, the
+// cores list reports their size, and switching it off deletes them; only
+// Tailscale updates can be built here.
+func TestKeepTailscaleBuild(t *testing.T) {
+	coresDir := t.TempDir()
+	h := start(t, func(o *Options) { o.Cores = &cores.Manager{Dir: coresDir} })
+	tools := filepath.Join(coresDir, cores.TailscaleDir, ".build")
+	if err := os.MkdirAll(filepath.Join(tools, "toolchain", "go"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tools, "toolchain", "go", "VERSION"), []byte("go1.27.4\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.do(localapi.Request{Type: localapi.RequestSettingsSet, Settings: &localapi.Settings{
+		KeepTailscaleBuild: true, TailscaleUpdates: localapi.CoreUpdatePolicy{Auto: false, Build: true}}})
+	if r := h.do(localapi.Request{Type: localapi.RequestCores, Engine: "tailscale"}); r.BuildTools == 0 {
+		t.Fatal("the kept tools' size is not reported")
+	}
+	_, err := h.client.Do(context.Background(), localapi.Request{Type: localapi.RequestSettingsSet, Settings: &localapi.Settings{
+		EasyTierUpdates: localapi.CoreUpdatePolicy{Build: true}}})
+	if err == nil {
+		t.Fatal("EasyTier updates were set to build here")
+	}
+	h.do(localapi.Request{Type: localapi.RequestSettingsSet, Settings: &localapi.Settings{}})
+	h.eventually("kept tools removed", func() bool {
+		_, err := os.Stat(tools)
+		return os.IsNotExist(err)
+	})
 }

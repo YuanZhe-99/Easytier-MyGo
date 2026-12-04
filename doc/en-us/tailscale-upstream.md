@@ -49,15 +49,20 @@ tagged (stable) versions exist there. It compiles `./cmd/tailscaled` and `./cmd/
 own: `GOENV=off`, `GOTELEMETRY=off`, `GOFLAGS=-modcacherw`, `GOPROXY`/`GOSUMDB` fixed, and
 `HOME`, `GOPATH`, the module and build caches and temporary files under one scratch directory
 (here `<cores>/tailscale/.build`), which is removed afterwards, as is one left by an interrupted
-build. A build here needs about 1 GB while it runs and takes minutes; the local API client waits
+build. With "Keep the build tools" (`Settings.KeepTailscaleBuild`) only the output and temporary
+files go: the Go toolchain stays (replaced when go.dev lists a newer stable one; used as it is
+when go.dev cannot be reached), and so do the downloaded modules and the build cache, so the next
+build downloads and compiles only what changed. Switching it off deletes them; the cores list
+reports their size (`build_tools`). A build here needs about 2 GB while it runs (more, slowly
+growing, when kept) and takes minutes; the local API client waits
 up to 45 minutes for it. CI also runs the native `tailscale version` and checks the code
 signature before publishing; the programs are signed with the app's Apple Development
 certificate, not notarized (the core manager's downloads carry no quarantine flag).
 
-Automatic updates follow the source of the newest installed version: a MyGo build installs the
-next MyGo build once it is published (a version not built yet is skipped until then); a version
-built here is followed by building the next one here; Homebrew's copy is not updated
-(`homebrew`). Pre-releases have no tagged source, so macOS offers none.
+Automatic updates download the next MyGo build once it is published (a version not built yet is
+skipped until then), or, with "Build new versions on this Mac" (`CoreUpdatePolicy.Build`), compile
+the newest stable version here, with the kept tools when they are kept. A Homebrew copy as the
+newest installed version is not updated (`homebrew`). Pre-releases have no tagged source, so macOS offers none.
 
 ## LocalAPI contract
 

@@ -210,6 +210,12 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 				return localapi.Fail("", "update hour %d is not between 0 and 23", p.Hour)
 			}
 		}
+		if req.Settings.EasyTierUpdates.Build {
+			return localapi.Fail("", "only Tailscale updates can be built on this computer")
+		}
+		if (req.Settings.TailscaleUpdates.Build || req.Settings.KeepTailscaleBuild) && !canBuildTailscale() {
+			return localapi.Fail("", "building Tailscale on this computer works on macOS and Linux")
+		}
 		if tag := req.Settings.Core; tag != "" && tag != cores.BundledTag {
 			if d.opts.Cores == nil {
 				return localapi.Fail("", "core management is not available")
@@ -239,6 +245,15 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		}
 		if s.Core != old.Core {
 			d.switchCore(ctx)
+		}
+		if old.KeepTailscaleBuild && !s.KeepTailscaleBuild && d.opts.Cores != nil {
+			// Waits for a running build, which keeps or removes them as it
+			// was started.
+			go func() {
+				if err := d.opts.Cores.RemoveBuildTools(); err != nil {
+					d.opts.Logf("Tailscale build tools: %v", err)
+				}
+			}()
 		}
 		var on []profiles.Engine // a policy switched on checks now, not tomorrow
 		if s.EasyTierUpdates.Auto && !old.EasyTierUpdates.Auto {
@@ -647,3 +662,7 @@ func (d *Daemon) handleCores(ctx context.Context, req localapi.Request) localapi
 	}
 	return localapi.Fail("", "unknown request %q", req.Type)
 }
+
+// canBuildTailscale reports whether Build here works where the daemon
+// runs (macOS and Linux).
+func canBuildTailscale() bool { return runtime.GOOS == "darwin" || runtime.GOOS == "linux" }

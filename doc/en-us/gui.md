@@ -173,7 +173,9 @@ screenshots (`SCREENSHOT_DIR`).
   says where it came from (`tsSourceAbout`: MyGo build, built here, Homebrew), a stable release has
   Build here beside Install, and Homebrew's Tailscale, when present, has Use (`useHomebrewTS`;
   in the background service through the administrator prompt); while a version builds the list
-  shows it in progress ([tailscale-upstream.md](tailscale-upstream.md)).
+  shows it in progress. Keep the build tools (with their size) keeps Go and Tailscale's source for
+  later builds, and with automatic installs on, Build new versions on this Mac builds them here
+  instead of downloading MyGo's build ([tailscale-upstream.md](tailscale-upstream.md)).
 
 - **Exit node** (`exitPage`, [configuration.md](configuration.md)): This computer — None and
   Allow LAN access (only for a Tailscale exit node); then every running network's candidates by

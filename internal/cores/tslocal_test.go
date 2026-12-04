@@ -118,14 +118,96 @@ func TestAddTailscaleCopies(t *testing.T) {
 // macOS and Linux; a refusal leaves nothing behind.
 func TestBuildTailscaleRefuses(t *testing.T) {
 	m := &Manager{Dir: t.TempDir(), GOOS: "linux", GOARCH: "amd64", GoCommand: "go"}
-	if _, err := m.BuildTailscale(t.Context(), "1.107.55", nil); err == nil {
+	if _, err := m.BuildTailscale(t.Context(), "1.107.55", false, nil); err == nil {
 		t.Fatal("an unstable version was built")
 	}
 	win := &Manager{Dir: m.Dir, GOOS: "windows", GOARCH: "amd64", GoCommand: "go"}
-	if _, err := win.BuildTailscale(t.Context(), "1.106.3", nil); err == nil {
+	if _, err := win.BuildTailscale(t.Context(), "1.106.3", false, nil); err == nil {
 		t.Fatal("a Windows build was attempted")
 	}
 	if entries, _ := os.ReadDir(m.Dir); len(entries) != 0 {
 		t.Fatalf("a refusal left %d entries", len(entries))
+	}
+}
+
+// fakeGo writes a go command that "builds" Tailscale without a network:
+// it puts a module with a LICENSE into GOMODCACHE, an entry into GOCACHE
+// and a file for each binary asked for.
+func fakeGo(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake go command is a shell script")
+	}
+	p := filepath.Join(t.TempDir(), "go")
+	script := `#!/bin/sh
+case "$1" in
+mod) d="$GOMODCACHE/tailscale.com@fake"; mkdir -p "$d" && echo license > "$d/LICENSE" && mkdir -p "$TMPDIR" && echo t > "$TMPDIR/scratch"
+     printf '{"Dir":"%s","Origin":{"Hash":"0123456789abcdef0123456789abcdef01234567"}}\n' "$d" ;;
+env) echo go1.27.4 ;;
+build) while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
+     echo bin > "$out" && mkdir -p "$GOCACHE" && echo c > "$GOCACHE/entry" ;;
+esac
+`
+	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// TestBuildTailscaleKeep: a kept build leaves its modules and build cache
+// (never its output or temporary files) for the next build; without keep,
+// or once the tools are removed, nothing of a build stays.
+func TestBuildTailscaleKeep(t *testing.T) {
+	m := &Manager{Dir: t.TempDir(), GOOS: "linux", GOARCH: runtime.GOARCH, GoCommand: fakeGo(t)}
+	work := m.buildWork()
+	kept := []string{
+		filepath.Join(work, "w", "gopath", "pkg", "mod", "tailscale.com@fake", "LICENSE"),
+		filepath.Join(work, "w", "cache", "go-build", "entry"),
+	}
+	gone := []string{filepath.Join(work, "out"), filepath.Join(work, "w", "tmp", "scratch")}
+
+	c, err := m.BuildTailscale(t.Context(), "1.106.3", true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Origin() != SourceBuiltHere {
+		t.Fatalf("source %q", c.Origin())
+	}
+	for _, p := range kept {
+		if !exists(p) {
+			t.Errorf("kept build: %s is gone", p)
+		}
+	}
+	for _, p := range gone {
+		if exists(p) {
+			t.Errorf("kept build: %s stayed", p)
+		}
+	}
+	if m.BuildToolsSize() == 0 {
+		t.Error("kept tools have no size")
+	}
+	if _, ok := m.FindTailscale("1.106.3"); !ok {
+		t.Fatal("the build was not installed")
+	}
+
+	// Switched off: the next build removes everything, the old tools too.
+	if _, err := m.BuildTailscale(t.Context(), "1.106.4", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if exists(work) {
+		t.Error("a build without keep left its directory")
+	}
+
+	if _, err := m.BuildTailscale(t.Context(), "1.106.5", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RemoveBuildTools(); err != nil {
+		t.Fatal(err)
+	}
+	if exists(work) || m.BuildToolsSize() != 0 {
+		t.Error("RemoveBuildTools left the tools")
+	}
+	if _, ok := m.FindTailscale("1.106.5"); !ok {
+		t.Error("removing the tools removed a core")
 	}
 }

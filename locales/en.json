@@ -1634,9 +1634,9 @@
   "TSSystemRunning": "Installed and running. MyGo only reads this and never changes it; its network and the ones here run side by side.",
   "TSSystemStopped": "Installed, not running. MyGo only reads this and never changes it.",
   "TSOlderAbout": "Older than the version in use. An older Tailscale may not read an identity a newer one wrote: each identity is backed up before the move, and a network that does not come up again goes back to that backup, without what changed since (a new sign-in, for one).",
-  "TSVersionsAboutMac": "Tailscale publishes no standalone tailscaled for macOS. Install downloads EasyTier MyGo's build of Tailscale's tagged source, signed with its release key and checked before it is used; Build here compiles the same source on this Mac instead (several minutes and about 1 GB while it runs; nothing is left behind); or use Homebrew's Tailscale. Installing a version moves the networks that are not pinned to it one at a time; their identities are backed up first.",
+  "TSVersionsAboutMac": "Tailscale publishes no standalone tailscaled for macOS. Install downloads EasyTier MyGo's build of Tailscale's tagged source, signed with its release key and checked before it is used; Build here compiles the same source on this Mac instead (several minutes and about 2 GB while it runs; nothing is left behind unless the build tools are kept); or use Homebrew's Tailscale. Installing a version moves the networks that are not pinned to it one at a time; their identities are backed up first.",
   "TSSourceMyGoBuild": "EasyTier MyGo's build of Tailscale's source, signature checked.",
-  "TSSourceBuiltHere": "Built on this computer from Tailscale's source. Automatic updates build the next version here too.",
+  "TSSourceBuiltHere": "Built on this computer from Tailscale's source.",
   "TSSourceHomebrew": "Copied from Homebrew. Homebrew's own updates do not reach this copy, and it is not updated automatically.",
   "ActionBuildHere": "Build here",
   "TSBuilding": "Building Tailscale {version} on this computer…",
@@ -1648,6 +1648,19 @@
     }
   },
   "TSBuildingAbout": "Downloading Go and Tailscale's source, then compiling. This takes several minutes; everything it downloads is removed afterwards.",
+  "TSBuildingAboutKept": "Compiling with the kept Go toolchain and Tailscale source; only what changed is downloaded.",
+  "TSKeepTools": "Keep the build tools",
+  "TSKeepToolsAbout": "Keeps the Go toolchain and Tailscale's source after Build here, so later builds download less and finish sooner. Switching this off deletes them.",
+  "TSKeepToolsSize": "They use {size} now.",
+  "@TSKeepToolsSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "TSAutoBuild": "Build new versions on this Mac",
+  "TSAutoBuildAbout": "Automatic installs compile the newest stable version here instead of downloading MyGo's build. Pre-releases have no source to build, so only stable versions are followed.",
   "TSHomebrewTitle": "Homebrew's Tailscale {version}",
   "@TSHomebrewTitle": {
     "placeholders": {

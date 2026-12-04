@@ -188,8 +188,9 @@ beside the helper's TUN network); the exit-node page listing candidates of both 
   checked there; no newer release has appeared since).
 - [ ] macOS Tailscale cores on a real Mac: install a MyGo build from the first `tailscale-macos.yml`
   release, Build here, Homebrew's (user daemon and, with the administrator prompt, the helper),
-  and a network running on each. So far: the CI tool's build installed through the core manager
-  as macOS would (WSL), and Build here through a scratch Linux daemon.
+  and a network running on each; a second Build here with the tools kept, and an automatic
+  install that builds here. So far: the CI tool's build installed through the core manager as
+  macOS would (WSL), and Build here through a scratch Linux daemon.
 - Never uninstall the maintainer's own Windows helper, which is in production, or clear its
   identities (maintainer, 2026-12-03). The `--purge` warning ran on a WSL helper (2026-12-03).
 - [ ] Open decision: new EasyTier networks get no device name of MyGo's, so the core picks

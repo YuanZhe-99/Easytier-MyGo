@@ -14,6 +14,14 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   the networks whose identity it would delete and goes on only with `yes` or `--yes`. Fixed:
   input from `/dev/null` counted as a terminal, so the purge asked instead of saying to use
   `--yes` (it still refused); on Linux the empty socket folder under `/run` is now removed too.
+- Tailscale on macOS ([tailscale-upstream.md](tailscale-upstream.md)): "Keep the build tools" keeps
+  Build here's Go toolchain, Tailscale's source and the build cache, so later builds download and
+  compile only what changed (the toolchain is replaced when go.dev has a newer stable Go; switching
+  the option off deletes them; the page shows their size). "Build new versions on this Mac" makes
+  automatic installs compile the newest stable version here instead of downloading MyGo's build.
+  This switch now decides: automatic updates no longer build here just because the newest
+  installed version was built here. Local API: `Settings.KeepTailscaleBuild`,
+  `CoreUpdatePolicy.Build`, `Response.BuildTools`; CLI: `ts-keep-tools`, `ts-auto-build`.
 
 ## 0.4.1 (2026-12-03)
 

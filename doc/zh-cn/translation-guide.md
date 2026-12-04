@@ -105,6 +105,7 @@
 | roll back (an update) | 回退 |
 | Build here (compile on this computer) | 在本机构建 |
 | MyGo build (of Tailscale for macOS) | MyGo 构建 |
+| build tools (Go and Tailscale's source kept for Build here) | 构建工具 |
 | source (where a core came from) | 来源 |
 
 ## 6. 审阅清单
