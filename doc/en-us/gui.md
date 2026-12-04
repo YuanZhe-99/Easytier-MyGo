@@ -346,6 +346,51 @@ screenshots (`SCREENSHOT_DIR`).
 - macOS: a login item gets no command-line argument, and the system says it was opened at login
   only while the app finishes launching, so the GUI asks once it is ready, not before.
 
+## Phones
+
+The Android client's screens (`phone.go`, `phone_theme.go`; designed, not yet built for Android:
+see `PLAN.md`, Phase 5). They follow Material Design 3 Expressive as the My Apps family does
+([MyApps UI](https://github.com/YuanZhe-99/MyApps-UI); Kyokai's Android client is the model
+for MyGo). A phone runs one EasyTier network and one Tailscale network at a time.
+
+- **Colour and shape** (`m3Scheme`, `m3Theme`): a Material 3 scheme from the seed `#0061A4`,
+  replaced by Android 12's dynamic colours once the VPN module reports them. MyGo's theme takes
+  the scheme's colours, so views shared with the desktop (node rows, the traffic chart, notes)
+  match. Cards round 20 dp, tiles 16 dp, chips 12 dp; buttons are stadiums that square to 12 dp
+  while pressed (`m3Morph`); titles are emphasized.
+- **Navigation** (`App.phoneView`): three destinations, Networks, Devices and Settings. By
+  default a floating bar (`App.phoneIsland`): a stadium as wide as its items, centred above the
+  gesture area, over the screen's bottom on phones and unfolded foldables alike; the chosen
+  destination shows its icon and label in a tinted pill, the others their icon with the label as
+  a tooltip. Settings › App › Navigation position chooses Bottom, Side on wide or Side
+  (`Prefs.PhoneNav`); Side navigation position puts the rail (`App.phoneRail`) on the left or the
+  right (`Prefs.PhoneRailRight`). Content scrolls under the floating bar and ends clear of it.
+- **Back** (`App.phoneBack`): closes a sheet, the editor, Add network, a network, then returns
+  to Networks.
+- **Networks** (`App.phoneHome`): the VPN card, tinted by its state (primary container when
+  connected, error container when a network needs attention), then one card per engine
+  (`App.phoneSlot`): avatar, name, a status chip and the switch; while it runs, a tile with the
+  address, nodes online and a sparkline with the download rate. With none saved a dashed card
+  offers Add; with several saved and none running, Change opens a sheet (`Prefs.PhoneSlots`
+  remembers the choice). Turning a network on stops the other network of its engine first
+  (`App.phoneConnect`).
+- **A network** (`App.phoneNetworkScreen`): Back, its name and Edit; state and switch, the
+  desktop's notes, the traffic chart (its hint says to touch), four tiles, Edit configuration and
+  Exit node, then the node rows.
+- **Devices** (`App.phoneDevices`): the nodes of every running network, network by network.
+- **Settings** (`App.phoneSettings`): VPN (Always-on VPN, trusted Wi-Fi, apps that use the VPN),
+  Networks (DNS, Exit node), App (appearance, navigation, language, About).
+- **Add network** (`App.phoneAdd`): EasyTier by a form or an imported TOML document; Tailscale by
+  signing in in the browser.
+- **Editing** (`App.phoneEdit`): Form or TOML in a segmented button, the desktop's rows, and
+  Save and Save and apply at the bottom. Below a 600 px wide window a row's control wraps under
+  its words when it does not fit beside them (`rows.rowIn`).
+- **Wide screens** (600 px and wider): Networks shows its list in a 372 px pane beside the
+  chosen network.
+- `TestPhoneRender` draws every screen at 412 × 915, and the wide layout at 904 × 1060 with the
+  bottom bar and both rails, in the four languages and in dark; with `SCREENSHOT_DIR` set it
+  writes them for review.
+
 ## Languages
 
 English, Simplified Chinese, Traditional Chinese and Japanese through MyGo's ARB catalogs

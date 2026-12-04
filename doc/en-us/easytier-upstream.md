@@ -122,6 +122,34 @@ A compact client built from the same source, released apart in `EasyTier/easytie
     whether an exit peer is online and reachable, while end-to-end forwarding requires an explicit
     user-triggered probe (`network.exit-test`).
 
+## Android library (v2.6.4)
+
+`easytier-contrib/easytier-ffi` built for `aarch64-linux-android` is the engine on Android
+(PLAN.md, Phase 5). Verified on an arm64 Android 16 emulator on 2026-12-04, with two instances
+in one process, each given one end of a socketpair as its TUN, pinging each other:
+
+- C functions: `run_network_instance` (a TOML document), `set_tun_fd`, `collect_network_infos`,
+  `retain_network_instance`, `get_error_msg` and `free_string`. The release build is about
+  21.5 MB.
+- An `AF_UNIX` socketpair end works as the TUN, both `SOCK_DGRAM` and `SOCK_SEQPACKET`: one IP
+  packet per datagram, no packet-information header. EasyTier makes the fd non-blocking and
+  never closes it; the caller owns it.
+- **Attach the fd only after the instance has started.** The fd is set up as soon as it
+  arrives, but `Instance::run` replaces the NIC context with a packet sink once its listeners and
+  peer manager are up; an fd attached before that is dropped silently: `TunDeviceReady` is still
+  reported and nothing is read. The instance's `my_node_info` appears in `collect_network_infos`
+  only after `run` returns, so that is the signal. `set_tun_fd` may be called again; each call
+  replaces the NIC context.
+- Attached after start-up: 50 of 50 ICMP echoes with 1,400-byte packets, about 0.9 ms round
+  trip, with both socket types; attached right after `run_network_instance`: none.
+- The library never initializes EasyTier's logging and discards the result of setting up the
+  fd; failures surface only as a `TunDeviceError` event. `dev_name` stays empty; the ready event
+  names the device `tunfd_<fd>`.
+- `collect_network_infos` returns, per instance, JSON with `running`, `error_msg`, `dev_name`,
+  `my_node_info`, `events` (newest first, as JSON strings), `routes`, `peers`,
+  `peer_route_pairs` and `foreign_network_summary`; IPv4 addresses are 32-bit integers
+  (`{"addr": 177211649}` is `10.144.9.1`).
+
 ## Privileges
 
 - TUN needs CAP_NET_ADMIN (Linux), root (macOS, `utun`) or administrator rights with `wintun.dll`

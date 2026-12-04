@@ -93,6 +93,9 @@ func (a *App) trafficChart(c *ui.Context, all []localapi.TrafficPoint) {
 		ui.Text(c, tick.Label).NoWrap().FontSize(sizeSmall).TextColor(t.TextMuted)
 	}
 	readout := L.ChartHint()
+	if a.phoneLayout() {
+		readout = L.PhoneChartHint()
+	}
 	if i := *sel; i >= 0 && i < n {
 		readout = describe(i)
 	}

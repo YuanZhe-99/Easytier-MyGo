@@ -74,6 +74,12 @@
 | fail-open | 失效回退本地（fail-open） |
 | MyGo DNS | MyGo DNS |
 | legacy name (EasyTier MagicDNS) | 旧名称（EasyTier MagicDNS） |
+| slot (a phone's place for one engine) | 栏位 |
+| Always-on VPN | 始终开启的 VPN |
+| sparkline | 迷你折线图 |
+| floating navigation bar | 浮动底栏 |
+| navigation rail | 侧边导航栏 |
+| trusted Wi-Fi | 受信任的 Wi-Fi |
 | network label (MyGo DNS) | 网络标签（MyGo DNS） |
 | same name (conflict) | 重名（冲突） |
 | forwarding rule | 转发规则 |

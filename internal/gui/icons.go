@@ -75,6 +75,12 @@ var (
 	iconEye      = lucide(`<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>`)
 	iconEyeOff   = lucide(`<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>`)
 	iconChevron  = lucide(`<path d="m6 9 6 6 6-6"/>`)
+	// iconWifi is a phone's trusted Wi-Fi; iconArrowBack is a phone
+	// screen's back arrow; iconChevronRight ends a phone list row that
+	// opens something.
+	iconWifi         = lucide(`<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>`)
+	iconArrowBack    = lucide(`<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>`)
+	iconChevronRight = lucide(`<path d="m9 18 6-6-6-6"/>`)
 	// The tour's (tourart.go): devices of the network and apps on this
 	// computer, and Watch tour.
 	iconLaptop   = lucide(`<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>`)

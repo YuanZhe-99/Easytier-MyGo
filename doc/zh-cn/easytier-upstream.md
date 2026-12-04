@@ -56,6 +56,17 @@
   - 仅靠设置 `routes = ["0.0.0.0/0"]` 在桌面系统上仍会失效，因为 EasyTier 在 Windows 上硬编码 metric `9000`、在 Linux 上硬编码优先级 `65535`、在 macOS 上会与现有 `default` 路由冲突，并且还会禁用对端广播的 `proxy_cidrs`。在特权 TUN 模式下，本应用改为托管双半段默认路由（`0.0.0.0/1` 与 `128.0.0.0/1`）并搭配底层对端 `/32` 物理网关绕行路由（`internal/exitroute`）。
   - `PeerFeatureFlag` 协议不会广播 `[flags] enable_exit_node`，因此 CLI 节点查询只能判断出口节点是否在线可达，而端到端转发需要用户主动触发探测（`network.exit-test`）。
 
+## Android 库（v2.6.4）
+
+为 `aarch64-linux-android` 构建的 `easytier-contrib/easytier-ffi` 是 Android 上的引擎（PLAN.md，第 5 阶段）。2026-12-04 在 arm64 Android 16 模拟器上验证：同一进程中的两个实例各以一个 socketpair 的一端作为 TUN，互相 ping：
+
+- C 函数：`run_network_instance`（一份 TOML 文档）、`set_tun_fd`、`collect_network_infos`、`retain_network_instance`、`get_error_msg` 与 `free_string`。release 构建约 21.5 MB。
+- `AF_UNIX` socketpair 的一端可作为 TUN，`SOCK_DGRAM` 与 `SOCK_SEQPACKET` 均可：每个数据报一个 IP 包，没有包信息头。EasyTier 会把 fd 设为非阻塞，且从不关闭它；fd 归调用方所有。
+- **只在实例启动完成后再交出 fd。** fd 一到就会被设置好，但 `Instance::run` 在监听地址与节点管理器启动后会把网卡上下文替换为一个丢弃数据包的占位；在此之前交出的 fd 会被静默丢弃：仍会报告 `TunDeviceReady`，却什么都不读。实例的 `my_node_info` 只有在 `run` 返回后才会出现在 `collect_network_infos` 中，因此以它为信号。`set_tun_fd` 可以再次调用；每次调用都会替换网卡上下文。
+- 启动完成后交出：两种 socket 类型下 1,400 字节的 ICMP 回显 50 个全部收到回复，往返约 0.9 ms；在 `run_network_instance` 之后立即交出：一个也没有。
+- 该库从不初始化 EasyTier 的日志，并丢弃设置 fd 的结果；失败只会以 `TunDeviceError` 事件出现。`dev_name` 保持为空；就绪事件把设备命名为 `tunfd_<fd>`。
+- `collect_network_infos` 为每个实例返回 JSON，含 `running`、`error_msg`、`dev_name`、`my_node_info`、`events`（最新在前，均为 JSON 字符串）、`routes`、`peers`、`peer_route_pairs` 与 `foreign_network_summary`；IPv4 地址是 32 位整数（`{"addr": 177211649}` 即 `10.144.9.1`）。
+
 ## 权限
 
 - TUN 需要 CAP_NET_ADMIN（Linux）、root（macOS，`utun`）或管理员权限加 `wintun.dll`（Windows）。`no_tun = true` 不需要任何权限：节点可经虚拟 IP 访问、可做子网代理，但不能主动连接其他节点。

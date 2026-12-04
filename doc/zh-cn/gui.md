@@ -103,6 +103,22 @@
 - macOS：关闭到托盘时也会隐藏程序坞图标（设置 → 通用，默认开启；登录时隐藏启动也一样）。最小化时保留图标；显示窗口时图标恢复。
 - macOS：登录项启动时没有命令行参数，系统只在应用完成启动时告知它是登录时打开的，因此界面在就绪后才询问，而不是之前。
 
+## 手机
+
+Android 客户端的界面（`phone.go`、`phone_theme.go`；已设计，尚未为 Android 构建：见 `PLAN.md` 的第 5 阶段）。与 My Apps 系列一样遵循 Material Design 3 Expressive（[MyApps UI](https://github.com/YuanZhe-99/MyApps-UI)；Kyokai 的 Android 客户端是 MyGo 上的范例）。一台手机同一时间运行一个 EasyTier 网络和一个 Tailscale 网络。
+
+- **颜色与形状**（`m3Scheme`、`m3Theme`）：由种子色 `#0061A4` 生成的 Material 3 配色，VPN 模块报告 Android 12 的动态颜色后由其取代。MyGo 的主题使用该配色，因此与桌面版共用的视图（节点行、流量图、提示）保持一致。卡片圆角 20 dp，信息块 16 dp，标签 12 dp；按钮为胶囊形，按下时变为 12 dp 圆角（`m3Morph`）；标题加粗强调。
+- **导航**（`App.phoneView`）：三个目的地：网络、设备、设置。默认是浮动底栏（`App.phoneIsland`）：宽度与其项目相同的胶囊，居中位于手势区上方，在手机和展开的折叠屏上都浮在页面底部；所选目的地在着色的胶囊中显示图标和名称，其他只显示图标，名称作为提示文字。“设置 › 应用 › 导航栏位置”可选“全部底部”“宽屏侧边”或“全部侧边”（`Prefs.PhoneNav`）；“侧边导航栏位置”把侧边导航栏（`App.phoneRail`）放在左侧或右侧（`Prefs.PhoneRailRight`）。内容在浮动底栏下方滚动，末尾为它留出空间。
+- **返回**（`App.phoneBack`）：依次关闭面板、编辑器、添加网络、网络，然后回到“网络”。
+- **网络**（`App.phoneHome`）：VPN 卡片，颜色随状态变化（已连接时为 primary container，有网络需要处理时为 error container），然后每种引擎一张卡片（`App.phoneSlot`）：头像、名称、状态标签和开关；运行时还有一个信息块，显示地址、在线节点数，以及带下载速率的迷你折线图。没有已保存的网络时，虚线卡片提供“添加”；保存了多个且都未运行时，“更换”会打开面板（`Prefs.PhoneSlots` 记住所选）。打开一个网络前，会先停止同一引擎的另一个网络（`App.phoneConnect`）。
+- **单个网络**（`App.phoneNetworkScreen`）：返回、名称和编辑；状态和开关、与桌面版相同的提示、流量图（提示文字说“触摸”）、四个信息块、“编辑配置”和“出口节点”，然后是节点行。
+- **设备**（`App.phoneDevices`）：每个运行中网络的节点，按网络分组。
+- **设置**（`App.phoneSettings`）：VPN（始终开启的 VPN、受信任的 Wi-Fi、使用 VPN 的应用）、网络（DNS、出口节点）、应用（外观、导航、语言、关于）。
+- **添加网络**（`App.phoneAdd`）：EasyTier 通过表单或导入 TOML 文档；Tailscale 在浏览器中登录。
+- **编辑**（`App.phoneEdit`）：用分段按钮切换表单或 TOML，使用桌面版的行，底部是“保存”和“保存并应用”。窗口宽度小于 600 px 时，放不下的控件会换到文字下方（`rows.rowIn`）。
+- **宽屏**（600 px 及以上）：“网络”在 372 px 的小窗中显示列表，旁边是所选网络。
+- `TestPhoneRender` 以 412 × 915 绘制每个页面，以 904 × 1060 绘制带底栏和两种侧边导航栏的宽屏布局，覆盖四种语言和深色模式；设置 `SCREENSHOT_DIR` 时写出截图以供审阅。
+
 ## 语言
 
 通过 MyGo 的 ARB 目录提供英文、简体中文、繁体中文和日文（`go tool mygo i18n check`）。默认跟随系统语言，可以手动切换。

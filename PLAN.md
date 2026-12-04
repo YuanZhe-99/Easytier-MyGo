@@ -248,15 +248,171 @@ Left:
   on).
 - Out of v0.4.x: moving existing connections between paths, multipath (MPTCP, QUIC), IPv6.
 
-## Phase 5: Android, one VPN (v0.5.0)
+## Phase 5: Android client, one VPN (v0.5.0)
 
-- [ ] `VpnService` with one TUN, a packet dispatcher for several EasyTier and Tailscale
-  engines, `protect()` for underlay sockets, MyGo DNS inside the VPN, overlap handling.
-- [ ] Foreground service, Always-on VPN, `onRevoke`, Doze, network changes, metered and Wi-Fi-only
-  policies, event-driven checks; measured battery and data use.
-- [ ] Native Android UI in the app's visual language, sharing the backend model.
+Asked by the maintainer (2026-12-04): design the interface first, then run the networks through
+Android's VPN. Decided by the maintainer (2026-12-04): the phone runs at most **one EasyTier
+network and one Tailscale network** at a time, both inside the app's own process, under one
+Android VPN. Several networks may be saved; connecting a second one of the same engine
+disconnects the first. This section is the plan; nothing is built yet.
+
+### Starting point (checked 2026-12-04)
+
+- **MyGo v0.11.1 builds Android:** `mygo build -platform android` (APK and AAB), native UI with
+  the same `ui` package (OpenGL ES), Kotlin native modules and plugins that add manifest entries
+  (services), `startHeadless` to run Go with no Activity (what a VPN started at boot needs).
+- **This machine:** Android SDK API 36, NDK 30, JDK 17, emulator `Pixel_9a_API_36`; Rust 1.99
+  with the `aarch64-linux-android` and `x86_64-linux-android` targets; `cargo-ndk` not installed.
+- **EasyTier** publishes no Android library. `easytier-contrib/easytier-ffi` builds from source
+  with cargo-ndk (LGPL-3.0). With the `c-abi` feature it exports `run_network_instance(toml)`,
+  `set_tun_fd(name, fd)`, `retain_network_instance`, `delete_network_instance`,
+  `collect_network_infos` (JSON), `call_json_rpc`, `get_error_msg`; the `ffi-dataplane` feature
+  adds user-space TCP and UDP calls. It has no route helper: the VPN's addresses and routes come
+  from `collect_network_infos` (virtual IPv4, `proxy_cidrs`).
+- **Tailscale:** `tailscaled` cannot open a TUN as an app. Tailscale's own Android app links the
+  engine in-process (BSD-3) and hands it the VPN's packets, with the interface list from Java
+  because Android 11 restricts netlink.
+
+### Shape
+
+- **One process.** The app holds the GUI, the daemon (`internal/daemon` with an Android host
+  kind, the local API in-process), the EasyTier engine and the Tailscale engine. No helper, no run
+  modes, no child processes: Android 12 and later limit and kill apps' child processes
+  ("phantom processes"), which a VPN cannot afford, and one process wakes the CPU least.
+- **EasyTier engine:** `libeasytier_ffi.so` built from the pinned tag with cargo-ndk, loaded with
+  `dlopen` by a new `supervisor.Engine`, one instance. It runs the raw TOML document (the same
+  documents, forms and apply-with-rollback as the desktop). Status, peers and routes come from
+  `collect_network_infos` and `call_json_rpc`, mapped to the same snapshots as `coreadapter`.
+  Health and bounded recovery are unchanged.
+- **Tailscale engine:** Tailscale's engine linked into the app's Go program (Android build only;
+  the desktop keeps its separate `tailscaled`), one tailnet with its own state directory. Its
+  LocalAPI is served on an in-process listener, so the thin client, identity backups and browser
+  sign-in work as today.
+- **One VPN, two engines.** The VPN module (Kotlin native module, a foreground `VpnService`)
+  establishes the interface and gives Go the descriptor. A small dispatcher (`internal/vpnmux`)
+  reads it and sends each packet by destination:
+  - Tailscale: `100.64.0.0/10`, `fd7a:115c:a1e0::/48` and the tailnet's accepted subnet routes,
+    through an in-memory device (no copy through the kernel);
+  - EasyTier: its virtual range and proxy CIDRs, through a socketpair end handed to `set_tun_fd`;
+  - MyGo DNS's address: answered in-process by `dnsmanager.Resolver`.
+
+  With only one network running, the descriptor goes straight to that engine and the dispatcher
+  steps aside. Ranges that overlap are refused when the second network starts, with a message;
+  only one exit node (either engine's) holds the default route. If EasyTier does not accept a
+  socketpair as its TUN, the fallback is its `ffi-dataplane` calls behind a user-space TCP/IP
+  stack (gVisor, as `internal/balancer` uses), without ICMP.
+- **Underlay:** the VPN excludes this app (`addDisallowedApplication`), so both engines' own
+  sockets stay outside it without `protect()`.
+- **The VPN interface** is built from the running networks:
+  - addresses: both networks' virtual IPv4 and IPv6;
+  - routes: the ranges above, plus an exit node's default route;
+  - DNS: MyGo DNS's address with the networks' search domains;
+  - MTU 1280;
+  - per-app include or exclude lists (a setting).
+
+  A change establishes the new interface before closing the old one.
+- **Lifecycle:**
+  - consent on first connect;
+  - a foreground notification with the connected networks and Disconnect;
+  - Always-on VPN and its lockdown mode, which start the VPN after a reboot;
+  - `onRevoke` stops the networks and says why;
+  - while the screen is off, checks wait for events instead of polling;
+  - per network: Wi-Fi only, or also on metered networks;
+  - **trusted Wi-Fi** (asked by the maintainer, 2026-12-04): on Wi-Fi networks the user lists
+    (home, office), the VPN turns off by itself; when the phone leaves them it turns back on with
+    the networks that were running. A network the user turned off by hand stays off. Reading the
+    Wi-Fi's name needs the location permission (Android 10 and later) and is asked for only when
+    the user adds a trusted Wi-Fi; without it the setting says so and does nothing. Always-on
+    VPN's lockdown mode blocks traffic while the VPN is off, so the setting explains that the
+    two do not go together;
+  - a Quick Settings tile.
+- **Not on Android in v0.5.0:**
+  - run modes and the helper;
+  - core downloads and updates (cores ship in the APK and update with it);
+  - EasyTier mini;
+  - certificates;
+  - spreading connections (Same computer);
+  - the tray;
+  - app self-update (a newer GitHub release is only announced).
+
+### Interface (designed before the engines are wired)
+
+- Material Design 3 Expressive as in MyApps UI (decided by the maintainer, 2026-12-04; Kyokai's
+  Android client is the model on MyGo): a floating bottom bar, also on unfolded foldables, with
+  an optional side rail on the left or the right. Built in `phone.go` and `phone_theme.go`
+  (`gui.md`, "Phones"); dynamic colours wait for the VPN module (M5.2). Laid out for a phone:
+  - **Home:** the VPN's state, then two slots, EasyTier and Tailscale. Each slot shows its
+    network's state, address, peer count, a traffic sparkline and its switch, or Add when none is
+    saved. A slot with several saved networks lets you choose which one runs.
+  - **Network:** state, address, peers (as desktop peer rows), traffic chart, Connect or
+    Disconnect, Edit, Exit node.
+  - **Add network:** EasyTier (name, secret and peers; or paste or import a TOML document) and
+    Tailscale (sign in through the browser; control server).
+  - **Edit:** the desktop's form and its raw document.
+  - **Settings:** VPN (open Android's Always-on settings, apps inside or outside the VPN), DNS,
+    Exit node, language and look, About and diagnostics.
+- Tablets and foldables in two panes (home beside the network), like the desktop's sidebar and
+  pane.
+- The deliverable is screenshots of the real MyGo views on the emulator with made-up state (the
+  GUI's render tests), reviewed by the maintainer before M5.2. Strings in the four ARB catalogs.
+
+### Phase 5 milestones
+
+- [ ] M5.0 Feasibility, on the emulator and a phone:
+  - (a) done 2026-12-04: `easytier-upstream.md` › Android library (attach the fd only after
+    start-up);
+  - (b) Tailscale's engine in the app's Go program with an in-memory device, signed in, pinging a
+    tailnet node;
+  - (c) both at once through the dispatcher under one VPN;
+  - (d) Go started by Always-on VPN after a reboot (`startHeadless`);
+  - (e) the foreground service type a VPN needs on Android 14 and later;
+  - (f) CPU time and wakeups over an idle hour (`dumpsys batterystats`), and the APK's size.
+
+  Record the results in `easytier-upstream.md` and `tailscale-upstream.md`.
+- [x] M5.1 Interface design: phone and two-pane layouts with made-up state; reviewed by the
+  maintainer 2026-12-04.
+- [ ] M5.2 Android build of the app: in-process daemon, the VPN module (establish, rebuild,
+  revoke), the dispatcher with DNS; the EasyTier network end to end.
+- [ ] M5.3 EasyTier engine complete: status, peers, routes, traffic, recovery, apply with
+  rollback.
+- [ ] M5.4 Tailscale engine: browser sign-in, identity backups, exit nodes; together with
+  EasyTier in one VPN.
+- [ ] M5.5 Lifecycle: Always-on, revoke, Doze, network changes, Wi-Fi-only and metered policies,
+  trusted Wi-Fi (off on chosen Wi-Fi, back on after leaving it), notification, Quick Settings
+  tile; battery and data use measured over 24 h.
+- [ ] M5.6 Packaging and docs:
+  - a release APK signed in CI (keystore in GitHub secrets);
+  - EasyTier built in CI from the pinned tag;
+  - LGPL and BSD notices;
+  - `android.md`, platform notes and the INDEX rows, in both languages.
+
+Acceptance:
+
+- one EasyTier network and one tailnet connected at once under one VPN on a real phone;
+- their names resolve through MyGo DNS;
+- switching between Wi-Fi and mobile data keeps them connected;
+- on a trusted Wi-Fi the VPN is off, and leaving it brings the same networks back;
+- Always-on VPN brings them back after a reboot;
+- no traffic outside the networks' routes enters the VPN;
+- no secret appears in logs.
+
+### Phase 5 decisions
+
+- **Decided (2026-12-04):**
+  - one EasyTier network and one Tailscale network at a time;
+  - both engines in the app's process, the Tailscale engine linked in on Android only. This is
+    the written case for embedding Tailscale's engine.
+- **Decided (2026-12-04), as proposed:**
+  - **D1 Distribution:** an arm64 APK on GitHub releases, `minSdk` 29 (Android 10); Google Play
+    later (its VPN declaration).
+  - **D3 Underlay:** the app excluded from its own VPN (no `protect()`).
+  - **D4 EasyTier version on Android:** the pinned stable tag (v2.6.4), as on the desktop; one
+    instance needs nothing newer.
+  - **D5 Same app:** identifier `com.yuanzhe.easytiermygo`, this repository, and one version
+    shared with the desktop.
 
 ## Next step
 
 v0.4.2 (Phase 4) is released. Left: the run-only leftovers
-above (Phase 4's Windows run first), the `etm` naming decision, then Phase 5.
+above (Phase 4's Windows run first), the `etm` naming decision. Phase 5:
+M5.0 (a) done, (b)–(f) next; M5.1 reviewed (2026-12-04).

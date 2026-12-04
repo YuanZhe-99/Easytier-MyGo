@@ -898,12 +898,12 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 							ui.Text(c, avatarInitial(name)).TextColor(col).Bold()
 						}
 					})
-					ui.Column(c).Grow(1).Gap(2).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 						title := name
 						if p.Local {
 							title = name + "  (" + L.PeerThisDevice() + ")"
 						}
-						ui.Text(c, title).Bold().SingleLine()
+						ui.Text(c, title).Bold().SingleLine().Ellipsis("…")
 						sub := nonEmpty(ip, p.Tunnel, natLabel(p.NATType))
 						if isTailscale(n) {
 							sub = nonEmpty(ip, p.OS)
@@ -911,8 +911,8 @@ func (a *App) peerList(c *ui.Context, n localapi.NetworkStatus, d *localapi.Netw
 						if p.PublicServer {
 							sub = append([]string{L.PeerPublicServer()}, sub...)
 						}
-						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, joinDot(sub)).FontSize(sizeSmall).TextColor(t.TextMuted).NoWrap()
+						ui.Row(c).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, joinDot(sub)).FontSize(sizeSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0).Ellipsis("…")
 							if ip == "" {
 								return
 							}

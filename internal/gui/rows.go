@@ -13,6 +13,8 @@ const (
 	rowMinH       float32 = 54  // a row
 	tileSize      float32 = 32  // the tile a row starts with
 	rowControlW   float32 = 260 // a field on a row's right
+	rowWordsMinW  float32 = 150 // a row's words, at least, before its control wraps
+	narrowW       float32 = 600 // below this window width rows wrap (phones)
 	hourSelectW   float32 = 120 // an hour of the day on a row
 	blockIndent   float32 = 62  // a block under its row, lined up with the row's words
 )
@@ -90,11 +92,18 @@ func (r *rows) row(c *ui.Context, key string, icon *ui.SVG, title, about string,
 	r.rowIn(c, key, icon, title, about, ui.Color{}, control)
 }
 
-// rowIn is row with its sentence in col.
+// rowIn is row with its sentence in col. In a narrow window (a phone) a
+// control that does not fit beside the words wraps onto a line of its own
+// (a field), while a small one (a switch) stays at the end.
 func (r *rows) rowIn(c *ui.Context, key string, icon *ui.SVG, title, about string, col ui.Color, control func()) {
 	t := c.Theme()
 	r.line(c)
+	w, _ := c.Size()
+	narrow := w < narrowW
 	e := ui.Row(c.Key(key)).FillWidth().MinHeight(rowMinH).Padding(9, 16).Gap(14).AlignItems(ui.Center)
+	if narrow {
+		e.Wrap()
+	}
 	if r.hit != nil {
 		if tint, scroll := r.hit(title); tint || scroll {
 			if tint {
@@ -111,7 +120,11 @@ func (r *rows) rowIn(c *ui.Context, key string, icon *ui.SVG, title, about strin
 				ui.Icon(c, icon).Size(navIconSize, navIconSize).TextColor(t.TextMuted)
 			})
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+		words := ui.Column(c).Grow(1).MinWidth(0).Gap(2)
+		if narrow {
+			words.Basis(0).MinWidth(rowWordsMinW)
+		}
+		words.Children(func() {
 			ui.Text(c, title).FontWeight(500)
 			if about != "" {
 				if col.A == 0 {
@@ -120,9 +133,14 @@ func (r *rows) rowIn(c *ui.Context, key string, icon *ui.SVG, title, about strin
 				ui.Text(c, about).FontSize(sizeSmall).TextColor(col)
 			}
 		})
-		if control != nil {
-			control()
+		if control == nil {
+			return
 		}
+		if !narrow {
+			control()
+			return
+		}
+		ui.Row(c).Grow(1).Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(control)
 	})
 }
 

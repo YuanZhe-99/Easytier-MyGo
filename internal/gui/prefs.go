@@ -70,6 +70,14 @@ type Prefs struct {
 	// "latency"); HideOffline leaves offline nodes out of it.
 	PeerSort    string `json:"peer_sort,omitempty"`
 	HideOffline bool   `json:"hide_offline,omitempty"`
+	// PhoneSlots is, on a phone, the network chosen last for each engine's
+	// slot (engine → network ID).
+	PhoneSlots map[string]string `json:"phone_slots,omitempty"`
+	// PhoneNav is, on a phone, where the navigation sits: "" at the bottom,
+	// "side_on_wide" at the side on wide screens, "side" at the side;
+	// PhoneRailRight puts a side rail on the right.
+	PhoneNav       string `json:"phone_nav,omitempty"`
+	PhoneRailRight bool   `json:"phone_rail_right,omitempty"`
 }
 
 func defaultPrefs() Prefs {

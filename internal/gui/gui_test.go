@@ -841,3 +841,85 @@ func countText(tt *ui.Tester, s string) int {
 	}
 	return n
 }
+
+// TestPhoneRender renders the phone's screens (doc/en-us/gui.md, "Phones")
+// at a phone's size and, for the wide layout, an unfolded foldable's; it
+// fails on a panic. With SCREENSHOT_DIR set it writes PNGs for review.
+func TestPhoneRender(t *testing.T) {
+	dir := os.Getenv("SCREENSHOT_DIR")
+	off := func(a *App) {
+		for i := range a.networks {
+			a.networks[i].Run, a.networks[i].State = false, localapi.StateStopped
+		}
+	}
+	edit := func(a *App) {
+		a.page = pageEdit
+		a.editor = &configEditor{id: "n1", name: "Home"}
+		a.editor.load(`instance_name = "home"
+hostname = "phone"
+dhcp = true
+
+[network_identity]
+network_name = "family-net"
+network_secret = "s3cret"
+
+[[peer]]
+uri = "tcp://public.easytier.cn:11010"
+`, "rev1")
+	}
+	pages := []struct {
+		name string
+		w, h int
+		set  func(a *App)
+	}{
+		{"home", 412, 915, demoTailscale},
+		{"home-off", 412, 915, func(a *App) { demoTailscale(a); off(a) }},
+		{"home-empty", 412, 915, func(a *App) { a.networks = nil }},
+		{"network", 412, 915, func(a *App) { demoTailscale(a); a.phone.open = "n1" }},
+		{"network-ts", 412, 915, func(a *App) { demoTailscale(a); a.phone.open = "n3" }},
+		{"devices", 412, 915, func(a *App) { demoTailscale(a); a.phone.tab = tabDevices }},
+		{"settings", 412, 915, func(a *App) { a.phone.tab = tabSettings }},
+		{"add", 412, 915, func(a *App) { a.phone.adding = true }},
+		{"edit", 412, 915, edit},
+		{"wide", 904, 1060, func(a *App) { demoTailscale(a); a.selected = "n1" }},
+		{"wide-rail", 904, 1060, func(a *App) { demoTailscale(a); a.selected = "n1"; a.prefs.PhoneNav = navSideOnWide }},
+		{"wide-rail-right", 904, 1060, func(a *App) {
+			demoTailscale(a)
+			a.selected, a.phone.tab = "n1", tabSettings
+			a.prefs.PhoneNav, a.prefs.PhoneRailRight = navSide, true
+		}},
+	}
+	for _, lang := range []string{"en", "zh-Hans", "zh-Hant", "ja"} {
+		i18n.SetLocaleFunc(func() string { return lang })
+		for _, pg := range pages {
+			for _, dark := range []bool{false, true} {
+				if dark && lang != "en" {
+					continue
+				}
+				a := demoApp(t)
+				a.phone.force = true
+				pg.set(a)
+				tt := ui.NewTester(a.view, pg.w, pg.h)
+				tt.SetDark(dark)
+				tt.Frame()
+				tt.Frame()
+				if dir == "" {
+					continue
+				}
+				suffix := ""
+				if dark {
+					suffix = "-dark"
+				}
+				f, err := os.Create(filepath.Join(dir, "phone-"+lang+"-"+pg.name+suffix+".png"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := png.Encode(f, tt.Image()); err != nil {
+					t.Fatal(err)
+				}
+				f.Close()
+			}
+		}
+	}
+	i18n.SetLocaleFunc(nil)
+}

@@ -84,7 +84,9 @@ type App struct {
 	exitView exitState
 	// compView is Settings › Same computer.
 	compView computersState
-	signDlg  *signIn
+	// phone is the phone layout's state (phone.go).
+	phone   phoneState
+	signDlg *signIn
 	// updView is what the daemon's unattended core updates last did.
 	updView updatesState
 	// summaries are the disconnected networks' configuration summaries,

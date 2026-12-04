@@ -25,6 +25,10 @@ func (a *App) view(c *ui.Context) {
 	a.mu.Lock()
 	pg := a.page
 	a.mu.Unlock()
+	if a.phoneLayout() {
+		a.phoneView(c)
+		return
+	}
 	if pg == pageWelcome {
 		a.welcomeShell(c)
 		return

@@ -9034,3 +9034,453 @@ func EventPathGone() string { return In(i18n.Locale()).EventPathGone() }
 func (msgs Messages) EventPathGone() string {
 	return Catalog.Format(msgs.locale, "EventPathGone", nil)
 }
+
+// PhoneAddTitle says "Add network"
+// in the language the app shows.
+func PhoneAddTitle() string { return In(i18n.Locale()).PhoneAddTitle() }
+
+// PhoneAddTitle says "Add network"
+// in the language of msgs.
+func (msgs Messages) PhoneAddTitle() string {
+	return Catalog.Format(msgs.locale, "PhoneAddTitle", nil)
+}
+
+// PhoneBack says "Back"
+// in the language the app shows.
+func PhoneBack() string { return In(i18n.Locale()).PhoneBack() }
+
+// PhoneBack says "Back"
+// in the language of msgs.
+func (msgs Messages) PhoneBack() string {
+	return Catalog.Format(msgs.locale, "PhoneBack", nil)
+}
+
+// PhoneVPNOff says "Not connected"
+// in the language the app shows.
+func PhoneVPNOff() string { return In(i18n.Locale()).PhoneVPNOff() }
+
+// PhoneVPNOff says "Not connected"
+// in the language of msgs.
+func (msgs Messages) PhoneVPNOff() string {
+	return Catalog.Format(msgs.locale, "PhoneVPNOff", nil)
+}
+
+// PhoneVPNOffAbout says "Turn on a network below to start the VPN."
+// in the language the app shows.
+func PhoneVPNOffAbout() string { return In(i18n.Locale()).PhoneVPNOffAbout() }
+
+// PhoneVPNOffAbout says "Turn on a network below to start the VPN."
+// in the language of msgs.
+func (msgs Messages) PhoneVPNOffAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneVPNOffAbout", nil)
+}
+
+// PhoneVPNOn says "Connected"
+// in the language the app shows.
+func PhoneVPNOn() string { return In(i18n.Locale()).PhoneVPNOn() }
+
+// PhoneVPNOn says "Connected"
+// in the language of msgs.
+func (msgs Messages) PhoneVPNOn() string {
+	return Catalog.Format(msgs.locale, "PhoneVPNOn", nil)
+}
+
+// PhoneVPNOnAbout says "VPN on · {count, plural, one {# network} other {# networks}}"
+// in the language the app shows.
+func PhoneVPNOnAbout(count int) string { return In(i18n.Locale()).PhoneVPNOnAbout(count) }
+
+// PhoneVPNOnAbout says "VPN on · {count, plural, one {# network} other {# networks}}"
+// in the language of msgs.
+func (msgs Messages) PhoneVPNOnAbout(count int) string {
+	return Catalog.Format(msgs.locale, "PhoneVPNOnAbout", map[string]any{"count": count})
+}
+
+// PhoneVPNTrouble says "Needs attention"
+// in the language the app shows.
+func PhoneVPNTrouble() string { return In(i18n.Locale()).PhoneVPNTrouble() }
+
+// PhoneVPNTrouble says "Needs attention"
+// in the language of msgs.
+func (msgs Messages) PhoneVPNTrouble() string {
+	return Catalog.Format(msgs.locale, "PhoneVPNTrouble", nil)
+}
+
+// PhoneVPNTroubleAbout says "A network could not connect. Open it to see why."
+// in the language the app shows.
+func PhoneVPNTroubleAbout() string { return In(i18n.Locale()).PhoneVPNTroubleAbout() }
+
+// PhoneVPNTroubleAbout says "A network could not connect. Open it to see why."
+// in the language of msgs.
+func (msgs Messages) PhoneVPNTroubleAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneVPNTroubleAbout", nil)
+}
+
+// PhoneVPNConnecting says "Connecting…"
+// in the language the app shows.
+func PhoneVPNConnecting() string { return In(i18n.Locale()).PhoneVPNConnecting() }
+
+// PhoneVPNConnecting says "Connecting…"
+// in the language of msgs.
+func (msgs Messages) PhoneVPNConnecting() string {
+	return Catalog.Format(msgs.locale, "PhoneVPNConnecting", nil)
+}
+
+// PhoneChange says "Change"
+// in the language the app shows.
+func PhoneChange() string { return In(i18n.Locale()).PhoneChange() }
+
+// PhoneChange says "Change"
+// in the language of msgs.
+func (msgs Messages) PhoneChange() string {
+	return Catalog.Format(msgs.locale, "PhoneChange", nil)
+}
+
+// PhoneChooseNetwork says "Choose the network to use"
+// in the language the app shows.
+func PhoneChooseNetwork() string { return In(i18n.Locale()).PhoneChooseNetwork() }
+
+// PhoneChooseNetwork says "Choose the network to use"
+// in the language of msgs.
+func (msgs Messages) PhoneChooseNetwork() string {
+	return Catalog.Format(msgs.locale, "PhoneChooseNetwork", nil)
+}
+
+// PhoneSlotEmpty says "No network yet"
+// in the language the app shows.
+func PhoneSlotEmpty() string { return In(i18n.Locale()).PhoneSlotEmpty() }
+
+// PhoneSlotEmpty says "No network yet"
+// in the language of msgs.
+func (msgs Messages) PhoneSlotEmpty() string {
+	return Catalog.Format(msgs.locale, "PhoneSlotEmpty", nil)
+}
+
+// PhoneSlotEmptyET says "Join with a network name and secret, or import a configuration."
+// in the language the app shows.
+func PhoneSlotEmptyET() string { return In(i18n.Locale()).PhoneSlotEmptyET() }
+
+// PhoneSlotEmptyET says "Join with a network name and secret, or import a configuration."
+// in the language of msgs.
+func (msgs Messages) PhoneSlotEmptyET() string {
+	return Catalog.Format(msgs.locale, "PhoneSlotEmptyET", nil)
+}
+
+// PhoneSlotEmptyTS says "Sign in to your tailnet in the browser."
+// in the language the app shows.
+func PhoneSlotEmptyTS() string { return In(i18n.Locale()).PhoneSlotEmptyTS() }
+
+// PhoneSlotEmptyTS says "Sign in to your tailnet in the browser."
+// in the language of msgs.
+func (msgs Messages) PhoneSlotEmptyTS() string {
+	return Catalog.Format(msgs.locale, "PhoneSlotEmptyTS", nil)
+}
+
+// PhoneAdd says "Add"
+// in the language the app shows.
+func PhoneAdd() string { return In(i18n.Locale()).PhoneAdd() }
+
+// PhoneAdd says "Add"
+// in the language of msgs.
+func (msgs Messages) PhoneAdd() string {
+	return Catalog.Format(msgs.locale, "PhoneAdd", nil)
+}
+
+// PhoneSectionVPN says "VPN"
+// in the language the app shows.
+func PhoneSectionVPN() string { return In(i18n.Locale()).PhoneSectionVPN() }
+
+// PhoneSectionVPN says "VPN"
+// in the language of msgs.
+func (msgs Messages) PhoneSectionVPN() string {
+	return Catalog.Format(msgs.locale, "PhoneSectionVPN", nil)
+}
+
+// PhoneAlwaysOn says "Always-on VPN"
+// in the language the app shows.
+func PhoneAlwaysOn() string { return In(i18n.Locale()).PhoneAlwaysOn() }
+
+// PhoneAlwaysOn says "Always-on VPN"
+// in the language of msgs.
+func (msgs Messages) PhoneAlwaysOn() string {
+	return Catalog.Format(msgs.locale, "PhoneAlwaysOn", nil)
+}
+
+// PhoneAlwaysOnAbout says "Start after a restart; set in Android's VPN settings."
+// in the language the app shows.
+func PhoneAlwaysOnAbout() string { return In(i18n.Locale()).PhoneAlwaysOnAbout() }
+
+// PhoneAlwaysOnAbout says "Start after a restart; set in Android's VPN settings."
+// in the language of msgs.
+func (msgs Messages) PhoneAlwaysOnAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneAlwaysOnAbout", nil)
+}
+
+// PhoneApps says "Apps using the VPN"
+// in the language the app shows.
+func PhoneApps() string { return In(i18n.Locale()).PhoneApps() }
+
+// PhoneApps says "Apps using the VPN"
+// in the language of msgs.
+func (msgs Messages) PhoneApps() string {
+	return Catalog.Format(msgs.locale, "PhoneApps", nil)
+}
+
+// PhoneAppsAll says "All apps"
+// in the language the app shows.
+func PhoneAppsAll() string { return In(i18n.Locale()).PhoneAppsAll() }
+
+// PhoneAppsAll says "All apps"
+// in the language of msgs.
+func (msgs Messages) PhoneAppsAll() string {
+	return Catalog.Format(msgs.locale, "PhoneAppsAll", nil)
+}
+
+// PhoneSectionNetworks says "Networks"
+// in the language the app shows.
+func PhoneSectionNetworks() string { return In(i18n.Locale()).PhoneSectionNetworks() }
+
+// PhoneSectionNetworks says "Networks"
+// in the language of msgs.
+func (msgs Messages) PhoneSectionNetworks() string {
+	return Catalog.Format(msgs.locale, "PhoneSectionNetworks", nil)
+}
+
+// PhoneDNSAbout says "Names of your networks' devices"
+// in the language the app shows.
+func PhoneDNSAbout() string { return In(i18n.Locale()).PhoneDNSAbout() }
+
+// PhoneDNSAbout says "Names of your networks' devices"
+// in the language of msgs.
+func (msgs Messages) PhoneDNSAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneDNSAbout", nil)
+}
+
+// PhoneExitAbout says "Send all internet traffic through a device"
+// in the language the app shows.
+func PhoneExitAbout() string { return In(i18n.Locale()).PhoneExitAbout() }
+
+// PhoneExitAbout says "Send all internet traffic through a device"
+// in the language of msgs.
+func (msgs Messages) PhoneExitAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneExitAbout", nil)
+}
+
+// PhoneSectionApp says "App"
+// in the language the app shows.
+func PhoneSectionApp() string { return In(i18n.Locale()).PhoneSectionApp() }
+
+// PhoneSectionApp says "App"
+// in the language of msgs.
+func (msgs Messages) PhoneSectionApp() string {
+	return Catalog.Format(msgs.locale, "PhoneSectionApp", nil)
+}
+
+// PhoneNotOnPhone says "This phone runs one EasyTier network and one Tailscale network at a time."
+// in the language the app shows.
+func PhoneNotOnPhone() string { return In(i18n.Locale()).PhoneNotOnPhone() }
+
+// PhoneNotOnPhone says "This phone runs one EasyTier network and one Tailscale network at a time."
+// in the language of msgs.
+func (msgs Messages) PhoneNotOnPhone() string {
+	return Catalog.Format(msgs.locale, "PhoneNotOnPhone", nil)
+}
+
+// PhoneAddETForm says "Join a network"
+// in the language the app shows.
+func PhoneAddETForm() string { return In(i18n.Locale()).PhoneAddETForm() }
+
+// PhoneAddETForm says "Join a network"
+// in the language of msgs.
+func (msgs Messages) PhoneAddETForm() string {
+	return Catalog.Format(msgs.locale, "PhoneAddETForm", nil)
+}
+
+// PhoneAddETFormAbout says "Network name, secret and a peer to start from"
+// in the language the app shows.
+func PhoneAddETFormAbout() string { return In(i18n.Locale()).PhoneAddETFormAbout() }
+
+// PhoneAddETFormAbout says "Network name, secret and a peer to start from"
+// in the language of msgs.
+func (msgs Messages) PhoneAddETFormAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneAddETFormAbout", nil)
+}
+
+// PhoneAddETImport says "Import a configuration"
+// in the language the app shows.
+func PhoneAddETImport() string { return In(i18n.Locale()).PhoneAddETImport() }
+
+// PhoneAddETImport says "Import a configuration"
+// in the language of msgs.
+func (msgs Messages) PhoneAddETImport() string {
+	return Catalog.Format(msgs.locale, "PhoneAddETImport", nil)
+}
+
+// PhoneAddETImportAbout says "Paste or open an EasyTier TOML file"
+// in the language the app shows.
+func PhoneAddETImportAbout() string { return In(i18n.Locale()).PhoneAddETImportAbout() }
+
+// PhoneAddETImportAbout says "Paste or open an EasyTier TOML file"
+// in the language of msgs.
+func (msgs Messages) PhoneAddETImportAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneAddETImportAbout", nil)
+}
+
+// PhoneAddTSSignIn says "Sign in to Tailscale"
+// in the language the app shows.
+func PhoneAddTSSignIn() string { return In(i18n.Locale()).PhoneAddTSSignIn() }
+
+// PhoneAddTSSignIn says "Sign in to Tailscale"
+// in the language of msgs.
+func (msgs Messages) PhoneAddTSSignIn() string {
+	return Catalog.Format(msgs.locale, "PhoneAddTSSignIn", nil)
+}
+
+// PhoneAddTSSignInAbout says "Opens the browser; your tailnet's admin may need to approve this phone"
+// in the language the app shows.
+func PhoneAddTSSignInAbout() string { return In(i18n.Locale()).PhoneAddTSSignInAbout() }
+
+// PhoneAddTSSignInAbout says "Opens the browser; your tailnet's admin may need to approve this phone"
+// in the language of msgs.
+func (msgs Messages) PhoneAddTSSignInAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneAddTSSignInAbout", nil)
+}
+
+// PhoneOneEach says "Several networks can be saved; one EasyTier and one Tailscale network run at a time."
+// in the language the app shows.
+func PhoneOneEach() string { return In(i18n.Locale()).PhoneOneEach() }
+
+// PhoneOneEach says "Several networks can be saved; one EasyTier and one Tailscale network run at a time."
+// in the language of msgs.
+func (msgs Messages) PhoneOneEach() string {
+	return Catalog.Format(msgs.locale, "PhoneOneEach", nil)
+}
+
+// PhoneChartHint says "Touch the chart to read a moment."
+// in the language the app shows.
+func PhoneChartHint() string { return In(i18n.Locale()).PhoneChartHint() }
+
+// PhoneChartHint says "Touch the chart to read a moment."
+// in the language of msgs.
+func (msgs Messages) PhoneChartHint() string {
+	return Catalog.Format(msgs.locale, "PhoneChartHint", nil)
+}
+
+// PhoneNavDevices says "Devices"
+// in the language the app shows.
+func PhoneNavDevices() string { return In(i18n.Locale()).PhoneNavDevices() }
+
+// PhoneNavDevices says "Devices"
+// in the language of msgs.
+func (msgs Messages) PhoneNavDevices() string {
+	return Catalog.Format(msgs.locale, "PhoneNavDevices", nil)
+}
+
+// PhoneDevicesNone says "No network is on"
+// in the language the app shows.
+func PhoneDevicesNone() string { return In(i18n.Locale()).PhoneDevicesNone() }
+
+// PhoneDevicesNone says "No network is on"
+// in the language of msgs.
+func (msgs Messages) PhoneDevicesNone() string {
+	return Catalog.Format(msgs.locale, "PhoneDevicesNone", nil)
+}
+
+// PhoneDevicesNoneAbout says "Turn on a network to see its devices here."
+// in the language the app shows.
+func PhoneDevicesNoneAbout() string { return In(i18n.Locale()).PhoneDevicesNoneAbout() }
+
+// PhoneDevicesNoneAbout says "Turn on a network to see its devices here."
+// in the language of msgs.
+func (msgs Messages) PhoneDevicesNoneAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneDevicesNoneAbout", nil)
+}
+
+// PhoneNavPlacement says "Navigation position"
+// in the language the app shows.
+func PhoneNavPlacement() string { return In(i18n.Locale()).PhoneNavPlacement() }
+
+// PhoneNavPlacement says "Navigation position"
+// in the language of msgs.
+func (msgs Messages) PhoneNavPlacement() string {
+	return Catalog.Format(msgs.locale, "PhoneNavPlacement", nil)
+}
+
+// PhoneNavPlacementBottom says "Bottom"
+// in the language the app shows.
+func PhoneNavPlacementBottom() string { return In(i18n.Locale()).PhoneNavPlacementBottom() }
+
+// PhoneNavPlacementBottom says "Bottom"
+// in the language of msgs.
+func (msgs Messages) PhoneNavPlacementBottom() string {
+	return Catalog.Format(msgs.locale, "PhoneNavPlacementBottom", nil)
+}
+
+// PhoneNavPlacementSideOnWide says "Side on wide"
+// in the language the app shows.
+func PhoneNavPlacementSideOnWide() string { return In(i18n.Locale()).PhoneNavPlacementSideOnWide() }
+
+// PhoneNavPlacementSideOnWide says "Side on wide"
+// in the language of msgs.
+func (msgs Messages) PhoneNavPlacementSideOnWide() string {
+	return Catalog.Format(msgs.locale, "PhoneNavPlacementSideOnWide", nil)
+}
+
+// PhoneNavPlacementSide says "Side"
+// in the language the app shows.
+func PhoneNavPlacementSide() string { return In(i18n.Locale()).PhoneNavPlacementSide() }
+
+// PhoneNavPlacementSide says "Side"
+// in the language of msgs.
+func (msgs Messages) PhoneNavPlacementSide() string {
+	return Catalog.Format(msgs.locale, "PhoneNavPlacementSide", nil)
+}
+
+// PhoneRailSide says "Side navigation position"
+// in the language the app shows.
+func PhoneRailSide() string { return In(i18n.Locale()).PhoneRailSide() }
+
+// PhoneRailSide says "Side navigation position"
+// in the language of msgs.
+func (msgs Messages) PhoneRailSide() string {
+	return Catalog.Format(msgs.locale, "PhoneRailSide", nil)
+}
+
+// PhoneRailSideLeft says "Left"
+// in the language the app shows.
+func PhoneRailSideLeft() string { return In(i18n.Locale()).PhoneRailSideLeft() }
+
+// PhoneRailSideLeft says "Left"
+// in the language of msgs.
+func (msgs Messages) PhoneRailSideLeft() string {
+	return Catalog.Format(msgs.locale, "PhoneRailSideLeft", nil)
+}
+
+// PhoneRailSideRight says "Right"
+// in the language the app shows.
+func PhoneRailSideRight() string { return In(i18n.Locale()).PhoneRailSideRight() }
+
+// PhoneRailSideRight says "Right"
+// in the language of msgs.
+func (msgs Messages) PhoneRailSideRight() string {
+	return Catalog.Format(msgs.locale, "PhoneRailSideRight", nil)
+}
+
+// PhoneTrustedWifi says "Trusted Wi-Fi"
+// in the language the app shows.
+func PhoneTrustedWifi() string { return In(i18n.Locale()).PhoneTrustedWifi() }
+
+// PhoneTrustedWifi says "Trusted Wi-Fi"
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifi() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifi", nil)
+}
+
+// PhoneTrustedWifiAbout says "The VPN turns off on these and back on when you leave"
+// in the language the app shows.
+func PhoneTrustedWifiAbout() string { return In(i18n.Locale()).PhoneTrustedWifiAbout() }
+
+// PhoneTrustedWifiAbout says "The VPN turns off on these and back on when you leave"
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiAbout", nil)
+}
