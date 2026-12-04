@@ -986,5 +986,12 @@
   "PhoneAppsLoading": "正在读取应用…",
   "PhoneWifiOnly": "仅限 Wi-Fi",
   "PhoneWifiOnlyAbout": "使用移动数据时断开，回到 Wi-Fi 时重新连接",
-  "PhoneAppsOutside": "{count} 个应用不经过 VPN"
+  "PhoneAppsOutside": "{count} 个应用不经过 VPN",
+  "PhoneActionPaste": "粘贴",
+  "PhoneImportDoc": "配置（TOML）",
+  "PhoneImportMissing": "请先粘贴或打开一个配置。",
+  "PhoneTSAdding": "正在添加 Tailscale 网络…",
+  "AboutLicenseAndroid": "GPL-3.0。内置 EasyTier（LGPL-3.0）与 Tailscale（BSD-3-Clause）。",
+  "PhoneAbout": "关于",
+  "PhoneTSHostnameAbout": "本机在 tailnet 中的名称。留空则使用手机名称。"
 }

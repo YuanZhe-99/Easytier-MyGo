@@ -4,9 +4,10 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
-	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/mobile"
@@ -49,17 +50,42 @@ type phoneState struct {
 	open string
 	// adding shows Add network.
 	adding bool
-	// chooser is the slot whose network list is open ("" when none).
+	// page is a full screen opened over the rest ("" none): one of the
+	// phonePage values, from Add network, Settings or a network.
+	page string
+	// chooser is the slot whose saved networks sheets.chooser lists.
 	chooser string
-	// sheet is the Settings choice open in a sheet ("" none, "nav",
-	// "rail", "wifi", "apps").
-	sheet string
+	// sheets are the sheets open over the screens.
+	sheets phoneSheets
 	// vpn is what the VPN settings show (Android).
 	vpn phoneVPN
 	// navInset is the room a screen leaves at its bottom for the floating
 	// bar over it, this frame.
 	navInset float32
 }
+
+// phoneSheets are whether each sheet is open. mobile.Sheet keeps a
+// sheet's state (its position, whether it is shown) under the address of
+// its bool, so each is a field that lives as long as the App: a bool of
+// the frame would be a new sheet every frame, never up and animating
+// forever. Only the UI thread reads and writes them.
+type phoneSheets struct {
+	chooser, nav, rail, theme, lang, wifi, apps bool
+}
+
+// anyOpen reports whether a sheet is open.
+func (s phoneSheets) anyOpen() bool {
+	return s.chooser || s.nav || s.rail || s.theme || s.lang || s.wifi || s.apps
+}
+
+// The full screens a phone opens over its destinations (phoneState.page).
+const (
+	phonePageJoin   = "join"   // Add network › Join a network
+	phonePageImport = "import" // Add network › Import a configuration
+	phonePageDNS    = "dns"    // Settings › DNS
+	phonePageExit   = "exit"   // Settings › Exit node, or a network's Exit node
+	phonePageAbout  = "about"  // Settings › About
+)
 
 // Navigation placements (Prefs.PhoneNav), as in MyApps UI: at the bottom
 // everywhere (the default), at the side on wide screens, or at the side
@@ -76,11 +102,11 @@ func (a *App) phoneLayout() bool {
 	return runtime.GOOS == "android" || a.phone.force
 }
 
-// phoneView is the whole window on a phone: an editor, Add network or a
-// network full screen when one is open, else the destination with the
-// floating navigation bar over its bottom, or a navigation rail at its
-// side (Prefs.PhoneNav, Prefs.PhoneRailRight). Back closes what is open,
-// then returns to Networks.
+// phoneView is the whole window on a phone: a sign-in, an editor, a full
+// screen page, Add network or a network full screen when one is open,
+// else the destination with the floating navigation bar over its bottom,
+// or a navigation rail at its side (Prefs.PhoneNav, Prefs.PhoneRailRight).
+// Back closes what is open, then returns to Networks.
 func (a *App) phoneView(c *ui.Context) {
 	mc := m3Scheme(c.Theme().Dark)
 	c.SetTheme(m3Theme(c.Theme(), mc))
@@ -93,8 +119,9 @@ func (a *App) phoneView(c *ui.Context) {
 	_, _, safeBottom, _ := c.SafeArea()
 	a.mu.Lock()
 	editing := a.page == pageEdit && a.editor != nil
+	signing := a.signDlg != nil
 	place, right := a.prefs.PhoneNav, a.prefs.PhoneRailRight
-	full := editing || a.phone.adding || (!wide && a.phone.open != "")
+	full := signing || editing || a.phone.page != "" || a.phone.adding || (!wide && a.phone.open != "")
 	rail := place == navSide || (place == navSideOnWide && wide)
 	a.phone.navInset = 0
 	if !full && !rail {
@@ -104,8 +131,12 @@ func (a *App) phoneView(c *ui.Context) {
 	a.mu.Unlock()
 	ui.Box(c.Key("phone")).Fill().Children(func() {
 		switch {
+		case signing:
+			a.phoneSignIn(c, mc)
 		case editing:
 			a.phoneEdit(c, mc)
+		case ps.page != "":
+			a.phonePage(c, mc, ps.page)
 		case ps.adding:
 			a.phoneAdd(c, mc)
 		case !wide && ps.open != "":
@@ -139,22 +170,25 @@ func (a *App) phoneCanBack(wide bool) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	ps := a.phone
-	return ps.chooser != "" || ps.sheet != "" || a.page == pageEdit || ps.adding || (!wide && ps.open != "") ||
-		ps.tab != tabNetworks
+	return ps.sheets.anyOpen() || a.signDlg != nil || a.page == pageEdit || ps.page != "" || ps.adding ||
+		(!wide && ps.open != "") || ps.tab != tabNetworks
 }
 
-// phoneBack closes the innermost thing open: a sheet, the editor, Add
-// network, the network, then the destination.
+// phoneBack closes the innermost thing open: a sheet, a sign-in, the
+// editor, a full screen page, Add network, the network, then the
+// destination.
 func (a *App) phoneBack(wide bool) {
 	a.update(func() {
 		ps := &a.phone
 		switch {
-		case ps.chooser != "":
-			ps.chooser = ""
-		case ps.sheet != "":
-			ps.sheet = ""
+		case ps.sheets.anyOpen():
+			ps.sheets = phoneSheets{}
+		case a.signDlg != nil:
+			a.signDlg = nil
 		case a.page == pageEdit:
 			a.page, a.editor = pageNetwork, nil
+		case ps.page != "":
+			ps.page = ""
 		case ps.adding:
 			ps.adding = false
 		case !wide && ps.open != "":
@@ -476,7 +510,7 @@ func (a *App) phoneSlot(c *ui.Context, mc m3Colors, engine string, wide bool) {
 	n, saved, ok := a.slotNetwork(engine)
 	m3Section(c, mc, "slot-head-"+engine, label, func() {
 		if saved > 1 && !n.Run && m3Button(c, mc, "slot-change-"+engine, L.PhoneChange(), m3Text, false) {
-			a.update(func() { a.phone.chooser = engine })
+			a.update(func() { a.phone.chooser, a.phone.sheets.chooser = engine, true })
 		}
 	})
 	if !ok {
@@ -740,7 +774,7 @@ func (a *App) phoneNetwork(c *ui.Context, mc m3Colors, n localapi.NetworkStatus)
 		if n.Run {
 			rows = append(rows, func() {
 				if m3ListRow(c, mc, "net-exit", iconExit, L.SettingsExit(), L.PhoneExitAbout(), true) {
-					a.update(func() { a.settingsAt, a.phone.tab, a.phone.open = setExit, tabSettings, "" })
+					a.update(func() { a.phone.page = phonePageExit })
 				}
 			})
 		}
@@ -792,45 +826,62 @@ func (a *App) phoneDevices(c *ui.Context, mc m3Colors) {
 }
 
 // phoneSettings is Settings: the VPN, the networks' DNS and exit node, the
-// app's look and language, and About, each a row opening its page.
+// app's look and language, and About, each a row opening its page or a
+// sheet of choices.
 func (a *App) phoneSettings(c *ui.Context, mc m3Colors) {
 	a.mu.Lock()
 	lang, theme := a.prefs.Language, a.prefs.Theme
 	place, right := a.prefs.PhoneNav, a.prefs.PhoneRailRight
 	a.mu.Unlock()
-	themeName := map[string]string{"light": L.ThemeLight(), "dark": L.ThemeDark()}[theme]
-	if themeName == "" {
-		themeName = L.ThemeSystem()
-	}
+	open := func(page string) { a.update(func() { a.phone.page = page }) }
+	sheet := func(s *bool) { a.update(func() { *s = true }) }
 	m3TopBar(c, mc, L.PageSettings(), nil, nil)
 	a.phoneScroll(c, "phone-settings", func() {
 		m3Section(c, mc, "set-vpn", L.PhoneSectionVPN(), nil)
 		m3ListCard(c, mc, "set-vpn-card", a.phoneVPNRows(c, mc)...)
 		m3Section(c, mc, "set-nets", L.PhoneSectionNetworks(), nil)
 		m3ListCard(c, mc, "set-nets-card",
-			func() { m3ListRow(c, mc, "set-dns", iconGlobe, "DNS", L.PhoneDNSAbout(), true) },
-			func() { m3ListRow(c, mc, "set-exit", iconExit, L.SettingsExit(), L.PhoneExitAbout(), true) },
+			func() {
+				if m3ListRow(c, mc, "set-dns", iconGlobe, L.SettingsDNS(), L.PhoneDNSAbout(), true) {
+					open(phonePageDNS)
+				}
+			},
+			func() {
+				if m3ListRow(c, mc, "set-exit", iconExit, L.SettingsExit(), L.PhoneExitAbout(), true) {
+					open(phonePageExit)
+				}
+			},
 		)
 		m3Section(c, mc, "set-app", L.PhoneSectionApp(), nil)
 		appRows := []func(){
-			func() { m3ListRow(c, mc, "set-theme", iconSunMoon, L.SettingsTheme(), themeName, true) },
+			func() {
+				if m3ListRow(c, mc, "set-theme", iconSunMoon, L.SettingsTheme(), themeName(theme), true) {
+					sheet(&a.phone.sheets.theme)
+				}
+			},
 			func() {
 				if m3ListRow(c, mc, "set-nav", iconSidebar, L.PhoneNavPlacement(), navName(place), true) {
-					a.update(func() { a.phone.sheet = "nav" })
+					sheet(&a.phone.sheets.nav)
 				}
 			},
 		}
 		if place != navBottom {
 			appRows = append(appRows, func() {
 				if m3ListRow(c, mc, "set-rail", iconSplit, L.PhoneRailSide(), railName(right), true) {
-					a.update(func() { a.phone.sheet = "rail" })
+					sheet(&a.phone.sheets.rail)
 				}
 			})
 		}
 		appRows = append(appRows,
-			func() { m3ListRow(c, mc, "set-lang", iconLanguage, L.SettingsLanguage(), languageName(lang), true) },
 			func() {
-				m3ListRow(c, mc, "set-about", iconInfo, L.SettingsAboutTitle(), appTitle+" "+version.Version, true)
+				if m3ListRow(c, mc, "set-lang", iconLanguage, L.SettingsLanguage(), languageName(lang), true) {
+					sheet(&a.phone.sheets.lang)
+				}
+			},
+			func() {
+				if m3ListRow(c, mc, "set-about", iconInfo, L.PhoneAbout(), appTitle+" "+version.Version, true) {
+					open(phonePageAbout)
+				}
 			},
 		)
 		m3ListCard(c, mc, "set-app-card", appRows...)
@@ -838,9 +889,26 @@ func (a *App) phoneSettings(c *ui.Context, mc m3Colors) {
 	})
 }
 
+// themeName is an appearance's name ("" and "system": the system's).
+func themeName(theme string) string {
+	switch theme {
+	case "light":
+		return L.ThemeLight()
+	case "dark":
+		return L.ThemeDark()
+	}
+	return L.ThemeSystem()
+}
+
 // phoneAdd is Add network: an EasyTier network by a form or a document
-// pasted or imported, a Tailscale network by signing in.
+// pasted or opened, a Tailscale network by signing in. Adding a
+// Tailscale network shows its progress and errors here until its sign-in
+// opens.
 func (a *App) phoneAdd(c *ui.Context, mc m3Colors) {
+	a.mu.Lock()
+	d := a.createDlg
+	busy := a.busy["create"]
+	a.mu.Unlock()
 	m3TopBar(c, mc, L.PhoneAddTitle(), func() {
 		if m3IconButton(c, "phone-back", iconArrowBack, L.PhoneBack(), mc.OnSurface, ui.Transparent) {
 			a.update(func() { a.phone.adding = false })
@@ -850,18 +918,39 @@ func (a *App) phoneAdd(c *ui.Context, mc m3Colors) {
 		m3Section(c, mc, "add-et", "EasyTier", nil)
 		m3ListCard(c, mc, "add-et-card",
 			func() {
-				m3ListRow(c, mc, "add-et-form", iconNetwork, L.PhoneAddETForm(), L.PhoneAddETFormAbout(), true)
+				if m3ListRow(c, mc, "add-et-form", iconNetwork, L.PhoneAddETForm(), L.PhoneAddETFormAbout(), true) {
+					a.openPhoneCreate(phonePageJoin)
+				}
 			},
 			func() {
-				m3ListRow(c, mc, "add-et-import", iconFile, L.PhoneAddETImport(), L.PhoneAddETImportAbout(), true)
+				if m3ListRow(c, mc, "add-et-import", iconFile, L.PhoneAddETImport(), L.PhoneAddETImportAbout(), true) {
+					a.openPhoneCreate(phonePageImport)
+				}
 			},
 		)
 		m3Section(c, mc, "add-ts", "Tailscale", nil)
 		m3ListCard(c, mc, "add-ts-card",
 			func() {
-				m3ListRow(c, mc, "add-ts-signin", iconTailnet, L.PhoneAddTSSignIn(), L.PhoneAddTSSignInAbout(), true)
+				if m3ListRow(c, mc, "add-ts-signin", iconTailnet, L.PhoneAddTSSignIn(), L.PhoneAddTSSignInAbout(), true) && !busy {
+					a.phoneAddTailscale()
+				}
 			},
 		)
+		if d != nil && d.engine == 1 {
+			if busy {
+				progress := d.progress
+				if progress == "" {
+					progress = L.PhoneTSAdding()
+				}
+				ui.Row(c.Key("add-ts-progress")).Gap(8).AlignItems(ui.Center).Margin(0, 4, 0, 4).Children(func() {
+					ui.Spinner(c)
+					ui.Text(c, progress).FontSize(14).TextColor(mc.OnSurfaceVariant)
+				})
+			}
+			if d.err != "" {
+				ui.Text(c, d.err).FontSize(14).TextColor(mc.Error).Margin(0, 4, 0, 4)
+			}
+		}
 		ui.Text(c, L.PhoneOneEach()).FontSize(12).TextColor(mc.OnSurfaceVariant).Margin(4, 4, 0, 4)
 	})
 }
@@ -919,70 +1008,64 @@ func (a *App) phoneEdit(c *ui.Context, mc m3Colors) {
 	})
 }
 
-// phoneOverlays are what goes over a phone's screens: the list of saved
-// networks of a slot, and the toast.
-// Side effects: choosing a network remembers it as its slot's (Prefs).
+// phoneOverlays are what goes over a phone's screens: the sheets, the
+// DNS page's dialog and the toast.
 func (a *App) phoneOverlays(c *ui.Context, mc m3Colors) {
-	a.mu.Lock()
-	engine := a.phone.chooser
-	a.mu.Unlock()
-	open := engine != ""
-	var acts []mobile.Action
-	if open {
-		for _, n := range a.slotNetworks(engine) {
-			id := n.ID
-			acts = append(acts, mobile.Action{Label: n.Name, OnTap: func() {
-				a.mu.Lock()
-				if a.prefs.PhoneSlots == nil {
-					a.prefs.PhoneSlots = map[string]string{}
-				}
-				a.prefs.PhoneSlots[engine] = id
-				_ = savePrefs(a.prefs)
-				a.mu.Unlock()
-			}})
-		}
-	}
-	mobile.ActionSheet(c, &open, mobile.ActionSheetOptions{Title: L.PhoneChooseNetwork()}, acts...)
-	if !open && engine != "" {
-		a.mu.Lock()
-		a.phone.chooser = ""
-		a.mu.Unlock()
-	}
-	a.phoneSettingSheets(c)
+	a.phoneSheetsView(c, mc)
+	a.dnsDialogView(c)
 	a.toastView(c)
 }
 
-// phoneSettingSheets are Settings' choices of where the navigation sits
-// and on which side a rail does.
-// Side effects: a choice is saved in Prefs.
-func (a *App) phoneSettingSheets(c *ui.Context) {
+// phoneSheetsView draws the sheets: a slot's saved networks, where the
+// navigation sits and on which side a rail does, the appearance, the
+// language, and the VPN's trusted Wi-Fi and apps (Android).
+// Side effects: a choice is saved in Prefs (and applied).
+func (a *App) phoneSheetsView(c *ui.Context, mc m3Colors) {
+	s := &a.phone.sheets // the UI thread's alone (phoneSheets)
 	a.mu.Lock()
-	sheet := a.phone.sheet
+	engine := a.phone.chooser
 	a.mu.Unlock()
 	choose := func(set func(p *Prefs)) func() {
 		return func() {
 			a.mu.Lock()
 			set(&a.prefs)
-			_ = savePrefs(a.prefs)
+			p := a.prefs
 			a.mu.Unlock()
+			a.setPrefs(p)
 		}
 	}
-	navOpen, railOpen := sheet == "nav", sheet == "rail"
-	var navActs, railActs []mobile.Action
+	cancel := L.ActionCancel()
+	var chooseActs, navActs, railActs, themeActs, langActs []mobile.Action
+	if engine != "" {
+		for _, n := range a.slotNetworks(engine) {
+			id := n.ID
+			chooseActs = append(chooseActs, mobile.Action{Label: n.Name, OnTap: choose(func(p *Prefs) {
+				if p.PhoneSlots == nil {
+					p.PhoneSlots = map[string]string{}
+				}
+				p.PhoneSlots[engine] = id
+			})})
+		}
+	}
+	mobile.ActionSheet(c, &s.chooser, mobile.ActionSheetOptions{Title: L.PhoneChooseNetwork(), Cancel: cancel}, chooseActs...)
 	for _, v := range []string{navBottom, navSideOnWide, navSide} {
 		navActs = append(navActs, mobile.Action{Label: navName(v), OnTap: choose(func(p *Prefs) { p.PhoneNav = v })})
 	}
 	for _, v := range []bool{false, true} {
 		railActs = append(railActs, mobile.Action{Label: railName(v), OnTap: choose(func(p *Prefs) { p.PhoneRailRight = v })})
 	}
-	mobile.ActionSheet(c, &navOpen, mobile.ActionSheetOptions{Title: L.PhoneNavPlacement()}, navActs...)
-	mobile.ActionSheet(c, &railOpen, mobile.ActionSheetOptions{Title: L.PhoneRailSide()}, railActs...)
-	vpnOpen := a.phoneVPNSheets(c, m3Scheme(c.Theme().Dark), sheet)
-	if sheet != "" && !navOpen && !railOpen && !vpnOpen {
-		a.mu.Lock()
-		a.phone.sheet = ""
-		a.mu.Unlock()
+	for _, v := range []string{"system", "light", "dark"} {
+		themeActs = append(themeActs, mobile.Action{Label: themeName(v), OnTap: func() { a.setTheme(v) }})
 	}
+	langActs = append(langActs, mobile.Action{Label: L.LanguageSystem(), OnTap: func() { a.setLanguage("") }})
+	for _, l := range mygo.App.Languages() {
+		langActs = append(langActs, mobile.Action{Label: i18n.Autonym(l), OnTap: func() { a.setLanguage(l) }})
+	}
+	mobile.ActionSheet(c, &s.nav, mobile.ActionSheetOptions{Title: L.PhoneNavPlacement(), Cancel: cancel}, navActs...)
+	mobile.ActionSheet(c, &s.rail, mobile.ActionSheetOptions{Title: L.PhoneRailSide(), Cancel: cancel}, railActs...)
+	mobile.ActionSheet(c, &s.theme, mobile.ActionSheetOptions{Title: L.SettingsTheme(), Cancel: cancel}, themeActs...)
+	mobile.ActionSheet(c, &s.lang, mobile.ActionSheetOptions{Title: L.SettingsLanguage(), Cancel: cancel}, langActs...)
+	a.phoneVPNSheets(c, mc)
 }
 
 // navName is a navigation placement's name.
@@ -1004,17 +1087,11 @@ func railName(right bool) string {
 	return L.PhoneRailSideLeft()
 }
 
-// languageName is the name of the language the app shows, in itself.
+// languageName is the name of the language the app shows, in itself
+// ("": the system's).
 func languageName(tag string) string {
-	switch strings.ToLower(tag) {
-	case "en":
-		return "English"
-	case "zh-hans":
-		return "简体中文"
-	case "zh-hant":
-		return "繁體中文"
-	case "ja":
-		return "日本語"
+	if tag == "" {
+		return L.LanguageSystem()
 	}
-	return L.LanguageSystem()
+	return i18n.Autonym(tag)
 }

@@ -216,7 +216,20 @@ func (d *Daemon) runningTailscale(id string) (*ts.Client, tsdoc.Settings, *local
 		text, _, _ = d.store.Config(id)
 	}
 	s, _ := tsdoc.Parse(text)
-	return &ts.Client{Socket: d.tsSocket(id)}, s, nil
+	return d.tsClient(id), s, nil
+}
+
+// tsClient is a Tailscale network's LocalAPI client: its engine's, which
+// reaches a node running inside this process (Android, no socket), else
+// one on the network's socket.
+func (d *Daemon) tsClient(id string) *ts.Client {
+	d.mu.Lock()
+	e := d.workers[id]
+	d.mu.Unlock()
+	if e != nil && e.ts != nil {
+		return e.ts
+	}
+	return &ts.Client{Socket: d.tsSocket(id)}
 }
 
 // tailscaleLogin signs a running Tailscale network in: with an auth key,

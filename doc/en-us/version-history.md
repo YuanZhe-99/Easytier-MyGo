@@ -11,6 +11,10 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   consent, notification with Disconnect, Quick Settings tile, Always-on VPN, revoke, trusted
   Wi-Fi, Wi-Fi only, apps outside the VPN. Local API host kind `android` (added, version 2
   unchanged). Go 1.27.4 (tsnet).
+- Android screens: Add network (Join, Import with Paste and Open file, Sign in to Tailscale),
+  the sign-in, and Settings › DNS, Exit node, Appearance, Navigation, Language and About open
+  full screen or as a sheet; sheets no longer freeze the window; signing a Tailscale network in
+  reaches the node inside the app.
 - Settings: the Same computer page is labelled Beta, like Tailscale.
 - Settings forms: below 600 px wide, a row's control moves under its label when the two do not
   fit side by side.

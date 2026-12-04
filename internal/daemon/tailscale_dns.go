@@ -104,7 +104,7 @@ func (d *Daemon) tsMode(id, rev string) tsdoc.Mode {
 // tsResolver is a userspace tailnet's own resolver for MyGo DNS: its
 // tailscaled answers through dns-query, with the tailnet's split DNS.
 func (d *Daemon) tsResolver(network string) dnsmanager.Exchanger {
-	return tsExchanger{c: &ts.Client{Socket: d.tsSocket(network)}}
+	return tsExchanger{c: d.tsClient(network)}
 }
 
 // tsExchanger asks one tailscaled (dnsmanager.Exchanger).

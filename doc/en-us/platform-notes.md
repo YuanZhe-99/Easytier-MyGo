@@ -140,13 +140,24 @@ through its switch, Quick Settings and Android's settings:
   tile follows while Quick Settings is open; the notification names the networks.
 - **The app's switch** removed one network's addresses from the VPN while the other kept
   running, and added them back. Connecting a second EasyTier network disconnected the first.
+- **Every screen, by tapping** (debug APK, the screen read from screenshots): Add network ›
+  Join (typed on the keyboard) created a network that connected to the host's test peer (its
+  Devices tab: direct, 0.7 ms); Import › Open file read a `.toml` through Android's picker and
+  created it; a slot's Change chose another saved network; Edit configuration (form and TOML),
+  the network's Exit node, Settings › DNS, Exit node, Trusted Wi-Fi, Apps using the VPN,
+  Appearance, Navigation, Language (switching the interface to 简体中文) and About each opened;
+  Back closed each; Sign in to Tailscale showed the sign-in link and opened it in Chrome
+  (login.tailscale.com).
 - **Fixed in the run:** a VPN started without the window (daemon, tile, Always-on) was refused
   until the app was prepared again; IPv6 was blocked while no network had an IPv6 route; a
   Tailscale network restarted in the same process kept reading the stopped node; Disconnect
-  under Always-on came straight back; the open tile kept its old state.
+  under Always-on came straight back; the open tile kept its old state. On the phone's screens:
+  Add network's rows, Sign in and most Settings rows did nothing; sheets kept their open state
+  in a bool of the frame, so they never showed and the window redrew without end (the freezes);
+  Sign in asked for a tailscaled socket, which a node inside the app does not have.
 - **Not run yet:** revoke by another VPN; trusted Wi-Fi and Wi-Fi only (the emulator reports no
   Wi-Fi name and has no mobile data; the rules are unit-tested); Doze and battery over 24 h;
-  browser sign-in in the app.
+  finishing a browser sign-in (the login page opened; signing in needs the maintainer's account).
 
 Feasibility was checked before the app, with a debug test APK (both engines in a Go library,
 the VPN service in Java, built without Gradle):

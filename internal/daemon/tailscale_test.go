@@ -5,6 +5,8 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,4 +132,55 @@ func TestKeepTailscaleBuild(t *testing.T) {
 		_, err := os.Stat(tools)
 		return os.IsNotExist(err)
 	})
+}
+
+// inProcTS is a TailscaleHost whose node answers its LocalAPI only through
+// the dialer Start returns, as Android's tsnet does: there is no socket at
+// the network's socket path.
+type inProcTS struct{ sock string }
+
+func (h inProcTS) Start(string, string, string, tsdoc.Settings) (func(context.Context) (net.Conn, error), int, error) {
+	return func(ctx context.Context) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "unix", h.sock)
+	}, -1, nil
+}
+
+func (inProcTS) Stop(string) {}
+
+// A node running inside the daemon (Android) signs in through its engine's
+// dialer: the sign-in reached for a tailscaled socket, found none, and the
+// phone's Sign in spun until it failed.
+func TestTailscaleSignInInProcess(t *testing.T) {
+	sock := filepath.Join(shortDir(t), "node.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Skipf("unix sockets: %v", err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/localapi/v0/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"BackendState":"NeedsLogin","AuthURL":"https://login.example/a/1"}`))
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) })
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(ln)
+	defer srv.Close()
+
+	h := start(t, func(o *Options) { o.TailscaleHost = inProcTS{sock: sock} })
+	defer h.attach()()
+	r := h.do(localapi.Request{Type: localapi.RequestNetworkCreate, Name: "tailnet", Engine: "tailscale"})
+	id := r.Networks[len(r.Networks)-1].ID
+	h.do(localapi.Request{Type: localapi.RequestConnect, Network: id})
+	var login *localapi.LoginResult
+	h.eventually("signs in", func() bool {
+		res, err := h.client.Do(context.Background(), localapi.Request{Type: localapi.RequestTSLogin, Network: id})
+		if err != nil {
+			return false
+		}
+		login = res.Login
+		return true
+	})
+	if login == nil || login.AuthURL != "https://login.example/a/1" {
+		t.Fatalf("sign-in: %+v", login)
+	}
 }

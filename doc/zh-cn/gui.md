@@ -105,19 +105,21 @@
 
 ## 手机
 
-Android 客户端的界面（`phone.go`、`phone_theme.go`、`phone_vpn.go`；应用本身见 [android.md](android.md)）。与 My Apps 系列一样遵循 Material Design 3 Expressive（[MyApps UI](https://github.com/YuanZhe-99/MyApps-UI)；Kyokai 的 Android 客户端是 MyGo 上的范例）。一台手机同一时间运行一个 EasyTier 网络和一个 Tailscale 网络。
+Android 客户端的界面（`phone.go`、`phone_theme.go`、`phone_vpn.go`、`phone_pages.go`；应用本身见 [android.md](android.md)）。与 My Apps 系列一样遵循 Material Design 3 Expressive（[MyApps UI](https://github.com/YuanZhe-99/MyApps-UI)；Kyokai 的 Android 客户端是 MyGo 上的范例）。一台手机同一时间运行一个 EasyTier 网络和一个 Tailscale 网络。
 
 - **颜色与形状**（`m3Scheme`、`m3Theme`）：由种子色 `#0061A4` 生成的 Material 3 配色，VPN 模块报告 Android 12 的动态颜色后由其取代。MyGo 的主题使用该配色，因此与桌面版共用的视图（节点行、流量图、提示）保持一致。卡片圆角 20 dp，信息块 16 dp，标签 12 dp；按钮为胶囊形，按下时变为 12 dp 圆角（`m3Morph`）；标题加粗强调。
 - **导航**（`App.phoneView`）：三个目的地：网络、设备、设置。默认是浮动底栏（`App.phoneIsland`）：宽度与其项目相同的胶囊，居中位于手势区上方，在手机和展开的折叠屏上都浮在页面底部；所选目的地在着色的胶囊中显示图标和名称，其他只显示图标，名称作为提示文字。“设置 › 应用 › 导航栏位置”可选“全部底部”“宽屏侧边”或“全部侧边”（`Prefs.PhoneNav`）；“侧边导航栏位置”把侧边导航栏（`App.phoneRail`）放在左侧或右侧（`Prefs.PhoneRailRight`）。内容在浮动底栏下方滚动，末尾为它留出空间。
-- **返回**（`App.phoneBack`）：依次关闭面板、编辑器、添加网络、网络，然后回到“网络”。
+- **返回**（`App.phoneBack`）：依次关闭面板、登录、编辑器、全屏页面、添加网络、网络，然后回到“网络”。
+- **面板**：每个面板是否打开都是 `phoneSheets` 中与应用同生命周期的字段，因为 MyGo 的 `mobile.Sheet` 以这个布尔值的地址保存面板的位置；每帧新建的布尔值会让面板每帧都是新的，永远不显示，并且不停重绘。
 - **网络**（`App.phoneHome`）：VPN 卡片，颜色随状态变化（已连接时为 primary container，有网络需要处理时为 error container），然后每种引擎一张卡片（`App.phoneSlot`）：头像、名称、状态标签和开关；运行时还有一个信息块，显示地址、在线节点数，以及带下载速率的迷你折线图。没有已保存的网络时，虚线卡片提供“添加”；保存了多个且都未运行时，“更换”会打开面板（`Prefs.PhoneSlots` 记住所选）。打开一个网络前，会先停止同一引擎的另一个网络（`App.phoneConnect`）。第一次连接会请求 Android 的 VPN 授权；被拒绝时，提示网络无法连接。
 - **单个网络**（`App.phoneNetworkScreen`）：返回、名称和编辑；状态和开关、与桌面版相同的提示、流量图（提示文字说“触摸”）、四个信息块、“编辑配置”和“出口节点”、仅限 Wi-Fi（`App.phoneWiFiOnlyRow`），然后是节点行。
 - **设备**（`App.phoneDevices`）：每个运行中网络的节点，按网络分组。
-- **设置**（`App.phoneSettings`）：VPN（始终开启的 VPN、受信任的 Wi-Fi、使用 VPN 的应用）、网络（DNS、出口节点）、应用（外观、导航、语言、关于）。VPN 各行（`App.phoneVPNRows`、`App.phoneVPNSheets`）：始终开启的 VPN 显示 Android 的设置（关闭、开启，或开启并屏蔽未使用 VPN 的连接），并打开 Android 的 VPN 设置；受信任的 Wi-Fi 打开一个面板，列出各名称和删除按钮，并添加当前 Wi-Fi（`App.addTrustedWiFi`，会先请求位置权限），锁定模式开启时给出警告；使用 VPN 的应用打开一个面板，每个可启动的应用一个开关。
-- **添加网络**（`App.phoneAdd`）：EasyTier 通过表单或导入 TOML 文档；Tailscale 在浏览器中登录。
+- **设置**（`App.phoneSettings`）：VPN（始终开启的 VPN、受信任的 Wi-Fi、使用 VPN 的应用）、网络（DNS、出口节点）、应用（外观、导航、语言、关于）。DNS 和出口节点以全屏打开桌面版的设置页面（`App.phonePage`），DNS 页面的对话框缩窄到窗口宽度；外观、导航和语言打开一个选项面板；“关于”列出版本、源代码、应用所含组件的许可证和设计致谢（`App.phoneAbout`）。VPN 各行（`App.phoneVPNRows`、`App.phoneVPNSheets`）：始终开启的 VPN 显示 Android 的设置（关闭、开启，或开启并屏蔽未使用 VPN 的连接），并打开 Android 的 VPN 设置；受信任的 Wi-Fi 打开一个面板，列出各名称和删除按钮，并添加当前 Wi-Fi（`App.addTrustedWiFi`，会先请求位置权限），锁定模式开启时给出警告；使用 VPN 的应用打开一个面板，每个可启动的应用一个开关。
+- **添加网络**（`App.phoneAdd`）：加入网络（`App.phoneJoin`：显示名称、网络名称、密钥、一个节点）；导入配置（`App.phoneImport`：名称和一个 TOML 文档，粘贴或用系统的文件选择器打开）；登录 Tailscale（`App.phoneAddTailscale`）会添加一个名为 Tailscale 的网络（名称已被使用时加编号），连接它并打开登录。应用自带 Tailscale，所以不会先下载。连接前先请求 VPN 授权（`App.connectNetwork`）。
+- **登录**（`App.phoneSignIn`）：全屏显示的桌面版登录：设备名称，以及浏览器或认证密钥；然后是链接，带“在浏览器中打开”和“复制链接”；最后是账户。
 - **编辑**（`App.phoneEdit`）：用分段按钮切换表单或 TOML，使用桌面版的行，底部是“保存”和“保存并应用”。窗口宽度小于 600 px 时，放不下的控件会换到文字下方（`rows.rowIn`）。
 - **宽屏**（600 px 及以上）：“网络”在 372 px 的小窗中显示列表，旁边是所选网络。
-- `TestPhoneRender` 以 412 × 915 绘制每个页面，以 904 × 1060 绘制带底栏和两种侧边导航栏的宽屏布局，覆盖四种语言和深色模式；设置 `SCREENSHOT_DIR` 时写出截图以供审阅。
+- `TestPhoneRender` 以 412 × 915 绘制每个页面，以 904 × 1060 绘制带底栏和两种侧边导航栏的宽屏布局，覆盖四种语言和深色模式；设置 `SCREENSHOT_DIR` 时写出截图以供审阅。`TestPhoneRowsOpen` 点按“设置”和“添加网络”的每一行以及卡片的“更换”，检查每一项都能打开，且面板最终静止。
 
 ## 语言
 

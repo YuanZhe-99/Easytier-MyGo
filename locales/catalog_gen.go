@@ -9604,3 +9604,73 @@ func PhoneAppsOutside(count int) string { return In(i18n.Locale()).PhoneAppsOuts
 func (msgs Messages) PhoneAppsOutside(count int) string {
 	return Catalog.Format(msgs.locale, "PhoneAppsOutside", map[string]any{"count": count})
 }
+
+// PhoneActionPaste says "Paste"
+// in the language the app shows.
+func PhoneActionPaste() string { return In(i18n.Locale()).PhoneActionPaste() }
+
+// PhoneActionPaste says "Paste"
+// in the language of msgs.
+func (msgs Messages) PhoneActionPaste() string {
+	return Catalog.Format(msgs.locale, "PhoneActionPaste", nil)
+}
+
+// PhoneImportDoc says "Configuration (TOML)"
+// in the language the app shows.
+func PhoneImportDoc() string { return In(i18n.Locale()).PhoneImportDoc() }
+
+// PhoneImportDoc says "Configuration (TOML)"
+// in the language of msgs.
+func (msgs Messages) PhoneImportDoc() string {
+	return Catalog.Format(msgs.locale, "PhoneImportDoc", nil)
+}
+
+// PhoneImportMissing says "Paste or open a configuration first."
+// in the language the app shows.
+func PhoneImportMissing() string { return In(i18n.Locale()).PhoneImportMissing() }
+
+// PhoneImportMissing says "Paste or open a configuration first."
+// in the language of msgs.
+func (msgs Messages) PhoneImportMissing() string {
+	return Catalog.Format(msgs.locale, "PhoneImportMissing", nil)
+}
+
+// PhoneTSAdding says "Adding the Tailscale network…"
+// in the language the app shows.
+func PhoneTSAdding() string { return In(i18n.Locale()).PhoneTSAdding() }
+
+// PhoneTSAdding says "Adding the Tailscale network…"
+// in the language of msgs.
+func (msgs Messages) PhoneTSAdding() string {
+	return Catalog.Format(msgs.locale, "PhoneTSAdding", nil)
+}
+
+// AboutLicenseAndroid says "GPL-3.0. Includes EasyTier (LGPL-3.0) and Tailscale (BSD-3-Clause)."
+// in the language the app shows.
+func AboutLicenseAndroid() string { return In(i18n.Locale()).AboutLicenseAndroid() }
+
+// AboutLicenseAndroid says "GPL-3.0. Includes EasyTier (LGPL-3.0) and Tailscale (BSD-3-Clause)."
+// in the language of msgs.
+func (msgs Messages) AboutLicenseAndroid() string {
+	return Catalog.Format(msgs.locale, "AboutLicenseAndroid", nil)
+}
+
+// PhoneAbout says "About"
+// in the language the app shows.
+func PhoneAbout() string { return In(i18n.Locale()).PhoneAbout() }
+
+// PhoneAbout says "About"
+// in the language of msgs.
+func (msgs Messages) PhoneAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneAbout", nil)
+}
+
+// PhoneTSHostnameAbout says "This phone's name in the tailnet. Leave it empty to use the phone's name."
+// in the language the app shows.
+func PhoneTSHostnameAbout() string { return In(i18n.Locale()).PhoneTSHostnameAbout() }
+
+// PhoneTSHostnameAbout says "This phone's name in the tailnet. Leave it empty to use the phone's name."
+// in the language of msgs.
+func (msgs Messages) PhoneTSHostnameAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneTSHostnameAbout", nil)
+}

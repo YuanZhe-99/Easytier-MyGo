@@ -294,3 +294,15 @@ func m3Segmented(c *ui.Context, mc m3Colors, key string, sel *int, labels ...str
 	})
 	return track.Changed()
 }
+
+// m3Field is a labelled text field the width of its column; password
+// hides what is typed.
+func m3Field(c *ui.Context, mc m3Colors, key, label string, v *string, placeholder string, password bool) {
+	ui.Column(c.Key(key)).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(mc.OnSurfaceVariant)
+		in := ui.TextInput(c.Key(key+"-in"), v).Placeholder(placeholder).FillWidth()
+		if password {
+			in.Password()
+		}
+	})
+}

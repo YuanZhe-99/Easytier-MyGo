@@ -986,5 +986,12 @@
   "PhoneAppsLoading": "アプリを読み込んでいます…",
   "PhoneWifiOnly": "Wi-Fi のみ",
   "PhoneWifiOnlyAbout": "モバイルデータではオフになり、Wi-Fi に戻るとオンになります",
-  "PhoneAppsOutside": "{count} 個のアプリが VPN の外"
+  "PhoneAppsOutside": "{count} 個のアプリが VPN の外",
+  "PhoneActionPaste": "貼り付け",
+  "PhoneImportDoc": "設定（TOML）",
+  "PhoneImportMissing": "先に設定を貼り付けるか開いてください。",
+  "PhoneTSAdding": "Tailscale ネットワークを追加しています…",
+  "AboutLicenseAndroid": "GPL-3.0。EasyTier（LGPL-3.0）と Tailscale（BSD-3-Clause）を同梱しています。",
+  "PhoneAbout": "このアプリについて",
+  "PhoneTSHostnameAbout": "tailnet でのこのスマートフォンの名前。空欄ならスマートフォンの名前を使います。"
 }

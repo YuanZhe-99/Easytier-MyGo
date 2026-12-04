@@ -1797,5 +1797,12 @@
         "type": "int"
       }
     }
-  }
+  },
+  "PhoneActionPaste": "Paste",
+  "PhoneImportDoc": "Configuration (TOML)",
+  "PhoneImportMissing": "Paste or open a configuration first.",
+  "PhoneTSAdding": "Adding the Tailscale network…",
+  "AboutLicenseAndroid": "GPL-3.0. Includes EasyTier (LGPL-3.0) and Tailscale (BSD-3-Clause).",
+  "PhoneAbout": "About",
+  "PhoneTSHostnameAbout": "This phone's name in the tailnet. Leave it empty to use the phone's name."
 }

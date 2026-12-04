@@ -385,13 +385,20 @@ func (a *App) languageSelect(c *ui.Context, key string, width float32) {
 		if i > 0 {
 			lang = langs[i-1]
 		}
-		mygo.App.SetLocale(lang)
-		a.mu.Lock()
-		p := a.prefs
-		a.mu.Unlock()
-		p.Language = lang
-		a.setPrefs(p)
+		a.setLanguage(lang)
 	}
+}
+
+// setLanguage switches the interface language ("" the system's) and
+// remembers it.
+// Side effects: mygo.App.SetLocale, Prefs.
+func (a *App) setLanguage(lang string) {
+	mygo.App.SetLocale(lang)
+	a.mu.Lock()
+	p := a.prefs
+	a.mu.Unlock()
+	p.Language = lang
+	a.setPrefs(p)
 }
 
 // setOpenAtLogin turns the login item on or off (main thread), as Settings

@@ -622,6 +622,9 @@ type createDialog struct {
 	err                         string
 	// progress says what a Tailscale network's creation is doing.
 	progress string
+	// doc is the document pasted or opened in the phone's Import a
+	// configuration.
+	doc string
 }
 
 func (a *App) openCreate() {
@@ -799,11 +802,15 @@ func (a *App) importNetwork() {
 	}()
 }
 
+// submitCreate creates an EasyTier network from a document and shows it
+// (on a phone, full screen in place of Add network).
 func (a *App) submitCreate(name, text string) {
 	a.do("create", localapi.Request{Type: localapi.RequestNetworkCreate, Name: name, Text: text}, L.ToastCreated(), func(r *localapi.Response) {
 		a.createDlg = nil
+		a.phone.adding, a.phone.page = false, ""
 		if len(r.Networks) > 0 {
 			a.selected, a.page = r.Networks[len(r.Networks)-1].ID, pageNetwork
+			a.phone.open = a.selected
 		}
 	})
 }

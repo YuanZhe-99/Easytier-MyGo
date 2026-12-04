@@ -33,8 +33,9 @@ revisions, confirmation, rollback and recovery are unchanged.
   [easytier-upstream.md](easytier-upstream.md)). Stopping keeps the other instances
   (`retain_network_instance`). Without the library the network fails with that reason.
 - **Tailscale.** One tsnet server per running network, its identity in `tailscaled.state` of the
-  network's state folder, as on desktops. Its LocalAPI is reached in-process, so the thin client,
-  sign-in through the browser, identity backups and exit nodes work as today. The engine's
+  network's state folder, as on desktops. Its LocalAPI is reached in-process: the daemon uses the
+  engine's own client (there is no socket), so the thin client, sign-in through the browser,
+  sign-out, MyGo DNS, identity backups and exit nodes work as today. The engine's
   device is one end of a socketpair ([tailscale-upstream.md](tailscale-upstream.md)). Logs are
   never uploaded. The node's name defaults to the phone's name (Settings › About phone).
 

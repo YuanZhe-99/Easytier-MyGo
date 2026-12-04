@@ -933,13 +933,19 @@ func formDialogBase(c *ui.Context, open *bool, fn func(back, panel ui.Element)) 
 // open (formDialogBase).
 func (a *App) dialog(c *ui.Context, key, title string, onClose func(), body func(r *rows), foot func(close func())) {
 	t := c.Theme()
-	_, winH := c.Size()
+	winW, winH := c.Size()
+	// On a phone the dialog takes the window's width.
+	width, padX, top := dialogW+80, sheetX, dialogTop
+	if winW < width+2*sheetX {
+		padX, top = 12, 48
+		width = winW - 2*padX
+	}
 	open := true
 	closeFn := func() { open = false }
 	formDialogBase(c, &open, func(back, panel ui.Element) {
-		back.Background(sheetScrim).Padding(dialogTop, sheetX, sheetBottom, sheetX).AlignItems(ui.Center).Justify(ui.Start)
+		back.Background(sheetScrim).Padding(top, padX, sheetBottom, padX).AlignItems(ui.Center).Justify(ui.Start)
 		panel.Radius(paneRadius).Background(t.Background).Shadow(0, 10, 30, 0, sheetShadow).Clip()
-		ui.Column(c.Key(key)).Width(dialogW + 80).Children(func() {
+		ui.Column(c.Key(key)).Width(width).Children(func() {
 			ui.Row(c.Key(key+"-head")).Height(sheetHeaderH).Shrink(0).Padding(0, 12, 0, 20).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, title).FontSize(sizeHeading).Bold().Grow(1)
 				if iconButton(c, key+"-close", iconClose, L.ActionClose(), false) {
@@ -948,7 +954,7 @@ func (a *App) dialog(c *ui.Context, key, title string, onClose func(), body func
 			})
 			ui.Divider(c)
 			// The body scrolls; the buttons stay in view under it.
-			ui.Scroll(c.Key(key + "-scroll")).FillWidth().MaxHeight(max(winH-dialogTop-sheetBottom-sheetHeaderH-dialogFootH, 200)).Children(func() {
+			ui.Scroll(c.Key(key + "-scroll")).FillWidth().MaxHeight(max(winH-top-sheetBottom-sheetHeaderH-dialogFootH, 200)).Children(func() {
 				ui.Column(c.Key(key+"-body")).FillWidth().Padding(4, 20, 6, 20).Children(func() {
 					var r rows
 					body(&r)

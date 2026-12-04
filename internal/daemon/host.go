@@ -30,6 +30,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
+	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
 )
 
@@ -181,6 +182,9 @@ type workerEntry struct {
 	engine profiles.Engine
 	// running is the daemon's decision: whether the worker should run now.
 	running bool
+	// ts is a Tailscale network's LocalAPI client, its engine's own (on
+	// Android it reaches the node inside this process; there is no socket).
+	ts *ts.Client
 }
 
 // Run starts the daemon and blocks until ctx ends, the lifeline closes,
@@ -362,7 +366,8 @@ func (d *Daemon) addWorker(id string) {
 	w := supervisor.New(cfg)
 	wctx, wcancel := context.WithCancel(d.ctx)
 	d.mu.Lock()
-	d.workers[id] = &workerEntry{w: w, cancel: wcancel, port: port, mini: p.Mini, engine: p.EngineKind()}
+	d.workers[id] = &workerEntry{w: w, cancel: wcancel, port: port, mini: p.Mini, engine: p.EngineKind(),
+		ts: supervisor.TailscaleClient(cfg.Engine)}
 	d.mu.Unlock()
 	d.wg.Add(1)
 	go func() { defer d.wg.Done(); w.Run(wctx) }()

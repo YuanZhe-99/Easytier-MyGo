@@ -348,7 +348,7 @@ screenshots (`SCREENSHOT_DIR`).
 
 ## Phones
 
-The Android client's screens (`phone.go`, `phone_theme.go`, `phone_vpn.go`; the app itself is in
+The Android client's screens (`phone.go`, `phone_theme.go`, `phone_vpn.go`, `phone_pages.go`; the app itself is in
 [android.md](android.md)). They follow Material Design 3 Expressive as the My Apps family does
 ([MyApps UI](https://github.com/YuanZhe-99/MyApps-UI); Kyokai's Android client is the model
 for MyGo). A phone runs one EasyTier network and one Tailscale network at a time.
@@ -365,8 +365,11 @@ for MyGo). A phone runs one EasyTier network and one Tailscale network at a time
   a tooltip. Settings › App › Navigation position chooses Bottom, Side on wide or Side
   (`Prefs.PhoneNav`); Side navigation position puts the rail (`App.phoneRail`) on the left or the
   right (`Prefs.PhoneRailRight`). Content scrolls under the floating bar and ends clear of it.
-- **Back** (`App.phoneBack`): closes a sheet, the editor, Add network, a network, then returns
-  to Networks.
+- **Back** (`App.phoneBack`): closes a sheet, a sign-in, the editor, a full screen page, Add
+  network, a network, then returns to Networks.
+- **Sheets**: each sheet's open state is a field of `phoneSheets` that lives as long as the app,
+  because MyGo's `mobile.Sheet` keeps a sheet's position under the address of that bool; a bool
+  of the frame would be a new sheet every frame, never shown and redrawing without end.
 - **Networks** (`App.phoneHome`): the VPN card, tinted by its state (primary container when
   connected, error container when a network needs attention), then one card per engine
   (`App.phoneSlot`): avatar, name, a status chip and the switch; while it runs, a tile with the
@@ -380,14 +383,24 @@ for MyGo). A phone runs one EasyTier network and one Tailscale network at a time
   Exit node, Wi-Fi only (`App.phoneWiFiOnlyRow`), then the node rows.
 - **Devices** (`App.phoneDevices`): the nodes of every running network, network by network.
 - **Settings** (`App.phoneSettings`): VPN (Always-on VPN, trusted Wi-Fi, apps that use the VPN),
-  Networks (DNS, Exit node), App (appearance, navigation, language, About). The VPN rows
+  Networks (DNS, Exit node), App (appearance, navigation, language, About). DNS and Exit node
+  open the desktop's Settings pages full screen (`App.phonePage`), the DNS page's dialogs
+  narrowed to the window; appearance, navigation and language open a sheet of choices; About is
+  the versions, the source code, the license of what the app includes and the design's credit
+  (`App.phoneAbout`). The VPN rows
   (`App.phoneVPNRows`, `App.phoneVPNSheets`): Always-on VPN shows Android's setting (off, on, or
   on and blocking connections without the VPN) and opens Android's VPN settings; Trusted Wi-Fi
   opens a sheet that lists the names with a remove button and adds the current Wi-Fi
   (`App.addTrustedWiFi`, which asks for the location permission first), and warns while lockdown
   is on; Apps that use the VPN opens a sheet with a switch per launchable app.
-- **Add network** (`App.phoneAdd`): EasyTier by a form or an imported TOML document; Tailscale by
-  signing in in the browser.
+- **Add network** (`App.phoneAdd`): Join a network (`App.phoneJoin`: display name, network name,
+  secret, a peer); Import a configuration (`App.phoneImport`: a name and a TOML document, pasted
+  or opened with the system's picker); Sign in to Tailscale (`App.phoneAddTailscale`), which
+  adds a network named Tailscale (numbered when taken), connects it and opens its sign-in. The
+  app carries Tailscale, so nothing is downloaded first. Connecting asks for the VPN consent
+  first (`App.connectNetwork`).
+- **Sign-in** (`App.phoneSignIn`): the desktop's sign-in as a full screen: the device name and the
+  browser or an auth key; then the link with Open in browser and Copy link; then the account.
 - **Editing** (`App.phoneEdit`): Form or TOML in a segmented button, the desktop's rows, and
   Save and Save and apply at the bottom. Below a 600 px wide window a row's control wraps under
   its words when it does not fit beside them (`rows.rowIn`).
@@ -395,7 +408,8 @@ for MyGo). A phone runs one EasyTier network and one Tailscale network at a time
   chosen network.
 - `TestPhoneRender` draws every screen at 412 × 915, and the wide layout at 904 × 1060 with the
   bottom bar and both rails, in the four languages and in dark; with `SCREENSHOT_DIR` set it
-  writes them for review.
+  writes them for review. `TestPhoneRowsOpen` taps every row of Settings and Add network and a
+  slot's Change, and checks that each opens and that a sheet comes to rest.
 
 ## Languages
 

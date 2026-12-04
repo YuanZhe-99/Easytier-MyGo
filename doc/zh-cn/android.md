@@ -29,8 +29,8 @@ VPN。同一时间最多运行**一个 EasyTier 网络和一个 Tailscale 网络
   [easytier-upstream.md](easytier-upstream.md)）。停止时保留其他实例（`retain_network_instance`）。
   没有这个库时，网络以此为原因失败。
 - **Tailscale。** 每个运行中的网络一个 tsnet 服务器，身份与桌面一样保存在网络状态目录的
-  `tailscaled.state` 中。它的 LocalAPI 在进程内访问，所以轻量客户端、浏览器登录、身份备份和出口节点
-  照常工作。引擎的设备是 socketpair 的一端（[tailscale-upstream.md](tailscale-upstream.md)）。日志从不
+  `tailscaled.state` 中。它的 LocalAPI 在进程内访问：daemon 使用引擎自己的客户端（没有 socket），所以轻量客户端、
+  浏览器登录、退出登录、MyGo DNS、身份备份和出口节点照常工作。引擎的设备是 socketpair 的一端（[tailscale-upstream.md](tailscale-upstream.md)）。日志从不
   上传。节点名称默认为手机的名称（设置 › 关于手机）。
 
 ## VPN

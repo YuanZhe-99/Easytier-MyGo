@@ -14,6 +14,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/systs"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
@@ -212,7 +213,7 @@ func (a *App) startSignIn(d *signIn) {
 			}
 		}
 		if !n.Run {
-			if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConnect, Network: d.network}); err != nil {
+			if err := a.connectNetwork(c, d.network); err != nil {
 				fail(err)
 				return
 			}
@@ -251,6 +252,17 @@ func (a *App) startSignIn(d *signIn) {
 	}()
 }
 
+// signInStage is where a sign-in stands, from its phase and the network's
+// account: done; finishing, done while the account is not known yet
+// (tailscaled may report a sign-in before its status carries it); or
+// waiting for an administrator's approval.
+func signInStage(d *signIn, acct *localapi.TailscaleAccount) (done, finishing, approval bool) {
+	done = d.phase == signDone || d.phase == signBrowser && acct != nil && acct.State == "Running"
+	finishing = done && (acct == nil || acct.LoginName == "")
+	approval = d.phase == signBrowser && (d.approval || acct != nil && acct.State == "NeedsMachineAuth")
+	return done, finishing, approval
+}
+
 // signInView is the sign-in dialog, while one is open.
 func (a *App) signInView(c *ui.Context) {
 	a.mu.Lock()
@@ -265,11 +277,7 @@ func (a *App) signInView(c *ui.Context) {
 	}
 	t, k := c.Theme(), tok(c)
 	acct := n.Tailscale
-	done := d.phase == signDone || d.phase == signBrowser && acct != nil && acct.State == "Running"
-	// tailscaled may report a sign-in before the status carries the
-	// account: until it does, the dialog says it is finishing.
-	finishing := done && (acct == nil || acct.LoginName == "")
-	approval := d.phase == signBrowser && (d.approval || acct != nil && acct.State == "NeedsMachineAuth")
+	done, finishing, approval := signInStage(d, acct)
 	// A network just created may reach the list after the dialog opened.
 	name := d.name
 	if name == "" {
@@ -1116,8 +1124,9 @@ func (a *App) tsFormView(c *ui.Context, e *configEditor) {
 
 // createTailscale adds a Tailscale network from Add network: it installs
 // the newest tested stable Tailscale first when none is installed (the
-// dialog says so), creates the network with its device name and mode,
-// connects it and opens its sign-in.
+// dialog says so; not on Android, whose app carries Tailscale), creates
+// the network with its device name and mode, connects it and opens its
+// sign-in.
 // Side effects: cores.install, network.create, network.connect.
 func (a *App) createTailscale(d createDialog) {
 	c := a.client()
@@ -1133,6 +1142,9 @@ func (a *App) createTailscale(d createDialog) {
 		a.update(func() { a.createDlg.err = describeError(err) })
 		return
 	}
+	a.mu.Lock()
+	android := a.info.Host == localapi.HostAndroid
+	a.mu.Unlock()
 	a.update(func() { a.busy["create"], a.createDlg.err = true, "" })
 	fail := func(err error) {
 		a.update(func() {
@@ -1143,36 +1155,8 @@ func (a *App) createTailscale(d createDialog) {
 		})
 	}
 	go func() {
-		list, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestCores, Engine: engineTailscale})
-		if err != nil {
-			fail(err)
-			return
-		}
-		if len(list.Cores) == 0 {
-			rels, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestReleases, Engine: engineTailscale})
-			if err != nil {
-				fail(err)
-				return
-			}
-			pick := ""
-			for _, rel := range rels.Releases {
-				if !rel.Prerelease && (pick == "" || rel.Tested) {
-					pick = rel.Tag
-					if rel.Tested {
-						break
-					}
-				}
-			}
-			if pick == "" {
-				fail(errors.New(L.CoresNone()))
-				return
-			}
-			a.update(func() {
-				if a.createDlg != nil {
-					a.createDlg.progress = L.CreateTSDownloading(pick)
-				}
-			})
-			if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestCoreInstall, Tag: pick, Engine: engineTailscale}); err != nil {
+		if !android {
+			if err := a.installTailscaleIfNone(c); err != nil {
 				fail(err)
 				return
 			}
@@ -1189,17 +1173,65 @@ func (a *App) createTailscale(d createDialog) {
 		a.update(func() {
 			delete(a.busy, "create")
 			a.createDlg = nil
+			a.phone.adding = false
 			if id != "" {
-				a.selected, a.page = id, pageNetwork
+				a.selected, a.page, a.phone.open = id, pageNetwork, id
 			}
 		})
 		if id == "" {
 			return
 		}
-		if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConnect, Network: id}); err != nil {
+		if err := a.connectNetwork(c, id); err != nil {
 			a.showToast(describeError(err), true)
 			return
 		}
 		a.openSignIn(id, false)
 	}()
+}
+
+// installTailscaleIfNone installs the newest tested stable Tailscale when
+// none is installed, saying so in Add network meanwhile.
+// Side effects: cores.install.
+func (a *App) installTailscaleIfNone(c *localapi.Client) error {
+	list, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestCores, Engine: engineTailscale})
+	if err != nil || len(list.Cores) > 0 {
+		return err
+	}
+	rels, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestReleases, Engine: engineTailscale})
+	if err != nil {
+		return err
+	}
+	pick := ""
+	for _, rel := range rels.Releases {
+		if !rel.Prerelease && (pick == "" || rel.Tested) {
+			pick = rel.Tag
+			if rel.Tested {
+				break
+			}
+		}
+	}
+	if pick == "" {
+		return errors.New(L.CoresNone())
+	}
+	a.update(func() {
+		if a.createDlg != nil {
+			a.createDlg.progress = L.CreateTSDownloading(pick)
+		}
+	})
+	_, err = c.Do(a.ctx, localapi.Request{Type: localapi.RequestCoreInstall, Tag: pick, Engine: engineTailscale})
+	return err
+}
+
+// connectNetwork connects a network, first asking for Android's VPN
+// consent when it is needed (true elsewhere).
+// Side effects: network.connect; on Android the VPN is rebuilt.
+func (a *App) connectNetwork(c *localapi.Client, id string) error {
+	if !phonehost.Consent(a.ctx) {
+		return errors.New(L.ToastVpnDenied())
+	}
+	_, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConnect, Network: id})
+	if err == nil {
+		phonehost.Retry()
+	}
+	return err
 }

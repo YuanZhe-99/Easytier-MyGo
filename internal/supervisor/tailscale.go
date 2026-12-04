@@ -121,6 +121,17 @@ func NewTailscale(c TailscaleConfig) Engine {
 	}
 }
 
+// TailscaleClient is the LocalAPI client of a Tailscale engine: the one
+// its rounds use, which reaches a node inside this process (Android) as
+// well as a tailscaled's socket.
+// Returns: nil when e is not a Tailscale engine.
+func TailscaleClient(e Engine) *ts.Client {
+	if t, ok := e.(*tailscale); ok {
+		return t.client
+	}
+	return nil
+}
+
 // SetExitNode makes a node of this network the computer's exit node ("":
 // none here); the next answered round writes it.
 func (e *tailscale) SetExitNode(node string, allowLAN bool) {
