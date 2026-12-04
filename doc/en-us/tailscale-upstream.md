@@ -234,3 +234,24 @@ address, and a `ts.net` name went through tailscaled's `dns-query` (34 ms). Sign
 the fix in this version the names stayed until the next check; sign-in and sign-out now check at
 once (`Worker.Refresh`, unit-tested). Not run: the TUN network's direct and DNS-over-HTTPS
 forwarding and the system routing of tailnet suffixes (both need the helper).
+
+## Engine on Android (1.106.4)
+
+On Android the engine is linked into the app's Go program (PLAN.md, Phase 5), not run as
+tailscaled. Verified on an arm64 Android 16 emulator on 2026-12-04, signed in to the maintainer's
+tailnet as a test node:
+
+- `tsnet.Server.Tun` takes a custom `tun.Device` from Tailscale's wireguard-go fork. Its `Read`
+  fills one buffer with packets and keeps `tun.ReadPacketSpacing` (64) bytes free before, between
+  and after them. A device over one end of a socketpair (one IP packet per datagram, batch size
+  1, MTU 1280) is enough; no kernel TUN is opened.
+- Through that device: 20 of 20 ICMP echoes to a tailnet server answered, 43.7 ms on average. A
+  node with shields up answers none (it accepts no incoming connections).
+- The identity stays in the state directory: a restart reached Running in 1.7 s with no new
+  sign-in. The engine also started inside an app's process (app user, not a shell), up to
+  waiting for sign-in.
+- `TS_NO_LOGS_NO_SUPPORT=true` keeps the engine from uploading its logs.
+- Sign-in waits on a long-lived request to the control server. On the emulator that request was
+  dropped silently after about 15 idle minutes; an approval given later never arrived and a new
+  link was needed. The app asks for a new link when one has waited too long.
+- The program with the engine and nothing else is 19.5 MB (stripped).

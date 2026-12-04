@@ -361,13 +361,21 @@ disconnects the first. This section is the plan; nothing is built yet.
 - [ ] M5.0 Feasibility, on the emulator and a phone:
   - (a) done 2026-12-04: `easytier-upstream.md` › Android library (attach the fd only after
     start-up);
-  - (b) Tailscale's engine in the app's Go program with an in-memory device, signed in, pinging a
-    tailnet node;
-  - (c) both at once through the dispatcher under one VPN;
+  - (b) done 2026-12-04: `tailscale-upstream.md` › Engine on Android (tsnet with a socketpair
+    device; ask for a new sign-in link when one has waited too long);
+  - (c) both at once through the dispatcher under one VPN. A debug APK built without Gradle
+    (javac, d8, aapt2; `.dev/m50app`) runs both engines in the app's process and routes the VPN's
+    packets by destination; the EasyTier side comes up in 2 s and the VPN is established;
   - (d) Go started by Always-on VPN after a reboot (`startHeadless`);
-  - (e) the foreground service type a VPN needs on Android 14 and later;
-  - (f) CPU time and wakeups over an idle hour (`dumpsys batterystats`), and the APK's size.
+  - (e) the foreground service type a VPN needs on Android 14 and later: `systemExempted` with
+    `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` starts on Android 16 for a VPN started from the app;
+    still to check when Always-on starts it;
+  - (f) CPU time and wakeups over an idle hour (`dumpsys batterystats`), and the APK's size
+    (debug spike: 16.8 MB, 41 MB of native libraries unpacked).
 
+  The emulator (Android 16 Play Store image, WHPX on Windows arm64) restarts its framework within
+  a second of any VPN being established, a Java-only control included, so (c) to (f) need a real
+  phone. The VPN fd from `establish()` is non-blocking.
   Record the results in `easytier-upstream.md` and `tailscale-upstream.md`.
 - [x] M5.1 Interface design: phone and two-pane layouts with made-up state; reviewed by the
   maintainer 2026-12-04.

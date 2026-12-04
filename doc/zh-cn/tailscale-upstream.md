@@ -120,3 +120,14 @@ tailscaled 1.104.7、1.106.3 与 1.106.4，linux-arm64 官方压缩包，用户�
 - 从外部关闭的 MagicDNS（实机适配器测试所致）在下一次首选项检查时被重新打开。
 
 MyGo DNS 配合已登录的用户态网络（WSL，用户 daemon，2026-12-02）：`dns status` 列出了 tailnet 的 MagicDNS 后缀（由其自己的名称应答）和 Tailscale 的 `ts.net` 路由（经其 tailscaled）；对端的 MagicDNS 名称由注册表应答 `A` 和 `AAAA`，该后缀下不存在的名称返回“名称不存在”，对端的 `<host>.<network>.mygo.internal` 名称返回其 tailnet 地址，`ts.net` 名称经 tailscaled 的 `dns-query` 解析（34 毫秒）。登出：在本版本修复之前，名称会保留到下一次检查；现在登录和登出会立即检查（`Worker.Refresh`，有单元测试）。未运行：TUN 网络的直接转发与 DNS-over-HTTPS 转发，以及 tailnet 后缀的系统路由（都需要助手）。
+
+## Android 上的引擎（1.106.4）
+
+在 Android 上，引擎链接进应用自己的 Go 程序（PLAN.md，第 5 阶段），而不是以 tailscaled 运行。2026-12-04 在 arm64 Android 16 模拟器上验证，以测试节点登录维护者的 tailnet：
+
+- `tsnet.Server.Tun` 接受来自 Tailscale 的 wireguard-go 分支的自定义 `tun.Device`。它的 `Read` 把数据包填入同一块缓冲区，并在数据包之前、之间和之后各留出 `tun.ReadPacketSpacing`（64）字节。基于 socketpair 一端的设备（每个数据报一个 IP 包，批量大小 1，MTU 1280）即可；不打开内核 TUN。
+- 经由该设备：向 tailnet 中一台服务器发送的 20 个 ICMP 回显全部收到回复，平均 43.7 ms。开启 shields up 的节点一个也不回复（它不接受任何入站连接）。
+- 身份保存在状态目录中：重启后 1.7 秒进入 Running，无需重新登录。引擎在应用进程内（应用用户，而非 shell）也能启动，直到等待登录这一步。
+- `TS_NO_LOGS_NO_SUPPORT=true` 使引擎不上传日志。
+- 登录时会向控制服务器发出一个长时间等待的请求。在模拟器上，这个请求空闲约 15 分钟后被静默断开；之后给出的批准再也没有送达，只能换新链接。应用在一个链接等待过久时会申请新链接。
+- 只含引擎的程序为 19.5 MB（已去除符号）。
