@@ -138,7 +138,7 @@ screenshots (`SCREENSHOT_DIR`).
 - A page is a title and one sentence, no wider than 720 points, then sections: a muted title,
   with a note or buttons on its right, over a rounded list of rows (`rows`). A row starts with an
   icon in a tile, then its title and one short sentence, and ends with its control.
-- **General:** Language and look (language, appearance); Start and close (open at login, start
+- **General:** Language and look (language, appearance, menu bar / tray icon style: Color, Monochrome template, White, or Custom with a 64×64 PNG preview and optional template tinting); Start and close (open at login, start
   in the tray when opened at login, the close button, on macOS hiding the Dock icon);
   Notifications (connection changes).
 - **Run mode:** the three run modes as rows, the one in use marked Current and the others with
@@ -338,9 +338,12 @@ screenshots (`SCREENSHOT_DIR`).
   Settings, Quit.
 - Quit wording follows the run mode: in No privileges and Follow GUI it disconnects every network;
   in Background service the networks keep running, with a separate "Disconnect all and quit".
-- The icon reflects connected / disconnected / error. Its gray and blue are lighter on a dark menu
-  bar or taskbar and follow it when it changes, even when the app's own theme differs. Closing the window hides it to the tray and
-  says so the first time; without a tray, closing quits.
+- The icon reflects connected / disconnected / error. In the default Color style its gray and blue are
+  lighter on a dark menu bar or taskbar and follow it when it changes, even when the app's own theme
+  differs. Settings › General also offers Monochrome (automatic template tinting), White (always white),
+  and Custom (any PNG, JPEG, or GIF normalized to 64×64 PNG beside `gui.json` as `tray-icon.png`,
+  with an optional template-tint toggle; falls back to Color if missing). Closing the window hides
+  it to the tray and says so the first time; without a tray, closing quits.
 - macOS: closing into the tray also hides the Dock icon (Settings → General, on by default; also
   when started hidden at login). Minimizing keeps it; showing the window brings it back.
 - macOS: a login item gets no command-line argument, and the system says it was opened at login

@@ -1031,5 +1031,18 @@
   "PhoneRouteOverlapAbout": "当两个网段重叠时，本手机按系统路由顺序仅能访问其中之一。若两者都需要，请修改其中一个网络的地址或子网路由。",
   "FieldRelayForOthers": "为其他节点转发流量",
   "FieldRelayForOthersHint": "默认关闭。仅当希望本设备替其他节点中转流量时开启。",
-  "PhoneFieldRelayForOthersHint": "默认关闭，不为其他节点中转流量，避免耗电并确保空闲时正常休眠。"
+  "PhoneFieldRelayForOthersHint": "默认关闭，不为其他节点中转流量，避免耗电并确保空闲时正常休眠。",
+  "SettingsMenuBarIcon": "菜单栏图标",
+  "SettingsTrayIcon": "托盘图标",
+  "SettingsTrayIconAbout": "可跟随状态栏外观，或改为纯白与自定义图标。",
+  "TrayIconColor": "彩色",
+  "TrayIconMonochrome": "单色（自动）",
+  "TrayIconWhite": "纯白",
+  "TrayIconCustom": "自定义",
+  "SettingsTrayIconFile": "自定义图标文件",
+  "TrayIconCustomSet": "已保存自定义图标；支持 PNG、JPEG 和 GIF 图片。",
+  "TrayIconCustomNone": "请选择 PNG、JPEG 或 GIF 图片；未选择前继续显示默认图标。",
+  "SettingsTrayIconTemplate": "按状态栏着色（模板模式）",
+  "SettingsTrayIconTemplateAbout": "将单色轮廓在浅色栏上显示为黑色，在深色栏上显示为白色。",
+  "ActionReset": "重置"
 }

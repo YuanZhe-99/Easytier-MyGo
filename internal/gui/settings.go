@@ -300,6 +300,7 @@ func settingsHits() []settingsHit {
 	hits := []settingsHit{
 		{setGeneral, L.SettingsLanguage(), L.SettingsLanguageAbout()},
 		{setGeneral, L.SettingsTheme(), join(L.SettingsThemeAbout(), L.ThemeSystem(), L.ThemeLight(), L.ThemeDark())},
+		{setGeneral, trayIconTitle(), join(L.SettingsTrayIconAbout(), L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom(), L.SettingsTrayIconFile(), L.SettingsTrayIconTemplate(), "status bar menu bar tray icon")},
 		{setGeneral, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint()},
 		{setGeneral, L.SettingsStartHidden(), L.SettingsStartHiddenAbout()},
 		{setGeneral, L.SettingsCloseButton(), join(L.SettingsCloseAbout(), L.CloseHide(), L.CloseQuit())},
@@ -414,23 +415,73 @@ func (a *App) setOpenAtLogin(on bool) {
 	a.mu.Unlock()
 }
 
+// trayIconTitle returns the OS-appropriate title for the tray icon row.
+func trayIconTitle() string {
+	if runtime.GOOS == "darwin" {
+		return L.SettingsMenuBarIcon()
+	}
+	return L.SettingsTrayIcon()
+}
+
 // generalPage: language and look, start and close, notifications.
 func (a *App) generalPage(c *ui.Context) {
+	t := c.Theme()
 	r := a.settingsRows(c)
 	pageColumn(c, "set-general", pageColumnW, func() {
 		pageIntro(c, L.SettingsGeneral(), L.SettingsGeneralAbout())
 		r.section(c, "look", L.SectionLook(), nil, func(r *rows) {
 			a.mu.Lock()
 			themeIdx := max(slices.Index([]string{"system", "light", "dark"}, a.prefs.Theme), 0)
+			trayStyle := a.prefs.TrayIcon
+			trayTpl := a.prefs.TrayIconTemplate
+			customPNG := a.customTrayPNG
+			customBmp := a.customTrayBmp
 			a.mu.Unlock()
 			r.row(c, "lang", iconLanguage, L.SettingsLanguage(), L.SettingsLanguageAbout(), func() {
-				a.languageSelect(c, "lang-select", 200)
+				a.languageSelect(c, "lang-select", traySelectW)
 			})
 			r.row(c, "theme", iconSunMoon, L.SettingsTheme(), L.SettingsThemeAbout(), func() {
 				if ui.Segmented(c.Key("theme-seg"), &themeIdx, L.ThemeSystem(), L.ThemeLight(), L.ThemeDark()).Changed() {
 					a.setTheme([]string{"system", "light", "dark"}[themeIdx])
 				}
 			})
+			trayValues := []string{TrayIconColor, TrayIconMonochrome, TrayIconWhite, TrayIconCustom}
+			trayLabels := []string{L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom()}
+			trayIdx := max(slices.Index(trayValues, trayStyle), 0)
+			curTray := trayLabels[trayIdx]
+			r.row(c, "tray-icon", iconTray, trayIconTitle(), L.SettingsTrayIconAbout(), func() {
+				if ui.Select(c.Key("tray-icon-select"), &curTray, trayLabels).Width(traySelectW).Label(trayIconTitle()).Changed() {
+					if i := slices.Index(trayLabels, curTray); i >= 0 {
+						a.setTrayIconStyle(trayValues[i])
+					}
+				}
+			})
+			if trayStyle == TrayIconCustom {
+				about := L.TrayIconCustomNone()
+				if len(customPNG) > 0 {
+					about = L.TrayIconCustomSet()
+				}
+				r.row(c, "tray-custom", iconUpload, L.SettingsTrayIconFile(), about, func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						if customBmp != nil {
+							ui.Box(c).Size(trayPreviewTile, trayPreviewTile).Shrink(0).Radius(6).Border(1, t.Border).Background(trayPreviewBg).Center().Children(func() {
+								ui.Image(c, customBmp).Size(trayPreviewIcon, trayPreviewIcon)
+							})
+						}
+						if ui.Button(c.Key("tray-custom-pick"), L.ActionChooseFile()).Clicked() {
+							a.chooseCustomTrayIcon()
+						}
+						if len(customPNG) > 0 && ui.Button(c.Key("tray-custom-reset"), L.ActionReset()).Clicked() {
+							a.clearCustomTrayIcon()
+						}
+					})
+				})
+				r.row(c, "tray-template", iconSunMoon, L.SettingsTrayIconTemplate(), L.SettingsTrayIconTemplateAbout(), func() {
+					if ui.Switch(c.Key("tray-template-sw"), &trayTpl).Label(L.SettingsTrayIconTemplate()).Changed() {
+						a.setTrayIconTemplate(trayTpl)
+					}
+				})
+			}
 		})
 		a.mu.Lock()
 		login := a.openAtLogin
@@ -491,6 +542,93 @@ func (a *App) setTheme(theme string) {
 	p.Theme = theme
 	a.setPrefs(p)
 	ApplyTheme(theme)
+}
+
+// setTrayIconStyle switches the tray icon style, saves it, and reloads the tray.
+// Side effects: persists Prefs and updates the live tray icon.
+func (a *App) setTrayIconStyle(style string) {
+	a.mu.Lock()
+	p := a.prefs
+	p.TrayIcon = style
+	a.trayGen++
+	a.mu.Unlock()
+	a.setPrefs(p)
+	a.reloadTray()
+}
+
+// setTrayIconTemplate switches whether a custom tray icon uses template
+// tinting, saves it, and reloads the tray.
+// Side effects: persists Prefs and updates the live tray icon.
+func (a *App) setTrayIconTemplate(on bool) {
+	a.mu.Lock()
+	p := a.prefs
+	p.TrayIconTemplate = on
+	a.trayGen++
+	a.mu.Unlock()
+	a.setPrefs(p)
+	a.reloadTray()
+}
+
+// chooseCustomTrayIcon opens a file dialog off the UI thread, normalizes
+// the chosen image to 64×64 PNG, saves it, and switches to custom mode.
+// Side effects: writes tray-icon.png and updates Prefs via Window.Update.
+func (a *App) chooseCustomTrayIcon() {
+	a.mu.Lock()
+	w := a.window
+	a.mu.Unlock()
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent: w,
+			Title:  L.SettingsTrayIconFile(),
+			Filters: []mygo.FileFilter{{
+				Name:       "Images",
+				Extensions: []string{"png", "jpg", "jpeg", "gif"},
+				MIMETypes:  []string{"image/png", "image/jpeg", "image/gif"},
+			}},
+		})
+		if err != nil {
+			a.showToast(err.Error(), true)
+			return
+		}
+		if len(paths) == 0 {
+			return
+		}
+		pngBytes, err := saveCustomTrayIcon(paths[0])
+		if err != nil {
+			a.showToast(err.Error(), true)
+			return
+		}
+		bmp, err := ui.DecodeBitmap(pngBytes)
+		if err != nil {
+			a.showToast(err.Error(), true)
+			return
+		}
+		a.update(func() {
+			a.customTrayPNG = pngBytes
+			a.customTrayBmp = bmp
+			a.prefs.TrayIcon = TrayIconCustom
+			a.trayGen++
+			if err := savePrefs(a.prefs); err != nil {
+				a.setToast(err.Error(), true)
+			}
+		})
+	}()
+}
+
+// clearCustomTrayIcon deletes the saved custom icon and reloads the tray
+// on the main thread, falling back to the built-in icon until another image
+// is chosen.
+func (a *App) clearCustomTrayIcon() {
+	if err := removeCustomTrayIcon(); err != nil {
+		a.showToast(err.Error(), true)
+		return
+	}
+	a.mu.Lock()
+	a.customTrayPNG = nil
+	a.customTrayBmp = nil
+	a.trayGen++
+	a.mu.Unlock()
+	a.reloadTray()
 }
 
 // ApplyTheme sets the app's appearance ("system", "light", "dark").

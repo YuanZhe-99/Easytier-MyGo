@@ -6,11 +6,22 @@ import (
 	"testing"
 )
 
-type fakeSystem struct{ routes map[netip.Addr]bool }
+type fakeSystem struct {
+	routes       map[netip.Addr]bool
+	scopedRoutes map[scopedKey]bool
+	ops          *[]string
+}
 
 func (fakeSystem) cleanup()        {}
 func (fakeSystem) up(string) error { return nil }
 func (f fakeSystem) route(add bool, _ string, dst netip.Addr) error {
+	if f.ops != nil {
+		op := "route-del:" + dst.String()
+		if add {
+			op = "route-add:" + dst.String()
+		}
+		*f.ops = append(*f.ops, op)
+	}
 	if add {
 		f.routes[dst] = true
 	} else {
@@ -18,10 +29,30 @@ func (f fakeSystem) route(add bool, _ string, dst netip.Addr) error {
 	}
 	return nil
 }
+func (f fakeSystem) scoped(add bool, dst netip.Addr, ifName string) error {
+	if f.ops != nil {
+		op := "scoped-del:" + dst.String() + "@" + ifName
+		if add {
+			op = "scoped-add:" + dst.String() + "@" + ifName
+		}
+		*f.ops = append(*f.ops, op)
+	}
+	if f.scopedRoutes == nil {
+		return nil
+	}
+	k := scopedKey{dst: dst, ifName: ifName}
+	if add {
+		f.scopedRoutes[k] = true
+	} else {
+		delete(f.scopedRoutes, k)
+	}
+	return nil
+}
 
 func newFake() (*Balancer, fakeSystem) {
-	f := fakeSystem{routes: map[netip.Addr]bool{}}
-	return &Balancer{sys: f, byAddr: map[netip.Addr]*Target{}, routed: map[netip.Addr]bool{}, counts: map[string]uint64{}}, f
+	ops := []string{}
+	f := fakeSystem{routes: map[netip.Addr]bool{}, scopedRoutes: map[scopedKey]bool{}, ops: &ops}
+	return &Balancer{sys: f, byAddr: map[netip.Addr]*Target{}, routed: map[netip.Addr]bool{}, scoped: map[scopedKey]bool{}, ownIfs: map[netip.Addr]int{}, counts: map[string]uint64{}}, f
 }
 
 var (
@@ -102,5 +133,41 @@ func TestEchoReply(t *testing.T) {
 	}
 	if !slices.Equal(r[12:16], x.AsSlice()) || !slices.Equal(r[16:20], []byte{10, 1, 1, 1}) {
 		t.Fatal("addresses not swapped")
+	}
+}
+
+// Scoped routes are installed before global routes and removed after them
+// so outbound BoundDialer traffic never loops into the balancer adapter.
+func TestSetScopedRouteOrder(t *testing.T) {
+	b, f := newFake()
+	both := []Target{{ID: "a", Paths: []Path{
+		{Network: "et", Dst: x, Src: netip.MustParseAddr("10.126.126.1"), IfIndex: 10, IfName: "utun10", Weight: 1},
+		{Network: "ts", Dst: y, Src: netip.MustParseAddr("100.64.0.1"), IfIndex: 11, IfName: "utun11", Weight: 1},
+	}}}
+	if err := b.Set(both); err != nil {
+		t.Fatal(err)
+	}
+	wantAdd := []string{
+		"scoped-add:10.126.126.2@utun10",
+		"scoped-add:100.64.0.2@utun11",
+		"route-add:10.126.126.2",
+		"route-add:100.64.0.2",
+	}
+	if !slices.Equal(*f.ops, wantAdd) {
+		t.Fatalf("add order = %v, want %v", *f.ops, wantAdd)
+	}
+
+	*f.ops = nil
+	if err := b.Set(nil); err != nil {
+		t.Fatal(err)
+	}
+	wantDel := []string{
+		"route-del:10.126.126.2",
+		"route-del:100.64.0.2",
+		"scoped-del:10.126.126.2@utun10",
+		"scoped-del:100.64.0.2@utun11",
+	}
+	if !slices.Equal(*f.ops, wantDel) {
+		t.Fatalf("del order = %v, want %v", *f.ops, wantDel)
 	}
 }

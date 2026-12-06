@@ -334,9 +334,10 @@ type Settings struct {
 	// switching it off deletes them.
 	KeepTailscaleBuild bool `json:"keep_tailscale_build,omitempty"`
 	// NoBalance stops spreading connections to a computer seen on several
-	// networks over all of them (on by default); NoBalanceComputers
-	// leaves out single computers (their IDs).
-	NoBalance          bool     `json:"no_balance,omitempty"`
+	// networks over all of them (off by default while Beta, i.e. NoBalance
+	// starts true); NoBalanceComputers leaves out single computers (their
+	// IDs). NoBalance omits omitempty so an explicit false persists.
+	NoBalance          bool     `json:"no_balance"`
 	NoBalanceComputers []string `json:"no_balance_computers,omitempty"`
 }
 

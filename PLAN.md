@@ -21,7 +21,8 @@ Decided by the maintainer on 2026-11-30:
 | v0.4.1 | Phase 2 and 3 work after 0.4.0 (macOS Tailscale cores, system Tailscale view, M2.8) | released 2026-12-03 |
 | v0.4.2 | Phase 4 (same computer, spreading connections; `doc/en-us/same-computer.md`) | released 2026-12-03 |
 | v0.4.x | Phase 2, 3 and 4 leftovers below | |
-| v0.5.0 | Phase 5, Android Beta | ready 2026-12-06 |
+| v0.5.0 | Phase 5, Android Beta | released 2026-12-06 |
+| v0.5.1 | Tray/menu bar icon styles (#5), Same computer default off, and macOS Same computer support | ready 2026-12-06 |
 
 ## Ground rules
 
@@ -244,8 +245,7 @@ Left:
 - [ ] Whether EasyTier `no_tun` and Tailscale userspace hand a peer's connection to the answer on
   `127.0.0.1`; record the result in `easytier-upstream.md` and `tailscale-upstream.md`.
 - [ ] A killed helper on Linux: its next start removes the rules (`balancer.Cleanup`).
-- [ ] macOS spreading: needs a way to route only this computer's own connections (a Mac to test
-  on).
+- [x] macOS spreading: implemented in `internal/balancer` (`utun` + `-ifscope` + `SOCK_RAW`/`IP_HDRINCL` reply passthrough; checks macOS `/sbin/route` exit-0 routing-socket errors); live-verified on macOS 27.2.1 arm64 via `TestDarwinLiveBalancer` (2026-12-06: 7/13 TCP spread, inbound reply passthrough keeping peer IP, ICMP echo, 0/10 failover, clean teardown); real two-computer macOS helper run optional. Same computer now defaults to off (`Settings.NoBalance = true`) while Beta.
 - Out of v0.4.x: moving existing connections between paths, multipath (MPTCP, QUIC), IPv6.
 
 ## Phase 5: Android client, one VPN (v0.5.0)
@@ -434,7 +434,4 @@ continue alongside Beta feedback.
 
 ## Next step
 
-v0.5.0 (Android Beta) is ready for local commit, `v0.5.0` tag, and user-confirmed push. Remaining
-backlog for later releases: Phase 4 leftovers (Windows TUN live run first), `etm` naming decision,
-M5.6 optional `m3Scheme` dynamic colours / upstream MyGo Gradle report, and remaining long-term
-Android items.
+v0.5.1 is ready for user-confirmed local commit, `v0.5.1` tag, and push to `origin` and `github`. Remaining backlog for later releases: Phase 4 leftovers (Windows TUN live run, optional real two-computer macOS helper run), `etm` naming decision, M5.6 optional `m3Scheme` dynamic colours / upstream MyGo Gradle report, and remaining long-term Android items.

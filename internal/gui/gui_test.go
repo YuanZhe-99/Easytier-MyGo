@@ -171,10 +171,17 @@ func TestViewsRender(t *testing.T) {
 			a.selected = "n2"
 			a.summaries["n2"] = summaryOf("dhcp = true\nlisteners = [\"tcp://0.0.0.0:11010\"]\n\n[network_identity]\nnetwork_name = \"lab\"\n\n[[peer]]\nuri = \"tcp://public.easytier.cn:11010\"\n", "")
 		},
-		"rail":             func(a *App) { a.prefs.SidebarRail = true },
-		"stale":            func(a *App) { a.lastPush = time.Now().Add(-time.Minute) },
-		"empty":            func(a *App) { a.networks, a.selected = nil, "" },
-		"settings":         func(a *App) { a.settingsOpen, a.settingsAt = true, setGeneral },
+		"rail":     func(a *App) { a.prefs.SidebarRail = true },
+		"stale":    func(a *App) { a.lastPush = time.Now().Add(-time.Minute) },
+		"empty":    func(a *App) { a.networks, a.selected = nil, "" },
+		"settings": func(a *App) { a.settingsOpen, a.settingsAt = true, setGeneral },
+		"settings-tray-custom": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setGeneral
+			a.prefs.TrayIcon, a.prefs.TrayIconTemplate = TrayIconCustom, true
+			pngBytes := renderTrayIcons(TrayIconWhite, nil, false, true).icons[trayOn]
+			a.customTrayPNG = pngBytes
+			a.customTrayBmp, _ = ui.DecodeBitmap(pngBytes)
+		},
 		"settings-mode":    func(a *App) { a.settingsOpen, a.settingsAt = true, setRunMode },
 		"settings-core":    func(a *App) { a.settingsOpen, a.settingsAt = true, setCore },
 		"settings-about":   func(a *App) { a.settingsOpen, a.settingsAt = true, setAbout },
@@ -408,6 +415,7 @@ func TestViewsRender(t *testing.T) {
 		},
 		"settings-computers": func(a *App) {
 			demoTailscale(a)
+			a.settings.NoBalance = false
 			a.settingsOpen, a.settingsAt = true, setComputers
 			a.compView = computersState{loaded: true, loadedAt: time.Now(), view: &localapi.Computers{Self: "1a2b3c4d5e6f7081", Balance: localapi.BalanceOn, Open: 3,
 				List: []localapi.ComputerInfo{{ID: "9f8e7d6c5b4a3921", Name: "nas", Balanced: true, Paths: []localapi.ComputerPath{

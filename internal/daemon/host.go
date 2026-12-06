@@ -237,6 +237,7 @@ func Run(ctx context.Context, opts Options) error {
 	d := &Daemon{
 		opts: opts, store: store, events: events, startedAt: time.Now(),
 		exitBackend: exitBackend,
+		settings:    localapi.Settings{NoBalance: true},
 		workers:     map[string]*workerEntry{}, sessions: map[string]*session{},
 		changed: make(chan struct{}, 1), ctx: ctx, cancel: cancel,
 		ports: map[int]string{}, lastUse: time.Now(), docMeta: map[string]docSummary{},
@@ -267,8 +268,10 @@ func Run(ctx context.Context, opts Options) error {
 			d.wg.Add(1)
 			go func() { defer d.wg.Done(); d.certs.Run(ctx) }()
 		}
-		d.wg.Add(1)
-		go func() { defer d.wg.Done(); d.runSame(ctx) }()
+		if d.initSame() {
+			d.wg.Add(1)
+			go func() { defer d.wg.Done(); d.runSame(ctx) }()
+		}
 	}
 	if opts.Cores != nil {
 		d.wg.Add(1)

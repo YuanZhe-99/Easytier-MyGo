@@ -74,6 +74,7 @@
 | 重新安装助手，0.1.5 → 0.1.6（2026-10-17） | 0.1.5 的重新安装使助手已安装但未加载：把应用更新到 0.1.6 并经一次管理员批准后，0.1.6 的安装重新加载了它（launchd `state = running`，版本 0.1.6，`ctl.sock` 恢复），网络重新连上 |
 | 按代码签名自更新助手（2026-10-17） | 用 ad hoc 签名副本的单元测试：满足已安装副本指定要求的二进制被安装；其他签名或更旧的版本被拒绝，已安装文件保持不变，不留下暂存副本 |
 | 代码签名（2026-10-17） | 设置 `MYGO_SIGN` 构建：应用、其可执行文件与 `.dmg` 都带 `TeamIdentifier=982C6JDNCS` 和 hardened runtime，并通过严格校验；签名后的 daemon 能运行签名后的内核（`no_tun` 网络启动）；重新构建后指定要求保持不变 |
+| 同一台电脑（macOS 27.2.1 arm64，2026-12-06） | `TestDarwinLiveBalancer`（经 `utun7`、`utun8` 模拟对端节点，分摊网卡在 `utun9`）：20 个出站 TCP 连接在 `n1`/`n2` 上分摊为 `7` / `13`；入站 TCP 回包经 `SOCK_RAW` + `IP_HDRINCL` + `IP_BOUND_IF` 保持对端地址 `10.199.1.1`；出站 ICMP `ping` 正常应答；故障切换向 `n1`/`n2` 发出 `0`/`10`；关闭后 `netstat` 中无残留路由 |
 
 macOS 上未验证：GUI 安装按钮触发的 `osascript` 授权、助手自更新、登录时在托盘中启动（0.2.3 修复）、应用自动更新、通过本应用运行 EasyTier mini、GUI 外观（未截图），以及三种 macOS 来源（MyGo 构建、在本机构建、Homebrew；[tailscale-upstream.md](tailscale-upstream.md)）的 Tailscale 内核。
 
@@ -122,7 +123,7 @@ macOS 上未验证：GUI 安装按钮触发的 `osascript` 授权、助手自更
 
 - EasyTier 内核自带的 RPC portal（回环 TCP，端口从 25888 起）对本机所有用户可达，本机用户可以通过 `easytier-cli` 查询或修改运行中的内核。本应用的本地 API 受保护，内核的 portal 不受保护。目标场景是单用户桌面。
 - 特权助手以 root/SYSTEM 运行内核；其 API 仅限 operator 与 `easytier-mygo` 组，并拒绝路径类配置项。
-- 同一台电脑（[same-computer.md](same-computer.md)）：分摊连接为 Linux 和 Windows 实现；Windows（WinTun 网卡、`IP_UNICAST_IF`、防火墙规则）只经过单元测试。macOS 会识别并显示这些电脑，但不分摊连接。没有虚拟网卡的网络在 `127.0.0.1` 上应答；EasyTier `no_tun` 和 Tailscale 用户态是否把节点的连接交给它，尚未验证。
+- 同一台电脑（[same-computer.md](same-computer.md)）：Beta 阶段默认关闭（`Settings.NoBalance` 默认为 `true`）。分摊连接已为 Linux、Windows 与 macOS 实现：Linux 网络命名空间与 macOS 27.2.1 arm64（`TestDarwinLiveBalancer`，使用模拟 `utun` 对端；真实双机 macOS 助手尚未运行）均已实测验证，Windows（WinTun 网卡、`IP_UNICAST_IF`、防火墙规则）仍只经过单元测试。没有虚拟网卡的网络在 `127.0.0.1` 上应答；EasyTier `no_tun` 和 Tailscale 用户态是否把节点的连接交给它，尚未验证。
 - Windows 只验证过 `no_tun` 网络；WinTun 未测试。macOS 的 TUN（utun）已通过助手验证。
 - EasyTier mini 同一时间只运行一个网络（其管理端口固定为 15888，可能被其他程序占用），且没有 `--check-config`：文档无法加载的 mini 副本会在启动时失败，并回到之前的 revision。在 Windows 上，mini 曾在 ARM64 上单独运行（x64 版本，经仿真），但尚未通过本应用运行。
 - 标为未测试的内核可能改变 CLI 输出或配置格式；应用会降级为“无法读取状态”而不重启任何东西，也可以重新选回之前的内核。

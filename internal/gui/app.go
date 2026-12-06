@@ -121,6 +121,11 @@ type App struct {
 	visible    bool
 	fullScreen bool // the window is in full screen: no title-bar strip
 	tray       *Tray
+	// customTrayPNG, customTrayBmp and trayGen back the custom tray icon
+	// preview and live tray reloads without disk I/O during rendering.
+	customTrayPNG []byte
+	customTrayBmp *ui.Bitmap
+	trayGen       uint64
 	// openAtLogin caches the login item (reading it needs the main thread).
 	openAtLogin bool
 
@@ -147,8 +152,15 @@ const (
 // New creates the GUI state; Start connects it.
 func New() *App {
 	ctx, cancel := context.WithCancel(context.Background())
+	customPNG := loadCustomTrayIcon()
+	var customBmp *ui.Bitmap
+	if len(customPNG) > 0 {
+		customBmp, _ = ui.DecodeBitmap(customPNG)
+	}
 	a := &App{
 		prefs: loadPrefs(), traffic: map[string][]localapi.TrafficPoint{}, details: map[string]*localapi.NetworkDetail{},
+		settings:      localapi.Settings{NoBalance: true},
+		customTrayPNG: customPNG, customTrayBmp: customBmp,
 		summaries: map[string]netSummary{},
 		busy:      map[string]bool{}, expanded: map[string]bool{}, exitTests: map[string]*localapi.ExitTestResult{}, chartSel: -1, window5m: 1, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), detailWake: make(chan struct{}, 1),
 		visible: true,
@@ -561,6 +573,22 @@ func (a *App) networkByID(id string) (localapi.NetworkStatus, bool) {
 // stale reports pushed data that stopped arriving (caller holds a.mu).
 func (a *App) stale() bool {
 	return !a.connected || time.Since(a.lastPush) > staleAfter
+}
+
+// trayIconSpec returns the active tray icon style, custom PNG bytes, template
+// flag, and change generation under a.mu.
+func (a *App) trayIconSpec() (style string, customPNG []byte, customTemplate bool, gen uint64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.prefs.TrayIcon, a.customTrayPNG, a.prefs.TrayIconTemplate, a.trayGen
+}
+
+// reloadTray rebuilds the tray icon immediately on the main thread.
+func (a *App) reloadTray() {
+	a.mu.Lock()
+	tr := a.tray
+	a.mu.Unlock()
+	tr.Reload()
 }
 
 // View is the window's content.

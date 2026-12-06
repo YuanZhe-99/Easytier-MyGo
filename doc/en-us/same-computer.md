@@ -73,30 +73,37 @@ route, ACL or other computer changes; the other computer must already accept thi
 network.
 
 - **Adapter.** The helper creates its own network adapter (`balancer`: Linux `mygobal0`, Windows
-  `MyGo Balance` through WinTun) with the address `169.254.83.1` and routes each of the computer's
-  addresses to it. A user-space TCP/IP stack (gVisor) takes the connection, and the helper opens a
-  new one to the chosen path's address, from this computer's address on that network and bound to
-  its interface (Linux `SO_BINDTODEVICE`, Windows `IP_UNICAST_IF`), then copies data both ways.
-  Applications keep using address X or Y as before.
+  `MyGo Balance` through WinTun, macOS `utun`) with the address `169.254.83.1` and routes each of
+  the computer's addresses to it. A user-space TCP/IP stack (gVisor) takes the connection, and the
+  helper opens a new one to the chosen path's address, from this computer's address on that network
+  and bound to its interface (Linux `SO_BINDTODEVICE`, Windows `IP_UNICAST_IF`, macOS
+  `IP_BOUND_IF` with `-ifscope` host routes), then copies data both ways. Applications keep using
+  address X or Y as before.
 - **Per connection.** Each new TCP connection picks an up path by weight; a refused or failed dial
   tries the next path. A connection stays on its path for its life and is never split. UDP uses
   its own address's path while that path is up, else the best other one. A ping is answered by a
   real ping over a path.
 - **Only outgoing.** Linux routes only new connections from this computer (rules at priority 5200
   for an unset source and the adapter's address, table 5280), so replies to connections the other
-  computer opened keep their own network. Windows does the same by its strong host model.
+  computer opened keep their own network. Windows does the same by its strong host model. On macOS,
+  interface-scoped routes (`-ifscope`) are installed before the global host routes and removed after
+  them; new outgoing connections take `169.254.83.1` into gVisor, while packets entering the
+  balancer adapter from one of this computer's own network addresses (inbound replies or
+  source-bound sockets) bypass gVisor and are injected out that network's interface via
+  `SOCK_RAW` + `IP_HDRINCL` + `IP_BOUND_IF` (`Balancer.passthrough`, `prepareRawIPv4`).
 - **IPv4 only.** IPv6 addresses are not routed to the adapter.
 - **Lifetime.** The adapter is created when the first computer is balanced and closed when none is
   and no connection is open. Rules, routes and the adapter are removed on stop, and anything a
   crashed helper left is removed at its next start.
-- **Settings.** On by default. Settings › Same computer turns it off for every computer, or for one
-  (`Settings.NoBalance`, `Settings.NoBalanceComputers`; `easytier-mygo-ctl computers
-  balance on|off`, `exclude|include <id>`). The page says why it does not run: needs the privileged
-  helper, not available on this system, or could not start with the reason.
+- **Settings.** Off by default while Beta (`Settings.NoBalance` starts `true` when unset; an
+  explicit `false` persists in `settings.json`). Settings › Same computer turns it on or off for
+  every computer, or excludes single computers (`Settings.NoBalance`, `Settings.NoBalanceComputers`;
+  `easytier-mygo-ctl computers balance on|off`, `exclude|include <id>`). The page says why it does
+  not run: needs the privileged helper, not available on this system, or could not start with the
+  reason.
 - **Not spread:** networks without a virtual device (No privileges, `no_tun`, Tailscale userspace)
   are answered and recognized by others, but this computer does not ask over them or spread to
-  them. macOS shows the computers but does not spread connections (its routes cannot tell this
-  computer's own connections from replies).
+  them.
 
 ## Local API
 

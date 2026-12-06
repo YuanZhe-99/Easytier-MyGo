@@ -1877,5 +1877,18 @@
   "PhoneRouteOverlapAbout": "Where two ranges overlap, this phone reaches only one of them, depending on the system's route order. Change one network's addresses or shared subnets if you need both.",
   "FieldRelayForOthers": "Relay traffic for other nodes",
   "FieldRelayForOthersHint": "Off by default. Turn on only if this device should forward traffic between other nodes.",
-  "PhoneFieldRelayForOthersHint": "Off by default so this phone does not carry other nodes' traffic and can sleep when idle."
+  "PhoneFieldRelayForOthersHint": "Off by default so this phone does not carry other nodes' traffic and can sleep when idle.",
+  "SettingsMenuBarIcon": "Menu bar icon",
+  "SettingsTrayIcon": "Tray icon",
+  "SettingsTrayIconAbout": "Matches the bar or uses a style of your choice.",
+  "TrayIconColor": "Color",
+  "TrayIconMonochrome": "Monochrome (automatic)",
+  "TrayIconWhite": "White",
+  "TrayIconCustom": "Custom",
+  "SettingsTrayIconFile": "Custom icon image",
+  "TrayIconCustomSet": "Custom icon saved; PNG, JPEG and GIF images are resized cleanly.",
+  "TrayIconCustomNone": "Choose a PNG, JPEG or GIF image; the default icon shows until one is chosen.",
+  "SettingsTrayIconTemplate": "Tint custom icon to match the bar",
+  "SettingsTrayIconTemplateAbout": "Turns a single-color shape black on light bars and white on dark bars.",
+  "ActionReset": "Reset"
 }

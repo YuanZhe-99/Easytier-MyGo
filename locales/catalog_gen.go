@@ -10062,3 +10062,133 @@ func PhoneFieldRelayForOthersHint() string { return In(i18n.Locale()).PhoneField
 func (msgs Messages) PhoneFieldRelayForOthersHint() string {
 	return Catalog.Format(msgs.locale, "PhoneFieldRelayForOthersHint", nil)
 }
+
+// SettingsMenuBarIcon says "Menu bar icon"
+// in the language the app shows.
+func SettingsMenuBarIcon() string { return In(i18n.Locale()).SettingsMenuBarIcon() }
+
+// SettingsMenuBarIcon says "Menu bar icon"
+// in the language of msgs.
+func (msgs Messages) SettingsMenuBarIcon() string {
+	return Catalog.Format(msgs.locale, "SettingsMenuBarIcon", nil)
+}
+
+// SettingsTrayIcon says "Tray icon"
+// in the language the app shows.
+func SettingsTrayIcon() string { return In(i18n.Locale()).SettingsTrayIcon() }
+
+// SettingsTrayIcon says "Tray icon"
+// in the language of msgs.
+func (msgs Messages) SettingsTrayIcon() string {
+	return Catalog.Format(msgs.locale, "SettingsTrayIcon", nil)
+}
+
+// SettingsTrayIconAbout says "Matches the bar or uses a style of your choice."
+// in the language the app shows.
+func SettingsTrayIconAbout() string { return In(i18n.Locale()).SettingsTrayIconAbout() }
+
+// SettingsTrayIconAbout says "Matches the bar or uses a style of your choice."
+// in the language of msgs.
+func (msgs Messages) SettingsTrayIconAbout() string {
+	return Catalog.Format(msgs.locale, "SettingsTrayIconAbout", nil)
+}
+
+// TrayIconColor says "Color"
+// in the language the app shows.
+func TrayIconColor() string { return In(i18n.Locale()).TrayIconColor() }
+
+// TrayIconColor says "Color"
+// in the language of msgs.
+func (msgs Messages) TrayIconColor() string {
+	return Catalog.Format(msgs.locale, "TrayIconColor", nil)
+}
+
+// TrayIconMonochrome says "Monochrome (automatic)"
+// in the language the app shows.
+func TrayIconMonochrome() string { return In(i18n.Locale()).TrayIconMonochrome() }
+
+// TrayIconMonochrome says "Monochrome (automatic)"
+// in the language of msgs.
+func (msgs Messages) TrayIconMonochrome() string {
+	return Catalog.Format(msgs.locale, "TrayIconMonochrome", nil)
+}
+
+// TrayIconWhite says "White"
+// in the language the app shows.
+func TrayIconWhite() string { return In(i18n.Locale()).TrayIconWhite() }
+
+// TrayIconWhite says "White"
+// in the language of msgs.
+func (msgs Messages) TrayIconWhite() string {
+	return Catalog.Format(msgs.locale, "TrayIconWhite", nil)
+}
+
+// TrayIconCustom says "Custom"
+// in the language the app shows.
+func TrayIconCustom() string { return In(i18n.Locale()).TrayIconCustom() }
+
+// TrayIconCustom says "Custom"
+// in the language of msgs.
+func (msgs Messages) TrayIconCustom() string {
+	return Catalog.Format(msgs.locale, "TrayIconCustom", nil)
+}
+
+// SettingsTrayIconFile says "Custom icon image"
+// in the language the app shows.
+func SettingsTrayIconFile() string { return In(i18n.Locale()).SettingsTrayIconFile() }
+
+// SettingsTrayIconFile says "Custom icon image"
+// in the language of msgs.
+func (msgs Messages) SettingsTrayIconFile() string {
+	return Catalog.Format(msgs.locale, "SettingsTrayIconFile", nil)
+}
+
+// TrayIconCustomSet says "Custom icon saved; PNG, JPEG and GIF images are resized cleanly."
+// in the language the app shows.
+func TrayIconCustomSet() string { return In(i18n.Locale()).TrayIconCustomSet() }
+
+// TrayIconCustomSet says "Custom icon saved; PNG, JPEG and GIF images are resized cleanly."
+// in the language of msgs.
+func (msgs Messages) TrayIconCustomSet() string {
+	return Catalog.Format(msgs.locale, "TrayIconCustomSet", nil)
+}
+
+// TrayIconCustomNone says "Choose a PNG, JPEG or GIF image; the default icon shows until one is chosen."
+// in the language the app shows.
+func TrayIconCustomNone() string { return In(i18n.Locale()).TrayIconCustomNone() }
+
+// TrayIconCustomNone says "Choose a PNG, JPEG or GIF image; the default icon shows until one is chosen."
+// in the language of msgs.
+func (msgs Messages) TrayIconCustomNone() string {
+	return Catalog.Format(msgs.locale, "TrayIconCustomNone", nil)
+}
+
+// SettingsTrayIconTemplate says "Tint custom icon to match the bar"
+// in the language the app shows.
+func SettingsTrayIconTemplate() string { return In(i18n.Locale()).SettingsTrayIconTemplate() }
+
+// SettingsTrayIconTemplate says "Tint custom icon to match the bar"
+// in the language of msgs.
+func (msgs Messages) SettingsTrayIconTemplate() string {
+	return Catalog.Format(msgs.locale, "SettingsTrayIconTemplate", nil)
+}
+
+// SettingsTrayIconTemplateAbout says "Turns a single-color shape black on light bars and white on dark bars."
+// in the language the app shows.
+func SettingsTrayIconTemplateAbout() string { return In(i18n.Locale()).SettingsTrayIconTemplateAbout() }
+
+// SettingsTrayIconTemplateAbout says "Turns a single-color shape black on light bars and white on dark bars."
+// in the language of msgs.
+func (msgs Messages) SettingsTrayIconTemplateAbout() string {
+	return Catalog.Format(msgs.locale, "SettingsTrayIconTemplateAbout", nil)
+}
+
+// ActionReset says "Reset"
+// in the language the app shows.
+func ActionReset() string { return In(i18n.Locale()).ActionReset() }
+
+// ActionReset says "Reset"
+// in the language of msgs.
+func (msgs Messages) ActionReset() string {
+	return Catalog.Format(msgs.locale, "ActionReset", nil)
+}

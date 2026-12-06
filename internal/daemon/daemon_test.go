@@ -576,3 +576,106 @@ func TestApplyChecksWithSelectedCore(t *testing.T) {
 		t.Fatalf("apply on the selected core: %v", err)
 	}
 }
+
+// TestSameComputerDefaultOffAndPersistence verifies that Same Computer
+// balancing defaults to off (NoBalance=true) on fresh or legacy settings
+// and preserves an explicit on (NoBalance=false) or off choice across
+// restarts.
+func TestSameComputerDefaultOffAndPersistence(t *testing.T) {
+	dir := shortDir(t)
+	stateDir := filepath.Join(dir, "state")
+	runOnce := func(sock string) (*localapi.Client, func()) {
+		t.Helper()
+		policy := health.DefaultPolicy()
+		opts := Options{
+			Host: localapi.HostUser, Version: "test", StateDir: stateDir,
+			SocketPath: sock,
+			Authorizer: localapi.Authorizer{OwnerUID: uint32(os.Getuid()), Private: true},
+			CoreBin:    "/bin/false", CLIBin: "/bin/false",
+			RPCPortBase: 36888, Policy: policy, Logf: t.Logf,
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- Run(ctx, opts) }()
+		client := localapi.NewClient(sock)
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := client.Do(context.Background(), localapi.Request{Type: localapi.RequestInfo}); err == nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return client, func() { cancel(); <-done }
+	}
+
+	// Legacy settings.json without "no_balance" also defaults to off.
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stateDir, "settings.json"), []byte(`{"background":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	c1, stop1 := runOnce(shortSocket(t))
+	r, err := c1.Do(context.Background(), localapi.Request{Type: localapi.RequestSettingsGet})
+	if err != nil {
+		stop1()
+		t.Fatal(err)
+	}
+	if !r.Settings.NoBalance {
+		stop1()
+		t.Fatalf("default NoBalance = false, want true")
+	}
+	comp, err := c1.Do(context.Background(), localapi.Request{Type: localapi.RequestComputers})
+	if err != nil {
+		stop1()
+		t.Fatal(err)
+	}
+	if comp.Computers.Balance != localapi.BalanceOff {
+		stop1()
+		t.Fatalf("default Computers.Balance = %q, want %q", comp.Computers.Balance, localapi.BalanceOff)
+	}
+	s := *r.Settings
+	s.NoBalance = false
+	if _, err := c1.Do(context.Background(), localapi.Request{Type: localapi.RequestSettingsSet, Settings: &s}); err != nil {
+		stop1()
+		t.Fatal(err)
+	}
+	stop1()
+
+	raw, err := os.ReadFile(filepath.Join(stateDir, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"no_balance": false`) && !strings.Contains(string(raw), `"no_balance":false`) {
+		t.Fatalf("settings.json did not persist explicit false:\n%s", raw)
+	}
+
+	c2, stop2 := runOnce(shortSocket(t))
+	r2, err := c2.Do(context.Background(), localapi.Request{Type: localapi.RequestSettingsGet})
+	if err != nil {
+		stop2()
+		t.Fatal(err)
+	}
+	if r2.Settings.NoBalance {
+		stop2()
+		t.Fatalf("NoBalance reverted to true after restart")
+	}
+	s2 := *r2.Settings
+	s2.NoBalance = true
+	if _, err := c2.Do(context.Background(), localapi.Request{Type: localapi.RequestSettingsSet, Settings: &s2}); err != nil {
+		stop2()
+		t.Fatal(err)
+	}
+	stop2()
+
+	c3, stop3 := runOnce(shortSocket(t))
+	defer stop3()
+	r3, err := c3.Do(context.Background(), localapi.Request{Type: localapi.RequestSettingsGet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r3.Settings.NoBalance {
+		t.Fatalf("NoBalance = false after setting true and restarting")
+	}
+}

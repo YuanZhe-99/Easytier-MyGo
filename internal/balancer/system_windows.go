@@ -68,6 +68,8 @@ func (windowsSystem) route(add bool, name string, dst netip.Addr) error {
 	return err
 }
 
+func (windowsSystem) scoped(bool, netip.Addr, string) error { return nil }
+
 // ipUnicastIf is IP_UNICAST_IF: send through this interface only.
 const ipUnicastIf = 31
 

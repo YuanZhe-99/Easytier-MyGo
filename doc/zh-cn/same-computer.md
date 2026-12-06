@@ -37,13 +37,13 @@
 
 特权助手把本机自己的新连接分摊到满足以下条件的电脑：有两条或更多路径，且至少一条可用（`balancer.Routable`）。不在网络之间转发任何东西，不改变路由、ACL 或其他电脑；对方电脑必须本来就在每个网络上接受本机。
 
-- **网卡。** 特权助手创建自己的网卡（`balancer`：Linux 为 `mygobal0`，Windows 通过 WinTun 创建 `MyGo Balance`），地址为 `169.254.83.1`，并把那台电脑的每个地址路由到它。用户态 TCP/IP 协议栈（gVisor）接收连接，助手再向所选路径的地址发起一个新连接：从本机在该网络上的地址发出，并绑定到该网络的接口（Linux `SO_BINDTODEVICE`，Windows `IP_UNICAST_IF`），然后双向复制数据。应用照常使用地址 X 或 Y。
+- **网卡。** 特权助手创建自己的网卡（`balancer`：Linux 为 `mygobal0`，Windows 通过 WinTun 创建 `MyGo Balance`，macOS 为 `utun`），地址为 `169.254.83.1`，并把那台电脑的每个地址路由到它。用户态 TCP/IP 协议栈（gVisor）接收连接，助手再向所选路径的地址发起一个新连接：从本机在该网络上的地址发出，并绑定到该网络的接口（Linux `SO_BINDTODEVICE`、Windows `IP_UNICAST_IF`、macOS `IP_BOUND_IF` 配合 `-ifscope` 主机路由），然后双向复制数据。应用照常使用地址 X 或 Y。
 - **按连接分摊。** 每个新的 TCP 连接按权重选择一条可用路径；拨号被拒绝或失败时尝试下一条。连接在整个生命周期内留在同一路径上，从不拆分。UDP 在自身地址的路径可用时使用它，否则使用最好的另一条。ping 由经过某条路径的真实 ping 应答。
-- **只处理外发连接。** Linux 只路由本机发起的新连接（优先级 5200 的规则匹配未设置的源地址和网卡自己的地址，路由表 5280），因此对方电脑发起的连接的回复仍走它自己的网络。Windows 通过强主机模型达到同样效果。
+- **只处理外发连接。** Linux 只路由本机发起的新连接（优先级 5200 的规则匹配未设置的源地址和网卡自己的地址，路由表 5280），因此对方电脑发起的连接的回复仍走它自己的网络。Windows 通过强主机模型达到同样效果。在 macOS 上，接口作用域路由（`-ifscope`）先于全局主机路由安装、晚于全局主机路由删除；新建外发连接以 `169.254.83.1` 进入 gVisor，而带着本机某个网络源地址进入分摊网卡的数据包（入站连接的回复或显式绑定源地址的套接字）绕过 gVisor，直接通过 `SOCK_RAW` + `IP_HDRINCL` + `IP_BOUND_IF` 从该网络的网卡注入发出（`Balancer.passthrough`、`prepareRawIPv4`）。
 - **仅 IPv4。** IPv6 地址不会路由到这块网卡。
 - **生命周期。** 第一台电脑开始分摊时创建网卡；没有电脑需要分摊且没有打开的连接时关闭。停止时删除规则、路由和网卡；崩溃的助手留下的东西会在它下次启动时删除。
-- **设置。** 默认开启。设置 › 同一台电脑可为所有电脑或单台电脑关闭（`Settings.NoBalance`、`Settings.NoBalanceComputers`；`easytier-mygo-ctl computers balance on|off`、`exclude|include <id>`）。页面会说明它没有运行的原因：需要特权助手、此系统不支持，或无法启动及其原因。
-- **不分摊：** 没有虚拟网卡的网络（免授权、`no_tun`、Tailscale 用户态）会应答，也能被其他电脑识别，但本机不会通过它们询问，也不会分摊到它们上。macOS 会显示这些电脑，但不分摊连接（它的路由无法区分本机自己的连接和回复）。
+- **设置。** 在 Beta 阶段默认关闭（未设置时 `Settings.NoBalance` 默认为 `true`；显式设为 `false` 会持久保存在 `settings.json` 中）。设置 › 同一台电脑可为所有电脑开启或关闭，或排除单台电脑（`Settings.NoBalance`、`Settings.NoBalanceComputers`；`easytier-mygo-ctl computers balance on|off`、`exclude|include <id>`）。页面会说明它没有运行的原因：需要特权助手、此系统不支持，或无法启动及其原因。
+- **不分摊：** 没有虚拟网卡的网络（免授权、`no_tun`、Tailscale 用户态）会应答，也能被其他电脑识别，但本机不会通过它们询问，也不会分摊到它们上。
 
 ## 本地 API
 

@@ -48,6 +48,10 @@ const (
 	noticePadY   float32 = 14 // and from its top and bottom
 	noticeIconSz float32 = 36 // the round icon it starts with
 	runDot       float32 = 8  // the run mode's dot at the sidebar's foot
+
+	trayPreviewTile float32 = 28  // custom tray icon preview chip in Settings
+	trayPreviewIcon float32 = 20  // image inside the custom tray icon preview chip
+	traySelectW     float32 = 200 // language / tray icon style dropdown width
 )
 
 // Where the macOS traffic lights sit: the close button's top-left corner at
@@ -72,10 +76,11 @@ var (
 // and the window's buttons on the dimming: their glyphs and their face
 // under the pointer.
 var (
-	sheetScrim  = ui.RGBA(0, 0, 0, 0.4)
-	sheetShadow = ui.RGBA(0, 0, 0, 0.3)
-	scrimGlyph  = ui.RGB(244, 245, 247)
-	scrimHover  = ui.RGBA(255, 255, 255, 0.14)
+	sheetScrim    = ui.RGBA(0, 0, 0, 0.4)
+	sheetShadow   = ui.RGBA(0, 0, 0, 0.3)
+	scrimGlyph    = ui.RGB(244, 245, 247)
+	scrimHover    = ui.RGBA(255, 255, 255, 0.14)
+	trayPreviewBg = ui.RGBA(0x70, 0x78, 0x85, 0.55)
 )
 
 // The Settings sheet's layout.

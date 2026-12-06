@@ -3,6 +3,27 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.5.1 (2026-12-06)
+
+- Menu bar / tray icon styles ([gui.md](gui.md), GitHub issue #5): Settings › General › Language
+  and look adds a tray icon selector with **Color**, **Monochrome** (template tinted by the bar
+  appearance), **White** (pure white glyph with cut-out warning badges), and **Custom** (choose a
+  PNG/JPEG/GIF file, normalized cleanly to a 64×64 transparent icon and optionally tinted as a
+  template icon), persisted in `gui.json` / `tray-icon.png` and falling back cleanly to Color when
+  missing or unreadable.
+- Same computer ([same-computer.md](same-computer.md)): now defaults to off (`Settings.NoBalance`
+  starts `true`, serialized without `omitempty` so turning it on persists across restarts) while
+  the feature remains in Beta.
+- Same computer on macOS ([same-computer.md](same-computer.md), [platform-notes.md](platform-notes.md)):
+  implemented native macOS connection spreading in `internal/balancer` using the helper's own
+  `utun`, interface-scoped (`-ifscope`) host routes per network, `SOCK_RAW` + `IP_HDRINCL` +
+  `IP_BOUND_IF` passthrough for inbound replies (`Balancer.passthrough`, `prepareRawIPv4`), and
+  routing-socket output checking so macOS `/sbin/route` exit-0 `File exists` errors are caught.
+  Verified live as root on macOS 27.2.1 arm64 (`TestDarwinLiveBalancer`: 7/13 outbound TCP spread,
+  inbound reply passthrough preserving peer IP, outbound ICMP echo, 0/10 failover, and clean
+  route teardown).
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-06, unchanged).
+
 ## 0.5.0 (2026-12-06)
 
 - Android app (Beta, [android.md](android.md)), arm64, Android 10 and later: one process with the

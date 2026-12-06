@@ -1031,5 +1031,18 @@
   "PhoneRouteOverlapAbout": "2 つの範囲が重複する場合、システムのルート順に従って一方のみに到達します。両方必要な場合はアドレスまたは共有サブネットを変更してください。",
   "FieldRelayForOthers": "他のノードのトラフィックを中継",
   "FieldRelayForOthersHint": "既定ではオフです。このデバイスで他のノード間のトラフィックを中継する場合のみオンにしてください。",
-  "PhoneFieldRelayForOthersHint": "既定ではオフです。他のノードのトラフィックを中継せず、待機時に省電力スリープできます。"
+  "PhoneFieldRelayForOthersHint": "既定ではオフです。他のノードのトラフィックを中継せず、待機時に省電力スリープできます。",
+  "SettingsMenuBarIcon": "メニューバーアイコン",
+  "SettingsTrayIcon": "トレイアイコン",
+  "SettingsTrayIconAbout": "バーの外観に合わせるか、白またはカスタムアイコンを使用します。",
+  "TrayIconColor": "カラー",
+  "TrayIconMonochrome": "モノクロ（自動）",
+  "TrayIconWhite": "白",
+  "TrayIconCustom": "カスタム",
+  "SettingsTrayIconFile": "カスタムアイコン画像",
+  "TrayIconCustomSet": "カスタムアイコンを保存しました。PNG・JPEG・GIF 画像に対応しています。",
+  "TrayIconCustomNone": "PNG・JPEG・GIF 画像を選択してください。選択するまで既定のアイコンが表示されます。",
+  "SettingsTrayIconTemplate": "バーに合わせて着色（テンプレート）",
+  "SettingsTrayIconTemplateAbout": "単色の図形を明るいバーでは黒、暗いバーでは白に表示します。",
+  "ActionReset": "リセット"
 }

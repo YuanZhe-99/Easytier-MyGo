@@ -4,16 +4,18 @@
 // connection is opened again over one of the computer's working paths,
 // chosen by weight, and the two are joined (doc/en-us/same-computer.md).
 //
-// Notes: IPv4 only; Linux and Windows. Only new connections this computer
-// opens are taken: replies to connections that came in over a network
-// still leave over it. One connection stays on the path it was opened on;
-// a UDP flow stays on its own address's network while that one works.
-// Nothing is forwarded between networks and no other system setting
+// Notes: IPv4 only; Linux, Windows and macOS. Only new connections this
+// computer opens are taken: replies to connections that came in over a
+// network still leave over it. One connection stays on the path it was
+// opened on; a UDP flow stays on its own address's network while that one
+// works. Nothing is forwarded between networks and no other system setting
 // changes. Routes live on the adapter, which disappears with the process;
-// the Linux policy rules are removed on Close and at the next Start.
+// the Linux policy rules and macOS host/scoped routes are removed on Close
+// and (for Linux) at the next Start.
 package balancer
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -69,21 +71,31 @@ const (
 	udpIdle     = 60 * time.Second
 )
 
+// scopedKey identifies one interface-scoped host route (macOS -ifscope).
+type scopedKey struct {
+	dst    netip.Addr
+	ifName string
+}
+
 // Balancer is the running adapter and its connection table.
 type Balancer struct {
-	dev    tun.Device
-	name   string
-	stack  *stack.Stack
-	ep     *channel.Endpoint
-	sys    system
-	logf   func(string, ...any)
-	ctx    context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	dev        tun.Device
+	name       string
+	balIfIndex int
+	stack      *stack.Stack
+	ep         *channel.Endpoint
+	sys        system
+	raw        rawForwarder
+	logf       func(string, ...any)
+	ctx        context.Context
+	cancel     context.CancelFunc
+	wg         sync.WaitGroup
 
 	mu      sync.Mutex
 	byAddr  map[netip.Addr]*Target // every captured address → its computer
 	routed  map[netip.Addr]bool
+	scoped  map[scopedKey]bool
+	ownIfs  map[netip.Addr]int
 	counts  map[string]uint64
 	closing bool
 	active  atomic.Int64
@@ -124,6 +136,10 @@ func Start(logf func(string, ...any)) (*Balancer, error) {
 		sys.cleanup()
 		return nil, err
 	}
+	balIfIndex := 0
+	if ifc, err := net.InterfaceByName(name); err == nil {
+		balIfIndex = ifc.Index
+	}
 	s := stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{ipv4.NewProtocol},
 		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol}})
 	ep := channel.New(512, mtu, "")
@@ -136,8 +152,9 @@ func Start(logf func(string, ...any)) (*Balancer, error) {
 	s.SetSpoofing(1, true)
 	s.SetRouteTable([]tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: 1}})
 	ctx, cancel := context.WithCancel(context.Background())
-	b := &Balancer{dev: dev, name: name, stack: s, ep: ep, sys: sys, logf: logf, ctx: ctx, cancel: cancel,
-		byAddr: map[netip.Addr]*Target{}, routed: map[netip.Addr]bool{}, counts: map[string]uint64{}}
+	b := &Balancer{dev: dev, name: name, balIfIndex: balIfIndex, stack: s, ep: ep, sys: sys, logf: logf, ctx: ctx, cancel: cancel,
+		byAddr: map[netip.Addr]*Target{}, routed: map[netip.Addr]bool{}, scoped: map[scopedKey]bool{},
+		ownIfs: map[netip.Addr]int{}, counts: map[string]uint64{}}
 	s.SetTransportProtocolHandler(tcp.ProtocolNumber, tcp.NewForwarder(s, 0, 1024, b.handleTCP).HandlePacket)
 	s.SetTransportProtocolHandler(udp.ProtocolNumber, udp.NewForwarder(s, b.handleUDP).HandlePacket)
 	b.wg.Add(2)
@@ -168,6 +185,8 @@ func Routable(t Target) bool {
 // Side effects: adds and removes host routes on the adapter.
 func (b *Balancer) Set(targets []Target) error {
 	want := map[netip.Addr]*Target{}
+	ownIfs := map[netip.Addr]int{}
+	wantScoped := map[scopedKey]bool{}
 	for i := range targets {
 		t := &targets[i]
 		if !Routable(*t) {
@@ -176,11 +195,29 @@ func (b *Balancer) Set(targets []Target) error {
 		for _, p := range t.Paths {
 			if p.Dst.Is4() {
 				want[p.Dst] = t
+				if p.IfName != "" {
+					wantScoped[scopedKey{dst: p.Dst, ifName: p.IfName}] = true
+				}
+			}
+			if p.Src.Is4() && p.IfIndex > 0 && p.IfIndex != b.balIfIndex {
+				ownIfs[p.Src] = p.IfIndex
 			}
 		}
 	}
 	b.mu.Lock()
 	b.byAddr = want
+	b.ownIfs = ownIfs
+	var addScoped, delScoped []scopedKey
+	for k := range wantScoped {
+		if !b.scoped[k] {
+			addScoped = append(addScoped, k)
+		}
+	}
+	for k := range b.scoped {
+		if !wantScoped[k] {
+			delScoped = append(delScoped, k)
+		}
+	}
 	var add, del []netip.Addr
 	for a := range want {
 		if !b.routed[a] {
@@ -193,7 +230,25 @@ func (b *Balancer) Set(targets []Target) error {
 		}
 	}
 	b.mu.Unlock()
+	slices.SortFunc(addScoped, compareScopedKey)
+	slices.SortFunc(delScoped, compareScopedKey)
+	slices.SortFunc(add, netip.Addr.Compare)
+	slices.SortFunc(del, netip.Addr.Compare)
 	var first error
+	for _, k := range addScoped {
+		if err := b.sys.scoped(true, k.dst, k.ifName); err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		b.mu.Lock()
+		if b.scoped == nil {
+			b.scoped = map[scopedKey]bool{}
+		}
+		b.scoped[k] = true
+		b.mu.Unlock()
+	}
 	for _, a := range del {
 		if err := b.sys.route(false, b.name, a); err != nil && first == nil {
 			first = err
@@ -213,7 +268,22 @@ func (b *Balancer) Set(targets []Target) error {
 		b.routed[a] = true
 		b.mu.Unlock()
 	}
+	for _, k := range delScoped {
+		if err := b.sys.scoped(false, k.dst, k.ifName); err != nil && first == nil {
+			first = err
+		}
+		b.mu.Lock()
+		delete(b.scoped, k)
+		b.mu.Unlock()
+	}
 	return first
+}
+
+func compareScopedKey(a, b scopedKey) int {
+	if c := a.dst.Compare(b.dst); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.ifName, b.ifName)
 }
 
 // Routed is the addresses currently routed into the adapter.
@@ -249,13 +319,30 @@ func (b *Balancer) Close() {
 		return
 	}
 	b.closing = true
+	var delRoutes []netip.Addr
+	for a := range b.routed {
+		delRoutes = append(delRoutes, a)
+	}
+	b.routed = map[netip.Addr]bool{}
+	var delScoped []scopedKey
+	for k := range b.scoped {
+		delScoped = append(delScoped, k)
+	}
+	b.scoped = map[scopedKey]bool{}
 	b.mu.Unlock()
+	for _, a := range delRoutes {
+		_ = b.sys.route(false, b.name, a)
+	}
+	for _, k := range delScoped {
+		_ = b.sys.scoped(false, k.dst, k.ifName)
+	}
 	b.cancel()
 	b.dev.Close()
 	b.ep.Close()
 	b.stack.Close()
 	b.sys.cleanup()
 	b.wg.Wait()
+	b.raw.close()
 }
 
 // choose orders a captured address's paths for a new connection: one up
@@ -485,6 +572,9 @@ func (b *Balancer) readAdapter() {
 		for i := 0; i < n; i++ {
 			pkt := bufs[i][off : off+sizes[i]]
 			if len(pkt) < header.IPv4MinimumSize || pkt[0]>>4 != 4 {
+				continue
+			}
+			if b.passthrough(pkt) {
 				continue
 			}
 			if echo, ok := parseEcho(pkt); ok {

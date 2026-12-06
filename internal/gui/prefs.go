@@ -20,11 +20,26 @@ const (
 	ModeHelper Mode = "helper" // the privileged helper
 )
 
+// Tray icon styles stored in Prefs.TrayIcon.
+const (
+	TrayIconColor      = "color"
+	TrayIconMonochrome = "monochrome"
+	TrayIconWhite      = "white"
+	TrayIconCustom     = "custom"
+)
+
 // Prefs are the GUI's own settings, kept per user.
 type Prefs struct {
 	Mode Mode `json:"mode"`
 	// Theme is "system", "light" or "dark".
 	Theme string `json:"theme,omitempty"`
+	// TrayIcon chooses the status-bar / tray icon appearance: "",
+	// "color", "monochrome" (native template), "white", or "custom".
+	TrayIcon string `json:"tray_icon,omitempty"`
+	// TrayIconTemplate enables template tinting (black-and-alpha so
+	// macOS, Windows and Linux adapt it to light or dark bars) for a
+	// custom icon.
+	TrayIconTemplate bool `json:"tray_icon_template,omitempty"`
 	// CloseQuits makes the close button quit instead of hiding to the tray.
 	CloseQuits bool `json:"close_quits,omitempty"`
 	// HideDock hides the macOS Dock icon while the window is closed into
@@ -91,6 +106,12 @@ func prefsPath() string {
 		dir = os.TempDir()
 	}
 	return filepath.Join(dir, "easytier-mygo", "gui.json")
+}
+
+// customTrayIconPath is the normalized custom tray icon PNG stored beside
+// gui.json.
+func customTrayIconPath() string {
+	return filepath.Join(filepath.Dir(prefsPath()), "tray-icon.png")
 }
 
 func loadPrefs() Prefs {

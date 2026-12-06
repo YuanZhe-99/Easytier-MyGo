@@ -72,6 +72,8 @@ func (linuxSystem) route(add bool, name string, dst netip.Addr) error {
 	return err
 }
 
+func (linuxSystem) scoped(bool, netip.Addr, string) error { return nil }
+
 func bindInterface(fd uintptr, _ int, ifName string) error {
 	if ifName == "" {
 		return nil

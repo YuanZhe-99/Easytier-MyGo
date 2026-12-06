@@ -113,6 +113,7 @@ Verified on macOS 27.0.1, Apple M1 (2026-10-16, Go 1.27.2 from Homebrew, EasyTie
 | Helper reinstall, 0.1.5 → 0.1.6 (2026-10-17) | A 0.1.5 helper left installed but not loaded by the 0.1.5 reinstall: after updating the app to 0.1.6 and one administrator approval, the 0.1.6 install reloads it (launchd `state = running`, version 0.1.6, `ctl.sock` back) and the networks reconnect |
 | Helper self-update by code signature (2026-10-17) | Unit test with ad hoc signed copies: a binary satisfying the installed copy's designated requirement is installed; another signature or an older version is refused, the installed files stay and nothing staged is left |
 | Code signature (2026-10-17) | `MYGO_SIGN` build: the app, its executables and the `.dmg` carry `TeamIdentifier=982C6JDNCS` with the hardened runtime and verify strictly; the signed daemon runs the signed core (`no_tun` network up); a rebuild keeps the same designated requirement |
+| Same computer (macOS 27.2.1 arm64, 2026-12-06) | `TestDarwinLiveBalancer` (simulated peers over `utun7` and `utun8`, balancer on `utun9`): 20 outbound TCP connections distributed `n1=7` / `n2=13`, inbound TCP reply preserved peer address `10.199.1.1` via `SOCK_RAW` + `IP_HDRINCL` + `IP_BOUND_IF`, outbound ICMP `ping` answered, failover sent 0/10 to `n1`/`n2`, and `Close` left zero balancer routes in `netstat` |
 
 Not verified on macOS: the `osascript` prompt from the GUI's install button, helper self-update,
 starting in the tray at login (fixed in 0.2.3), automatic app updates, EasyTier mini through
@@ -236,9 +237,11 @@ Emulator quirks, not Android behavior:
   app's local API is protected; the core's portal is not. Single-user desktops are the target.
 - The privileged helper runs cores as root/SYSTEM; its API is limited to the operator and the
   `easytier-mygo` group, and path-valued config options are refused.
-- Same computer ([same-computer.md](same-computer.md)): spreading connections is built for Linux and
-  Windows; Windows (WinTun adapter, `IP_UNICAST_IF`, the firewall rule) is unit-tested only. macOS
-  recognizes computers and shows them but does not spread connections. A network without a virtual
+- Same computer ([same-computer.md](same-computer.md)): off by default while Beta (`Settings.NoBalance`
+  defaults to `true`). Spreading connections is built for Linux, Windows and macOS: verified in
+  Linux network namespaces and on macOS 27.2.1 arm64 (`TestDarwinLiveBalancer` with simulated
+  `utun` peers; a real two-computer macOS helper run is not yet run), while Windows (WinTun
+  adapter, `IP_UNICAST_IF`, the firewall rule) is unit-tested only. A network without a virtual
   device is answered on `127.0.0.1`; whether EasyTier `no_tun` and Tailscale userspace pass a
   peer's connection to it is not verified.
 - Windows has passed `no_tun` networks only; WinTun is untested. macOS TUN (utun) is verified

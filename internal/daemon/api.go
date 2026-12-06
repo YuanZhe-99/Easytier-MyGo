@@ -285,6 +285,9 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 			d.kickUpdates(on...)
 		}
 		d.reconcile()
+		if s.NoBalance != old.NoBalance || !slices.Equal(s.NoBalanceComputers, old.NoBalanceComputers) {
+			d.wakeSame()
+		}
 		return localapi.Response{OK: true, Settings: &s}
 	case localapi.RequestCoreAdd:
 		if d.opts.Cores == nil {

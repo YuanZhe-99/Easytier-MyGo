@@ -128,6 +128,9 @@
 | power saving | 省电策略 |
 | keep always awake | 始终保持唤醒 |
 | background location | 后台定位 |
+| menu bar / tray icon | 菜单栏 / 托盘图标 |
+| template icon (tinted by bar appearance) | 模板图标（按状态栏着色） |
+| interface-scoped route (`-ifscope`) | 接口作用域路由（`-ifscope`） |
 
 ## 6. 审阅清单
 

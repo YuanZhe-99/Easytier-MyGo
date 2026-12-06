@@ -88,6 +88,7 @@ type sameState struct {
 	keys        map[string]sameKeyCache
 	view        localapi.Computers
 	sem         chan struct{}
+	wake        chan struct{}
 }
 
 // sameKeyCache is an EasyTier network's key for one running revision.
@@ -97,17 +98,17 @@ type sameKeyCache struct {
 	ok  bool
 }
 
-// runSame runs the same-computer loop until ctx ends.
-// Side effects: listens on the networks' addresses; in the helper also
-// opens connections to peers, adds a Windows Firewall rule for its port,
-// and creates the balancer's adapter while a computer has two working
-// paths.
-func (d *Daemon) runSame(ctx context.Context) {
+// initSame loads this computer's identity and initializes sameState before
+// the local API listener begins serving requests.
+func (d *Daemon) initSame() bool {
 	id, err := samehost.LoadIdentity(d.opts.StateDir)
 	if err != nil {
 		d.opts.Logf("computer key: %v", err)
-		return
+		return false
 	}
+	d.mu.Lock()
+	off := d.settings.NoBalance
+	d.mu.Unlock()
 	s := &d.same
 	s.mu.Lock()
 	s.id = id
@@ -115,13 +116,25 @@ func (d *Daemon) runSame(ctx context.Context) {
 	s.peers = map[samePeerKey]*samePeer{}
 	s.keys = map[string]sameKeyCache{}
 	s.sem = make(chan struct{}, 8)
-	s.mu.Unlock()
-	d.mu.Lock()
-	off := d.settings.NoBalance
-	d.mu.Unlock()
-	s.mu.Lock()
+	s.wake = make(chan struct{}, 1)
 	s.view = localapi.Computers{Self: id.ID, Balance: d.balanceState(s, off)}
 	s.mu.Unlock()
+	return true
+}
+
+// runSame runs the same-computer loop until ctx ends.
+// Side effects: listens on the networks' addresses; in the helper also
+// opens connections to peers, adds a Windows Firewall rule for its port,
+// and creates the balancer's adapter while a computer has two working
+// paths.
+func (d *Daemon) runSame(ctx context.Context) {
+	s := &d.same
+	s.mu.Lock()
+	ready := s.id != nil
+	s.mu.Unlock()
+	if !ready && !d.initSame() {
+		return
+	}
 	if d.opts.Privileged && d.opts.Host == localapi.HostHelper {
 		balancer.Cleanup()
 		if exe, err := os.Executable(); err == nil {
@@ -145,7 +158,21 @@ func (d *Daemon) runSame(ctx context.Context) {
 				bal.Close()
 			}
 			return
+		case <-s.wake:
 		case <-t.C:
+		}
+	}
+}
+
+// wakeSame nudges runSame to run a round promptly after a setting change.
+func (d *Daemon) wakeSame() {
+	d.same.mu.Lock()
+	ch := d.same.wake
+	d.same.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
 		}
 	}
 }
@@ -650,10 +677,16 @@ func sameViews(a, b localapi.Computers) bool {
 
 // computers answers RequestComputers.
 func (d *Daemon) computers() *localapi.Computers {
+	d.mu.Lock()
+	off := d.settings.NoBalance
+	d.mu.Unlock()
 	s := &d.same
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := s.view
+	if v.Balance == "" {
+		v.Balance = d.balanceState(s, off)
+	}
 	v.List = slices.Clone(v.List)
 	return &v
 }

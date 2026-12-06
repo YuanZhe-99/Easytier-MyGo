@@ -11,6 +11,9 @@ type system interface {
 	up(name string) error
 	// route adds or removes a host route to dst on the adapter.
 	route(add bool, name string, dst netip.Addr) error
+	// scoped adds or removes an interface-scoped host route to dst on
+	// ifName (macOS; no-op elsewhere).
+	scoped(add bool, dst netip.Addr, ifName string) error
 }
 
 // adapterAddr is the adapter's own address where it needs one

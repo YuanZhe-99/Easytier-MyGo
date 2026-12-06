@@ -1031,5 +1031,18 @@
   "PhoneRouteOverlapAbout": "當兩個網段重疊時，本手機按系統路由順序僅能存取其中之一。若兩者都需要，請修改其中一個網路的位址或子網路路由。",
   "FieldRelayForOthers": "為其他節點轉發流量",
   "FieldRelayForOthersHint": "預設關閉。僅當希望本裝置替其他節點中轉流量時開啟。",
-  "PhoneFieldRelayForOthersHint": "預設關閉，不為其他節點中轉流量，避免耗電並確保閒置時正常休眠。"
+  "PhoneFieldRelayForOthersHint": "預設關閉，不為其他節點中轉流量，避免耗電並確保閒置時正常休眠。",
+  "SettingsMenuBarIcon": "選單列圖示",
+  "SettingsTrayIcon": "系統匣圖示",
+  "SettingsTrayIconAbout": "可跟隨狀態列外觀，或改為純白與自訂圖示。",
+  "TrayIconColor": "彩色",
+  "TrayIconMonochrome": "單色（自動）",
+  "TrayIconWhite": "純白",
+  "TrayIconCustom": "自訂",
+  "SettingsTrayIconFile": "自訂圖示檔案",
+  "TrayIconCustomSet": "已儲存自訂圖示；支援 PNG、JPEG 與 GIF 圖片。",
+  "TrayIconCustomNone": "請選擇 PNG、JPEG 或 GIF 圖片；未選擇前會先顯示預設圖示。",
+  "SettingsTrayIconTemplate": "依狀態列著色（範本模式）",
+  "SettingsTrayIconTemplateAbout": "將單色輪廓在淺色列上顯示為黑色，在深色列上顯示為白色。",
+  "ActionReset": "重設"
 }

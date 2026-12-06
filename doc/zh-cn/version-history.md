@@ -2,6 +2,13 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.5.1（2026-12-06）
+
+- 菜单栏 / 托盘图标样式（[gui.md](gui.md)，GitHub issue #5）：设置 › 通用 › 语言和外观新增托盘图标选择器，支持**彩色**、**单色**（随系统栏明暗自动着色的模板图标）、**白色**（纯白图标及镂空警告角标）和**自定义**（选择 PNG/JPEG/GIF 图片，自动规范缩放为 64×64 透明图标并可选设为模板图标）；设置保存在 `gui.json` / `tray-icon.png`，文件缺失或损坏时自动回退到彩色图标。
+- 同一台电脑（[same-computer.md](same-computer.md)）：Beta 阶段现默认关闭（`Settings.NoBalance` 默认值为 `true`，JSON 不再带 `omitempty`，开启后的设置可在重启后保持）。
+- macOS 上的同一台电脑（[same-computer.md](same-computer.md)、[platform-notes.md](platform-notes.md)）：在 `internal/balancer` 中实现 macOS 原生分摊连接，使用助手自己的 `utun`、按网络配置的接口作用域（`-ifscope`）主机路由、`SOCK_RAW` + `IP_HDRINCL` + `IP_BOUND_IF` 入站回包直通（`Balancer.passthrough`、`prepareRawIPv4`），以及针对 macOS `/sbin/route` 返回 0 却写路由套接字报 `File exists` 的错误文本检查。已在 macOS 27.2.1 arm64 上以 root 实测通过（`TestDarwinLiveBalancer`：出站 TCP 7/13 分摊、保持对端 IP 的入站回包直通、出站 ICMP ping、0/10 故障切换与无残留路由清理）。
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-06 检查，未变）。
+
 ## 0.5.0（2026-12-06）
 
 - Android 应用（Beta，[android.md](android.md)），arm64，Android 10 及以上：一个进程中包含界面、daemon、EasyTier 的库和 Tailscale 的引擎；一个 EasyTier 网络和一个 Tailscale 网络共用一个 VPN，分发器按目标地址路由，MyGo DNS 位于 `100.100.100.53`，VPN 授权、带“断开”的通知、快捷设置磁贴、始终开启的 VPN、撤销、受信任的 Wi-Fi、仅限 Wi-Fi、不经过 VPN 的应用。本地 API 宿主类型 `android`（新增，版本 2 不变）。Go 1.27.4（tsnet）。
