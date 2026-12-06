@@ -1,9 +1,10 @@
 # Android
 
-The Android app is one process: the GUI, the daemon, EasyTier and Tailscale run inside it, under
-one Android VPN. It runs at most **one EasyTier network and one Tailscale network** at a time;
-more may be saved, and connecting a second one of the same engine disconnects the first.
-What has been run where is in [platform-notes.md](platform-notes.md).
+The Android app (currently in **Beta**, arm64, Android 10 and later) is one process: the GUI,
+the daemon, EasyTier and Tailscale run inside it, under one Android VPN. It runs at most **one
+EasyTier network and one Tailscale network** at a time; more may be saved, and connecting a second
+one of the same engine disconnects the first. What has been run where is in
+[platform-notes.md](platform-notes.md).
 
 ## Shape
 
@@ -25,13 +26,16 @@ Both engines keep their `supervisor.Engine` and run behind the worker's `runner`
 process on desktops, a library inside the process on Android. The worker, the health engine,
 revisions, confirmation, rollback and recovery are unchanged.
 
-- **EasyTier.** A revision's document is checked with EasyTier's own parser (`parse_config`) on
-  top of MyGo's checks, then started with `run_network_instance`. Status, peers and routes come
-  from `collect_network_infos`, mapped to the same snapshots as `easytier-cli`'s output, so peer
-  rows, traffic and the health verdict work as on desktops. The VPN end of a socketpair is
-  attached with `set_tun_fd` once the instance reports its own node (an earlier one is dropped;
-  [easytier-upstream.md](easytier-upstream.md)). Stopping keeps the other instances
-  (`retain_network_instance`). Without the library the network fails with that reason.
+- **EasyTier.** A revision's document is checked with EasyTier's own parser (`parse_config` via
+  `supervisor.LibPreflight`) on top of MyGo's checks on both Connect and Apply, then started with
+  `run_network_instance` (projecting `flags.disable_relay_data = true` and
+  `flags.relay_network_whitelist = ""` unless the document sets `disable_relay_data = false`). Status, peers and routes come from `collect_network_infos`, mapped to the
+  same snapshots as `easytier-cli`'s output, so peer rows, traffic and the health verdict work as on
+  desktops. The VPN end of a socketpair is attached with `set_tun_fd` once the instance reports its
+  own node (an earlier one is dropped; [easytier-upstream.md](easytier-upstream.md)), routing its
+  own subnet, cross-subnet peer IPv4 `/32`s, and peers' `ProxyCIDRs` (omitting unrouted EasyTier
+  IPv6 addresses from Android DNS). Stopping keeps
+  the other instances (`retain_network_instance`). Without the library the network fails with that reason.
 - **Tailscale.** One tsnet server per running network, its identity in `tailscaled.state` of the
   network's state folder, as on desktops. Its LocalAPI is reached in-process: the daemon uses the
   engine's own client (there is no socket), so the thin client, sign-in through the browser,
@@ -47,12 +51,17 @@ revisions, confirmation, rollback and recovery are unchanged.
 
 The dispatcher builds the interface from the running networks:
 
-- addresses: each network's own, with its prefix (Tailscale `/10` and `/48`, EasyTier its
-  network's), so Android picks the right source address for each network's routes;
+- addresses: each network's own address narrowed to its host prefix (`/32` for IPv4, `/128` for
+  IPv6) so Android never installs overlapping `/10` connected routes into `table main` or collides
+  with carrier CGNAT, while `vpnmux` performs per-network stateless-address/stateful-flow source NAT
+  when Android stamps packets with another network's virtual IP and writes via non-blocking datagram
+  sends (`MSG_DONTWAIT`) so one stalled engine never blocks the other or DNS;
 - routes: Tailscale's `100.64.0.0/10` and `fd7a:115c:a1e0::/48`, the tailnet's subnet routes when
-  accepted, and the default route while an exit node is online; EasyTier's network and its
-  peers' proxied ranges; the longest prefix wins;
-- DNS: MyGo DNS's address, `100.100.100.53` (in Tailscale's reserved service range), with the
+  accepted, and the default route while an exit node is online; EasyTier's network, cross-subnet
+  peer `/32`s, and its peers' proxied ranges; sorted canonically longest-prefix-first with each
+  network's own subnet ahead of foreign routes;
+- DNS: MyGo DNS's address, `100.100.100.53` (in Tailscale's reserved service range; non-UDP/53
+  packets to it are dropped rather than falling through to Tailscale), with the
   networks' search domains;
 - MTU 1280;
 - apps: every app except this one (so the engines' own sockets use the phone's connection
@@ -60,48 +69,89 @@ The dispatcher builds the interface from the running networks:
 - both address families allowed: a family no network routes (IPv6 while only EasyTier runs) uses
   the phone's own connection, which Android would otherwise block.
 
-A change establishes the new interface first, then closes the old one. When no network runs the
-VPN stops; under Always-on VPN, which would restart it, an interface with only MyGo DNS's address
-and no routes stays instead.
+A change establishes the new interface first, then closes the old one. When no network runs or
+stands by, the VPN stops; under Always-on VPN, which would restart it, an interface with only MyGo
+DNS's address and no routes stays instead. Range updates from engines are sorted canonically and
+`host.applyLoop` coalesces bursts within a 150 ms debounce window, calling `VPN.UpdateStatus` when
+only the notification text changed so connecting both engines never rebuilds the VPN interface
+repeatedly.
 
 ## DNS
 
 MyGo DNS ([dns.md](dns.md)) runs as on desktops on a loopback port; its system DNS is the VPN
 (`vpnmux.DNS`). The dispatcher answers UDP queries to `100.100.100.53` by relaying them to it.
-Other names go to the DNS servers of the phone's own connection.
+When all networks are in on-demand standby and MyGo DNS's listener stops, `vpnmux.Mux` keeps the
+sleeping networks' DNS zones in the interface search list, wakes a sleeping network on a matching
+query, and relays unrelated queries directly to the DNS servers of the phone's own connection.
 
 ## Lifecycle
 
+- **Background zero-idle.** The window is always created shown so `SurfaceWindow` attaches to
+  `HostImpl.root` before `MyGoActivity` draws (avoiding blank cold starts), while Android starts
+  with `App.SetVisible(false)` so headless Always-on VPN and tile launches stay zero-idle.
+  `App.OnDidBecomeActive` and `Power.OnResume` (`Activity.onResume`) set `App.SetVisible(true)`
+  (watching all active running networks on phones so multi-engine views refresh promptly), and
+  `Power.OnSuspend` (`Activity.onStop`) sets `App.SetVisible(false)` when backgrounded or sleeping,
+  pausing `w.Update` redraws and detail polling and telling the daemon session (`Request.Hidden`) to
+  suppress periodic 500 ms status pushes. Idle `supervisor.Worker` loops disarm their timers
+  (`nextWake == 0`) while stopped or in standby, active background checks hold a brief
+  post-start/wake mesh-settling cadence within `StartupWindow` before slowing to 60 s (with 200 ms
+  core-startup polling), and `AndroidVPN` deduplicates connectivity callbacks
+  (`FLAG_INCLUDE_LOCATION_INFO`) and caps `tsnet.log` at 256 KB.
+- **On-demand standby.** Because phones initiate outbound access rather than acting as always-online
+  servers, EasyTier defaults to not relaying traffic for other nodes (`disable_relay_data = true` and
+  `relay_network_whitelist = ""` projected when unset, with a prominent UI switch), and
+  `host.idleLoop` monitors per-network traffic activity (`Mux.LastActivity`, floored at
+  `StartedAt` and skipped while `Mux.Waking`), screen-off state, and Android Doze events (clearing
+  Doze on screen-on). Activity tracking (`flowTracker` / `classifyOutbound` / `classifyInbound`)
+  counts only genuine phone-initiated outbound flows (new TCP SYN, non-chatter UDP payloads, ICMP
+  Echo Requests) and matching inbound data payloads/replies — ignoring EasyTier underlay
+  link-building outside `tun0`, unsolicited inbound probes (such as desktop `samehost`), TCP
+  FIN/RST/pure ACKs, and discovery chatter. After inactivity (`Policy.IdleMinutes`, default 5 min;
+  shortened to 30 s when the screen turns off, or immediate on Doze; skipped while acting as or
+  using an exit node or when `Policy.KeepAwake` is set), connected networks enter standby
+  (`RequestSleep` / `StateStandby`): their EasyTier (`Retain`) and Tailscale (`tsnet.Server.Close`)
+  engines stop so cellular/Wi-Fi keepalives drop to zero while `vpnmux` keeps their virtual
+  addresses, sorted routes, and DNS zones intact. A genuine outbound packet (`shouldWakePacket`) or
+  a DNS query for a sleeping zone (or `mygo.internal` alias) queues cleanly and wakes only that
+  network concurrently (`RequestWake`). While waking, `Mux.SetRanges` preserves saved routes
+  (unioning new peer `ProxyCIDRs`), EasyTier waits for a real non-relay mesh peer before calling
+  `Mux.Ready` or `Mux.NotifyDNSReady`, and `Mux.answer` retries transient `NXDOMAIN`/`SERVFAIL`
+  within a short post-wake settling window until delayed OSPF peers populate DNS.
 - **Consent.** Connecting asks for Android's VPN consent when it is needed (the first time, or
   after another VPN took over). Refused, the app says so and nothing runs. A VPN started without
   the window (the daemon at start, the tile, Always-on) takes the VPN with the consent already
   given, or reports that the app must be opened.
-- **Notification.** While the VPN runs, a notification names the connected networks (or says
-  that none is connected) and offers Disconnect. The service is a foreground service of type
+- **Notification.** While the VPN runs, a notification names the connected and standby networks (or
+  says that none is connected) and offers Disconnect. The service is a foreground service of type
   `systemExempted`.
-- **Quick Settings tile.** Shows whether a network runs, with their names; tapping it disconnects
-  them all, or brings back the networks the last Disconnect turned off. Under Always-on VPN,
-  Disconnect keeps the interface with no routes rather than stopping the VPN, which Android would
+- **Quick Settings tile.** Shows whether a network runs or stands by, with their names; tapping it
+  disconnects them all, or brings back the networks the last Disconnect turned off. Under Always-on
+  VPN, Disconnect keeps the interface with no routes rather than stopping the VPN, which Android would
   restart.
 - **Always-on VPN.** Android may start the app without a window (after a reboot, or when the
-  user turns Always-on on); the daemon then starts the networks the user left connected. The
-  setting is changed in Android's VPN settings, which the app opens.
+  user turns Always-on on); the daemon then starts the networks the user left connected (`HostAndroid`),
+  starting both engines in parallel. The setting is changed in Android's VPN settings, which the app opens.
 - **Revoke.** When another VPN takes over or the user withdraws consent, every network is turned
   off.
 - **The phone's own settings**, kept in `<state>/phone.json`:
   - **Trusted Wi-Fi:** on Wi-Fi networks the user lists (the current one, or a name typed in),
     the networks turn off by themselves; leaving them brings back those the phone turned off,
     unless Reconnect when leaving is off (`trusted_stay_off`). A network the user turned on or
-    off by hand is not brought back. Reading the Wi-Fi's name needs the location permission,
-    asked for only when adding the current one. Under Always-on VPN the networks turn off but the
-    VPN stays, with no routes (Android would restart it), so its key icon and notification
-    remain; the setting explains this. Always-on VPN's lockdown mode blocks all traffic while the
-    VPN carries nothing, so the setting says the two do not go together.
+    off by hand is not brought back. Reading the Wi-Fi's name needs the location permission (and
+    `ACCESS_BACKGROUND_LOCATION` on Android 10+ when checked in the background or under Always-on
+    VPN). Under Always-on VPN the networks turn off but the VPN stays, with no routes (Android
+    would restart it), so its key icon and notification remain; the setting explains this.
+    Always-on VPN's lockdown mode blocks all traffic while the VPN carries nothing, so the setting
+    says the two do not go together.
   - **Wi-Fi only** per network: off on mobile data, back on Wi-Fi.
   - **Apps outside the VPN**; or, written into the file by hand (`inside`), the only apps that use
     it.
+  - **Power saving:** `keep_awake` and `idle_minutes` configure on-demand standby.
 
-  Each change of the phone's connection is checked against them (`phonehost.Policy.Decide`).
+  Each change of the phone's connection is checked against them (`phonehost.Policy.Decide`);
+  Android connectivity events also call `tsengine.Host.NetworkChanged` so Tailscale updates
+  immediately without waiting for its 10-minute Android polling fallback.
 
 ## Not on Android
 

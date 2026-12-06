@@ -6,9 +6,11 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/coreadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
 )
@@ -128,10 +130,38 @@ func TestTSRanges(t *testing.T) {
 		t.Fatalf("accepting routes: %v", routes)
 	}
 	st.ExitNodeStatus = &ts.ExitNodeStatus{Online: true}
-	if _, routes = tsRanges(st, false); routes[len(routes)-1].String() != "::/0" {
+	if _, routes = tsRanges(st, false); !slices.Contains(routes, netip.MustParsePrefix("0.0.0.0/0")) || !slices.Contains(routes, netip.MustParsePrefix("::/0")) {
 		t.Fatalf("exit node: %v", routes)
 	}
 	if a, r := tsRanges(&ts.Status{}, true); a != nil || r != nil {
 		t.Fatalf("no node: %v %v", a, r)
+	}
+}
+
+func TestRoutesOfIncludesCrossSubnetPeerIPv4(t *testing.T) {
+	self := netip.MustParsePrefix("10.144.9.20/24")
+	pairs := []coreadapter.PeerRoutePair{
+		{
+			Route: coreadapter.PeerRoute{
+				// Same subnet as self -> covered by 10.144.9.0/24, no extra /32 needed.
+				IPv4Addr: &coreadapter.IPCIDR{Address: coreadapter.IPAddr{Addr: 0x0a90090a}, NetworkLength: 24},
+			},
+		},
+		{
+			Route: coreadapter.PeerRoute{
+				// Different subnet -> must add /32 route plus ProxyCIDRs.
+				IPv4Addr:   &coreadapter.IPCIDR{Address: coreadapter.IPAddr{Addr: 0x0a900a05}, NetworkLength: 32},
+				ProxyCIDRs: []string{"192.168.55.0/24"},
+			},
+		},
+	}
+	got := routesOf(self, pairs)
+	want := []netip.Prefix{
+		netip.MustParsePrefix("10.144.9.0/24"),
+		netip.MustParsePrefix("10.144.10.5/32"),
+		netip.MustParsePrefix("192.168.55.0/24"),
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("routesOf = %v, want %v", got, want)
 	}
 }

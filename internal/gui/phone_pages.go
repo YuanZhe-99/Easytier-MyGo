@@ -84,6 +84,7 @@ func (a *App) phoneJoin(c *ui.Context, mc m3Colors) {
 			m3Field(c, mc, "join-secret", L.FieldNetworkSecret(), &d.secret, "", true)
 			m3Field(c, mc, "join-peer", L.CreatePeer(), &d.peer, "tcp://public.easytier.cn:11010", false)
 			ui.Text(c, L.CreatePeerAbout()).FontSize(12).TextColor(mc.OnSurfaceVariant)
+			m3SwitchRow(c, mc, "join-relay", iconRoute, L.FieldRelayForOthers(), L.PhoneFieldRelayForOthersHint(), &d.allowRelay)
 		})
 		a.phoneCreateFoot(c, mc, "join-foot", d, busy, a.createNetwork)
 	})
@@ -271,9 +272,9 @@ func (a *App) phoneSignIn(c *ui.Context, mc m3Colors) {
 			})
 		default:
 			working := d.phase == signWorking
-			ui.Text(c, L.SignInAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant).Margin(0, 4, 0, 4)
+			ui.Text(c, L.PhoneSignInAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant).Margin(0, 4, 0, 4)
 			m3Card(c, mc, "signin-fields").Gap(16).Children(func() {
-				m3Field(c, mc, "signin-host", L.FieldTSHostname(), &d.host, L.FieldHostnamePlaceholder(), false)
+				m3Field(c, mc, "signin-host", L.FieldTSHostname(), &d.host, L.PhoneFieldHostnamePlaceholder(), false)
 				ui.Text(c, L.PhoneTSHostnameAbout()).FontSize(12).TextColor(mc.OnSurfaceVariant)
 				ui.Text(c, L.SignInMethod()).FontSize(13).FontWeight(500).TextColor(mc.OnSurfaceVariant)
 				m3Segmented(c, mc, "signin-method", &d.method, L.SignInBrowser(), L.SignInAuthKey())
@@ -283,7 +284,7 @@ func (a *App) phoneSignIn(c *ui.Context, mc m3Colors) {
 				}
 			})
 			if d.control != "" {
-				ui.Text(c, L.SignInControlWarn(d.control)).FontSize(14).TextColor(mc.Warning).Margin(0, 4, 0, 4)
+				ui.Text(c, L.PhoneSignInControlWarn(d.control)).FontSize(14).TextColor(mc.Warning).Margin(0, 4, 0, 4)
 			}
 			label := L.ActionSignIn()
 			if working {

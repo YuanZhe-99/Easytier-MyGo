@@ -4,10 +4,12 @@
 `doc/zh-cn/` mirrors it file for file. Plans and open work are not documented here; while a
 multi-step plan is active it lives only in the repository's `PLAN.md`.
 
-EasyTier MyGo is a native desktop client for [EasyTier](https://github.com/EasyTier/EasyTier),
-written in Go with [MyGo](https://github.com/egoist/mygo). Linux is the primary platform; the
-Windows and macOS backends are experimental and partly verified on real machines, and an Android
-app is being built (see [platform-notes.md](platform-notes.md) and [android.md](android.md)).
+EasyTier MyGo is a native client for [EasyTier](https://github.com/EasyTier/EasyTier), EasyTier mini,
+and [Tailscale](https://tailscale.com) (Beta), built in Go with
+[MyGo](https://github.com/egoist/mygo). Linux is the primary platform; the Windows and macOS
+backends are experimental and partly verified on real machines, and an Android app (Beta, arm64,
+Android 10 and later) runs both engines under one VPN (see [platform-notes.md](platform-notes.md)
+and [android.md](android.md)).
 
 | Document | Covers |
 |---|---|
@@ -37,3 +39,4 @@ app is being built (see [platform-notes.md](platform-notes.md) and [android.md](
 | Go | 1.27.4 | `go.mod` |
 | MyGo | v0.11.1 | `go.mod` |
 | EasyTier (bundled) | v2.6.4 | `third_party/easytier.json` |
+| Tailscale (pinned) | 1.106.4 | `third_party/tailscale.json` |

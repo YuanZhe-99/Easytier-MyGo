@@ -14,6 +14,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 )
 
 // dnsDoc is what MyGo DNS needs from a running revision's document.
@@ -52,7 +53,50 @@ func (d *Daemon) openDNS() {
 	d.migrateDNSLabels()
 	d.dnsDocs.docs = map[string]dnsDoc{}
 	d.dns = dnsmanager.New(dnsmanager.Options{Dir: dir, System: sys, Logf: d.opts.Logf, Instance: d.tsResolver})
+	if sz, ok := d.opts.Tun.(standbyDNS); ok {
+		sz.SetDNSOff(d.dns.Status().Settings.Off)
+	}
 	d.dns.Registry().OnChange(d.notify)
+}
+
+type standbyDNS interface {
+	SetZones(id string, zones []string)
+	NotifyDNSReady(id string)
+	SetDNSOff(off bool)
+}
+
+func (d *Daemon) invalidateDoc(id string) {
+	d.docMu.Lock()
+	delete(d.docMeta, id)
+	d.docMu.Unlock()
+}
+
+func (d *Daemon) cachedDoc(p profiles.Profile) (docSummary, bool) {
+	d.docMu.Lock()
+	sum, ok := d.docMeta[p.ID]
+	d.docMu.Unlock()
+	if ok {
+		return sum, true
+	}
+	text, entry, err := d.store.Config(p.ID)
+	if err != nil {
+		return docSummary{}, false
+	}
+	sum = docSummary{rev: entry.Revision}
+	if p.EngineKind() == profiles.EngineTailscale {
+		if st, err := tsdoc.Parse(text); err == nil {
+			sum.noTUN = st.Mode != tsdoc.ModeTUN
+		}
+	} else if parsed, err := configdoc.Parse(text); err == nil {
+		sum.networkName, sum.noTUN, sum.disableRelayData, sum.magicDNSZone = parsed.NetworkName, parsed.NoTun, parsed.DisableRelayData, parsed.MagicDNSZone
+	}
+	d.docMu.Lock()
+	if d.docMeta == nil {
+		d.docMeta = map[string]docSummary{}
+	}
+	d.docMeta[p.ID] = sum
+	d.docMu.Unlock()
+	return sum, true
 }
 
 // nameLabel is the label a network's name gives it ("network" when the
@@ -141,8 +185,14 @@ func (d *Daemon) dnsFeed(id string) {
 	st := e.w.Status()
 	switch st.State {
 	case localapi.StateConnected, localapi.StateConnecting, localapi.StateDegraded:
+	case localapi.StateStandby, localapi.StateStarting:
+		reg.Remove(id)
+		return
 	default:
 		reg.Remove(id)
+		if sz, ok := d.opts.Tun.(standbyDNS); ok {
+			sz.SetZones(id, nil)
+		}
 		return
 	}
 	p, err := d.store.Get(id)
@@ -154,6 +204,12 @@ func (d *Daemon) dnsFeed(id string) {
 	if p.EngineKind() == profiles.EngineTailscale {
 		if src, ok := d.tailnetSource(e, st, p, labels[id], auto[id]); ok {
 			reg.Set(src)
+			if sz, ok := d.opts.Tun.(standbyDNS); ok {
+				sz.SetZones(id, sourceZones(src))
+				if st.State == localapi.StateConnected {
+					sz.NotifyDNSReady(id)
+				}
+			}
 		} else {
 			reg.Remove(id)
 		}
@@ -177,7 +233,7 @@ func (d *Daemon) dnsFeed(id string) {
 		} else if a, err := netip.ParseAddr(peer.IPv4); err == nil {
 			h.IPv4 = a
 		}
-		if a, err := netip.ParseAddr(peer.IPv6); err == nil {
+		if a, err := netip.ParseAddr(peer.IPv6); err == nil && d.opts.Host != localapi.HostAndroid {
 			h.IPv6 = a
 		}
 		if h.IPv4.IsValid() || h.IPv6.IsValid() {
@@ -185,6 +241,42 @@ func (d *Daemon) dnsFeed(id string) {
 		}
 	}
 	reg.Set(src)
+	if sz, ok := d.opts.Tun.(standbyDNS); ok {
+		sz.SetZones(id, sourceZones(src))
+		if st.State == localapi.StateConnected && hasRemoteHost(src.Hosts) {
+			sz.NotifyDNSReady(id)
+		}
+	}
+}
+
+// hasRemoteHost reports whether hosts includes at least one non-self node
+// with a virtual address so DNS wake waits for real mesh peers rather than
+// a public relay server alone.
+func hasRemoteHost(hosts []dnsmanager.Host) bool {
+	for _, h := range hosts {
+		if !h.Self {
+			return true
+		}
+	}
+	return false
+}
+
+func sourceZones(src dnsmanager.Source) []string {
+	var zones []string
+	if src.Label != "" {
+		zones = append(zones, dnsmanager.NetworkZone(src.Label))
+	}
+	if src.LegacyZone != "" {
+		zones = append(zones, src.LegacyZone)
+	}
+	if src.Tailnet != nil {
+		for _, r := range src.Tailnet.Routes {
+			if r.Suffix != "" {
+				zones = append(zones, r.Suffix)
+			}
+		}
+	}
+	return zones
 }
 
 // runningDoc reads the facts of the revision a network runs (cached).
@@ -303,6 +395,9 @@ func (d *Daemon) handleDNS(ctx context.Context, req localapi.Request) localapi.R
 		before := d.dns.Replaces()
 		if err := d.dns.SetSettings(*args.Settings); err != nil {
 			return localapi.Fail(localapi.CodeInvalidConfig, "%s", err)
+		}
+		if sz, ok := d.opts.Tun.(standbyDNS); ok {
+			sz.SetDNSOff(args.Settings.Off)
 		}
 		if d.dns.Replaces() != before {
 			d.restartForDNS(ctx)

@@ -31,7 +31,9 @@ not part of EasyTier MyGo's GPL-3.0 source.
 Tailscale
 =========
 
-internal/tailscaleadapter/types.go contains structs copied from tailscale.com v1.104.7:
+internal/tailscaleadapter/types.go contains structs copied from tailscale.com v1.104.7,
+and the Android build embeds Tailscale's engine (tsnet) from the pinned version in
+third_party/tailscale.json:
 
   https://github.com/tailscale/tailscale
   Copyright (c) 2020 Tailscale Inc & contributors

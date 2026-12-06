@@ -48,13 +48,15 @@ var (
 // Summary is a light projection of a parsed config for lists and headers.
 // It never round-trips: unknown fields are simply not in it.
 type Summary struct {
-	InstanceName string `json:"instance_name,omitempty"`
-	Hostname     string `json:"hostname,omitempty"`
-	IPv4         string `json:"ipv4,omitempty"`
-	NetworkName  string `json:"network_name,omitempty"`
-	Listeners    int    `json:"listeners"`
-	Peers        int    `json:"peers"`
-	NoTun        bool   `json:"no_tun,omitempty"`
+	InstanceName      string `json:"instance_name,omitempty"`
+	Hostname          string `json:"hostname,omitempty"`
+	IPv4              string `json:"ipv4,omitempty"`
+	NetworkName       string `json:"network_name,omitempty"`
+	Listeners         int    `json:"listeners"`
+	Peers             int    `json:"peers"`
+	NoTun             bool   `json:"no_tun,omitempty"`
+	DisableRelayData  *bool  `json:"disable_relay_data,omitempty"`
+	HasRelayWhitelist bool   `json:"-"`
 	// MagicDNSZone is the zone peers are published under when accept_dns is
 	// on ("et.net" unless tld_dns_zone says otherwise, without the trailing
 	// dot); empty when MagicDNS is off.
@@ -83,10 +85,12 @@ type rawConfig struct {
 		URI string `toml:"uri"`
 	} `toml:"peer"`
 	Flags struct {
-		NoTun          *bool  `toml:"no_tun"`
-		EnableExitNode *bool  `toml:"enable_exit_node"`
-		AcceptDNS      *bool  `toml:"accept_dns"`
-		TLDDNSZone     string `toml:"tld_dns_zone"`
+		NoTun                 *bool   `toml:"no_tun"`
+		EnableExitNode        *bool   `toml:"enable_exit_node"`
+		AcceptDNS             *bool   `toml:"accept_dns"`
+		TLDDNSZone            string  `toml:"tld_dns_zone"`
+		DisableRelayData      *bool   `toml:"disable_relay_data"`
+		RelayNetworkWhitelist *string `toml:"relay_network_whitelist"`
 	} `toml:"flags"`
 }
 
@@ -134,6 +138,11 @@ func Parse(text string) (Summary, error) {
 	if raw.Flags.AcceptDNS != nil && *raw.Flags.AcceptDNS {
 		s.MagicDNSZone = MagicDNSZone(raw.Flags.TLDDNSZone)
 	}
+	if raw.Flags.DisableRelayData != nil {
+		v := *raw.Flags.DisableRelayData
+		s.DisableRelayData = &v
+	}
+	s.HasRelayWhitelist = raw.Flags.RelayNetworkWhitelist != nil
 	return s, nil
 }
 
@@ -510,5 +519,6 @@ network_secret = ""
 
 [flags]
 no_tun = false
+disable_relay_data = true
 `
 }

@@ -6,17 +6,21 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.VpnService
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.system.OsConstants
 import android.service.quicksettings.Tile
@@ -62,6 +66,9 @@ internal object VpnHub {
 
 private object AndroidVPN : VPN {
     private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var screenReceiver: BroadcastReceiver? = null
+    @Volatile private var lastWifiSSID: String = ""
+    @Volatile private var lastNetSig: String = ""
 
     override suspend fun consent(): Boolean {
         val ctx = Native.context
@@ -92,11 +99,11 @@ private object AndroidVPN : VPN {
         val b = svc.Builder().setSession(cfg.session).setMtu(cfg.mtu.toInt()).setBlocking(false)
         for (a in cfg.addresses) {
             val (ip, len) = split(a)
-            b.addAddress(ip, len)
+            runCatching { b.addAddress(ip, len) }.onFailure { Log.w(TAG, "addAddress $a: $it") }
         }
         for (r in cfg.routes) {
             val (ip, len) = split(r)
-            b.addRoute(ip, len)
+            runCatching { b.addRoute(ip, len) }.onFailure { Log.w(TAG, "addRoute $r: $it") }
         }
         for (d in cfg.dns) b.addDnsServer(d)
         for (s in cfg.search) b.addSearchDomain(s)
@@ -123,9 +130,17 @@ private object AndroidVPN : VPN {
             ?: throw IllegalStateException("Android has not allowed this app's VPN; open the app to allow it")
         VpnHub.status = cfg.status
         VpnHub.established = true
+        Log.i(TAG, "vpn established: addrs=${cfg.addresses} routes=${cfg.routes.size} dns=${cfg.dns}")
         svc.notifyStatus()
         MyGoTileService.refresh(ctx)
         return pfd.detachFd().toLong()
+    }
+
+    override fun updateStatus(status: String) {
+        if (VpnHub.status == status) return
+        VpnHub.status = status
+        VpnHub.service?.notifyStatus()
+        MyGoTileService.refresh(Native.context)
     }
 
     override fun stop() {
@@ -139,21 +154,105 @@ private object AndroidVPN : VPN {
             onEvent(it)
         }
         ensureNetworkCallback()
-        return NativeCloser { VpnHub.listeners.remove(onEvent) }
+        ensureSystemWatchers()
+        return NativeCloser {
+            VpnHub.listeners.remove(onEvent)
+            if (VpnHub.listeners.isEmpty()) stopWatchers()
+        }
     }
 
     /** Reports changes of the phone's own connection (this app is outside its VPN, so its default network is the real one). */
     private fun ensureNetworkCallback() {
         if (netCallback != null) return
-        val cm = Native.context.getSystemService(ConnectivityManager::class.java)
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = VpnHub.emit(Event("network", "available"))
-            override fun onLost(network: Network) = VpnHub.emit(Event("network", "lost"))
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
-                VpnHub.emit(Event("network", "capabilities"))
+        val ctx = Native.context
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val emitIfChanged = { reason: String ->
+            val u = underlying()
+            val sig = "${u.connected}|${u.wiFi}|${u.metered}|${u.ssid}|${u.dns.joinToString(",")}"
+            if (sig != lastNetSig) {
+                lastNetSig = sig
+                VpnHub.emit(Event("network", reason))
+            }
         }
+        val makeCb = {
+            if (Build.VERSION.SDK_INT >= 31) {
+                object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
+                    override fun onAvailable(network: Network) = emitIfChanged("available")
+                    override fun onLost(network: Network) {
+                        lastWifiSSID = ""
+                        emitIfChanged("lost")
+                    }
+                    override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                        val wi = caps.transportInfo as? WifiInfo
+                        if (wi != null) {
+                            lastWifiSSID = cleanSSID(wi.ssid)
+                        } else if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                            lastWifiSSID = ""
+                        }
+                        emitIfChanged("capabilities")
+                    }
+                }
+            } else {
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) = emitIfChanged("available")
+                    override fun onLost(network: Network) {
+                        lastWifiSSID = ""
+                        emitIfChanged("lost")
+                    }
+                    override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
+                        emitIfChanged("capabilities")
+                }
+            }
+        }
+        val cb = makeCb()
         cm.registerDefaultNetworkCallback(cb)
         netCallback = cb
+    }
+
+    private fun ensureSystemWatchers() {
+        if (screenReceiver != null) return
+        val ctx = Native.context
+        val recv = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_ON -> VpnHub.emit(Event("screen", "on"))
+                    Intent.ACTION_SCREEN_OFF -> VpnHub.emit(Event("screen", "off"))
+                    PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
+                        val pm = ctx.getSystemService(PowerManager::class.java)
+                        val idle = pm?.isDeviceIdleMode == true
+                        VpnHub.emit(Event("doze", if (idle) "on" else "off"))
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            ctx.registerReceiver(recv, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            ctx.registerReceiver(recv, filter)
+        }
+        screenReceiver = recv
+    }
+
+    private fun stopWatchers() {
+        val ctx = Native.context
+        netCallback?.let { cb ->
+            runCatching { ctx.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) }
+            netCallback = null
+        }
+        screenReceiver?.let { r ->
+            runCatching { ctx.unregisterReceiver(r) }
+            screenReceiver = null
+        }
+    }
+
+    private fun cleanSSID(raw: String?): String {
+        val s = (raw ?: "").trim('"')
+        return if (s == "<unknown ssid>" || s == WifiManager.UNKNOWN_SSID) "" else s
     }
 
     override fun underlying(): Underlying {
@@ -166,9 +265,14 @@ private object AndroidVPN : VPN {
         val dns = cm.getLinkProperties(net)?.dnsServers?.mapNotNull { it.hostAddress } ?: emptyList()
         var ssid = ""
         if (wifi && ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            @Suppress("DEPRECATION")
-            val s = ctx.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo?.ssid ?: ""
-            ssid = s.trim('"').let { if (it == "<unknown ssid>") "" else it }
+            if (Build.VERSION.SDK_INT >= 29) {
+                ssid = cleanSSID((caps?.transportInfo as? WifiInfo)?.ssid)
+                if (ssid.isEmpty()) ssid = lastWifiSSID
+            }
+            if (ssid.isEmpty()) {
+                @Suppress("DEPRECATION")
+                ssid = cleanSSID(ctx.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo?.ssid)
+            }
         }
         return Underlying(true, wifi, metered, ssid, dns)
     }
@@ -191,6 +295,37 @@ private object AndroidVPN : VPN {
                 if (cont.isActive) cont.resume(ok)
             }
         }
+    }
+
+    override fun locationAccess(): String {
+        val ctx = Native.context
+        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            return "none"
+        }
+        if (Build.VERSION.SDK_INT >= 29 &&
+            ctx.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            return "foreground"
+        }
+        return "background"
+    }
+
+    override suspend fun askBackgroundLocation(): String {
+        if (locationAccess() == "none") {
+            val granted = askLocation()
+            if (!granted || locationAccess() != "foreground") {
+                return locationAccess()
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 29 && locationAccess() == "foreground") {
+            suspendCancellableCoroutine<Boolean> { cont ->
+                Native.onMain {
+                    PluginHost.requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) { ok ->
+                        if (cont.isActive) cont.resume(ok)
+                    }
+                }
+            }
+        }
+        return locationAccess()
     }
 
     override fun apps(): List<AppInfo> {

@@ -164,6 +164,8 @@ var writeRequests = map[RequestType]bool{
 	RequestMiniCopy:      true,
 	RequestConnect:       true,
 	RequestDisconnect:    true,
+	RequestSleep:         true,
+	RequestWake:          true,
 	RequestApply:         true,
 	RequestRetry:         true,
 	RequestExitAutoRoute: true,

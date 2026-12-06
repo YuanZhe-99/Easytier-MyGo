@@ -1,11 +1,13 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/netip"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -39,6 +41,14 @@ type TunHost interface {
 	SetRanges(id string, addrs, routes []netip.Prefix)
 	// Detach closes the network's socket and withdraws its ranges.
 	Detach(id string)
+}
+
+// StandbyTunHost extends TunHost with on-demand standby transitions that
+// close the engine socket while keeping VPN addresses and routes installed.
+type StandbyTunHost interface {
+	TunHost
+	Sleep(id string)
+	Ready(id string)
 }
 
 // libRunning is the set of instance names running in the library, which
@@ -76,6 +86,15 @@ func (e *easyTierLib) SetBinaries(string, string) bool { return false }
 
 // Preflight checks the document with configdoc and the library's parser.
 func (e *easyTierLib) Preflight(_ context.Context, path string) error {
+	return LibPreflight(e.lib, path)
+}
+
+// LibPreflight validates an EasyTier revision file using configdoc and lib.Parse
+// for in-process library hosts (Android) that have no easytier-core executable.
+// Inputs: lib is the loaded EasyTier library; path is the frozen TOML revision file.
+// Returns: ConfigError if either configdoc.Parse or lib.Parse rejects the document,
+// or any file read error.
+func LibPreflight(lib EasyTierLib, path string) error {
 	text, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -83,10 +102,29 @@ func (e *easyTierLib) Preflight(_ context.Context, path string) error {
 	if _, err := configdoc.Parse(string(text)); err != nil {
 		return &ConfigError{Detail: ScrubDetail(err.Error())}
 	}
-	if err := e.lib.Parse(string(text)); err != nil {
+	if err := lib.Parse(string(text)); err != nil {
 		return &ConfigError{Detail: ScrubDetail(firstLine(err.Error()))}
 	}
 	return nil
+}
+
+// Stopped withdraws the library's TUN attachment when the network disconnects.
+func (e *easyTierLib) Stopped() {
+	e.easyTier.Stopped()
+	if e.tun != nil {
+		e.tun.Detach(e.id)
+	}
+}
+
+// Ready flushes queued wake packets once the library instance has attached a socket.
+func (e *easyTierLib) Ready() bool {
+	if e.run == nil || !e.run.isAttached() {
+		return false
+	}
+	if st, ok := e.tun.(StandbyTunHost); ok {
+		st.Ready(e.id)
+	}
+	return true
 }
 
 // Args are the run file alone.
@@ -170,21 +208,44 @@ func (e *easyTierLib) read() (*coreadapter.NodeInfo, []coreadapter.PeerRoutePair
 	return node, info.PeerRoutePairs, nil
 }
 
-// routesOf lists the ranges a network routes: its own subnet and the
-// subnets its peers proxy.
+// routesOf lists the ranges a network routes: its own subnet, any peer
+// IPv4 addresses outside its own subnet, and the subnets its peers proxy,
+// sorted canonically and deduplicated.
 func routesOf(self netip.Prefix, pairs []coreadapter.PeerRoutePair) []netip.Prefix {
 	var out []netip.Prefix
+	var selfNet netip.Prefix
 	if self.IsValid() {
-		out = append(out, self.Masked())
+		selfNet = self.Masked()
+		out = append(out, selfNet)
 	}
 	for _, p := range pairs {
+		if p.Route.IPv4Addr != nil && p.Route.IPv4Addr.Address.Addr != 0 {
+			ip := p.Route.IPv4Addr.IPv4()
+			if ip.IsValid() && (!selfNet.IsValid() || !selfNet.Contains(ip)) {
+				out = append(out, netip.PrefixFrom(ip, 32))
+			}
+		}
 		for _, c := range p.Route.ProxyCIDRs {
 			if pf, err := netip.ParsePrefix(c); err == nil {
 				out = append(out, pf.Masked())
 			}
 		}
 	}
-	return out
+	return sortPrefixes(out)
+}
+
+func sortPrefixes(in []netip.Prefix) []netip.Prefix {
+	if len(in) == 0 {
+		return nil
+	}
+	out := slices.Clone(in)
+	slices.SortFunc(out, func(a, b netip.Prefix) int {
+		if c := a.Addr().Compare(b.Addr()); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Bits(), b.Bits())
+	})
+	return slices.Compact(out)
 }
 
 // libRunner runs one instance in the library.
@@ -240,12 +301,29 @@ func (r *libRunner) Stop(time.Duration) error {
 	if !r.running {
 		return nil
 	}
-	r.stopLocked("stopped")
+	r.stopLocked("stopped", false)
 	return nil
 }
 
+// Sleep stops the instance while leaving its VPN routes installed for wake.
+func (r *libRunner) Sleep(time.Duration) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.running {
+		return nil
+	}
+	r.stopLocked("standby", true)
+	return nil
+}
+
+func (r *libRunner) isAttached() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.running && r.attached
+}
+
 // stopLocked removes the instance from the library (caller holds r.mu).
-func (r *libRunner) stopLocked(why string) {
+func (r *libRunner) stopLocked(why string, standby bool) {
 	libRunning.Lock()
 	delete(libRunning.names, r.name)
 	keep := make([]string, 0, len(libRunning.names))
@@ -255,7 +333,11 @@ func (r *libRunner) stopLocked(why string) {
 	libRunning.Unlock()
 	_ = r.lib.Retain(keep...)
 	if r.tun != nil && r.attached {
-		r.tun.Detach(r.id)
+		if st, ok := r.tun.(StandbyTunHost); ok && standby {
+			st.Sleep(r.id)
+		} else {
+			r.tun.Detach(r.id)
+		}
 	}
 	if r.tunFD >= 0 {
 		closeFD(r.tunFD)
@@ -270,7 +352,7 @@ func (r *libRunner) fail(msg string) {
 		r.mu.Unlock()
 		return
 	}
-	r.stopLocked("exited: " + msg)
+	r.stopLocked("exited: "+msg, false)
 	r.mu.Unlock()
 	select {
 	case r.exited <- struct{}{}:

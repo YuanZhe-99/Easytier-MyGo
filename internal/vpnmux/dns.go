@@ -23,12 +23,20 @@ func (d *DNS) Name() string { return "Android VPN" }
 // Supported is always nil: the VPN carries the DNS.
 func (d *DNS) Supported() error { return nil }
 
-// Prepare has the server listen on a free loopback port.
-func (d *DNS) Prepare() (string, error) { return "127.0.0.1:0", nil }
+// Prepare has the server listen on a free loopback port and wires the fallback DNS source.
+func (d *DNS) Prepare() (string, error) {
+	if d.Mux != nil && d.Servers != nil {
+		d.Mux.SetFallbackDNS(d.Upstreams)
+	}
+	return "127.0.0.1:0", nil
+}
 
 // Route points the VPN's DNS at the server; every name goes to it on
 // Android, the zones become the interface's search suffixes.
 func (d *DNS) Route(addr string, zones []string, _ bool) error {
+	if d.Mux != nil && d.Servers != nil {
+		d.Mux.SetFallbackDNS(d.Upstreams)
+	}
 	d.Mux.SetDNS(addr, slices.Clone(zones))
 	return nil
 }

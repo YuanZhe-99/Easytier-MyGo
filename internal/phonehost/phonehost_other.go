@@ -38,5 +38,11 @@ func CurrentWiFi() string { return "" }
 // AskLocation has nothing to ask outside Android.
 func AskLocation(context.Context) bool { return false }
 
+// LocationAccess reports "" outside Android.
+func LocationAccess() string { return "" }
+
+// AskBackgroundLocation has nothing to ask outside Android.
+func AskBackgroundLocation(context.Context) string { return "" }
+
 // Apps is empty outside Android.
 func Apps() []App { return nil }

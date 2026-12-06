@@ -4,7 +4,7 @@
 |---|---|
 | Linux（systemd） | 主平台。新 daemon、运行方式与助手已实现并验证（见下）；GUI 外壳在 0.2.0 中重建（已在视图测试和截图中验证，尚未在真实桌面上验证）。 |
 | macOS | 已实现；CI 冒烟测试（用户态 daemon 与助手，`no_tun`）在 GitHub runner 上通过；用户态 daemon、GUI 启动的 daemon 子进程与 LaunchDaemon 助手（用 `sudo` 安装，`no_tun` 与 TUN）已在真机验证（见下）；未经真机验证：经 `osascript` 的管理员授权、签名自更新。 |
-| Android（arm64） | 已构建（[android.md](android.md)）；已在模拟器上运行：两个引擎共用一个 VPN、MyGo DNS、重启和更新后由“始终开启的 VPN”启动、快捷设置磁贴（见下）。尚未在真机上运行。 |
+| Android（arm64，Beta） | 已构建（[android.md](android.md)）；已在模拟器上运行（两个引擎同时共用一个 VPN、MyGo DNS、重启和更新后由“始终开启的 VPN”启动、快捷设置磁贴、按需待机），并已在维护者真机上验证（冷启动渲染、双引擎连通、待机耗电）。 |
 | Windows（x64、ARM64） | 已实现；CI 冒烟测试（用户态 daemon 与助手，`no_tun`）在 GitHub runner 上通过；用户态 daemon 与服务助手（经 UAC 安装，AF_UNIX 上按 SID 授权，`no_tun`）已在 ARM64 真机验证（见下）；未经真机验证：GUI、TUN（WinTun）、内核的作业对象、签名自更新。 |
 
 ## Linux
@@ -89,7 +89,16 @@ macOS 上未验证：GUI 安装按钮触发的 `osascript` 授权、助手自更
 - **点按每个界面**（调试 APK，从截图读取屏幕）：添加网络 › 加入（用键盘输入）创建的网络连上了主机上的测试节点（其“设备”页：直连，0.7 ms）；导入 › 导入文件经 Android 的文件选择器读取了一个 `.toml` 并创建了网络；槽位的“更换”选择了另一个已保存的网络；编辑配置（表单和 TOML）、网络的出口节点、设置 › DNS、出口节点、受信任的 Wi-Fi、使用 VPN 的应用、外观、导航、语言（界面切换为简体中文）和关于都能打开；返回键逐一关闭它们；登录 Tailscale 显示了登录链接并在 Chrome 中打开（login.tailscale.com）。
 - **运行中修复的问题：** 没有窗口时启动的 VPN（daemon、磁贴、始终开启）在应用重新准备之前会被拒绝；没有网络带 IPv6 路由时 IPv6 被阻断；在同一进程中重启的 Tailscale 网络仍读取已停止的节点；始终开启下的“断开”会立刻恢复；打开着的磁贴保持旧状态。手机界面上：添加网络的各行、登录以及大多数设置行点按后没有反应；面板把打开状态存在一帧内的 bool 中，因此从不显示，窗口也不停重绘（即卡死）；登录去找 tailscaled 的 socket，而运行在应用内的节点没有这个 socket。
 - **在维护者的手机上**（发布版 APK，2026-12-04）：新建的 Tailscale 网络始终不显示登录；它以 `route ip+net: netlinkrib: permission denied` 失败（手机不允许应用使用 netlink，模拟器允许），随后应用闪退。已修复：引擎不经 netlink 列出网卡；启动失败时不再把节点的数据包套接字关闭两次（第二次关闭会关掉届时占用该编号的文件，很可能就是闪退的原因）。已在模拟器上用引擎的测试验证（netlink 被 seccomp 过滤器禁止）；尚未在手机上验证。
-- **尚未运行：** 被其他 VPN 撤销；受信任的 Wi-Fi 和仅限 Wi-Fi（模拟器报告不出 Wi-Fi 名称，也没有移动数据；规则已有单元测试）；Doze 以及 24 小时的电量；完成浏览器登录（登录页面已打开；登录需要维护者的账号）。
+- **省电与按需待机**（模拟器调试 APK，2026-12-05）：
+  - **空载后台零唤醒：** 无活动网络在后台时，10 秒各线程总 CPU 从 45 ticks 降至 0 ticks（隐藏后停止窗口重绘与 daemon 会话推送，且停止/待机 worker 不再排定时器）。
+  - **按需待机：** 息屏 30 秒后空闲的 `m52ts` 自动进入 `standby`（`phone: putting idle network ... into standby`）。`m52` 与 `m52ts` 同时处于 `standby` 时（`tun0` 保留地址、排序路由与 MyGo DNS 后缀），10 秒后台总 CPU 为 0 ticks，且进入待机触发 0 次 VPN 接口重建。
+  - **回落 DNS 与定向唤醒：** 两网同时处于 `standby` 时，`example.com` 经底层 DNS 转发在 43 ms 内解析且两网保持 `standby`；查询 `scratch-host.m52.mygo.internal` 仅唤醒 `m52` 并在 225 ms 内返回 `10.144.9.10`；`ping -I tun0 10.144.9.10` 仅唤醒 `m52` 且 0 % 丢包（首个排队 ICMP 211 ms 收到应答，后续 1.26–1.57 ms）；`ping -I tun0 100.64.0.1` 仅唤醒 `m52ts`（10 个节点）而 `m52` 保持 `standby`，全程 0 次 `tun0` 重建。
+  - **手机界面截图：** 已截图并检查主界面待机卡片、设置 › 省电、受信任的 Wi-Fi（始终开启提示与后台定位警告卡片）、DNS 及出口节点（“这台手机”文案）。
+- **双引擎并发连通、EasyTier 默认不转发开关与真机验证**（模拟器调试 APK + 宿主机 `easytier-core` `100.126.9.20/24` 及真机签名 APK `0.4.2`，2026-12-05 / 2026-12-06）：
+  - **双引擎同在单个 VPN 下并发：** 在 `tun0` 上使用主机前缀（IPv4 `/32`、IPv6 `/128`）消除了 `table main` 中的 `/10` 路由污染；按网络源地址 NAT（`100.70.119.75 -> 100.126.9.20`）修复了 Android 默认选源问题，在 Tailscale `m52ts` 保持在线的同时，向 EasyTier 节点 `100.126.9.10` 的默认和指定源地址 ping 均 0 % 丢包；`100.100.100.53` 上的并发 MyGo DNS 可同时解析 EasyTier（`etpeer126.et.net.`、`etpeer126.scratchdual.mygo.internal.`）与 Tailscale 域名。
+  - **默认不转发与按流统计待机：** 宿主机 `easytier-cli route` 确认 Android 默认生效 `avoid_relay_data = true`，并通过网络页醒目的转发开关切换（经 `libeasytier_ffi` `parse_config` 校验保存并应用，不再报错 `exec: no command`）；过滤未请求的入站探测包与控制包后，`m52ts` 与 `scratchdual` 在息屏约 38 秒后进入待机，并在 ping 时唤醒恢复（5/5 应答，0 % 丢包）。
+  - **维护者真机（Beta）：** 签名版 `0.4.2` APK 已在真机确认冷启动正常显示、双引擎连通及待机耗电符合预期，可作为 v0.5.0 Beta 发布。
+- **尚未运行：** 被其他 VPN 撤销；真实 AP 上的受信任的 Wi-Fi 与仅限 Wi-Fi（即使授予 `ACCESS_BACKGROUND_LOCATION`，模拟器的合成 Wi-Fi 仍不带 `WifiInfo` SSID 且无移动数据；策略与 `TrustedStayOff` 规则已有单元测试）；完成浏览器登录（登录页面已打开；登录需要维护者的账号）。
 
 在应用之前，先用一个调试测试 APK 检查了可行性（两个引擎都在一个 Go 库中，VPN 服务用 Java 编写，不经 Gradle 构建）：
 

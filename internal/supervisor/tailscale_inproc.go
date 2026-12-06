@@ -67,7 +67,7 @@ func tsRanges(st *ts.Status, acceptRoutes bool) (addrs, routes []netip.Prefix) {
 	if st.ExitNodeStatus != nil && st.ExitNodeStatus.Online {
 		routes = append(routes, netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0"))
 	}
-	return addrs, routes
+	return sortPrefixes(addrs), sortPrefixes(routes)
 }
 
 // tsRunner runs a network's node in the TailscaleHost.
@@ -125,6 +125,26 @@ func (r *tsRunner) Stop(time.Duration) error {
 	}
 	e.host.Stop(e.id)
 	r.running, r.why = false, "stopped"
+	return nil
+}
+
+// Sleep stops the node while keeping its VPN routes in standby for wake.
+func (r *tsRunner) Sleep(time.Duration) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.running {
+		return nil
+	}
+	e := r.e
+	if e.tun != nil {
+		if st, ok := e.tun.(StandbyTunHost); ok {
+			st.Sleep(e.id)
+		} else {
+			e.tun.Detach(e.id)
+		}
+	}
+	e.host.Stop(e.id)
+	r.running, r.why = false, "standby"
 	return nil
 }
 

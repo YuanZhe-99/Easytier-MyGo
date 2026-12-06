@@ -94,7 +94,7 @@ func (a *App) tsNotes(c *ui.Context, n localapi.NetworkStatus) {
 		return
 	}
 	if acct.ControlHost != "" {
-		callout(c, "ts-control", k.warn, iconServer, L.TSControlNote(acct.ControlHost), nil)
+		callout(c, "ts-control", k.warn, iconServer, a.str1(L.TSControlNote, L.PhoneTSControlNote, acct.ControlHost), nil)
 	}
 	if acct.ControlChanged && signedIn(acct) {
 		callout(c, "ts-control-changed", t.Accent, iconInfo, L.TSControlChanged(), func() {
@@ -778,7 +778,7 @@ func (a *App) exitPage(c *ui.Context) {
 		c.After(exitRefresh)
 	}
 	pageColumn(c, "set-exit", pageColumnW, func() {
-		pageIntro(c, L.SettingsExit(), L.SettingsExitAbout())
+		pageIntro(c, L.SettingsExit(), a.str(L.SettingsExitAbout, L.PhoneSettingsExitAbout))
 		p := ev.page
 		switch {
 		case !connected:
@@ -804,8 +804,8 @@ func (a *App) exitPage(c *ui.Context) {
 				chosenTS = true
 			}
 		}
-		r.section(c, "exit-choice", L.SectionExitChoice(), nil, func(r *rows) {
-			r.row(c, "exit-none", iconPower, L.ExitNone(), L.ExitNoneAbout(), func() {
+		r.section(c, "exit-choice", a.str(L.SectionExitChoice, L.PhoneSectionExitChoice), nil, func(r *rows) {
+			r.row(c, "exit-none", iconPower, L.ExitNone(), a.str(L.ExitNoneAbout, L.PhoneExitNoneAbout), func() {
 				if ch.Network == "" {
 					pill(c, L.ExitChosen(), t.Accent)
 					return
@@ -1059,8 +1059,8 @@ func (a *App) tsFormView(c *ui.Context, e *configEditor) {
 	}
 	r.section(c, "t-basic", L.EditSectionBasic(), nil, func(r *rows) {
 		r.row(c, "t-name", iconTag, L.FieldDisplayName(), L.EditNameAbout(), func() { field("t-name-in", &e.name, "") })
-		r.row(c, "t-host", iconDevice, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
-			field("t-host-in", &f.host, L.FieldHostnamePlaceholder())
+		r.row(c, "t-host", iconDevice, L.FieldTSHostname(), a.str(L.FieldTSHostnameAbout, L.PhoneTSHostnameAbout), func() {
+			field("t-host-in", &f.host, a.str(L.FieldHostnamePlaceholder, L.PhoneFieldHostnamePlaceholder))
 		})
 	})
 	r.section(c, "t-connect", L.EditSectionConnect(), nil, func(r *rows) {
@@ -1075,7 +1075,7 @@ func (a *App) tsFormView(c *ui.Context, e *configEditor) {
 			r.row(c, "t-socks", iconEar, L.FieldSOCKS5(), L.FieldTSProxyAbout(), func() { field("t-socks-in", &f.socks5, "127.0.0.1:1055") })
 			r.row(c, "t-http", iconEar, L.FieldHTTPProxy(), L.FieldTSProxyAbout(), func() { field("t-http-in", &f.httpProxy, "127.0.0.1:1056") })
 		}
-		r.row(c, "t-shields", iconShield, L.FieldShieldsUp(), L.FieldShieldsUpAbout(), func() {
+		r.row(c, "t-shields", iconShield, L.FieldShieldsUp(), a.str(L.FieldShieldsUpAbout, L.PhoneFieldShieldsUpAbout), func() {
 			ui.Switch(c.Key("t-shields-sw"), &f.shields).Label(L.FieldShieldsUp())
 		})
 	})
@@ -1087,7 +1087,7 @@ func (a *App) tsFormView(c *ui.Context, e *configEditor) {
 		r.block(c, "t-routes-area", func() {
 			ui.TextArea(c.Key("t-routes-in"), &f.routes).Placeholder("192.168.1.0/24").FillWidth().MinHeight(64)
 		})
-		r.row(c, "t-exit", iconExit, L.FieldAdvertiseExit(), L.FieldAdvertiseExitAbout(), func() {
+		r.row(c, "t-exit", iconExit, L.FieldAdvertiseExit(), a.str(L.FieldAdvertiseExitAbout, L.PhoneFieldAdvertiseExitAbout), func() {
 			ui.Switch(c.Key("t-exit-sw"), &f.advertiseExit).Label(L.FieldAdvertiseExit())
 		})
 	})
@@ -1114,7 +1114,7 @@ func (a *App) tsFormView(c *ui.Context, e *configEditor) {
 		})
 	})
 	r.section(c, "t-delete", L.EditSectionDelete(), nil, func(r *rows) {
-		r.rowIn(c, "t-delete-row", iconTrash, L.ActionDeleteNetwork(), L.EditDeleteTSAbout(), t.TextMuted, func() {
+		r.rowIn(c, "t-delete-row", iconTrash, L.ActionDeleteNetwork(), a.str(L.EditDeleteTSAbout, L.PhoneEditDeleteTSAbout), t.TextMuted, func() {
 			if ui.Button(c.Key("t-delete-btn"), L.ActionDeleteNetwork()).Disabled(busy).Clicked() {
 				a.confirmDelete(e.id, e.name)
 			}

@@ -154,6 +154,8 @@ func stateLabel(n localapi.NetworkStatus) string {
 	switch n.State {
 	case localapi.StateConnected:
 		return L.StateConnected()
+	case localapi.StateStandby:
+		return L.StateStandby()
 	case localapi.StateStarting:
 		return L.StateStarting()
 	case localapi.StateConnecting, localapi.StateDegraded:

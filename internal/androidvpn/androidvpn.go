@@ -37,7 +37,8 @@ type Event struct {
 	// Kind is "start" (Always-on VPN, the boot or the tile started the
 	// service with no window), "stop" (the user pressed Disconnect in the
 	// notification or the tile), "revoke" (another VPN took over or the
-	// user withdrew consent) or "network" (the phone's connection changed).
+	// user withdrew consent), "network" (the phone's connection changed),
+	// "screen" ("on"/"off"), or "doze" ("on"/"off").
 	Kind string
 	// Detail is the system's wording, for the event log.
 	Detail string
@@ -79,6 +80,9 @@ type VPN interface {
 	// interface (replacing an earlier one only once the new one exists).
 	// Returns: the interface's descriptor, now owned by the caller.
 	Establish(cfg Config) (int, error)
+	// UpdateStatus updates the foreground VPN notification text without
+	// rebuilding the VPN interface.
+	UpdateStatus(status string)
 	// Stop closes the interface and stops the service.
 	Stop()
 	// Watch reports the service's and the system's events until closed.
@@ -93,6 +97,13 @@ type VPN interface {
 	// Wi-Fi's name needs.
 	// Returns: whether the app has it now.
 	AskLocation(ctx context.Context) (bool, error)
+	// LocationAccess reports how much location permission the app has:
+	// "none", "foreground", or "background".
+	LocationAccess() string
+	// AskBackgroundLocation asks for background location access so Trusted
+	// Wi-Fi can read the SSID while Always-on VPN runs in the background.
+	// Returns: the updated LocationAccess value ("none", "foreground", or "background").
+	AskBackgroundLocation(ctx context.Context) (string, error)
 	// Apps lists the launchable apps, for the inside/outside lists.
 	Apps() []AppInfo
 	// DeviceName is the phone's name (Settings, About phone), the default

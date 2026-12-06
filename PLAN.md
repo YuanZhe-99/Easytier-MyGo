@@ -21,7 +21,7 @@ Decided by the maintainer on 2026-11-30:
 | v0.4.1 | Phase 2 and 3 work after 0.4.0 (macOS Tailscale cores, system Tailscale view, M2.8) | released 2026-12-03 |
 | v0.4.2 | Phase 4 (same computer, spreading connections; `doc/en-us/same-computer.md`) | released 2026-12-03 |
 | v0.4.x | Phase 2, 3 and 4 leftovers below | |
-| v0.5.0 | Phase 5, tested | |
+| v0.5.0 | Phase 5, Android Beta | ready 2026-12-06 |
 
 ## Ground rules
 
@@ -381,12 +381,11 @@ emulator (`platform-notes.md`); what is left is below.
 - [ ] M5.6 Packaging:
   - done: release signing keystore (in the maintainer's secrets store) and the GitHub secrets
     `EASYTIER_MYGO_ANDROID_KEYSTORE`, `…_KEYSTORE_PASSWORD`, `…_KEY_ALIAS`, `…_KEY_PASSWORD`;
-    `android.md`, platform notes and the INDEX rows in both languages;
-  - left: a release APK built and signed in CI (`mygo.json` › `android.keystore` from the
-    secret); `libeasytier_ffi.so` built in CI from the pinned tag (cargo-ndk); LGPL and BSD
-    notices in the APK and About; the dynamic colours of `m3Scheme`;
-  - MyGo v0.11.1: a second `mygo build` fails while the first build's Gradle daemon runs
-    (`android.md` › Build); report upstream.
+    release APK built and signed in CI (`release.yml` › `android` job, `libeasytier_ffi.so`
+    built in CI from the pinned tag and cached, `apksigner`-verified); LGPL and BSD notices in
+    the APK and About; `README.md`, `android.md`, platform notes, `ci-cd.md`, `packaging.md`, and
+    the INDEX rows in both languages;
+  - left: optional dynamic colours of `m3Scheme`; report the MyGo v0.11.1 Gradle daemon bug upstream.
 
 Acceptance:
 
@@ -413,32 +412,29 @@ Acceptance:
   - **D5 Same app:** identifier `com.yuanzhe.easytiermygo`, this repository, and one version
     shared with the desktop.
 
-### Phase 5: from the maintainer's phone test (2026-12-04)
+### Phase 5: from the maintainer's phone test (2026-12-04 – 2026-12-06)
 
-Done in the interface: notifications switch, Import's Create on screen, the all-networks switch,
-typed trusted Wi-Fi names, Reconnect when leaving, the Always-on VPN explanation. Left:
+Done on the phone UI, dual-engine connectivity, and battery/standby work: notifications switch,
+Import's Create on screen, the all-networks switch, typed trusted Wi-Fi names, Reconnect when
+leaving, Always-on VPN & `TrustedStayOff` fix + `ACCESS_BACKGROUND_LOCATION` prompt/banner,
+`"this phone"` wording across Android views, fast dual-engine connect (canonical route sorting,
+150 ms debounced VPN updates, parallel Android reconcile & concurrent `phoneConnectAll`),
+**Zero-Idle Background + On-Demand Standby** (0 ticks / 10 s in 0-network background and Dual
+Standby on `emulator-5554`, 30 s screen-off / Doze / 5 min configurable auto-idle sleep, fallback
+internet DNS while sleeping, targeted packet/DNS wake with 0 `tun0` rebuilds, Power saving sheet,
+and Standby UI cards), cold-start `SurfaceWindow` fix, `libeasytier_ffi` `parse_config`
+preflight, default EasyTier `disable_relay_data = true` with prominent switch + flow-aware wake
+filtering, and concurrent EasyTier + Tailscale connectivity (`/32`+`/128` host prefixes +
+per-network source NAT + non-blocking writes).
 
-- **Slow connect with both engines on.** EasyTier and Tailscale together take long to connect on
-  the phone. Measure connect-to-connected for each engine alone and together (emulator: a test
-  EasyTier node of our own, never production; the phone's logcat), then find where the time
-  goes: each network's start rebuilds the VPN interface (`host.applyLoop`), EasyTier's
-  `set_tun_fd` waits for its own node, and Tailscale's netmon sees the interface change.
-  Acceptance: both together connect within a few seconds of the slower one alone.
-- **Battery use.** The maintainer reports heavy drain (still observing). Emulator, screen off:
-  about 1% of a core with EasyTier retrying a peer it cannot reach, about 1.5% with Tailscale
-  connected (12 peers) as well. Check on the phone: `dumpsys batterystats` for the app (CPU,
-  wakelocks, mobile radio wakeups), per-thread CPU (`/proc/<pid>/task`), the GUI's polling and
-  frames while the window is hidden, EasyTier's retry interval on unreachable peers, and
-  Tailscale's netmon polling without netlink. Then cut what burns it (stop polling when hidden,
-  back off retries on mobile data). Acceptance: idle drain with both networks connected close to
-  Tailscale's own app.
-- **Trusted Wi-Fi under Always-on VPN:** check on the emulator that the networks do turn off
-  (only the VPN stays); the maintainer saw no disconnect with Always-on on.
-- **Phone wording:** the Tailscale sign-in says "this computer"; on a phone it should say "this
-  phone".
+Verified on the maintainer's physical phone (2026-12-06): cold-start rendering, dual-engine
+connectivity, and standby battery consumption acceptable for v0.5.0 (Beta). Remaining long-term /
+environment-specific checks (real-AP `TrustedStayOff` SSID edge cases, 24 h `dumpsys batterystats`)
+continue alongside Beta feedback.
 
 ## Next step
 
-v0.4.2 (Phase 4) is released. Left: the run-only leftovers
-above (Phase 4's Windows run first), the `etm` naming decision. Phase 5: M5.0–M5.2 done; M5.3–M5.5
-built and run on the emulator, their phone-only checks left; M5.6 (CI release APK) next.
+v0.5.0 (Android Beta) is ready for local commit, `v0.5.0` tag, and user-confirmed push. Remaining
+backlog for later releases: Phase 4 leftovers (Windows TUN live run first), `etm` naming decision,
+M5.6 optional `m3Scheme` dynamic colours / upstream MyGo Gradle report, and remaining long-term
+Android items.

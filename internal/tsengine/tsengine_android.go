@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -70,12 +71,26 @@ func (h *Host) Start(id, stateFile, dataDir string, s tsdoc.Settings) (func(cont
 		return nil, -1, err
 	}
 	logf := func(string, ...any) {}
-	f, err := os.OpenFile(filepath.Join(dataDir, "tsnet.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(filepath.Join(dataDir, "tsnet.log"), os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0o600)
 	if err == nil {
-		var mu sync.Mutex
+		const maxTSLogBytes = 256 * 1024
+		var (
+			mu      sync.Mutex
+			written int64
+		)
 		logf = func(format string, a ...any) {
+			if strings.HasPrefix(format, "[v1]") || strings.HasPrefix(format, "[v2]") {
+				return
+			}
+			line := fmt.Sprintf(time.Now().Format("15:04:05.000 ")+format+"\n", a...)
 			mu.Lock()
-			fmt.Fprintf(f, time.Now().Format("15:04:05.000 ")+format+"\n", a...)
+			if written >= maxTSLogBytes {
+				_ = f.Truncate(0)
+				_, _ = f.Seek(0, 0)
+				written = 0
+			}
+			n, _ := f.WriteString(line)
+			written += int64(n)
 			mu.Unlock()
 		}
 	}
@@ -145,6 +160,24 @@ func (h *Host) Stop(id string) {
 	}
 	if n.log != nil {
 		n.log.Close()
+	}
+}
+
+// NetworkChanged notifies every running node's NetMon so Tailscale probes
+// reachability immediately after Android switches connectivity (Wi-Fi/cellular).
+func (h *Host) NetworkChanged() {
+	h.mu.Lock()
+	srvs := make([]*tsnet.Server, 0, len(h.nodes))
+	for _, n := range h.nodes {
+		if n.srv != nil {
+			srvs = append(srvs, n.srv)
+		}
+	}
+	h.mu.Unlock()
+	for _, s := range srvs {
+		if sys := s.Sys(); sys != nil && sys.NetMon.Get() != nil {
+			sys.NetMon.Get().InjectEvent()
+		}
 	}
 }
 

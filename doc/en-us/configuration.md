@@ -76,7 +76,9 @@ the daemon returns to the previously applied revision and reports why.
 **Projection at start.** While MyGo DNS takes over EasyTier's MagicDNS ([dns.md](dns.md)), a core
 whose revision sets `[flags] accept_dns = true` starts with a copy of it in which only that value
 is `false` (`<state>/run/<id>/core.toml`, 0600, rewritten by `configdoc.SetBool` so the rest of
-the text stays as it is). The exit node is projected the same way (see Exit node below). The
+the text stays as it is). The exit node is projected the same way (see Exit node below), and new
+EasyTier templates default `[flags] disable_relay_data = true` (which Android also projects alongside
+`relay_network_whitelist = ""` unless explicitly set to `false`). The
 revision, the document and what the editor shows do not change.
 
 ## Exit node

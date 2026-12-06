@@ -1,8 +1,9 @@
 # Android
 
-Android 应用只有一个进程：界面、守护进程、EasyTier 和 Tailscale 都在其中运行，共用一个 Android
-VPN。同一时间最多运行**一个 EasyTier 网络和一个 Tailscale 网络**；可以保存更多网络，连接同一引擎的
-第二个网络时会断开第一个。各项在哪里运行过，见 [platform-notes.md](platform-notes.md)。
+Android 应用（目前为 **Beta**，arm64，Android 10 及以上）只有一个进程：界面、守护进程、EasyTier 和
+Tailscale 都在其中运行，共用一个 Android VPN。同一时间最多运行**一个 EasyTier 网络和一个
+Tailscale 网络**；可以保存更多网络，连接同一引擎的第二个网络时会断开第一个。各项在哪里运行过，见
+[platform-notes.md](platform-notes.md)。
 
 ## 结构
 
@@ -22,11 +23,11 @@ VPN。同一时间最多运行**一个 EasyTier 网络和一个 Tailscale 网络
 两个引擎都保留各自的 `supervisor.Engine`，在工作者的 `runner` 后面运行：桌面上是子进程，Android 上
 是进程内的库。工作者、健康引擎、修订、确认、回退和恢复都不变。
 
-- **EasyTier。** 修订的文档除了 MyGo 自己的检查外，还用 EasyTier 自己的解析器（`parse_config`）检查，
-  然后用 `run_network_instance` 启动。状态、节点和路由来自 `collect_network_infos`，映射成与
-  `easytier-cli` 输出相同的快照，所以节点行、流量和健康结论与桌面一致。实例报告自己的节点后，才用
-  `set_tun_fd` 接上 socketpair 的 VPN 一端（更早接上会被丢弃；
-  [easytier-upstream.md](easytier-upstream.md)）。停止时保留其他实例（`retain_network_instance`）。
+- **EasyTier。** 修订的文档在连接和应用配置时，除了 MyGo 自己的检查外，还用 EasyTier 自己的解析器
+  （通过 `supervisor.LibPreflight` 调用 `parse_config`）检查，然后用 `run_network_instance` 启动（除非文档显式设置 `disable_relay_data = false`，否则启动时投影写入 `flags.disable_relay_data = true` 和 `flags.relay_network_whitelist = ""`）。
+  状态、节点和路由来自 `collect_network_infos`，映射成与 `easytier-cli` 输出相同的快照，所以节点行、流量和
+  健康结论与桌面一致。实例报告自己的节点后，才用 `set_tun_fd` 接上 socketpair 的 VPN 一端（更早接上会被丢弃；
+  [easytier-upstream.md](easytier-upstream.md)），路由自身子网、跨网段对端 IPv4 `/32` 与对端 `ProxyCIDRs`（并在 Android DNS 中忽略未路由的 EasyTier IPv6 地址）。停止时保留其他实例（`retain_network_instance`）。
   没有这个库时，网络以此为原因失败。
 - **Tailscale。** 每个运行中的网络一个 tsnet 服务器，身份与桌面一样保存在网络状态目录的
   `tailscaled.state` 中。它的 LocalAPI 在进程内访问：daemon 使用引擎自己的客户端（没有 socket），所以轻量客户端、
@@ -40,48 +41,40 @@ VPN。同一时间最多运行**一个 EasyTier 网络和一个 Tailscale 网络
 
 分发器根据运行中的网络构建接口：
 
-- 地址：每个网络自己的地址，带它的前缀（Tailscale 为 `/10` 和 `/48`，EasyTier 为其网络的前缀），
-  这样 Android 会为每个网络的路由选对源地址；
-- 路由：Tailscale 的 `100.64.0.0/10` 和 `fd7a:115c:a1e0::/48`、接受时的 tailnet 子网路由、出口节点
-  在线时的默认路由；EasyTier 的网络和其节点代理的范围；最长前缀优先；
-- DNS：MyGo DNS 的地址 `100.100.100.53`（位于 Tailscale 保留的服务地址段），以及各网络的搜索域；
+- 地址：每个网络自己的地址收敛为主机前缀（IPv4 为 `/32`，IPv6 为 `/128`），避免 Android 在 `table main` 中安装重叠的 `/10` 直连路由或与运营商 CGNAT 冲突；当 Android 给外发数据包填上另一个网络的虚拟源 IP 时，`vpnmux` 在分发器内按网络执行源地址 NAT，并用非阻塞数据报写入（`MSG_DONTWAIT`）防止单个拥塞引擎拖慢另一个引擎或 DNS；
+- 路由：Tailscale 的 `100.64.0.0/10` 和 `fd7a:115c:a1e0::/48`、接受时的 tailnet 子网路由、出口节点在线时的默认路由；EasyTier 的自身子网、跨网段对端 `/32` 和节点代理范围；按最长前缀优先规范排序，且各自归属子网排在外部共享路由之前；
+- DNS：MyGo DNS 的地址 `100.100.100.53`（位于 Tailscale 保留的服务地址段；发往该地址的非 UDP/53 数据包直接丢弃，不泄漏给 Tailscale），以及各网络的搜索域；
 - MTU 1280；
 - 应用：除本应用外的所有应用（这样引擎自己的套接字不用 `protect()` 就走手机的网络连接），以及用户
   设为不经过 VPN 的应用；
 - 两个地址族都放行：没有网络路由的地址族（只运行 EasyTier 时的 IPv6）走手机自己的网络连接，否则
   Android 会阻断它。
 
-变化时先建立新接口，再关闭旧接口。没有网络运行时 VPN 停止；在始终开启的 VPN 下（它会重新启动
-VPN），改为保留一个只有 MyGo DNS 地址、没有路由的接口。
+变化时先建立新接口，再关闭旧接口。没有网络运行或待机时 VPN 停止；在始终开启的 VPN 下（它会重新启动
+VPN），改为保留一个只有 MyGo DNS 地址、没有路由的接口。引擎上报的范围按规范顺序排序，且 `host.applyLoop` 以 150 ms 防抖窗口合并突发更新；仅通知文字变化时只调用 `VPN.UpdateStatus`，避免同时连接两个引擎时反复重建 VPN 接口。
 
 ## DNS
 
 MyGo DNS（[dns.md](dns.md)）与桌面一样在回环端口上运行；它的系统 DNS 就是 VPN（`vpnmux.DNS`）。
-分发器把发往 `100.100.100.53` 的 UDP 查询转给它。其他名称发给手机自身网络连接的 DNS 服务器。
+分发器把发往 `100.100.100.53` 的 UDP 查询转给它。当所有网络都进入按需待机且 MyGo DNS 停止监听时，`vpnmux.Mux` 在接口搜索域中保留待机网络的 DNS 域后缀，收到匹配查询时唤醒对应网络，其余域名查询直接转发给手机自身网络连接的 DNS 服务器。
 
 ## 生命周期
 
-- **VPN 授权。** 连接时，如果 Android 需要（第一次，或其他 VPN 接管之后），会请求 VPN 授权。被拒绝时
-  应用会说明，什么也不运行。没有窗口时启动的 VPN（daemon 启动时、磁贴、始终开启）使用已给出的授权
-  接管 VPN，否则报告需要打开应用。
-- **通知。** VPN 运行时，通知列出已连接的网络（或说明没有连接的网络）并提供“断开”。服务是
-  `systemExempted` 类型的前台服务。
-- **快捷设置磁贴。** 显示是否有网络在运行及其名称；点按它会全部断开，或者恢复上次“断开”关闭的网络。
-  在始终开启的 VPN 下，“断开”保留一个没有路由的接口，而不是停止 VPN（Android 会重新启动它）。
-- **始终开启的 VPN。** Android 可能在没有窗口的情况下启动应用（重启后，或用户打开始终开启的 VPN
-  时）；守护进程随后启动用户保持连接的网络。这项设置在 Android 的 VPN 设置中更改，应用可以打开它。
+- **后台零空转。** 主窗口创建时始终保持显示，使 `SurfaceWindow` 在 `MyGoActivity` 绘制前挂入
+  `HostImpl.root`（避免冷启动白屏/黑屏），同时 Android 启动时调用 `App.SetVisible(false)`，确保无界面的始终开启 VPN 与磁贴启动保持零空转。`Activity.onResume` 触发 `App.OnDidBecomeActive` 与 `Power.OnResume` 时设 `App.SetVisible(true)`（手机端可见时同时监听所有运行中的活动网络，使双引擎视图及时刷新），切到后台或息屏时 `Activity.onStop` 触发 `Power.OnSuspend` 设 `App.SetVisible(false)`，暂停 `w.Update` 重绘与详情轮询，并通知守护进程会话（`Request.Hidden`）停止每 500 ms 的周期推送。已停止或待机的 `supervisor.Worker` 停止定时器（`nextWake == 0`）；后台已连接网络在 `StartupWindow` 内保持短暂的组网收敛巡检间隔，随后降至 60 s（核心启动期为 200 ms）；`AndroidVPN` 对网络连接回调（`FLAG_INCLUDE_LOCATION_INFO`）去重，且 `tsnet.log` 上限为 256 KB。
+- **按需待机。** 手机通常主动发起访问而非长期作为服务端或中继节点，EasyTier 默认不为其他节点转发流量（未设置时启动投影自动写入 `disable_relay_data = true` 与 `relay_network_whitelist = ""`，并在界面提供显眼开关）；`host.idleLoop` 结合各网络流量活动（`Mux.LastActivity`，不早于 `StartedAt` 并在 `Mux.Waking` 期间跳过）、息屏状态和 Android Doze 事件（亮屏时同步清除 Doze 状态）判断空闲。活动判定（`flowTracker` / `classifyOutbound` / `classifyInbound`）仅计入手机主动发起的真实流（新 TCP SYN、非发现端口 UDP 载荷、ICMP Echo 请求）及其匹配的入站载荷/应答——忽略 `tun0` 之外的 EasyTier 底层 P2P 建链保活、未经请求的主动入站探测（如桌面端 `samehost`）、TCP FIN/RST/纯 ACK 及发现杂音。达到阈值（`Policy.IdleMinutes`，默认 5 分钟；息屏后缩短为 30 秒，Doze 时立即休眠；正在使用或担任出口节点、或开启 `Policy.KeepAwake` 时不休眠）后，网络进入待机（`RequestSleep` / `StateStandby`）：EasyTier（`Retain`）与 Tailscale（`tsnet.Server.Close`）引擎停止，蜂窝/Wi-Fi 保活包降至 0，同时 `vpnmux` 保留虚拟地址、排好序的路由与 DNS 域。收到真实出站包（`shouldWakePacket`）或匹配待机域（或 `mygo.internal` 别名）的 DNS 查询时，数据包会排队并按网络并发唤醒（`RequestWake`）。唤醒期间 `Mux.SetRanges` 保留已保存路由（与新到达的对端 `ProxyCIDRs` 取并集），EasyTier 会等待至少一个非中继的真实网格对端出现后再触发 `Mux.Ready` 与 `Mux.NotifyDNSReady`，且 `Mux.answer` 在唤醒后短暂收敛窗口内对暂时的 `NXDOMAIN`/`SERVFAIL` 自动重试，直到延迟完成 OSPF 同步的对端写入 DNS。
+- **VPN 授权。** 连接时，如果 Android 需要（第一次，或其他 VPN 接管之后），会请求 VPN 授权。被拒绝时应用会说明，什么也不运行。没有窗口时启动的 VPN（daemon 启动时、磁贴、始终开启）使用已给出的授权接管 VPN，否则报告需要打开应用。
+- **通知。** VPN 运行时，通知列出已连接与待机网络（或说明没有连接的网络）并提供“断开”。服务是 `systemExempted` 类型的前台服务。
+- **快捷设置磁贴。** 显示是否有网络在运行或待机及其名称；点按它会全部断开，或者恢复上次“断开”关闭的网络。在始终开启的 VPN 下，“断开”保留一个没有路由的接口，而不是停止 VPN（Android 会重新启动它）。
+- **始终开启的 VPN。** Android 可能在没有窗口的情况下启动应用（重启后，或用户打开始终开启的 VPN 时）；守护进程随后按 `HostAndroid` 并行启动用户保持连接的网络。这项设置在 Android 的 VPN 设置中更改，应用可以打开它。
 - **撤销。** 其他 VPN 接管或用户撤回授权时，所有网络都会关闭。
 - **手机自己的设置**，保存在 `<state>/phone.json`：
-  - **受信任的 Wi-Fi：** 在用户列出的 Wi-Fi 下（当前 Wi-Fi，或手动输入的名称），网络自动关闭；离开后，
-    手机自动关闭的网络会重新打开，除非关闭了“离开后重新连接”（`trusted_stay_off`）。用户手动打开或关闭的
-    网络不会被恢复。读取 Wi-Fi 名称需要位置权限，只在添加当前 Wi-Fi 时请求。在始终开启的 VPN 下，网络
-    会关闭，但 VPN 保留一个没有路由的接口（否则 Android 会重新启动它），所以钥匙图标和通知仍在；设置中
-    会说明这一点。始终开启的 VPN 的锁定模式会在 VPN 不传输流量时屏蔽所有流量，所以设置中会说明两者不能
-    同时使用。
+  - **受信任的 Wi-Fi：** 在用户列出的 Wi-Fi 下（当前 Wi-Fi，或手动输入的名称），网络自动关闭；离开后，手机自动关闭的网络会重新打开，除非关闭了“离开后重新连接”（`trusted_stay_off`）。用户手动打开或关闭的网络不会被恢复。读取 Wi-Fi 名称需要位置权限（Android 10+ 在后台或始终开启的 VPN 下还需要 `ACCESS_BACKGROUND_LOCATION` 后台定位权限）。在始终开启的 VPN 下，网络会关闭，但 VPN 保留一个没有路由的接口（否则 Android 会重新启动它），所以钥匙图标和通知仍在；设置中会说明这一点。始终开启的 VPN 的锁定模式会在 VPN 不传输流量时屏蔽所有流量，所以设置中会说明两者不能同时使用。
   - 每个网络的**仅限 Wi-Fi**：使用移动数据时关闭，回到 Wi-Fi 时打开。
   - **不经过 VPN 的应用**；或者手动写入文件（`inside`）的、唯一使用 VPN 的应用。
+  - **省电策略：** `keep_awake` 与 `idle_minutes` 控制按需待机超时。
 
-  手机网络连接的每次变化都会按这些设置检查（`phonehost.Policy.Decide`）。
+  手机网络连接的每次变化都会按这些设置检查（`phonehost.Policy.Decide`），同时调用 `tsengine.Host.NetworkChanged` 让 Tailscale 立即感知切换，而无需等待其 10 分钟的 Android 轮询兜底。
 
 ## Android 上没有的功能
 

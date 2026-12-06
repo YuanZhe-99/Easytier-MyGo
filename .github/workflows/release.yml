@@ -123,12 +123,144 @@ jobs:
           name: ${{ matrix.name }}
           path: dist/*
 
+  android:
+    name: Android (Beta)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Read EasyTier pin
+        id: et
+        run: |
+          tag=$(jq -r .bundled third_party/easytier.json)
+          test -n "$tag" && [ "$tag" != "null" ]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Android SDK and NDK
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdkmanager=$(find "$sdk/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | head -1)
+          test -n "$sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          ndk="${ANDROID_NDK_LATEST_HOME:-}"
+          if [ -z "$ndk" ] || [ ! -d "$ndk" ]; then
+            ndk=$(ls -d "$sdk"/ndk/* 2>/dev/null | sort -V | tail -1 || true)
+          fi
+          if [ -z "$ndk" ] || [ ! -d "$ndk" ]; then
+            "$sdkmanager" "ndk;28.0.13004108"
+            ndk="$sdk/ndk/28.0.13004108"
+          fi
+          test -d "$ndk"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+
+      - name: Cache EasyTier Android library
+        id: ffi-cache
+        uses: actions/cache@v4
+        with:
+          path: internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/libeasytier_ffi.so
+          key: easytier-ffi-${{ steps.et.outputs.tag }}-android-arm64-v1
+
+      - name: Build libeasytier_ffi.so
+        if: steps.ffi-cache.outputs.cache-hit != 'true'
+        env:
+          ET_TAG: ${{ steps.et.outputs.tag }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y protobuf-compiler libprotobuf-dev libclang-dev clang
+          # Bypass EasyTier's rust-toolchain.toml (1.95 without android target).
+          export RUSTUP_TOOLCHAIN=stable
+          rustup update stable --no-self-update
+          rustup target add --toolchain stable aarch64-linux-android
+          git clone --depth 1 --branch "$ET_TAG" https://github.com/EasyTier/EasyTier.git "$RUNNER_TEMP/easytier"
+          ndk="$ANDROID_NDK_HOME"
+          host=$(ls "$ndk/toolchains/llvm/prebuilt" | head -1)
+          bin="$ndk/toolchains/llvm/prebuilt/$host/bin"
+          target=aarch64-linux-android
+          api=29
+          env_name=aarch64_linux_android
+          upper=AARCH64_LINUX_ANDROID
+          export PROTOC=$(command -v protoc)
+          export PROTOC_INCLUDE=/usr/include
+          export "CC_${env_name}=$bin/${target}${api}-clang"
+          export "CXX_${env_name}=$bin/${target}${api}-clang++"
+          export "AR_${env_name}=$bin/llvm-ar"
+          export "CARGO_TARGET_${upper}_LINKER=$bin/${target}${api}-clang"
+          export "CARGO_TARGET_${upper}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
+          resource=$("$bin/clang" -print-resource-dir)
+          export "BINDGEN_EXTRA_CLANG_ARGS_${env_name}=--target=${target}${api} --sysroot=$ndk/toolchains/llvm/prebuilt/$host/sysroot -resource-dir=$resource"
+          libclang=$(dirname "$(find /usr/lib -name 'libclang.so*' 2>/dev/null | head -1)" || true)
+          if [ -n "$libclang" ] && [ "$libclang" != "." ]; then
+            export LIBCLANG_PATH="$libclang"
+          fi
+          (cd "$RUNNER_TEMP/easytier" && cargo build -p easytier-ffi --release --target "$target")
+          mkdir -p internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a
+          cp "$RUNNER_TEMP/easytier/target/$target/release/libeasytier_ffi.so" \
+            internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/libeasytier_ffi.so
+          "$bin/llvm-strip" internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/libeasytier_ffi.so
+          ls -lh internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/libeasytier_ffi.so
+          readelf -l internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/libeasytier_ffi.so | grep LOAD
+
+      - name: Build Android APK
+        env:
+          KEYSTORE_B64: ${{ secrets.EASYTIER_MYGO_ANDROID_KEYSTORE }}
+          MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.EASYTIER_MYGO_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EASYTIER_MYGO_ANDROID_KEY_ALIAS }}
+          MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.EASYTIER_MYGO_ANDROID_KEY_PASSWORD }}
+        run: |
+          cp mygo.json "$RUNNER_TEMP/mygo.json.orig"
+          trap 'mv "$RUNNER_TEMP/mygo.json.orig" mygo.json; rm -f "$RUNNER_TEMP/release.jks"' EXIT
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/release.jks"
+            python3 - "$RUNNER_TEMP/release.jks" "$KEY_ALIAS" <<'PY'
+          import json, sys
+          ks, alias = sys.argv[1], sys.argv[2]
+          with open("mygo.json", "r", encoding="utf-8") as f:
+              cfg = json.load(f)
+          cfg["android"]["keystore"] = ks
+          if alias:
+              cfg["android"]["keyAlias"] = alias
+          with open("mygo.json", "w", encoding="utf-8") as f:
+              json.dump(cfg, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          PY
+          fi
+          go tool mygo build -platform android/arm64 .
+          version=$(sed -n 's/^const Version = "\(.*\)"/\1/p' internal/version/version.go)
+          apk="build/android/easytier-mygo-$version.apk"
+          test -f "$apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -1)
+          test -n "$apksigner"
+          certs=$("$apksigner" verify --print-certs "$apk")
+          echo "$certs"
+          if [ -n "$KEYSTORE_B64" ] && echo "$certs" | grep -q "CN=Android Debug"; then
+            echo "APK is unexpectedly signed with debug certificate"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$apk" "dist/easytier-mygo-$version-android-arm64.apk"
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Android
+          path: dist/*
+
   # Only a tag publishes. Started by hand, the workflow builds every package
   # and stops, leaving them as run artifacts.
   release:
     name: Publish
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    needs: [build, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

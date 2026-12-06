@@ -153,7 +153,7 @@ hour waits for the next day.
   sources `mygo-build`, `built-here` and `homebrew`, then `Settings.KeepTailscaleBuild`,
   `CoreUpdatePolicy.Build` and `Response.BuildTools`, and in 0.4.2 the `computers` request
 (`Response.Computers`), `PeerInfo.Computer`, `Settings.NoBalance` and `NoBalanceComputers`
-([same-computer.md](same-computer.md));
+([same-computer.md](same-computer.md)); then `network.sleep`, `network.wake`, `StateStandby` (`standby`), and `Request.Hidden` for Android on-demand standby and background push suppression;
   an older daemon answers
   a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.

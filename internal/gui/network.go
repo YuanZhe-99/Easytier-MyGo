@@ -154,16 +154,16 @@ func (a *App) networkNotes(c *ui.Context, n localapi.NetworkStatus) {
 		a.tsNotes(c, n)
 	}
 	a.exitNotes(c, n)
-	routeNotes(c, n)
+	a.routeNotes(c, n)
 }
 
 // maxOverlapLines is how many overlaps the network page lists before
 // "and N more".
 const maxOverlapLines = 4
 
-// routeNotes warns about ranges this network routes into the computer that
+// routeNotes warns about ranges this network routes into the device that
 // a local network or another running network also covers (PLAN.md M3.3).
-func routeNotes(c *ui.Context, n localapi.NetworkStatus) {
+func (a *App) routeNotes(c *ui.Context, n localapi.NetworkStatus) {
 	if len(n.Overlaps) == 0 {
 		return
 	}
@@ -185,7 +185,7 @@ func routeNotes(c *ui.Context, n localapi.NetworkStatus) {
 			lines = append(lines, L.RouteOverlapNetNode(node, o.Range, o.With, o.Other))
 		}
 	}
-	lines = append(lines, L.RouteOverlapAbout())
+	lines = append(lines, a.str(L.RouteOverlapAbout, L.PhoneRouteOverlapAbout))
 	callout(c, "route-overlap-"+n.ID, tok(c).warn, iconAlert, strings.Join(lines, "\n"), nil)
 }
 
@@ -595,7 +595,7 @@ func (a *App) stoppedView(c *ui.Context, n localapi.NetworkStatus) {
 			}
 		}, func(r *rows) {
 			if have && s.ts != nil {
-				tsSummary(c, r, *s.ts)
+				a.tsSummary(c, r, *s.ts)
 				return
 			}
 			r.row(c, "sum-name", iconTag, L.FieldNetworkName(), L.FieldSecretHint(), func() {
@@ -640,7 +640,7 @@ func (a *App) stoppedView(c *ui.Context, n localapi.NetworkStatus) {
 
 // tsSummary is a disconnected Tailscale network's configuration: how it
 // connects, its device name, its proxies and what it shares.
-func tsSummary(c *ui.Context, r *rows, s tsdoc.Settings) {
+func (a *App) tsSummary(c *ui.Context, r *rows, s tsdoc.Settings) {
 	mode, about := L.TSProxyOnly(), L.TSProxyOnlyAbout()
 	if s.Mode == tsdoc.ModeTUN {
 		mode, about = L.TSWholeComputer(), L.CreateTSWholeAbout()
@@ -674,7 +674,7 @@ func tsSummary(c *ui.Context, r *rows, s tsdoc.Settings) {
 		})
 	}
 	if s.ControlURL != "" {
-		r.rowIn(c, "sum-ts-control", iconServer, L.FieldControlURL(), L.TSControlNote(tsdoc.ControlHost(s.ControlURL)), tok(c).warn, nil)
+		r.rowIn(c, "sum-ts-control", iconServer, L.FieldControlURL(), a.str1(L.TSControlNote, L.PhoneTSControlNote, tsdoc.ControlHost(s.ControlURL)), tok(c).warn, nil)
 	}
 }
 

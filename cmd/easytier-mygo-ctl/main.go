@@ -46,7 +46,7 @@ import (
 func main() {
 	socket := flag.String("socket", "", "daemon socket")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|apply|retry|delete|detail|config|save|watch|background|cert|dns|tailscale|exit|computers ...")
+		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|sleep|wake|apply|retry|delete|detail|config|save|watch|background|cert|dns|tailscale|exit|computers ...")
 	}
 	flag.Parse()
 	args := flag.Args()
@@ -109,10 +109,17 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 			return err
 		}
 		printNetworks(r.Networks)
-	case "connect", "disconnect", "apply", "retry", "delete":
+	case "connect", "disconnect", "sleep", "wake", "apply", "retry", "delete":
 		need(args, 2)
-		types := map[string]localapi.RequestType{"connect": localapi.RequestConnect, "disconnect": localapi.RequestDisconnect,
-			"apply": localapi.RequestApply, "retry": localapi.RequestRetry, "delete": localapi.RequestNetworkDelete}
+		types := map[string]localapi.RequestType{
+			"connect":    localapi.RequestConnect,
+			"disconnect": localapi.RequestDisconnect,
+			"sleep":      localapi.RequestSleep,
+			"wake":       localapi.RequestWake,
+			"apply":      localapi.RequestApply,
+			"retry":      localapi.RequestRetry,
+			"delete":     localapi.RequestNetworkDelete,
+		}
 		r, err := do(localapi.Request{Type: types[args[0]], Network: args[1]})
 		if err != nil {
 			return err

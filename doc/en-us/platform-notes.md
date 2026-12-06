@@ -4,7 +4,7 @@
 |---|---|
 | Linux (systemd) | Primary platform. New daemon, run modes and helper implemented and verified (below); the GUI's shell is rebuilt in 0.2.0 (verified in the view tests and screenshots, not yet on a real desktop). |
 | macOS | Implemented; CI smoke tests (user daemon and helper, `no_tun`) pass on GitHub runners; the user daemon, the GUI's daemon child and the LaunchDaemon helper (installed with `sudo`, `no_tun` and TUN) are verified on a real machine (below); not verified on a real machine: administrator prompt through `osascript`, signed self-update. |
-| Android (arm64) | Built ([android.md](android.md)); run on the emulator: both engines under one VPN, MyGo DNS, Always-on after a reboot and an update, the tile (below). Not yet on a real phone. |
+| Android (arm64, Beta) | Built ([android.md](android.md)); run on the emulator (both engines concurrently under one VPN, MyGo DNS, Always-on after a reboot and update, tile, on-demand standby) and verified on the maintainer's physical phone (cold-start rendering, dual-engine connectivity, standby battery life). |
 | Windows (x64, ARM64) | Implemented; CI smoke tests (user daemon and helper, `no_tun`) pass on GitHub runners; the user daemon and the service helper (installed through UAC, SID authorization over AF_UNIX, `no_tun`) are verified on a real ARM64 machine (below); not verified on a real machine: the GUI, TUN (WinTun), job object for cores, signed self-update. |
 
 ## Linux
@@ -161,9 +161,31 @@ through its switch, Quick Settings and Android's settings:
   without netlink, and a failed start no longer closes the node's packet socket twice (the second
   close hit whichever file had that number by then; the likely cause of the close). Verified with
   the engine's tests on the emulator, netlink denied by a seccomp filter; not yet on the phone.
-- **Not run yet:** revoke by another VPN; trusted Wi-Fi and Wi-Fi only (the emulator reports no
-  Wi-Fi name and has no mobile data; the rules are unit-tested); Doze and battery over 24 h;
-  finishing a browser sign-in (the login page opened; signing in needs the maintainer's account).
+- **Power saving and on-demand standby** (debug APK on emulator, 2026-12-05):
+  - **Zero-idle background:** With no networks active in the background, per-thread CPU dropped
+    from 45 ticks to 0 ticks over 10 s (background frame updates, daemon session pushes, and
+    stopped/standby worker timers are paused).
+  - **On-demand standby:** Screen off automatically transitioned idle `m52ts` into `standby` after
+    30 s (`phone: putting idle network ... into standby`). With both `m52` and `m52ts` in `standby`
+    (`tun0` active with routes and DNS suffixes kept), background CPU measured 0 ticks over 10 s
+    and sleeping triggered 0 VPN interface rebuilds.
+  - **Fallback DNS and targeted wake:** With both networks in `standby`, `example.com` resolved
+    via the underlying DNS forwarder in 43 ms while leaving both `standby`;
+    `scratch-host.m52.mygo.internal` woke only `m52` and returned `10.144.9.10` in 225 ms;
+    `ping -I tun0 10.144.9.10` woke only `m52` with 0 % packet loss (first queued ICMP answered in
+    211 ms, follow-up pings 1.26–1.57 ms); `ping -I tun0 100.64.0.1` woke only `m52ts` (10 peers)
+    while `m52` stayed `standby` — all with 0 `tun0` rebuilds.
+  - **Phone UI screens:** Standby cards, Settings › Power saving, Trusted Wi-Fi (Always-on notice
+    and background location warning card), DNS, and Exit node (`this phone` copy) captured and
+    inspected.
+- **Dual-engine connectivity, EasyTier no-relay toggle & physical phone** (emulator debug APK + host `easytier-core` `100.126.9.20/24` & physical-phone release APK `0.4.2`, 2026-12-05 / 2026-12-06):
+  - **Both engines concurrent in one VPN:** Host prefixes (`/32` IPv4, `/128` IPv6) on `tun0` eliminated `table main` `/10` pollution; per-network source NAT (`100.70.119.75 -> 100.126.9.20`) fixed default-source packets from Android so both default and source-pinned pings to EasyTier `100.126.9.10` passed with 0 % loss while Tailscale `m52ts` remained online; concurrent MyGo DNS queries on `100.100.100.53` resolved EasyTier (`etpeer126.et.net.`, `etpeer126.scratchdual.mygo.internal.`) and Tailscale names together.
+  - **Default no-relay & flow-aware standby:** Host `easytier-cli route` confirmed `avoid_relay_data = true` by default on Android, flipping via the prominent network-screen relay switch (`Save`/`Apply` via `libeasytier_ffi` `parse_config`, no `exec: no command` error); filtering unsolicited inbound probes and control packets allowed `m52ts` and `scratchdual` to enter standby in ~38 s after screen-off and wake cleanly on ping (5/5 replies, 0 % loss).
+  - **Maintainer's physical phone (Beta):** Release-signed APK (`0.4.2`) verified cold-start rendering, dual-engine connectivity, and standby battery consumption acceptable for v0.5.0 Beta release.
+- **Not run yet:** revoke by another VPN; trusted Wi-Fi and Wi-Fi only on a real AP (even with
+  `ACCESS_BACKGROUND_LOCATION` granted, the emulator's synthetic Wi-Fi reports no `WifiInfo` SSID
+  and has no mobile data; policy and `TrustedStayOff` rules are unit-tested); finishing a browser
+  sign-in (the login page opened; signing in needs the maintainer's account).
 
 Feasibility was checked before the app, with a debug test APK (both engines in a Go library,
 the VPN service in Java, built without Gradle):

@@ -44,7 +44,7 @@ daemon 在每次启动后、每分钟一次、以及后端被外部停止时，�
 
 保存只写入文档。应用是单独的显式操作：用已保存 revision 的冻结副本重启该网络的内核。如果新 revision 在宽限期内失败，daemon 会回到上一个已应用的 revision 并说明原因。
 
-**启动时的投影。** MyGo DNS 接管 EasyTier 的 MagicDNS 期间（[dns.md](dns.md)），revision 中设置了 `[flags] accept_dns = true` 的内核会用一份副本启动，副本中只有该值改为 `false`（`<state>/run/<id>/core.toml`，0600，由 `configdoc.SetBool` 改写，其余文本保持原样）。出口节点也以同样方式投影（见下文“出口节点”）。revision、文档以及编辑器显示的内容都不变。
+**启动时的投影。** MyGo DNS 接管 EasyTier 的 MagicDNS 期间（[dns.md](dns.md)），revision 中设置了 `[flags] accept_dns = true` 的内核会用一份副本启动，副本中只有该值改为 `false`（`<state>/run/<id>/core.toml`，0600，由 `configdoc.SetBool` 改写，其余文本保持原样）。出口节点也以同样方式投影（见下文“出口节点”）；新建的 EasyTier 模板默认设置 `[flags] disable_relay_data = true`（Android 在未显式设为 `false` 时也会随 `relay_network_whitelist = ""` 一同投影写入）。revision、文档以及编辑器显示的内容都不变。
 
 ## 出口节点
 

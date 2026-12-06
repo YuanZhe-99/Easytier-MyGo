@@ -11,8 +11,19 @@ import "strings"
 // Session is the VPN's name in Android's settings.
 const Session = "EasyTier MyGo"
 
-// statusText is the notification's text: the connected networks' names.
-func statusText(names []string) string { return strings.Join(names, " · ") }
+// statusText is the notification's text: active and standby networks.
+func statusText(active, standby []string) string {
+	switch {
+	case len(active) > 0 && len(standby) > 0:
+		return strings.Join(active, " · ") + " · " + strings.Join(standby, " · ") + " (standby)"
+	case len(active) > 0:
+		return strings.Join(active, " · ")
+	case len(standby) > 0:
+		return strings.Join(standby, " · ") + " (standby)"
+	default:
+		return ""
+	}
+}
 
 // App is an app the VPN can leave out.
 type App struct {

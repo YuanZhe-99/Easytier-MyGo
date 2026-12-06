@@ -130,6 +130,8 @@ type App struct {
 	cancel     context.CancelFunc
 	sessCancel context.CancelFunc
 	wake       chan struct{}
+	detailWake chan struct{}
+	lastWatch  []string
 }
 
 // page is the pane's content.
@@ -148,7 +150,7 @@ func New() *App {
 	a := &App{
 		prefs: loadPrefs(), traffic: map[string][]localapi.TrafficPoint{}, details: map[string]*localapi.NetworkDetail{},
 		summaries: map[string]netSummary{},
-		busy:      map[string]bool{}, expanded: map[string]bool{}, exitTests: map[string]*localapi.ExitTestResult{}, chartSel: -1, window5m: 1, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1),
+		busy:      map[string]bool{}, expanded: map[string]bool{}, exitTests: map[string]*localapi.ExitTestResult{}, chartSel: -1, window5m: 1, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), detailWake: make(chan struct{}, 1),
 		visible: true,
 	}
 	if a.prefs.Mode == ModeUnset {
@@ -181,20 +183,34 @@ func (a *App) Stop() {
 }
 
 // update runs fn under the lock, redraws the window and refreshes the
-// tray on the main thread.
+// tray on the main thread when visible.
 func (a *App) update(fn func()) {
 	a.mu.Lock()
 	fn()
-	w, tr := a.window, a.tray
+	w, tr, vis := a.window, a.tray, a.visible
 	notes := a.pendingNotes
 	a.pendingNotes = nil
 	a.mu.Unlock()
 	for _, n := range notes {
 		n()
 	}
-	if w != nil {
+	if w != nil && vis {
 		w.Update(func() { tr.Refresh() })
 	}
+}
+
+func (a *App) str(desktop, phone func() string) string {
+	if a.phoneLayout() {
+		return phone()
+	}
+	return desktop()
+}
+
+func (a *App) str1(desktop, phone func(string) string, v string) string {
+	if a.phoneLayout() {
+		return phone(v)
+	}
+	return desktop(v)
 }
 
 // wakeConnect nudges connectLoop out of its wait without dropping an active
@@ -325,11 +341,18 @@ func (a *App) runSession(socket string) error {
 	if socket == localapi.SystemSocketPath && info.Info.Version != version.Version {
 		go a.updateHelper(c)
 	}
+	a.mu.Lock()
+	vis := a.visible
+	a.mu.Unlock()
 	go a.detailLoop(ctx, c)
 	a.maybeCheckCores(c)
-	err = c.Attach(ctx, a.watchList(), func(p *localapi.Push) error {
+	err = c.AttachWith(ctx, a.watchList(), !vis, func(p *localapi.Push) error {
 		a.update(func() { a.applyPush(p) })
-		if p.Session != "" {
+		watch := a.watchList()
+		a.mu.Lock()
+		changed := !slices.Equal(a.lastWatch, watch)
+		a.mu.Unlock()
+		if p.Session != "" || changed {
 			a.syncWatch()
 		}
 		return nil
@@ -386,9 +409,11 @@ func (a *App) applyPush(p *localapi.Push) {
 	}
 }
 
-// detailLoop refreshes the peers of the selected network while visible.
+// detailLoop refreshes the peers of the selected network while visible, and
+// stops its ticker while hidden or unselected so no background polls fire.
 func (a *App) detailLoop(ctx context.Context, c *localapi.Client) {
-	t := time.NewTicker(2 * time.Second)
+	t := time.NewTimer(time.Hour)
+	t.Stop()
 	defer t.Stop()
 	for {
 		a.mu.Lock()
@@ -398,45 +423,85 @@ func (a *App) detailLoop(ctx context.Context, c *localapi.Client) {
 			if r, err := c.Do(ctx, localapi.Request{Type: localapi.RequestDetail, Network: id}); err == nil {
 				a.update(func() { a.details[id] = r.Detail })
 			}
+			t.Reset(2 * time.Second)
+		} else if !t.Stop() {
+			select {
+			case <-t.C:
+			default:
+			}
 		}
 		select {
 		case <-ctx.Done():
 			return
+		case <-a.detailWake:
 		case <-t.C:
 		}
 	}
 }
 
 // watchList is what the window displays now (the fast check cadence).
+// On phones when visible, every active running network is watched so both
+// EasyTier and Tailscale refresh promptly while displayed together.
 func (a *App) watchList() []string {
+	phone := a.phoneLayout()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.visible || a.selected == "" {
+	if !a.visible {
+		return nil
+	}
+	if phone {
+		var out []string
+		for _, n := range a.networks {
+			if n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby {
+				out = append(out, n.ID)
+			}
+		}
+		if a.selected != "" && !slices.Contains(out, a.selected) {
+			out = append(out, a.selected)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if a.selected == "" {
 		return nil
 	}
 	return []string{a.selected}
 }
 
-// syncWatch tells the daemon what is on screen.
+// syncWatch tells the daemon what is on screen and whether the GUI is hidden.
 func (a *App) syncWatch() {
+	watch := a.watchList()
 	a.mu.Lock()
-	sock, sess := a.socket, a.session
+	sock, sess, visible := a.socket, a.session, a.visible
+	a.lastWatch = slices.Clone(watch)
 	a.mu.Unlock()
 	if sock == "" || sess == "" {
 		return
 	}
-	watch := a.watchList()
 	go func() {
-		_, _ = localapi.NewClient(sock).Do(a.ctx, localapi.Request{Type: localapi.RequestSessionWatch, Session: sess, Watch: watch})
+		_, _ = localapi.NewClient(sock).Do(a.ctx, localapi.Request{Type: localapi.RequestSessionWatch, Session: sess, Watch: watch, Hidden: !visible})
 	}()
 }
 
-// SetVisible records whether the window is on screen.
+// SetVisible records whether the window is on screen and updates daemon push
+// and detail-polling cadences immediately.
 func (a *App) SetVisible(v bool) {
 	a.mu.Lock()
+	changed := a.visible != v
 	a.visible = v
+	w, tr := a.window, a.tray
 	a.mu.Unlock()
+	if !changed {
+		return
+	}
 	a.syncWatch()
+	select {
+	case a.detailWake <- struct{}{}:
+	default:
+	}
+	if v && w != nil {
+		w.Update(func() { tr.Refresh() })
+	}
 }
 
 // client returns a client of the connected daemon, or nil.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -70,14 +71,14 @@ type phoneState struct {
 // the frame would be a new sheet every frame, never up and animating
 // forever. Only the UI thread reads and writes them.
 type phoneSheets struct {
-	chooser, nav, rail, theme, lang, wifi, apps bool
+	chooser, nav, rail, theme, lang, wifi, apps, power bool
 	// wifiName is the trusted Wi-Fi sheet's typed name.
 	wifiName string
 }
 
 // anyOpen reports whether a sheet is open.
 func (s phoneSheets) anyOpen() bool {
-	return s.chooser || s.nav || s.rail || s.theme || s.lang || s.wifi || s.apps
+	return s.chooser || s.nav || s.rail || s.theme || s.lang || s.wifi || s.apps || s.power
 }
 
 // phoneImportDocHeight is the height of Import a configuration's text.
@@ -410,8 +411,16 @@ func (a *App) vpnState() (running int, worst localapi.State) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	worst = localapi.StateStopped
-	rank := map[localapi.State]int{localapi.StateStopped: 0, localapi.StateConnected: 1, localapi.StateDegraded: 2,
-		localapi.StateConnecting: 3, localapi.StateUnknown: 3, localapi.StateFailed: 4}
+	rank := map[localapi.State]int{
+		localapi.StateStopped:    0,
+		localapi.StateStandby:    1,
+		localapi.StateConnected:  2,
+		localapi.StateDegraded:   3,
+		localapi.StateConnecting: 4,
+		localapi.StateStarting:   4,
+		localapi.StateUnknown:    4,
+		localapi.StateFailed:     5,
+	}
 	for _, n := range a.networks {
 		if !n.Run {
 			continue
@@ -453,6 +462,10 @@ func (a *App) vpnCard(c *ui.Context, mc m3Colors) {
 	badgeBg, badgeFg := mc.SurfaceHighest, mc.OnSurfaceVariant
 	switch {
 	case running == 0:
+	case worst == localapi.StateStandby:
+		title, about, ic = L.PhoneVPNStandby(), L.PhoneVPNStandbyAbout(running), iconShield
+		bg, fg, sub = mc.SurfaceHigh, mc.OnSurface, mc.OnSurfaceVariant
+		badgeBg, badgeFg = mc.SecondaryContainer, mc.OnSecondaryContainer
 	case worst == localapi.StateConnected:
 		title, about, ic = L.PhoneVPNOn(), L.PhoneVPNOnAbout(running), iconShieldCheck
 		bg, fg, sub = mc.PrimaryContainer, mc.OnPrimaryContainer, mc.OnPrimaryContainer.Alpha(0.8)
@@ -490,23 +503,82 @@ func (a *App) hasSlotNetwork() bool {
 	return false
 }
 
-// phoneConnectAll turns every slot's network on, or every running
-// network off (the home card's switch).
-// Side effects: phoneConnect for each.
+// phoneConnectAll turns every slot's network on concurrently, or every
+// running network off (the home card's switch).
 func (a *App) phoneConnectAll(on bool) {
+	var targets []localapi.NetworkStatus
 	for _, e := range []string{engineEasyTier, engineTailscale} {
 		if on {
 			if n, _, ok := a.slotNetwork(e); ok && !n.Run {
-				a.phoneConnect(n, true)
+				targets = append(targets, n)
 			}
 			continue
 		}
 		for _, n := range a.slotNetworks(e) {
 			if n.Run {
-				a.phoneConnect(n, false)
+				targets = append(targets, n)
 			}
 		}
 	}
+	if len(targets) == 0 {
+		return
+	}
+	if !on {
+		for _, n := range targets {
+			phonehost.Unpause(n.ID)
+			a.do("connect-"+n.ID, localapi.Request{Type: localapi.RequestDisconnect, Network: n.ID}, "", nil)
+		}
+		return
+	}
+	c := a.client()
+	if c == nil {
+		a.showToast(msgNotConnected(), true)
+		return
+	}
+	a.mu.Lock()
+	if a.prefs.PhoneSlots == nil {
+		a.prefs.PhoneSlots = map[string]string{}
+	}
+	for _, n := range targets {
+		phonehost.Unpause(n.ID)
+		a.prefs.PhoneSlots[engineOf(n)] = n.ID
+		a.busy["connect-"+n.ID] = true
+	}
+	_ = savePrefs(a.prefs)
+	a.mu.Unlock()
+	a.update(func() {})
+	go func() {
+		if !phonehost.Consent(a.ctx) {
+			a.update(func() {
+				for _, n := range targets {
+					delete(a.busy, "connect-"+n.ID)
+				}
+				a.setToast(L.ToastVpnDenied(), true)
+			})
+			return
+		}
+		var wg sync.WaitGroup
+		var errs []string
+		var emu sync.Mutex
+		for _, n := range targets {
+			wg.Add(1)
+			go func(id string) {
+				defer wg.Done()
+				_, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConnect, Network: id})
+				a.update(func() { delete(a.busy, "connect-"+id) })
+				if err != nil {
+					emu.Lock()
+					errs = append(errs, describeError(err))
+					emu.Unlock()
+				}
+			}(n.ID)
+		}
+		wg.Wait()
+		phonehost.Retry()
+		if len(errs) > 0 {
+			a.showToast(errs[0], true)
+		}
+	}()
 }
 
 // engineOf is a network's slot.
@@ -579,7 +651,7 @@ func (a *App) phoneSlot(c *ui.Context, mc m3Colors, engine string, wide bool) {
 	a.mu.Unlock()
 	k := tok(c)
 	col := phoneStateColor(mc, n.State)
-	running := n.Run && n.State != localapi.StateStopped
+	running := n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby
 	box := m3Card(c, mc, "slot-"+engine).Label(n.Name)
 	if selected {
 		box.Background(mc.SecondaryContainer.Alpha(0.6)).Border(1.5, mc.Primary)
@@ -596,11 +668,20 @@ func (a *App) phoneSlot(c *ui.Context, mc m3Colors, engine string, wide bool) {
 				ui.Text(c, n.Name).FontSize(16).FontWeight(500).TextColor(mc.OnSurface).SingleLine().Ellipsis("…")
 				m3Chip(c, mc, stateLabel(n), col)
 			})
+			if n.State == localapi.StateStandby {
+				if m3Button(c, mc, "slot-wake-"+engine, L.PhoneActionWake(), m3Tonal, busy || stale) {
+					a.do("connect-"+n.ID, localapi.Request{Type: localapi.RequestWake, Network: n.ID}, "", func(*localapi.Response) { phonehost.Retry() })
+				}
+			}
 			on := n.Run
 			if mobile.Switch(c.Key("slot-sw-"+engine), &on).Label(L.ActionConnect()).Disabled(busy || stale).Changed() {
 				a.phoneConnect(n, on)
 			}
 		})
+		if n.State == localapi.StateStandby {
+			ui.Text(c, L.PhoneStandbySub()).FontSize(13).TextColor(mc.OnSurfaceVariant)
+			return
+		}
 		if !running {
 			if sub := networkSub(n); sub != "" {
 				ui.Text(c, sub).FontSize(14).TextColor(mc.OnSurfaceVariant).SingleLine().Ellipsis("…")
@@ -753,7 +834,7 @@ func (a *App) phoneNetwork(c *ui.Context, mc m3Colors, n localapi.NetworkStatus)
 	pts := slices.Clone(a.traffic[n.ID])
 	a.mu.Unlock()
 	engine := engineOf(n)
-	running := n.Run && n.State != localapi.StateStopped
+	running := n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby
 	a.phoneScroll(c, "phone-net", func() {
 		m3Card(c, mc, "net-head").Children(func() {
 			ui.Row(c).FillWidth().Gap(m3Pad).AlignItems(ui.Center).Children(func() {
@@ -764,8 +845,11 @@ func (a *App) phoneNetwork(c *ui.Context, mc m3Colors, n localapi.NetworkStatus)
 				}
 				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 					m3Chip(c, mc, stateLabel(n), phoneStateColor(mc, n.State))
-					if sub := networkSub(n); sub != "" {
-						ui.Text(c, sub).FontSize(14).TextColor(mc.OnSurfaceVariant).SingleLine().Ellipsis("…")
+					switch {
+					case n.State == localapi.StateStandby:
+						ui.Text(c, L.PhoneStandbySub()).FontSize(13).TextColor(mc.OnSurfaceVariant)
+					case networkSub(n) != "":
+						ui.Text(c, networkSub(n)).FontSize(14).TextColor(mc.OnSurfaceVariant).SingleLine().Ellipsis("…")
 					}
 				})
 				on := n.Run
@@ -811,6 +895,19 @@ func (a *App) phoneNetwork(c *ui.Context, mc m3Colors, n localapi.NetworkStatus)
 				a.openEditor(n.ID)
 			}
 		}}
+		if n.State == localapi.StateStandby {
+			rows = append(rows, func() {
+				if m3ListRow(c, mc, "net-wake", iconPower, L.PhoneActionWake(), L.PhoneStandbySub(), true) && !busy {
+					a.do("connect-"+n.ID, localapi.Request{Type: localapi.RequestWake, Network: n.ID}, "", func(*localapi.Response) { phonehost.Retry() })
+				}
+			})
+		} else if running && runtime.GOOS == "android" {
+			rows = append(rows, func() {
+				if m3ListRow(c, mc, "net-sleep", iconClock, L.PhoneActionSleep(), L.PhoneStandbySub(), true) && !busy {
+					a.do("connect-"+n.ID, localapi.Request{Type: localapi.RequestSleep, Network: n.ID}, "", func(*localapi.Response) { phonehost.Retry() })
+				}
+			})
+		}
 		if n.Run {
 			rows = append(rows, func() {
 				if m3ListRow(c, mc, "net-exit", iconExit, L.SettingsExit(), L.PhoneExitAbout(), true) {
@@ -819,6 +916,9 @@ func (a *App) phoneNetwork(c *ui.Context, mc m3Colors, n localapi.NetworkStatus)
 			})
 		}
 		m3ListCard(c, mc, "net-actions", rows...)
+		if !isTailscale(n) && !n.Mini {
+			a.phoneRelayRow(c, mc, n)
+		}
 		if runtime.GOOS == "android" {
 			a.phoneWiFiOnlyRow(c, mc, n)
 		}
@@ -846,7 +946,7 @@ func (a *App) phoneDevices(c *ui.Context, mc m3Colors) {
 	m3TopBar(c, mc, L.PhoneNavDevices(), nil, nil)
 	var nets []localapi.NetworkStatus
 	for _, e := range []string{engineEasyTier, engineTailscale} {
-		if n, _, ok := a.slotNetwork(e); ok && n.Run && n.State != localapi.StateStopped {
+		if n, _, ok := a.slotNetwork(e); ok && n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby {
 			nets = append(nets, n)
 		}
 	}

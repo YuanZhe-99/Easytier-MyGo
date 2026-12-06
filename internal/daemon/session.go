@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -13,8 +14,17 @@ import (
 // session is one attached GUI. While any session exists, networks the user
 // wants connected run; its watch list selects the fast check cadence.
 type session struct {
-	id    string
-	watch []string
+	id     string
+	watch  []string
+	hidden bool
+	wake   chan struct{}
+	mu     sync.Mutex
+}
+
+func (s *session) isHidden() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hidden
 }
 
 // pushInterval caps how often a session receives frames.
@@ -25,7 +35,7 @@ const pushInterval = 500 * time.Millisecond
 func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access localapi.Access, send func(localapi.Response) error) {
 	var raw [8]byte
 	_, _ = rand.Read(raw[:])
-	s := &session{id: hex.EncodeToString(raw[:]), watch: req.Watch}
+	s := &session{id: hex.EncodeToString(raw[:]), watch: req.Watch, hidden: req.Hidden, wake: make(chan struct{}, 1)}
 	d.mu.Lock()
 	d.sessions[s.id] = s
 	d.mu.Unlock()
@@ -46,34 +56,48 @@ func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access locala
 	ticker := time.NewTicker(pushInterval)
 	defer ticker.Stop()
 	for {
-		push := &localapi.Push{Networks: d.statuses(), Traffic: map[string][]localapi.TrafficPoint{}}
-		if first {
-			push.Session = s.id
-			push.Events = d.events.recent(50)
+		hidden := s.isHidden()
+		if hidden {
+			ticker.Stop()
 		} else {
-			push.Events, eventSeq = d.events.since(eventSeq)
+			ticker.Reset(pushInterval)
 		}
-		d.mu.Lock()
-		for id, e := range d.workers {
-			if pts := e.w.Traffic(seqs[id]); len(pts) > 0 {
-				push.Traffic[id] = pts
-				seqs[id] = pts[len(pts)-1].Seq
+		if first || !hidden {
+			push := &localapi.Push{Networks: d.statuses(), Traffic: map[string][]localapi.TrafficPoint{}}
+			if first {
+				push.Session = s.id
+				push.Events = d.events.recent(50)
+			} else {
+				push.Events, eventSeq = d.events.since(eventSeq)
 			}
+			d.mu.Lock()
+			for id, e := range d.workers {
+				if pts := e.w.Traffic(seqs[id]); len(pts) > 0 {
+					push.Traffic[id] = pts
+					seqs[id] = pts[len(pts)-1].Seq
+				}
+			}
+			d.mu.Unlock()
+			if err := send(localapi.Response{OK: true, Push: push}); err != nil {
+				return
+			}
+			first = false
 		}
-		d.mu.Unlock()
-		if err := send(localapi.Response{OK: true, Push: push}); err != nil {
-			return
-		}
-		first = false
 		select {
 		case <-ctx.Done():
 			return
 		case <-d.ctx.Done():
 			return
+		case <-s.wake:
+			// Visibility changed; send a fresh snapshot right away if visible.
 		case <-d.changed:
+			if s.isHidden() {
+				continue
+			}
 			// Coalesce bursts of changes into at most one frame per interval.
 			select {
 			case <-ticker.C:
+			case <-s.wake:
 			case <-ctx.Done():
 				return
 			}
@@ -82,24 +106,37 @@ func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access locala
 	}
 }
 
-// setWatch replaces a session's watch list.
-func (d *Daemon) setWatch(id string, watch []string) {
+// setWatch replaces a session's watch list and visibility hint.
+func (d *Daemon) setWatch(id string, watch []string, hidden bool) {
 	d.mu.Lock()
-	if s := d.sessions[id]; s != nil {
+	s := d.sessions[id]
+	var wake bool
+	if s != nil {
 		s.watch = slices.Clone(watch)
+		s.mu.Lock()
+		wasHidden := s.hidden
+		s.hidden = hidden
+		s.mu.Unlock()
+		wake = wasHidden != hidden
 	}
 	d.mu.Unlock()
 	d.applyWatch()
+	if wake && s != nil {
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
+	}
 }
 
-// applyWatch gives watched networks the fast cadence.
+// applyWatch gives watched networks the fast cadence when their session is visible.
 func (d *Daemon) applyWatch() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for id, e := range d.workers {
 		fast := false
 		for _, s := range d.sessions {
-			fast = fast || slices.Contains(s.watch, id)
+			fast = fast || (!s.isHidden() && slices.Contains(s.watch, id))
 		}
 		e.w.SetFast(fast)
 	}

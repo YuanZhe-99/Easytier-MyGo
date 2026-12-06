@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,24 +21,42 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsengine"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/vpnmux"
 )
 
+type wakeReq struct {
+	id     string
+	reason string
+	target string
+}
+
 // host ties the daemon to the VPN.
 type host struct {
-	vpn   androidvpn.VPN
-	mux   *vpnmux.Mux
-	sock  string
-	state string
-	logf  func(string, ...any)
-	kick  chan struct{}
-	watch io.Closer
+	vpn      androidvpn.VPN
+	mux      *vpnmux.Mux
+	ts       *tsengine.Host
+	sock     string
+	state    string
+	logf     func(string, ...any)
+	kick     chan struct{}
+	idleKick chan struct{}
+	wakeCh   chan wakeReq
+	watch    io.Closer
 	// pmu serializes the policy file; paused is whether the phone holds a
 	// network off by itself.
 	pmu    sync.Mutex
 	paused atomic.Bool
+
+	screenMu    sync.Mutex
+	screenOff   bool
+	screenOffAt time.Time
+	doze        bool
+
+	wakeMu sync.Mutex
+	waking map[string]bool
 }
 
 var (
@@ -68,19 +87,44 @@ func start(logf func(string, ...any)) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	h := &host{vpn: v, mux: vpnmux.New(logf), sock: filepath.Join(home, "ctl.sock"), state: filepath.Join(home, "state"), logf: logf, kick: make(chan struct{}, 1)}
-	h.mux.OnChange(func(vpnmux.Config) { h.poke() })
+	ts := tsengine.New(v.DeviceName, logf)
+	h := &host{
+		vpn:      v,
+		mux:      vpnmux.New(logf),
+		ts:       ts,
+		sock:     filepath.Join(home, "ctl.sock"),
+		state:    filepath.Join(home, "state"),
+		logf:     logf,
+		kick:     make(chan struct{}, 1),
+		idleKick: make(chan struct{}, 1),
+		wakeCh:   make(chan wakeReq, 8),
+		waking:   map[string]bool{},
+	}
+	h.mux.OnChange(func(vpnmux.Config) {
+		h.poke()
+		h.pokeIdle()
+	})
+	h.mux.OnWake(func(id, reason, target string) {
+		select {
+		case h.wakeCh <- wakeReq{id: id, reason: reason, target: target}:
+		default:
+		}
+	})
 	opts := daemon.Options{
-		Host:          localapi.HostAndroid,
-		Version:       version.Version,
-		StateDir:      h.state,
-		SocketPath:    h.sock,
-		Authorizer:    localapi.Authorizer{OwnerUID: uint32(os.Getuid()), Private: true},
-		Policy:        health.DefaultPolicy(),
+		Host:       localapi.HostAndroid,
+		Version:    version.Version,
+		StateDir:   h.state,
+		SocketPath: h.sock,
+		Authorizer: localapi.Authorizer{OwnerUID: uint32(os.Getuid()), Private: true},
+		Policy:     health.DefaultPolicy(),
+		Worker: supervisor.Config{
+			SlowInterval:      60 * time.Second,
+			StartPollInterval: 200 * time.Millisecond,
+		},
 		Logf:          logf,
 		Tun:           h.mux,
 		DNSSystem:     &vpnmux.DNS{Mux: h.mux, Servers: h.servers},
-		TailscaleHost: tsengine.New(v.DeviceName, logf),
+		TailscaleHost: ts,
 	}
 	opts.Policy.RecoveryEnabled = true
 	if lib, err := etffi.Open(etffi.LibName); err == nil {
@@ -96,10 +140,13 @@ func start(logf func(string, ...any)) (string, error) {
 	}()
 	theHost = h
 	go h.applyLoop()
+	go h.wakeLoop()
+	go h.idleLoop()
 	h.watch = v.Watch(h.event)
 	go func() {
 		if h.waitDaemon() {
 			h.evaluate()
+			h.pokeIdle()
 		}
 	}()
 	return h.sock, nil
@@ -109,6 +156,13 @@ func start(logf func(string, ...any)) (string, error) {
 func (h *host) poke() {
 	select {
 	case h.kick <- struct{}{}:
+	default:
+	}
+}
+
+func (h *host) pokeIdle() {
+	select {
+	case h.idleKick <- struct{}{}:
 	default:
 	}
 }
@@ -134,9 +188,25 @@ func Consent(ctx context.Context) bool {
 }
 
 // applyLoop keeps the VPN interface what the dispatcher needs: built
-// while a network has addresses, gone when none has.
+// while a network has addresses, gone when none has. Coalesces bursts of
+// changes and updates notification status in place when the interface
+// configuration itself did not change.
 func (h *host) applyLoop() {
+	var (
+		lastKey    string
+		lastStatus string
+	)
+	const debounce = 150 * time.Millisecond
 	for range h.kick {
+		time.Sleep(debounce)
+		for {
+			select {
+			case <-h.kick:
+			default:
+				goto apply
+			}
+		}
+	apply:
 		c := h.mux.Config()
 		cfg := androidvpn.Config{Session: Session, MTU: vpnmux.MTU, Search: c.Search, Status: h.status()}
 		if c.Empty() {
@@ -147,6 +217,7 @@ func (h *host) applyLoop() {
 					h.mux.CloseVPN()
 				}
 				h.vpn.Stop()
+				lastKey, lastStatus = "", ""
 				continue
 			}
 			cfg.Addresses = []string{netip.PrefixFrom(vpnmux.DNSAddr, 32).String()}
@@ -169,16 +240,37 @@ func (h *host) applyLoop() {
 		} else {
 			cfg.Disallowed = p.Outside
 		}
+		key := configKey(cfg)
+		if key == lastKey && h.mux.HasVPN() {
+			if cfg.Status != lastStatus {
+				h.vpn.UpdateStatus(cfg.Status)
+				lastStatus = cfg.Status
+			}
+			continue
+		}
 		fd, err := h.vpn.Establish(cfg)
 		if err != nil {
 			h.logf("vpn: %v", err)
 			continue
 		}
+		lastKey, lastStatus = key, cfg.Status
 		h.mux.SetVPN(int(fd))
 	}
 }
 
-// status names the connected networks, for the notification.
+func configKey(cfg androidvpn.Config) string {
+	var b strings.Builder
+	for _, list := range [][]string{cfg.Addresses, cfg.Routes, cfg.DNS, cfg.Search, cfg.Allowed, cfg.Disallowed} {
+		b.WriteByte('\n')
+		for _, s := range list {
+			b.WriteString(s)
+			b.WriteByte(',')
+		}
+	}
+	return b.String()
+}
+
+// status names the active and standby networks, for the notification.
 func (h *host) status() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -186,13 +278,18 @@ func (h *host) status() string {
 	if err != nil {
 		return ""
 	}
-	var names []string
+	var active, standby []string
 	for _, n := range resp.Networks {
-		if n.Run {
-			names = append(names, n.Name)
+		if !n.Run {
+			continue
+		}
+		if n.State == localapi.StateStandby {
+			standby = append(standby, n.Name)
+		} else {
+			active = append(active, n.Name)
 		}
 	}
-	return statusText(names)
+	return statusText(active, standby)
 }
 
 // event handles the VPN service's events.
@@ -238,9 +335,149 @@ func (h *host) event(e androidvpn.Event) {
 			}
 		}()
 	case "network":
-		// The engines follow the new connection themselves; the policy
-		// decides which networks run on it.
-		go h.evaluate()
+		// Notify Tailscale's NetMon immediately and re-evaluate phone policy.
+		go func() {
+			if h.ts != nil {
+				h.ts.NetworkChanged()
+			}
+			h.evaluate()
+		}()
+	case "screen":
+		h.screenMu.Lock()
+		h.screenOff = e.Detail == "off"
+		if h.screenOff {
+			h.screenOffAt = time.Now()
+		} else {
+			// Clear Doze defensively on screen-on so a missed or delayed
+			// Doze-exit broadcast never re-sleeps freshly woken networks.
+			h.doze = false
+		}
+		h.screenMu.Unlock()
+		h.pokeIdle()
+	case "doze":
+		h.screenMu.Lock()
+		h.doze = e.Detail == "on"
+		h.screenMu.Unlock()
+		h.pokeIdle()
+	}
+}
+
+func (h *host) wakeLoop() {
+	for req := range h.wakeCh {
+		h.wakeMu.Lock()
+		if h.waking[req.id] {
+			h.wakeMu.Unlock()
+			continue
+		}
+		h.waking[req.id] = true
+		h.wakeMu.Unlock()
+		go func(req wakeReq) {
+			defer func() {
+				h.wakeMu.Lock()
+				delete(h.waking, req.id)
+				h.wakeMu.Unlock()
+			}()
+			h.logf("phone: waking %s (%s %s)", req.id, req.reason, req.target)
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			_, err := localapi.NewClient(h.sock).Do(ctx, localapi.Request{Type: localapi.RequestWake, Network: req.id})
+			cancel()
+			if err != nil {
+				h.logf("phone: wake %s: %v", req.id, err)
+			}
+			h.poke()
+			h.pokeIdle()
+		}(req)
+	}
+}
+
+// idleLoop sleeps idle connected networks into on-demand standby on a single
+// event-driven deadline timer so zero background polling runs at rest.
+func (h *host) idleLoop() {
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	defer timer.Stop()
+	for {
+		select {
+		case <-h.idleKick:
+		case <-timer.C:
+		}
+		now := time.Now()
+		h.pmu.Lock()
+		p := h.loadPolicy()
+		h.pmu.Unlock()
+		h.screenMu.Lock()
+		screenOff, screenOffAt, doze := h.screenOff, h.screenOffAt, h.doze
+		h.screenMu.Unlock()
+
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		c := localapi.NewClient(h.sock)
+		resp, err := c.Do(ctx, localapi.Request{Type: localapi.RequestNetworks})
+		var nextDue time.Time
+		if err == nil {
+			timeout := p.IdleTimeout()
+			for _, n := range resp.Networks {
+				if !n.Run || n.State == localapi.StateStopped || n.State == localapi.StateStandby {
+					continue
+				}
+				hasExit := n.ExitNode != nil && (n.ExitNode.State == localapi.ExitNodeActive || n.ExitNode.ActingAsExit)
+				if n.State != localapi.StateConnected {
+					if p.ShouldSleep(hasExit) {
+						due := now.Add(15 * time.Second)
+						if nextDue.IsZero() || due.Before(nextDue) {
+							nextDue = due
+						}
+					}
+					continue
+				}
+				if !p.ShouldSleep(hasExit) || !h.mux.HasRoutes(n.ID) {
+					continue
+				}
+				if h.mux.Waking(n.ID) {
+					due := now.Add(15 * time.Second)
+					if nextDue.IsZero() || due.Before(nextDue) {
+						nextDue = due
+					}
+					continue
+				}
+				lastAct := h.mux.LastActivity(n.ID)
+				if n.StartedAt.After(lastAct) {
+					lastAct = n.StartedAt
+				}
+				if lastAct.IsZero() {
+					lastAct = now
+				}
+				effTimeout := timeout
+				sinceBase := lastAct
+				if doze {
+					effTimeout = 0
+				} else if screenOff && effTimeout > 30*time.Second {
+					effTimeout = 30 * time.Second
+					if screenOffAt.After(sinceBase) {
+						sinceBase = screenOffAt
+					}
+				}
+				due := sinceBase.Add(effTimeout)
+				if !now.Before(due) {
+					h.logf("phone: putting idle network %s into standby", n.ID)
+					if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestSleep, Network: n.ID}); err != nil {
+						h.logf("phone: sleep %s: %v", n.ID, err)
+					} else {
+						h.poke()
+					}
+				} else if nextDue.IsZero() || due.Before(nextDue) {
+					nextDue = due
+				}
+			}
+		}
+		cancel()
+		if !nextDue.IsZero() {
+			timer.Reset(max(nextDue.Sub(time.Now()), time.Second))
+		} else if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
 	}
 }
 
@@ -369,6 +606,7 @@ func SetPolicy(p Policy) {
 	h.pmu.Unlock()
 	go h.evaluate()
 	h.poke() // the apps outside may have changed
+	h.pokeIdle()
 }
 
 // Unpause forgets that the phone turned a network off itself, and what the
@@ -424,9 +662,10 @@ func (h *host) evaluate() {
 		h.logf("phone: %s back on", id)
 		_, _ = c.Do(ctx, localapi.Request{Type: localapi.RequestConnect, Network: id})
 	}
-	if changed {
+	if changed || len(stop) > 0 || len(start) > 0 {
 		h.poke()
 	}
+	h.pokeIdle()
 }
 
 // waitDaemon waits up to about 2 minutes until the daemon answers.
@@ -480,6 +719,24 @@ func AskLocation(ctx context.Context) bool {
 	}
 	ok, _ := theHost.vpn.AskLocation(ctx)
 	return ok
+}
+
+// LocationAccess reports whether location permission covers none, foreground, or background.
+func LocationAccess() string {
+	if theHost == nil {
+		return ""
+	}
+	return theHost.vpn.LocationAccess()
+}
+
+// AskBackgroundLocation asks for background location access so Trusted Wi-Fi can
+// read the SSID while Always-on VPN runs in the background.
+func AskBackgroundLocation(ctx context.Context) string {
+	if theHost == nil {
+		return ""
+	}
+	acc, _ := theHost.vpn.AskBackgroundLocation(ctx)
+	return acc
 }
 
 // Apps lists the phone's launchable apps.

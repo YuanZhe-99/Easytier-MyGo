@@ -76,7 +76,7 @@ func (a *App) dnsPage(c *ui.Context) {
 		c.After(dnsRefresh)
 	}
 	pageColumn(c, "set-dns", pageColumnW, func() {
-		pageIntro(c, L.SettingsDNS(), L.SettingsDNSAbout())
+		pageIntro(c, L.SettingsDNS(), a.str(L.SettingsDNSAbout, L.PhoneSettingsDNSAbout))
 		st := ds.status
 		switch {
 		case !connected:

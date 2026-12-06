@@ -48,6 +48,7 @@ type configEditor struct {
 	name, netName, secret, ipv4, hostname string
 	instanceID                            string
 	dhcp, noTun, showSecret               bool
+	allowRelay, defaultNoRelay            bool
 	exitAutoRoute                         bool
 	peers, listeners, proxies, exits      string
 	mtu, devName                          string
@@ -102,7 +103,10 @@ func (a *App) openEditor(id string) {
 	}
 	a.update(func() {
 		a.page, a.selected = pageEdit, id
-		a.editor = &configEditor{id: id}
+		a.editor = &configEditor{
+			id:             id,
+			defaultNoRelay: a.info.Host == localapi.HostAndroid || a.phoneLayout(),
+		}
 	})
 	go func() {
 		doc, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConfigGet, Network: id})
@@ -198,6 +202,11 @@ func (e *configEditor) fromValues(v configdoc.Values) {
 		e.flags[k] = b
 	}
 	e.noTun = e.flags["no_tun"]
+	if b, ok := v.Flags["disable_relay_data"]; ok {
+		e.allowRelay = !b
+	} else {
+		e.allowRelay = !e.defaultNoRelay
+	}
 	e.mtu, e.devName = "", str(v.DevName)
 	if v.MTU != nil {
 		e.mtu = strconv.FormatUint(uint64(*v.MTU), 10)
@@ -259,6 +268,7 @@ func (e *configEditor) formText() (string, error) {
 		flags[k] = b
 	}
 	flags["no_tun"] = e.noTun
+	flags["disable_relay_data"] = !e.allowRelay
 	cur.Flags = flags
 	if e.devName != "" || e.base.DevName != nil {
 		set(&cur.DevName, e.devName)
@@ -432,7 +442,7 @@ func (a *App) formView(c *ui.Context, e *configEditor) {
 			}
 		})
 		r.row(c, "f-host", iconDevice, L.FieldHostname(), L.EditHostnameAbout(), func() {
-			field("f-host-in", &e.hostname, L.FieldHostnamePlaceholder())
+			field("f-host-in", &e.hostname, a.str(L.FieldHostnamePlaceholder, L.PhoneFieldHostnamePlaceholder))
 		})
 		r.row(c, "f-instance", iconHash, L.FieldInstanceID(), L.FieldInstanceIDHint(), func() {
 			field("f-instance-in", &e.instanceID, "").Width(rowControlW - paneButton - 4)
@@ -462,16 +472,19 @@ func (a *App) formView(c *ui.Context, e *configEditor) {
 				e.noTun = !device
 			}
 		})
+		r.row(c, "f-relay", iconRoute, L.FieldRelayForOthers(), a.str(L.FieldRelayForOthersHint, L.PhoneFieldRelayForOthersHint), func() {
+			ui.Switch(c.Key("f-relay-sw"), &e.allowRelay).Label(L.FieldRelayForOthers())
+		})
 	})
 	r.section(c, "f-routing", L.EditSectionRouting(), nil, func(r *rows) {
 		about, col := hint(L.FieldProxiesHint(), L.EditMiniNotRun())
 		r.rowIn(c, "f-proxies", iconRoute, L.FieldProxies(), about, col, nil)
 		r.block(c, "f-proxies-area", func() { area("f-proxies-in", &e.proxies, "192.168.1.0/24") })
-		about, col = hint(L.FieldExitNodesHint(), L.EditMiniNotRun())
+		about, col = hint(a.str(L.FieldExitNodesHint, L.PhoneFieldExitNodesHint), L.EditMiniNotRun())
 		r.rowIn(c, "f-exits", iconExit, L.FieldExitNodes(), about, col, nil)
 		r.block(c, "f-exits-area", func() {
 			area("f-exits-in", &e.exits, "10.144.144.2")
-			if msg, msgCol := exitFormWarning(c, e); msg != "" {
+			if msg, msgCol := exitFormWarning(c, e, a.phoneLayout()); msg != "" {
 				ui.Text(c, msg).FontSize(sizeSmall).TextColor(msgCol)
 			}
 		})
@@ -524,7 +537,7 @@ func (a *App) formView(c *ui.Context, e *configEditor) {
 
 // exitFormWarning validates the editor's exit-node list and returns an
 // inline error or warning sentence when applicable.
-func exitFormWarning(c *ui.Context, e *configEditor) (string, ui.Color) {
+func exitFormWarning(c *ui.Context, e *configEditor, phone bool) (string, ui.Color) {
 	lines := splitLines(e.exits)
 	if len(lines) == 0 {
 		return "", ui.Color{}
@@ -535,12 +548,18 @@ func exitFormWarning(c *ui.Context, e *configEditor) (string, ui.Color) {
 		return L.EditExitBadIP(), k.bad
 	}
 	if e.noTun {
+		if phone {
+			return L.PhoneEditExitNoTunWarn(), k.warn
+		}
 		return L.EditExitNoTunWarn(), k.warn
 	}
 	if !e.dhcp && e.ipv4 != "" {
 		self := shortIP(e.ipv4)
 		for _, a := range addrs {
 			if a.String() == self {
+				if phone {
+					return L.PhoneEditExitSelfWarn(), k.warn
+				}
 				return L.EditExitSelfWarn(), k.warn
 			}
 		}
@@ -618,7 +637,7 @@ type createDialog struct {
 	engine                      int
 	name, netName, secret, peer string
 	host                        string
-	noTun, tun                  bool
+	noTun, allowRelay, tun      bool
 	err                         string
 	// progress says what a Tailscale network's creation is doing.
 	progress string
@@ -742,6 +761,9 @@ func createEasyTierFields(c *ui.Context, r *rows, d *createDialog, field func(st
 				d.noTun = !device
 			}
 		})
+		r.row(c, "c-relay", nil, L.FieldRelayForOthers(), L.FieldRelayForOthersHint(), func() {
+			ui.Switch(c.Key("c-relay-sw"), &d.allowRelay).Label(L.FieldRelayForOthers())
+		})
 	})
 }
 
@@ -767,9 +789,13 @@ func (a *App) createNetwork() {
 	if d.peer != "" {
 		v.Peers = &[]configdoc.Peer{{URI: strings.TrimSpace(d.peer)}}
 	}
-	if d.noTun {
-		v.Flags = map[string]bool{"no_tun": true}
+	flags := map[string]bool{
+		"disable_relay_data": !d.allowRelay,
 	}
+	if d.noTun {
+		flags["no_tun"] = true
+	}
+	v.Flags = flags
 	text, err := configdoc.ApplyValues(configdoc.Template(), v)
 	if err != nil {
 		a.update(func() { a.createDlg.err = err.Error() })

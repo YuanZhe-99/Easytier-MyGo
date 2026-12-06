@@ -9734,3 +9734,331 @@ func PhoneTrustedWifiResumeAbout() string { return In(i18n.Locale()).PhoneTruste
 func (msgs Messages) PhoneTrustedWifiResumeAbout() string {
 	return Catalog.Format(msgs.locale, "PhoneTrustedWifiResumeAbout", nil)
 }
+
+// StateStandby says "Standby"
+// in the language the app shows.
+func StateStandby() string { return In(i18n.Locale()).StateStandby() }
+
+// StateStandby says "Standby"
+// in the language of msgs.
+func (msgs Messages) StateStandby() string {
+	return Catalog.Format(msgs.locale, "StateStandby", nil)
+}
+
+// PhoneVPNStandby says "On standby"
+// in the language the app shows.
+func PhoneVPNStandby() string { return In(i18n.Locale()).PhoneVPNStandby() }
+
+// PhoneVPNStandby says "On standby"
+// in the language of msgs.
+func (msgs Messages) PhoneVPNStandby() string {
+	return Catalog.Format(msgs.locale, "PhoneVPNStandby", nil)
+}
+
+// PhoneVPNStandbyAbout says "Standby · {count, plural, one {# network waiting} other {# networks waiting}}"
+// in the language the app shows.
+func PhoneVPNStandbyAbout(count int) string { return In(i18n.Locale()).PhoneVPNStandbyAbout(count) }
+
+// PhoneVPNStandbyAbout says "Standby · {count, plural, one {# network waiting} other {# networks waiting}}"
+// in the language of msgs.
+func (msgs Messages) PhoneVPNStandbyAbout(count int) string {
+	return Catalog.Format(msgs.locale, "PhoneVPNStandbyAbout", map[string]any{"count": count})
+}
+
+// PhoneActionWake says "Wake"
+// in the language the app shows.
+func PhoneActionWake() string { return In(i18n.Locale()).PhoneActionWake() }
+
+// PhoneActionWake says "Wake"
+// in the language of msgs.
+func (msgs Messages) PhoneActionWake() string {
+	return Catalog.Format(msgs.locale, "PhoneActionWake", nil)
+}
+
+// PhoneActionSleep says "Sleep"
+// in the language the app shows.
+func PhoneActionSleep() string { return In(i18n.Locale()).PhoneActionSleep() }
+
+// PhoneActionSleep says "Sleep"
+// in the language of msgs.
+func (msgs Messages) PhoneActionSleep() string {
+	return Catalog.Format(msgs.locale, "PhoneActionSleep", nil)
+}
+
+// PhoneStandbySub says "On-demand standby · wakes automatically for traffic or DNS"
+// in the language the app shows.
+func PhoneStandbySub() string { return In(i18n.Locale()).PhoneStandbySub() }
+
+// PhoneStandbySub says "On-demand standby · wakes automatically for traffic or DNS"
+// in the language of msgs.
+func (msgs Messages) PhoneStandbySub() string {
+	return Catalog.Format(msgs.locale, "PhoneStandbySub", nil)
+}
+
+// PhonePowerSaving says "Power saving"
+// in the language the app shows.
+func PhonePowerSaving() string { return In(i18n.Locale()).PhonePowerSaving() }
+
+// PhonePowerSaving says "Power saving"
+// in the language of msgs.
+func (msgs Messages) PhonePowerSaving() string {
+	return Catalog.Format(msgs.locale, "PhonePowerSaving", nil)
+}
+
+// PhonePowerSavingKeepAwake says "Keep always awake"
+// in the language the app shows.
+func PhonePowerSavingKeepAwake() string { return In(i18n.Locale()).PhonePowerSavingKeepAwake() }
+
+// PhonePowerSavingKeepAwake says "Keep always awake"
+// in the language of msgs.
+func (msgs Messages) PhonePowerSavingKeepAwake() string {
+	return Catalog.Format(msgs.locale, "PhonePowerSavingKeepAwake", nil)
+}
+
+// PhonePowerSavingKeepAwakeAbout says "Stay connected even when idle (uses much more battery)"
+// in the language the app shows.
+func PhonePowerSavingKeepAwakeAbout() string {
+	return In(i18n.Locale()).PhonePowerSavingKeepAwakeAbout()
+}
+
+// PhonePowerSavingKeepAwakeAbout says "Stay connected even when idle (uses much more battery)"
+// in the language of msgs.
+func (msgs Messages) PhonePowerSavingKeepAwakeAbout() string {
+	return Catalog.Format(msgs.locale, "PhonePowerSavingKeepAwakeAbout", nil)
+}
+
+// PhonePowerSavingStandbyAfter says "Standby after {minutes} min"
+// in the language the app shows.
+func PhonePowerSavingStandbyAfter(minutes int) string {
+	return In(i18n.Locale()).PhonePowerSavingStandbyAfter(minutes)
+}
+
+// PhonePowerSavingStandbyAfter says "Standby after {minutes} min"
+// in the language of msgs.
+func (msgs Messages) PhonePowerSavingStandbyAfter(minutes int) string {
+	return Catalog.Format(msgs.locale, "PhonePowerSavingStandbyAfter", map[string]any{"minutes": minutes})
+}
+
+// PhonePowerSavingMinutes says "{minutes} min"
+// in the language the app shows.
+func PhonePowerSavingMinutes(minutes int) string {
+	return In(i18n.Locale()).PhonePowerSavingMinutes(minutes)
+}
+
+// PhonePowerSavingMinutes says "{minutes} min"
+// in the language of msgs.
+func (msgs Messages) PhonePowerSavingMinutes(minutes int) string {
+	return Catalog.Format(msgs.locale, "PhonePowerSavingMinutes", map[string]any{"minutes": minutes})
+}
+
+// PhonePowerSavingAbout says "Sleep idle networks while keeping VPN routes and DNS active, waking automatically when needed."
+// in the language the app shows.
+func PhonePowerSavingAbout() string { return In(i18n.Locale()).PhonePowerSavingAbout() }
+
+// PhonePowerSavingAbout says "Sleep idle networks while keeping VPN routes and DNS active, waking automatically when needed."
+// in the language of msgs.
+func (msgs Messages) PhonePowerSavingAbout() string {
+	return Catalog.Format(msgs.locale, "PhonePowerSavingAbout", nil)
+}
+
+// PhoneTrustedWifiBgWarn says "To detect trusted Wi-Fi in the background (for example with Always-on VPN), set Location permission to “Allow all t…"
+// in the language the app shows.
+func PhoneTrustedWifiBgWarn() string { return In(i18n.Locale()).PhoneTrustedWifiBgWarn() }
+
+// PhoneTrustedWifiBgWarn says "To detect trusted Wi-Fi in the background (for example with Always-on VPN), set Location permission to “Allow all t…"
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiBgWarn() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiBgWarn", nil)
+}
+
+// PhoneTrustedWifiBgFix says "Allow all the time"
+// in the language the app shows.
+func PhoneTrustedWifiBgFix() string { return In(i18n.Locale()).PhoneTrustedWifiBgFix() }
+
+// PhoneTrustedWifiBgFix says "Allow all the time"
+// in the language of msgs.
+func (msgs Messages) PhoneTrustedWifiBgFix() string {
+	return Catalog.Format(msgs.locale, "PhoneTrustedWifiBgFix", nil)
+}
+
+// PhoneSettingsDNSAbout says "Names for the devices on your networks, answered by EasyTier MyGo on this phone."
+// in the language the app shows.
+func PhoneSettingsDNSAbout() string { return In(i18n.Locale()).PhoneSettingsDNSAbout() }
+
+// PhoneSettingsDNSAbout says "Names for the devices on your networks, answered by EasyTier MyGo on this phone."
+// in the language of msgs.
+func (msgs Messages) PhoneSettingsDNSAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneSettingsDNSAbout", nil)
+}
+
+// PhoneSettingsExitAbout says "This phone sends its internet traffic through one exit node at a time, from any of its networks."
+// in the language the app shows.
+func PhoneSettingsExitAbout() string { return In(i18n.Locale()).PhoneSettingsExitAbout() }
+
+// PhoneSettingsExitAbout says "This phone sends its internet traffic through one exit node at a time, from any of its networks."
+// in the language of msgs.
+func (msgs Messages) PhoneSettingsExitAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneSettingsExitAbout", nil)
+}
+
+// PhoneSectionExitChoice says "This phone"
+// in the language the app shows.
+func PhoneSectionExitChoice() string { return In(i18n.Locale()).PhoneSectionExitChoice() }
+
+// PhoneSectionExitChoice says "This phone"
+// in the language of msgs.
+func (msgs Messages) PhoneSectionExitChoice() string {
+	return Catalog.Format(msgs.locale, "PhoneSectionExitChoice", nil)
+}
+
+// PhoneExitNoneAbout says "Internet traffic leaves through this phone's own connection."
+// in the language the app shows.
+func PhoneExitNoneAbout() string { return In(i18n.Locale()).PhoneExitNoneAbout() }
+
+// PhoneExitNoneAbout says "Internet traffic leaves through this phone's own connection."
+// in the language of msgs.
+func (msgs Messages) PhoneExitNoneAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneExitNoneAbout", nil)
+}
+
+// PhoneSignInAbout says "Signing in adds this phone to a tailnet as a device of its own."
+// in the language the app shows.
+func PhoneSignInAbout() string { return In(i18n.Locale()).PhoneSignInAbout() }
+
+// PhoneSignInAbout says "Signing in adds this phone to a tailnet as a device of its own."
+// in the language of msgs.
+func (msgs Messages) PhoneSignInAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneSignInAbout", nil)
+}
+
+// PhoneFieldHostnamePlaceholder says "This phone's name"
+// in the language the app shows.
+func PhoneFieldHostnamePlaceholder() string { return In(i18n.Locale()).PhoneFieldHostnamePlaceholder() }
+
+// PhoneFieldHostnamePlaceholder says "This phone's name"
+// in the language of msgs.
+func (msgs Messages) PhoneFieldHostnamePlaceholder() string {
+	return Catalog.Format(msgs.locale, "PhoneFieldHostnamePlaceholder", nil)
+}
+
+// PhoneSignInControlWarn says "This network signs in to {host}, not Tailscale. Continue only if you trust that server: it decides which devices this…"
+// in the language the app shows.
+func PhoneSignInControlWarn(host string) string {
+	return In(i18n.Locale()).PhoneSignInControlWarn(host)
+}
+
+// PhoneSignInControlWarn says "This network signs in to {host}, not Tailscale. Continue only if you trust that server: it decides which devices this…"
+// in the language of msgs.
+func (msgs Messages) PhoneSignInControlWarn(host string) string {
+	return Catalog.Format(msgs.locale, "PhoneSignInControlWarn", map[string]any{"host": host})
+}
+
+// PhoneTSControlNote says "Control server {host}: it decides which devices this phone can reach."
+// in the language the app shows.
+func PhoneTSControlNote(host string) string { return In(i18n.Locale()).PhoneTSControlNote(host) }
+
+// PhoneTSControlNote says "Control server {host}: it decides which devices this phone can reach."
+// in the language of msgs.
+func (msgs Messages) PhoneTSControlNote(host string) string {
+	return Catalog.Format(msgs.locale, "PhoneTSControlNote", map[string]any{"host": host})
+}
+
+// PhoneFieldAdvertiseExitAbout says "Let other devices send their internet traffic through this phone."
+// in the language the app shows.
+func PhoneFieldAdvertiseExitAbout() string { return In(i18n.Locale()).PhoneFieldAdvertiseExitAbout() }
+
+// PhoneFieldAdvertiseExitAbout says "Let other devices send their internet traffic through this phone."
+// in the language of msgs.
+func (msgs Messages) PhoneFieldAdvertiseExitAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneFieldAdvertiseExitAbout", nil)
+}
+
+// PhoneFieldShieldsUpAbout says "Other devices cannot connect to this phone; it can still connect to them."
+// in the language the app shows.
+func PhoneFieldShieldsUpAbout() string { return In(i18n.Locale()).PhoneFieldShieldsUpAbout() }
+
+// PhoneFieldShieldsUpAbout says "Other devices cannot connect to this phone; it can still connect to them."
+// in the language of msgs.
+func (msgs Messages) PhoneFieldShieldsUpAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneFieldShieldsUpAbout", nil)
+}
+
+// PhoneEditDeleteTSAbout says "Removes its settings and this phone's identity in the tailnet."
+// in the language the app shows.
+func PhoneEditDeleteTSAbout() string { return In(i18n.Locale()).PhoneEditDeleteTSAbout() }
+
+// PhoneEditDeleteTSAbout says "Removes its settings and this phone's identity in the tailnet."
+// in the language of msgs.
+func (msgs Messages) PhoneEditDeleteTSAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneEditDeleteTSAbout", nil)
+}
+
+// PhoneFieldExitNodesHint says "Virtual IPs of nodes that route your internet traffic, one per line. Each peer must turn on “Act as exit node”, a…"
+// in the language the app shows.
+func PhoneFieldExitNodesHint() string { return In(i18n.Locale()).PhoneFieldExitNodesHint() }
+
+// PhoneFieldExitNodesHint says "Virtual IPs of nodes that route your internet traffic, one per line. Each peer must turn on “Act as exit node”, a…"
+// in the language of msgs.
+func (msgs Messages) PhoneFieldExitNodesHint() string {
+	return Catalog.Format(msgs.locale, "PhoneFieldExitNodesHint", nil)
+}
+
+// PhoneEditExitNoTunWarn says "The virtual device is off, so exit nodes cannot route this phone's internet traffic."
+// in the language the app shows.
+func PhoneEditExitNoTunWarn() string { return In(i18n.Locale()).PhoneEditExitNoTunWarn() }
+
+// PhoneEditExitNoTunWarn says "The virtual device is off, so exit nodes cannot route this phone's internet traffic."
+// in the language of msgs.
+func (msgs Messages) PhoneEditExitNoTunWarn() string {
+	return Catalog.Format(msgs.locale, "PhoneEditExitNoTunWarn", nil)
+}
+
+// PhoneEditExitSelfWarn says "This address matches this phone's own virtual IP."
+// in the language the app shows.
+func PhoneEditExitSelfWarn() string { return In(i18n.Locale()).PhoneEditExitSelfWarn() }
+
+// PhoneEditExitSelfWarn says "This address matches this phone's own virtual IP."
+// in the language of msgs.
+func (msgs Messages) PhoneEditExitSelfWarn() string {
+	return Catalog.Format(msgs.locale, "PhoneEditExitSelfWarn", nil)
+}
+
+// PhoneRouteOverlapAbout says "Where two ranges overlap, this phone reaches only one of them, depending on the system's route order. Change one netw…"
+// in the language the app shows.
+func PhoneRouteOverlapAbout() string { return In(i18n.Locale()).PhoneRouteOverlapAbout() }
+
+// PhoneRouteOverlapAbout says "Where two ranges overlap, this phone reaches only one of them, depending on the system's route order. Change one netw…"
+// in the language of msgs.
+func (msgs Messages) PhoneRouteOverlapAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneRouteOverlapAbout", nil)
+}
+
+// FieldRelayForOthers says "Relay traffic for other nodes"
+// in the language the app shows.
+func FieldRelayForOthers() string { return In(i18n.Locale()).FieldRelayForOthers() }
+
+// FieldRelayForOthers says "Relay traffic for other nodes"
+// in the language of msgs.
+func (msgs Messages) FieldRelayForOthers() string {
+	return Catalog.Format(msgs.locale, "FieldRelayForOthers", nil)
+}
+
+// FieldRelayForOthersHint says "Off by default. Turn on only if this device should forward traffic between other nodes."
+// in the language the app shows.
+func FieldRelayForOthersHint() string { return In(i18n.Locale()).FieldRelayForOthersHint() }
+
+// FieldRelayForOthersHint says "Off by default. Turn on only if this device should forward traffic between other nodes."
+// in the language of msgs.
+func (msgs Messages) FieldRelayForOthersHint() string {
+	return Catalog.Format(msgs.locale, "FieldRelayForOthersHint", nil)
+}
+
+// PhoneFieldRelayForOthersHint says "Off by default so this phone does not carry other nodes' traffic and can sleep when idle."
+// in the language the app shows.
+func PhoneFieldRelayForOthersHint() string { return In(i18n.Locale()).PhoneFieldRelayForOthersHint() }
+
+// PhoneFieldRelayForOthersHint says "Off by default so this phone does not carry other nodes' traffic and can sleep when idle."
+// in the language of msgs.
+func (msgs Messages) PhoneFieldRelayForOthersHint() string {
+	return Catalog.Format(msgs.locale, "PhoneFieldRelayForOthersHint", nil)
+}

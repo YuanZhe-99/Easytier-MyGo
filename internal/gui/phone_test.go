@@ -23,10 +23,11 @@ func TestPhoneRowsOpen(t *testing.T) {
 		// settles: nothing moves once it is open (no spinner on it).
 		settles bool
 	}{
+		{"power saving", L.PhonePowerSaving(), settings, L.PhonePowerSavingAbout, true},
 		{"trusted wifi", L.PhoneTrustedWifi(), settings, L.PhoneTrustedWifiAdd, true},
 		{"apps", L.PhoneApps(), settings, L.PhoneAppsAbout, false},
-		{"dns", L.SettingsDNS(), settings, L.SettingsDNSAbout, false},
-		{"exit node", L.SettingsExit(), settings, L.SettingsExitAbout, false},
+		{"dns", L.SettingsDNS(), settings, L.PhoneSettingsDNSAbout, false},
+		{"exit node", L.SettingsExit(), settings, L.PhoneSettingsExitAbout, false},
 		{"appearance", L.SettingsTheme(), settings, L.ThemeDark, true},
 		{"navigation", L.PhoneNavPlacement(), settings, L.PhoneNavPlacementSideOnWide, true},
 		{"language", L.SettingsLanguage(), settings, func() string { return "日本語" }, true},
@@ -77,7 +78,7 @@ func TestPhoneSignInShows(t *testing.T) {
 	tt := ui.NewTester(a.view, 412, 915)
 	tt.Frame()
 	tt.Frame()
-	for _, want := range []string{L.SignInAbout(), L.SignInBrowser(), L.ActionSignIn()} {
+	for _, want := range []string{L.PhoneSignInAbout(), L.SignInBrowser(), L.ActionSignIn()} {
 		if !tt.HasText(want) {
 			t.Errorf("sign-in: %q is not shown", want)
 		}
@@ -108,5 +109,72 @@ func TestPhoneImportCreateInView(t *testing.T) {
 	}
 	if r.Y+r.H > h {
 		t.Errorf("Create ends at %v, below the %v-high screen", r.Y+r.H, h)
+	}
+}
+
+func TestPhoneStandbyAndPowerSaving(t *testing.T) {
+	a := demoApp(t)
+	a.phone.force = true
+	a.phone.vpn.loaded = true
+	for i := range a.networks {
+		if a.networks[i].Run {
+			a.networks[i].State = localapi.StateStandby
+		}
+	}
+	running, worst := a.vpnState()
+	if running == 0 || worst != localapi.StateStandby {
+		t.Fatalf("vpnState = %d %s, want standby", running, worst)
+	}
+	tt := ui.NewTester(a.view, 412, 915)
+	tt.Frame()
+	if !tt.HasText(L.PhoneVPNStandby()) || !tt.HasText(L.PhoneActionWake()) {
+		t.Fatalf("standby UI missing standby card or Wake button")
+	}
+}
+
+func TestPhoneRelayToggleAndJoinDefault(t *testing.T) {
+	// 1. Phone EasyTier network screen shows prominent Relay card with default OFF (RelayDisabled=true).
+	a := demoApp(t)
+	a.phone.force = true
+	a.phone.vpn.loaded = true
+	a.networks[0].RelayDisabled = true
+	a.phone.open = a.networks[0].ID
+	tt := ui.NewTester(a.view, 412, 1600)
+	tt.Frame()
+	if !tt.HasText(L.FieldRelayForOthers()) || !tt.HasText(L.PhoneFieldRelayForOthersHint()) {
+		t.Fatalf("phone network screen missing prominent relay card")
+	}
+
+	// 2. Join a network screen shows the relay switch defaulting to OFF (allowRelay == false).
+	a2 := demoApp(t)
+	a2.phone.force = true
+	a2.createDlg = &createDialog{}
+	a2.phone.page = phonePageJoin
+	tt2 := ui.NewTester(a2.view, 412, 1200)
+	tt2.Frame()
+	if !tt2.HasText(L.FieldRelayForOthers()) || a2.createDlg.allowRelay {
+		t.Fatalf("phone join screen missing relay switch or allowRelay=%v", a2.createDlg.allowRelay)
+	}
+
+	// 3. Phone form editor defaults allowRelay=false when disable_relay_data is unset.
+	a3 := demoApp(t)
+	a3.phone.force = true
+	a3.page = pageEdit
+	a3.editor = &configEditor{id: "n1", defaultNoRelay: true}
+	a3.editor.load("instance_name = \"Home\"\n[network_identity]\nnetwork_name = \"family-net\"\n", "rev1")
+	if a3.editor.allowRelay {
+		t.Fatal("expected phone form editor allowRelay=false when unset")
+	}
+	txt, err := a3.editor.formText()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(txt, "disable_relay_data = true") {
+		t.Fatalf("expected formText to write disable_relay_data = true, got:\n%s", txt)
+	}
+	tt3 := ui.NewTester(a3.view, 412, 1400)
+	tt3.Frame()
+	if !tt3.HasText(L.FieldRelayForOthers()) {
+		t.Fatalf("phone form editor missing prominent relay row")
 	}
 }

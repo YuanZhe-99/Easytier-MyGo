@@ -170,6 +170,17 @@ type Daemon struct {
 	// same recognizes computers seen on several networks and balances
 	// connections to them (same.go).
 	same sameState
+
+	docMu   sync.Mutex
+	docMeta map[string]docSummary
+}
+
+type docSummary struct {
+	rev              string
+	networkName      string
+	noTUN            bool
+	disableRelayData *bool
+	magicDNSZone     string
 }
 
 type workerEntry struct {
@@ -182,6 +193,9 @@ type workerEntry struct {
 	engine profiles.Engine
 	// running is the daemon's decision: whether the worker should run now.
 	running bool
+	// sleeping marks a network put into on-demand standby so reconcile does
+	// not immediately restart its engine.
+	sleeping bool
 	// ts is a Tailscale network's LocalAPI client, its engine's own (on
 	// Android it reaches the node inside this process; there is no socket).
 	ts *ts.Client
@@ -225,7 +239,7 @@ func Run(ctx context.Context, opts Options) error {
 		exitBackend: exitBackend,
 		workers:     map[string]*workerEntry{}, sessions: map[string]*session{},
 		changed: make(chan struct{}, 1), ctx: ctx, cancel: cancel,
-		ports: map[int]string{}, lastUse: time.Now(),
+		ports: map[int]string{}, lastUse: time.Now(), docMeta: map[string]docSummary{},
 	}
 	if _, err := fsutil.ReadJSON(d.settingsPath(), &d.settings); err != nil {
 		opts.Logf("settings: %v", err)
@@ -247,15 +261,19 @@ func Run(ctx context.Context, opts Options) error {
 		d.addWorker(p.ID)
 	}
 	d.reconcile()
-	d.openCerts()
-	if d.certs != nil {
+	if opts.Host != localapi.HostAndroid {
+		d.openCerts()
+		if d.certs != nil {
+			d.wg.Add(1)
+			go func() { defer d.wg.Done(); d.certs.Run(ctx) }()
+		}
 		d.wg.Add(1)
-		go func() { defer d.wg.Done(); d.certs.Run(ctx) }()
+		go func() { defer d.wg.Done(); d.runSame(ctx) }()
 	}
-	d.wg.Add(1)
-	go func() { defer d.wg.Done(); d.runCoreUpdates(ctx) }()
-	d.wg.Add(1)
-	go func() { defer d.wg.Done(); d.runSame(ctx) }()
+	if opts.Cores != nil {
+		d.wg.Add(1)
+		go func() { defer d.wg.Done(); d.runCoreUpdates(ctx) }()
+	}
 
 	if opts.Lifeline != nil {
 		go func() {
@@ -464,7 +482,7 @@ func (d *Daemon) removeWorker(id string) {
 
 // allowsRunning reports whether the run mode lets networks run now.
 func (d *Daemon) allowsRunningLocked() bool {
-	return len(d.sessions) > 0 || (d.opts.Host == localapi.HostHelper && d.settings.Background)
+	return len(d.sessions) > 0 || d.opts.Host == localapi.HostAndroid || (d.opts.Host == localapi.HostHelper && d.settings.Background)
 }
 
 // reconcile starts and stops workers so that exactly the networks the user
@@ -484,13 +502,21 @@ func (d *Daemon) reconcile() {
 			continue
 		}
 		want := p.Run && allowed
+		if want && e.sleeping {
+			continue
+		}
+		if !want && e.sleeping {
+			e.sleeping = false
+			changes = append(changes, change{p.ID, e, false})
+			continue
+		}
 		if want != e.running {
 			e.running = want
 			changes = append(changes, change{p.ID, e, want})
 		}
 	}
 	d.mu.Unlock()
-	for _, c := range changes {
+	runChange := func(c change) {
 		var err error
 		if c.run {
 			if err = d.startWorker(c.id, c.e.w); err != nil {
@@ -505,7 +531,75 @@ func (d *Daemon) reconcile() {
 			d.opts.Logf("network %s: %v", c.id, err)
 		}
 	}
+	if d.opts.Host == localapi.HostAndroid && len(changes) > 1 {
+		var wg sync.WaitGroup
+		for _, c := range changes {
+			wg.Add(1)
+			go func(c change) {
+				defer wg.Done()
+				runChange(c)
+			}(c)
+		}
+		wg.Wait()
+	} else {
+		for _, c := range changes {
+			runChange(c)
+		}
+	}
 	d.notify()
+}
+
+// Sleep puts network id into on-demand standby while preserving its desired
+// run intent so outbound packets or matching DNS queries can wake it later.
+func (d *Daemon) Sleep(ctx context.Context, id string) error {
+	e, p, fail := d.lookup(id)
+	if fail != nil {
+		return errors.New(fail.Error)
+	}
+	if !p.Run {
+		return nil
+	}
+	d.mu.Lock()
+	if e.sleeping {
+		d.mu.Unlock()
+		return nil
+	}
+	e.sleeping = true
+	e.running = false
+	d.mu.Unlock()
+	err := e.w.Sleep(ctx)
+	d.notify()
+	d.dnsFeed(id)
+	return err
+}
+
+// Wake resumes network id from on-demand standby if its desired run intent
+// is still enabled.
+func (d *Daemon) Wake(ctx context.Context, id string) error {
+	e, p, fail := d.lookup(id)
+	if fail != nil {
+		return errors.New(fail.Error)
+	}
+	d.mu.Lock()
+	if !p.Run || !d.allowsRunningLocked() {
+		d.mu.Unlock()
+		return nil
+	}
+	if !e.sleeping && e.running {
+		d.mu.Unlock()
+		return nil
+	}
+	e.sleeping = false
+	e.running = true
+	d.mu.Unlock()
+	err := d.startWorker(id, e.w)
+	if err != nil {
+		d.mu.Lock()
+		e.running = false
+		d.mu.Unlock()
+	}
+	d.notify()
+	return err
 }
 
 // stopWorkers stops every running core before a Windows helper self-update

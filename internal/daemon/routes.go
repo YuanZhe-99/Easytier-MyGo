@@ -158,6 +158,9 @@ func sameAddrs(a, b []netip.Addr) bool {
 // ranges and the computer's local networks.
 // Inputs: statuses as statuses() builds them, decorated.
 func (d *Daemon) decorateOverlaps(statuses []localapi.NetworkStatus) {
+	if d.opts.Host == localapi.HostAndroid {
+		return
+	}
 	var nets []routemap.Network
 	var own []netip.Addr
 	for _, st := range statuses {

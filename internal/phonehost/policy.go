@@ -3,6 +3,7 @@ package phonehost
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 // Policy is the phone's own settings, kept in <state>/phone.json
@@ -26,6 +27,30 @@ type Policy struct {
 	// Resume are the networks the last Disconnect (notification, tile, or
 	// another VPN taking over) turned off, which the tile brings back.
 	Resume []string `json:"resume,omitempty"`
+	// KeepAwake disables automatic on-demand standby so networks stay connected
+	// continuously (uses substantially more battery).
+	KeepAwake bool `json:"keep_awake,omitempty"`
+	// IdleMinutes is how long an active network remains idle before sleeping
+	// into on-demand standby (0 uses the default of 5 minutes).
+	IdleMinutes int `json:"idle_minutes,omitempty"`
+}
+
+// IdleTimeout returns the inactivity window before a connected network enters
+// on-demand standby (0 when KeepAwake is enabled).
+func (p Policy) IdleTimeout() time.Duration {
+	if p.KeepAwake {
+		return 0
+	}
+	if p.IdleMinutes <= 0 {
+		return 5 * time.Minute
+	}
+	return time.Duration(p.IdleMinutes) * time.Minute
+}
+
+// ShouldSleep reports whether an active network without an active exit node is
+// eligible to sleep into on-demand standby when idle.
+func (p Policy) ShouldSleep(hasExitRoute bool) bool {
+	return !p.KeepAwake && !hasExitRoute && p.IdleTimeout() > 0
 }
 
 // Link is the phone's connection as the policy sees it.

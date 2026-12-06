@@ -1,6 +1,6 @@
 # 打包
 
-`scripts/build.sh [goos/goarch …]` 获取内核，把 daemon 与控制 CLI 构建进平台资源目录，在设置了 `EASYTIER_MYGO_SIGNING_KEY` 时为构建包签名，运行 `go tool mygo build`。`mygo.json` 把 `linux.webview` 设为 `false`，因此 `.deb` 与 `install.sh` 只需要 GTK 与托盘库，不需要 WebKitGTK。`go tool mygo build` 生成各平台产物：Linux 上是 `.tar.gz`（附 `install.sh`，按用户安装）和 `.deb`；Windows 上是 `.exe` 与 NSIS 安装包；macOS 上是 `.app` 与 `.dmg`（需要 macOS 主机）。设置了 `MYGO_UPDATER_PRIVATE_KEY` 时，还会写出各平台签名的更新文件（[ci-cd.md](ci-cd.md)）；其更新说明取自 `doc/en-us/version-history.md` 中该版本的一节。
+`scripts/build.sh [goos/goarch …]` 获取内核，把 daemon 与控制 CLI 构建进平台资源目录，在设置了 `EASYTIER_MYGO_SIGNING_KEY` 时为构建包签名，运行 `go tool mygo build`。`mygo.json` 把 `linux.webview` 设为 `false`，因此 `.deb` 与 `install.sh` 只需要 GTK 与托盘库，不需要 WebKitGTK。`go tool mygo build` 生成各平台产物：Linux 上是 `.tar.gz`（附 `install.sh`，按用户安装）和 `.deb`；Windows 上是 `.exe` 与 NSIS 安装包；macOS 上是 `.app` 与 `.dmg`（需要 macOS 主机）；Android（Beta）上是 arm64 `.apk`（`easytier-mygo-<version>-android-arm64.apk`，[android.md](android.md)）。设置了 `MYGO_UPDATER_PRIVATE_KEY` 时，还会写出各平台签名的更新文件（[ci-cd.md](ci-cd.md)）；其更新说明取自 `doc/en-us/version-history.md` 中该版本的一节。
 
 ## macOS 代码签名
 
@@ -21,7 +21,7 @@ macOS 签名会改写附带的可执行文件，因此特权助手的构建包�
 
 ## 许可证
 
-EasyTier MyGo 采用 GPL-3.0。内置的 EasyTier 二进制为 LGPL-3.0：每个分发包都附带其许可证文本和 `third_party/easytier.json` 中记录的源码地址。图标来自 EasyTier-iOS（GPL-3.0-or-later）；见 `resources/NOTICE`。内置的 `upx` 为 GPL-2.0-or-later 并带 UPX 例外条款，其许可证以 `upx-COPYING` 随附。`internal/tailscaleadapter` 中有少量结构体复制自 Tailscale（BSD-3-Clause，`LICENSE.tailscale`）；该声明在 `resources/NOTICE` 中重复。界面图标来自 Lucide（ISC）。厂商标志不属于 GPL-3.0 源码；见下文。
+EasyTier MyGo 采用 GPL-3.0。内置的 EasyTier 二进制（以及 Android APK 中的 `libeasytier_ffi.so`）为 LGPL-3.0：每个分发包都附带其许可证文本和 `third_party/easytier.json` 中记录的源码地址。图标来自 EasyTier-iOS（GPL-3.0-or-later）；见 `resources/NOTICE`。内置的 `upx` 为 GPL-2.0-or-later 并带 UPX 例外条款，其许可证以 `upx-COPYING` 随附。`internal/tailscaleadapter` 中有少量结构体复制自 Tailscale（BSD-3-Clause，`LICENSE.tailscale`），Android APK 也内嵌了 Tailscale 引擎（`tsnet`，BSD-3-Clause）；该声明在 `resources/NOTICE` 中重复（EasyTier MyGo 与 Tailscale Inc. 无关）。界面图标来自 Lucide（ISC）。厂商标志不属于 GPL-3.0 源码；见下文。
 
 ## 厂商标志
 

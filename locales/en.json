@@ -1810,5 +1810,72 @@
   "PhoneTrustedWifiNameAbout": "Or type a Wi-Fi's name exactly as the phone's Wi-Fi list shows it.",
   "PhoneTrustedWifiAlwaysOn": "Always-on VPN is on, so Android keeps the VPN running: on a trusted Wi-Fi your networks turn off, but the VPN's key icon and notification stay, and the VPN carries nothing. To have no VPN at all on a trusted Wi-Fi, turn Always-on VPN off in Android's VPN settings.",
   "PhoneTrustedWifiResume": "Reconnect when leaving",
-  "PhoneTrustedWifiResumeAbout": "Networks a trusted Wi-Fi turned off come back on when the phone leaves it. When this is off, they stay off until you turn them on."
+  "PhoneTrustedWifiResumeAbout": "Networks a trusted Wi-Fi turned off come back on when the phone leaves it. When this is off, they stay off until you turn them on.",
+  "StateStandby": "Standby",
+  "PhoneVPNStandby": "On standby",
+  "PhoneVPNStandbyAbout": "Standby · {count, plural, one {# network waiting} other {# networks waiting}}",
+  "@PhoneVPNStandbyAbout": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "PhoneActionWake": "Wake",
+  "PhoneActionSleep": "Sleep",
+  "PhoneStandbySub": "On-demand standby · wakes automatically for traffic or DNS",
+  "PhonePowerSaving": "Power saving",
+  "PhonePowerSavingKeepAwake": "Keep always awake",
+  "PhonePowerSavingKeepAwakeAbout": "Stay connected even when idle (uses much more battery)",
+  "PhonePowerSavingStandbyAfter": "Standby after {minutes} min",
+  "@PhonePowerSavingStandbyAfter": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "PhonePowerSavingMinutes": "{minutes} min",
+  "@PhonePowerSavingMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "PhonePowerSavingAbout": "Sleep idle networks while keeping VPN routes and DNS active, waking automatically when needed.",
+  "PhoneTrustedWifiBgWarn": "To detect trusted Wi-Fi in the background (for example with Always-on VPN), set Location permission to “Allow all the time”.",
+  "PhoneTrustedWifiBgFix": "Allow all the time",
+  "PhoneSettingsDNSAbout": "Names for the devices on your networks, answered by EasyTier MyGo on this phone.",
+  "PhoneSettingsExitAbout": "This phone sends its internet traffic through one exit node at a time, from any of its networks.",
+  "PhoneSectionExitChoice": "This phone",
+  "PhoneExitNoneAbout": "Internet traffic leaves through this phone's own connection.",
+  "PhoneSignInAbout": "Signing in adds this phone to a tailnet as a device of its own.",
+  "PhoneFieldHostnamePlaceholder": "This phone's name",
+  "PhoneSignInControlWarn": "This network signs in to {host}, not Tailscale. Continue only if you trust that server: it decides which devices this phone can reach.",
+  "@PhoneSignInControlWarn": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "PhoneTSControlNote": "Control server {host}: it decides which devices this phone can reach.",
+  "@PhoneTSControlNote": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "PhoneFieldAdvertiseExitAbout": "Let other devices send their internet traffic through this phone.",
+  "PhoneFieldShieldsUpAbout": "Other devices cannot connect to this phone; it can still connect to them.",
+  "PhoneEditDeleteTSAbout": "Removes its settings and this phone's identity in the tailnet.",
+  "PhoneFieldExitNodesHint": "Virtual IPs of nodes that route your internet traffic, one per line. Each peer must turn on “Act as exit node”, and this phone needs the virtual device.",
+  "PhoneEditExitNoTunWarn": "The virtual device is off, so exit nodes cannot route this phone's internet traffic.",
+  "PhoneEditExitSelfWarn": "This address matches this phone's own virtual IP.",
+  "PhoneRouteOverlapAbout": "Where two ranges overlap, this phone reaches only one of them, depending on the system's route order. Change one network's addresses or shared subnets if you need both.",
+  "FieldRelayForOthers": "Relay traffic for other nodes",
+  "FieldRelayForOthersHint": "Off by default. Turn on only if this device should forward traffic between other nodes.",
+  "PhoneFieldRelayForOthersHint": "Off by default so this phone does not carry other nodes' traffic and can sleep when idle."
 }

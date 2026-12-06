@@ -124,6 +124,10 @@
 | apps outside the VPN | 不经过 VPN 的应用 |
 | dispatcher (`vpnmux`) | 分发器 |
 | foreground service | 前台服务 |
+| on-demand standby | 按需待机 |
+| power saving | 省电策略 |
+| keep always awake | 始终保持唤醒 |
+| background location | 后台定位 |
 
 ## 6. 审阅清单
 

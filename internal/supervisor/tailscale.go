@@ -378,10 +378,23 @@ func (e *tailscale) Started(string) {
 	e.dnsCfg, e.dnsAt = nil, time.Time{}
 }
 
-// Stopped forgets the revision. tailscaled removes its own routes when it
-// exits; the identity stays.
+// Stopped forgets the revision and withdraws any TUN attachment.
+// tailscaled removes its own routes when it exits; the identity stays.
 func (e *tailscale) Stopped() {
 	e.settings, e.prefsDue = tsdoc.Settings{}, false
+	if e.host != nil && e.tun != nil {
+		e.tun.Detach(e.id)
+	}
+}
+
+// Ready flushes any queued standby packets for this node's TUN attachment.
+func (e *tailscale) Ready() bool {
+	if e.host != nil {
+		if st, ok := e.tun.(StandbyTunHost); ok {
+			st.Ready(e.id)
+		}
+	}
+	return true
 }
 
 // Withdraw has no system effects to remove (the exit node and DNS come in

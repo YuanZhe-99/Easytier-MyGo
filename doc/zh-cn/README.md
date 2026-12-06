@@ -2,7 +2,7 @@
 
 **本文档是代码的权威说明。** `doc/en-us/` 为源文本，`doc/zh-cn/` 逐文件镜像。计划与待办不写在这里；有进行中的多步计划时，只写在仓库根目录的 `PLAN.md` 中。
 
-EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier) 的原生桌面客户端，使用 Go 与 [MyGo](https://github.com/egoist/mygo) 编写。Linux 是主平台；Windows 与 macOS 后端为实验性质，已在真机上部分验证；Android 应用正在构建中（见 [platform-notes.md](platform-notes.md) 与 [android.md](android.md)）。
+EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier)、EasyTier mini 与 [Tailscale](https://tailscale.com)（Beta）的原生客户端，使用 Go 与 [MyGo](https://github.com/egoist/mygo) 编写。Linux 是主平台；Windows 与 macOS 后端为实验性质，已在真机上部分验证；Android 应用（Beta，arm64，Android 10 及以上）在单个 VPN 下同时运行两个引擎（见 [platform-notes.md](platform-notes.md) 与 [android.md](android.md)）。
 
 | 文档 | 内容 |
 |---|---|
@@ -32,3 +32,4 @@ EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier) 的原生桌�
 | Go | 1.27.4 | `go.mod` |
 | MyGo | v0.11.1 | `go.mod` |
 | EasyTier（内置） | v2.6.4 | `third_party/easytier.json` |
+| Tailscale（固定） | 1.106.4 | `third_party/tailscale.json` |

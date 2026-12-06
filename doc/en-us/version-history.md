@@ -3,9 +3,9 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
-## Unreleased
+## 0.5.0 (2026-12-06)
 
-- Android app ([android.md](android.md)), arm64, Android 10 and later: one process with the
+- Android app (Beta, [android.md](android.md)), arm64, Android 10 and later: one process with the
   GUI, the daemon, EasyTier's library and Tailscale's engine; one EasyTier and one Tailscale
   network under one VPN, a dispatcher routing by destination, MyGo DNS at `100.100.100.53`,
   consent, notification with Disconnect, Quick Settings tile, Always-on VPN, revoke, trusted
@@ -22,11 +22,40 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   the connection notifications switch; trusted Wi-Fi takes a typed name, has Reconnect when
   leaving, and explains why the VPN stays under Always-on VPN; Import a configuration keeps
   Create on screen with a long document.
+- Android cold-start rendering & config preflight: create the Android window shown so
+  `SurfaceWindow` attaches before first draw while starting `App.SetVisible(false)` for zero-idle
+  headless launches; wire `Power.OnResume`/`Power.OnSuspend` and phone multi-engine status
+  watches; validate EasyTier revisions with `libeasytier_ffi` `parse_config` (`LibPreflight`)
+  instead of spawning a desktop CLI, fixing `exec: no command` on Save/Apply.
+- Android power saving, no-relay default & on-demand standby: project `flags.disable_relay_data =
+  true` and `flags.relay_network_whitelist = ""` by default for non-mini Android EasyTier networks
+  (with a prominent toggle on the network card, `NetworkStatus.RelayDisabled`); sleep idle networks
+  (`network.sleep` / `network.wake`, `StateStandby`, `Policy.IdleMinutes` default 5 min, 30 s on
+  screen-off, immediate on Doze) using stateful flow tracking (`internal/vpnmux/wake.go`) that
+  ignores unsolicited inbound probes (such as desktop `samehost`), TCP teardowns/pure ACKs, and
+  discovery chatter while waking selectively on outbound user packets or matching DNS queries and
+  relaying unrelated queries via underlying DNS servers; idle workers disarm timers (`nextWake ==
+  0`), hidden daemon sessions suppress 500 ms pushes, GUI redraws/detail polling pause in
+  background, `applyLoop` coalesces bursts with `UpdateStatus`, engines sort routes canonically and
+  start in parallel, `tsengine` wires `NetMon.InjectEvent()` and caps logs, and trusted Wi-Fi
+  gains `FLAG_INCLUDE_LOCATION_INFO`, `ACCESS_BACKGROUND_LOCATION` prompt, and the `TrustedStayOff`
+  poke fix; shared screens use "this phone" phrasing.
+- Android concurrent EasyTier + Tailscale connectivity & wake reliability: narrow VPN addresses to
+  host prefixes (`/32` IPv4, `/128` IPv6) so Android keeps `table main` clean; add per-network
+  source NAT (`internal/vpnmux/nat.go`) across IPv4, IPv6, and ICMPv4 errors; use non-blocking
+  datagram writes (`MSG_DONTWAIT`); drop non-UDP/53 traffic to `100.100.100.53`; add cross-subnet
+  EasyTier peer `/32` routes and omit unrouted EasyTier IPv6 addresses from Android DNS; preserve
+  saved routes while waking, wait for a real non-relay EasyTier peer before signalling wake/DNS
+  ready, and retry transient post-wake `NXDOMAIN`/`SERVFAIL`.
+- Release packaging & documentation: added Android Beta APK (`easytier-mygo-<version>-android-arm64.apk`)
+  build and signing job to `.github/workflows/release.yml`, updated `README.md` with Beta status for
+  Android, Tailscale, and Same computer, and updated APK license/attribution notices.
 - Settings: the Same computer page is labelled Beta, like Tailscale.
 - Settings forms: below 600 px wide, a row's control moves under its label when the two do not
   fit side by side.
-- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-04; Tailscale moved to
-  1.106.4: LocalAPI unchanged, fixtures re-captured, live checks passed, added to tested).
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-06, unchanged; Tailscale moved
+  from 1.106.3 to 1.106.4 on 2026-12-04: LocalAPI unchanged, fixtures re-captured, live checks
+  passed, added to tested).
 
 ## 0.4.2 (2026-12-03)
 

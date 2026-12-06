@@ -68,6 +68,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if err != nil {
 			return failOf(err)
 		}
+		d.invalidateDoc(req.Network)
 		d.notify()
 		p, _ := d.store.Get(req.Network)
 		return localapi.Response{OK: true, Config: &localapi.ConfigDoc{Revision: entry.Revision, Applied: p.Applied}}
@@ -76,6 +77,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if err != nil {
 			return failOf(err)
 		}
+		d.invalidateDoc(p.ID)
 		d.addWorker(p.ID)
 		d.reconcile()
 		return localapi.Response{OK: true, Networks: d.statuses()}
@@ -87,6 +89,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if err := d.store.Delete(req.Network); err != nil {
 			return failOf(err)
 		}
+		d.invalidateDoc(req.Network)
 		// The network's run state (core log, recovery budget) goes with it,
 		// and so does a Tailscale identity with its backups.
 		_ = os.RemoveAll(filepath.Join(d.opts.StateDir, "run", req.Network))
@@ -118,6 +121,16 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 			return failOf(err)
 		}
 		if err := d.applyIntent(req.Network); err != nil {
+			return failOf(err)
+		}
+		return localapi.Response{OK: true, Networks: d.statuses()}
+	case localapi.RequestSleep:
+		if err := d.Sleep(ctx, req.Network); err != nil {
+			return failOf(err)
+		}
+		return localapi.Response{OK: true, Networks: d.statuses()}
+	case localapi.RequestWake:
+		if err := d.Wake(ctx, req.Network); err != nil {
 			return failOf(err)
 		}
 		return localapi.Response{OK: true, Networks: d.statuses()}
@@ -312,7 +325,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 	case localapi.RequestDNSStatus, localapi.RequestDNSSet, localapi.RequestDNSQuery, localapi.RequestDNSBind, localapi.RequestDNSLabel:
 		return d.handleDNS(ctx, req)
 	case localapi.RequestSessionWatch:
-		d.setWatch(req.Session, req.Watch)
+		d.setWatch(req.Session, req.Watch, req.Hidden)
 		return localapi.Response{OK: true}
 	case localapi.RequestShutdown:
 		d.cancel()
@@ -405,6 +418,7 @@ func (d *Daemon) applyIntent(id string) error {
 	e := d.workers[id]
 	want := p.Run && d.allowsRunningLocked()
 	if e != nil {
+		e.sleeping = false
 		e.running = want
 	}
 	d.mu.Unlock()
@@ -454,10 +468,13 @@ func (d *Daemon) apply(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if tailscale {
+	switch {
+	case tailscale:
 		// The worker checks the installed tailscaled before it restarts.
 		err = supervisor.TailscalePreflight(path)
-	} else {
+	case d.opts.EasyTierLib != nil:
+		err = supervisor.LibPreflight(d.opts.EasyTierLib, path)
+	default:
 		// The network's own core judges it: a 2.7 document fails the 2.6 core.
 		coreBin, _ := d.binariesFor(p)
 		if p.Mini && coreBin == "" {
@@ -534,7 +551,7 @@ func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 	if !tailscale {
 		s.CoreRelease = d.coreRelease(p)
 	}
-	if s.State != localapi.StateStopped && d.dnsActive() && (!tailscale || s.Tailscale != nil && s.Tailscale.State == "Running") {
+	if s.State != localapi.StateStopped && s.State != localapi.StateStandby && d.dnsActive() && (!tailscale || s.Tailscale != nil && s.Tailscale.State == "Running") {
 		if label := d.dnsLabel(p.ID); label != "" {
 			s.DNSZone = dnsmanager.NetworkZone(label)
 		}
@@ -542,12 +559,18 @@ func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 	if s.Applied == "" {
 		s.Applied = p.Applied
 	}
-	if text, entry, err := d.store.Config(p.ID); err == nil {
-		s.Saved = entry.Revision
+	if sum, ok := d.cachedDoc(p); ok {
+		s.Saved = sum.rev
 		if tailscale {
-			d.decorateTailscale(s, p, text)
-		} else if sum, err := configdoc.Parse(text); err == nil {
-			s.NetworkName, s.NoTUN, s.MagicDNSZone = sum.NetworkName, sum.NoTun, sum.MagicDNSZone
+			s.CorePin = p.TailscaleCore
+			if c, ok := d.tailscaleCore(p); ok {
+				s.CoreRelease = c.Version
+			}
+			s.NoTUN = sum.noTUN
+		} else {
+			s.NetworkName, s.NoTUN, s.MagicDNSZone = sum.networkName, sum.noTUN, sum.magicDNSZone
+			s.RelayDisabled = (sum.disableRelayData != nil && *sum.disableRelayData) ||
+				(d.opts.Host == localapi.HostAndroid && sum.disableRelayData == nil)
 		}
 	}
 	if p.Run && s.State == localapi.StateStopped && s.Error == "" {

@@ -47,8 +47,9 @@ type Config struct {
 	Policy    health.Policy
 
 	// FastInterval is the check cadence while a client displays the
-	// network; SlowInterval otherwise.
-	FastInterval, SlowInterval time.Duration
+	// network; SlowInterval otherwise; StartPollInterval (when > 0) speeds
+	// up initial startup checks during StartupWindow.
+	FastInterval, SlowInterval, StartPollInterval time.Duration
 	// StartupWindow treats an unreachable portal as "starting" after a
 	// start; ConfirmWindow is how long a new revision must survive.
 	StartupWindow, ConfirmWindow time.Duration
@@ -164,6 +165,8 @@ type Worker struct {
 
 	// Owned by the Run goroutine.
 	run        bool
+	standby    bool
+	waking     bool
 	current    revision
 	pending    *candidate
 	recoveryAt time.Time
@@ -241,20 +244,45 @@ func (w *Worker) Run(ctx context.Context) {
 		case <-timer.C:
 		}
 		w.check(ctx)
-		timer.Reset(w.nextWake())
+		if d := w.nextWake(); d > 0 {
+			timer.Reset(d)
+		} else if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
 	}
 }
 
 // nextWake is the delay until the next check, recovery or confirmation.
+// Returns 0 when stopped or in standby with no timers pending so idle
+// workers never wake the CPU.
 func (w *Worker) nextWake() time.Duration {
-	d := w.cfg.SlowInterval
-	// Displayed networks, and any running network whose core is not
-	// healthy yet, are checked at the fast cadence, so startup and faults
-	// settle in seconds.
-	if w.isFast || (w.run && w.rawCore.Level != health.LevelHealthy) {
-		d = w.cfg.FastInterval
+	if !w.run && w.pending == nil && w.recoveryAt.IsZero() {
+		return 0
 	}
 	now := w.cfg.Now()
+	d := w.cfg.SlowInterval
+	elapsed := now.Sub(w.proc.StartedAt())
+	// Displayed networks stay at FastInterval; starting/waking networks use
+	// StartPollInterval while the core settles and a brief mesh-settling cadence
+	// within StartupWindow, then slow to SlowInterval in the background.
+	switch {
+	case w.run && w.rawCore.Level != health.LevelHealthy:
+		d = w.cfg.FastInterval
+		if w.cfg.StartPollInterval > 0 && elapsed < w.cfg.StartupWindow {
+			d = w.cfg.StartPollInterval
+		}
+	case w.run && w.cfg.StartPollInterval > 0 && elapsed < w.cfg.StartupWindow:
+		if w.rawInst.Level != health.LevelHealthy || w.waking || elapsed < 5*time.Second {
+			d = min(w.cfg.FastInterval, 500*time.Millisecond)
+		} else {
+			d = w.cfg.FastInterval
+		}
+	case w.isFast:
+		d = w.cfg.FastInterval
+	}
 	for _, t := range []time.Time{w.recoveryAt, w.deadline()} {
 		if !t.IsZero() {
 			if until := t.Sub(now); until < d {
@@ -297,6 +325,17 @@ func (w *Worker) Connect(ctx context.Context, path, rev string) error {
 // Disconnect stops the network; recovery will not restart it.
 func (w *Worker) Disconnect(ctx context.Context) error {
 	return w.send(ctx, command{kind: "disconnect"})
+}
+
+// Sleep puts a running network into on-demand standby by stopping its core
+// while leaving its VPN routes active for packet or DNS wake.
+func (w *Worker) Sleep(ctx context.Context) error {
+	return w.send(ctx, command{kind: "sleep"})
+}
+
+// Wake resumes a network from standby (using the supplied or previous revision).
+func (w *Worker) Wake(ctx context.Context, path, rev string) error {
+	return w.send(ctx, command{kind: "wake", rev: revision{path, rev}})
 }
 
 // Apply restarts a running network with a new revision. If the new
@@ -394,7 +433,10 @@ func (w *Worker) Traffic(since uint64) []localapi.TrafficPoint {
 
 func (w *Worker) handle(ctx context.Context, cmd command) error {
 	switch cmd.kind {
-	case "connect":
+	case "connect", "wake":
+		if cmd.rev.Path == "" {
+			cmd.rev = w.current
+		}
 		if alive, _ := w.proc.Alive(); alive && w.run && w.current.Rev == cmd.rev.Rev {
 			return nil
 		}
@@ -402,9 +444,31 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 			w.setError(err.Error())
 			return err
 		}
+		wasStandby := w.standby
+		w.standby = false
+		w.waking = wasStandby || cmd.kind == "wake"
 		w.setRun(true)
 		return w.start(cmd.rev, revision{})
+	case "sleep":
+		if w.standby || !w.run {
+			return nil
+		}
+		sleeper, ok := w.proc.(interface{ Sleep(time.Duration) error })
+		if !ok {
+			return errors.New("engine does not support standby")
+		}
+		w.setRun(false)
+		w.standby = true
+		w.waking = false
+		w.pending = nil
+		w.recoveryAt = time.Time{}
+		err := sleeper.Sleep(10 * time.Second)
+		w.rawCore, w.rawInst = health.Observation{}, health.Observation{}
+		w.setError("")
+		return err
 	case "disconnect":
+		w.standby = false
+		w.waking = false
 		w.setRun(false)
 		w.pending = nil
 		w.recoveryAt = time.Time{}
@@ -606,6 +670,36 @@ func (w *Worker) check(ctx context.Context) {
 	}
 	w.eng.Finish(&r, w.run, alive)
 	w.publishWith(&r, now)
+	if w.run && w.waking {
+		s := w.Status()
+		timedOut := now.Sub(w.proc.StartedAt()) >= 5*time.Second
+		ready := s.State == localapi.StateConnected || s.PeerCount > 0 || timedOut
+		if w.eng.Kind() != "tailscale" {
+			if peers := w.Detail().Peers; len(peers) > 0 {
+				ready = hasMeshPeer(peers) || timedOut
+			}
+		}
+		if ready {
+			if rdy, ok := w.eng.(interface{ Ready() bool }); ok {
+				if rdy.Ready() {
+					w.waking = false
+				}
+			} else {
+				w.waking = false
+			}
+		}
+	}
+}
+
+// hasMeshPeer reports whether peers includes at least one non-local,
+// non-public-relay node so wake packet flushes wait for actual mesh routes.
+func hasMeshPeer(peers []localapi.PeerInfo) bool {
+	for _, p := range peers {
+		if !p.Local && !p.PublicServer {
+			return true
+		}
+	}
+	return false
 }
 
 // recover runs the scheduled recovery action: a core restart with the
@@ -676,7 +770,11 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 	}
 	s.Level, s.Cause, s.Reason = pick.Level, pick.Cause, pick.Reason
 	_ = instSt
-	s.State = stateOf(w.run, coreSt, w.rawCore, w.rawInst)
+	if w.standby {
+		s.State = localapi.StateStandby
+	} else {
+		s.State = stateOf(w.run, coreSt, w.rawCore, w.rawInst)
+	}
 	s.ExitNode = nil
 	if r != nil {
 		s.ExitNode = r.Facts.Exit

@@ -3,12 +3,14 @@ package gui
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
@@ -18,11 +20,12 @@ import (
 // module and the phone's settings file (doc/en-us/android.md,
 // "Lifecycle").
 type phoneVPN struct {
-	loaded   bool
-	loading  bool
-	pol      phonehost.Policy
-	alwaysOn bool
-	lockdown bool
+	loaded    bool
+	loading   bool
+	pol       phonehost.Policy
+	alwaysOn  bool
+	lockdown  bool
+	locAccess string
 	// apps are the phone's apps, read when their sheet opens (nil: not
 	// read yet).
 	apps []phonehost.App
@@ -43,8 +46,9 @@ func (a *App) loadPhoneVPN() {
 	go func() {
 		pol := phonehost.GetPolicy()
 		on, lock := phonehost.AlwaysOn()
+		loc := phonehost.LocationAccess()
 		a.update(func() {
-			a.phone.vpn.pol, a.phone.vpn.alwaysOn, a.phone.vpn.lockdown, a.phone.vpn.loaded, a.phone.vpn.loading = pol, on, lock, true, false
+			a.phone.vpn.pol, a.phone.vpn.alwaysOn, a.phone.vpn.lockdown, a.phone.vpn.locAccess, a.phone.vpn.loaded, a.phone.vpn.loading = pol, on, lock, loc, true, false
 		})
 	}()
 }
@@ -90,6 +94,17 @@ func (v phoneVPN) appsText() string {
 	return L.PhoneAppsOutside(len(v.pol.Outside))
 }
 
+func (v phoneVPN) powerText() string {
+	if v.pol.KeepAwake {
+		return L.PhonePowerSavingKeepAwake()
+	}
+	mins := v.pol.IdleMinutes
+	if mins <= 0 {
+		mins = 5
+	}
+	return L.PhonePowerSavingStandbyAfter(mins)
+}
+
 // phoneVPNRows are the VPN section's rows of the phone's Settings.
 func (a *App) phoneVPNRows(c *ui.Context, mc m3Colors) []func() {
 	a.mu.Lock()
@@ -103,6 +118,11 @@ func (a *App) phoneVPNRows(c *ui.Context, mc m3Colors) []func() {
 			if m3ListRow(c, mc, "set-always", iconPower, L.PhoneAlwaysOn(), v.alwaysOnText(), true) {
 				go phonehost.OpenSettings()
 				a.update(func() { a.phone.vpn.loaded = false }) // read again on return
+			}
+		},
+		func() {
+			if m3ListRow(c, mc, "set-power", iconClock, L.PhonePowerSaving(), v.powerText(), true) {
+				a.update(func() { a.phone.sheets.power = true })
 			}
 		},
 		func() {
@@ -173,6 +193,19 @@ func (a *App) phoneVPNSheets(c *ui.Context, mc m3Colors) {
 				} else if v.alwaysOn {
 					ui.Text(c, L.PhoneTrustedWifiAlwaysOn()).FontSize(14).TextColor(mc.OnSurfaceVariant)
 				}
+				if (v.alwaysOn || len(v.pol.TrustedWiFi) > 0) && v.locAccess != "" && v.locAccess != "background" {
+					m3Card(c, mc, "wifi-bg-warn").Children(func() {
+						ui.Text(c, L.PhoneTrustedWifiBgWarn()).FontSize(13).TextColor(mc.Error)
+						if m3Button(c, mc, "wifi-bg-fix", L.PhoneTrustedWifiBgFix(), m3Tonal, false) {
+							go func() {
+								ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
+								acc := phonehost.AskBackgroundLocation(ctx)
+								cancel()
+								a.update(func() { a.phone.vpn.locAccess = acc })
+							}()
+						}
+					})
+				}
 				if len(v.pol.TrustedWiFi) == 0 {
 					ui.Text(c, L.PhoneTrustedWifiNone()).FontSize(14).TextColor(mc.OnSurfaceVariant)
 				}
@@ -218,6 +251,39 @@ func (a *App) phoneVPNSheets(c *ui.Context, mc m3Colors) {
 			})
 		})
 	})
+	mobile.Sheet(c, &s.power, mobile.SheetOptions{Detents: []float32{0.55}, Label: L.PhonePowerSaving()}, func() {
+		ui.Scroll(c.Key("power-scroll")).FillWidth().Grow(1).Basis(0).MinHeight(0).Children(func() {
+			ui.Column(c.Key("power-col")).FillWidth().Gap(m3Pad).Padding(m3Pad, m3Pad, m3Pad, m3Pad).Children(func() {
+				ui.Text(c, L.PhonePowerSaving()).FontSize(22).TextColor(mc.OnSurface)
+				ui.Text(c, L.PhonePowerSavingAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant)
+				awake := v.pol.KeepAwake
+				m3ListCard(c, mc, "power-awake-card", func() {
+					if m3SwitchRow(c, mc, "power-awake", iconPower, L.PhonePowerSavingKeepAwake(), L.PhonePowerSavingKeepAwakeAbout(), &awake) {
+						a.setPolicy(func(p *phonehost.Policy) { p.KeepAwake = awake })
+					}
+				})
+				eff := v.pol.IdleMinutes
+				if eff <= 0 {
+					eff = 5
+				}
+				ui.Row(c.Key("power-mins")).FillWidth().Gap(8).Wrap().Children(func() {
+					for _, mins := range []int{1, 3, 5, 15} {
+						kind := m3Tonal
+						if !v.pol.KeepAwake && eff == mins {
+							kind = m3Filled
+						}
+						if m3Button(c, mc, "power-min-"+strconv.Itoa(mins), L.PhonePowerSavingMinutes(mins), kind, v.pol.KeepAwake) {
+							m := mins
+							a.setPolicy(func(p *phonehost.Policy) {
+								p.KeepAwake = false
+								p.IdleMinutes = m
+							})
+						}
+					}
+				})
+			})
+		})
+	})
 	mobile.Sheet(c, &s.apps, mobile.SheetOptions{Detents: []float32{0.92}, Label: L.PhoneApps()}, func() {
 		ui.Column(c.Key("apps-head")).FillWidth().Shrink(0).Gap(8).Padding(m3Pad, m3Pad, 8, m3Pad).Children(func() {
 			ui.Text(c, L.PhoneApps()).FontSize(22).TextColor(mc.OnSurface)
@@ -254,6 +320,67 @@ func (a *App) phoneVPNSheets(c *ui.Context, mc m3Colors) {
 			})
 		})
 	})
+}
+
+// phoneRelayRow renders a prominent EasyTier toggle on a phone network screen
+// to allow or disable relaying data traffic for other nodes (off by default).
+func (a *App) phoneRelayRow(c *ui.Context, mc m3Colors, n localapi.NetworkStatus) {
+	a.mu.Lock()
+	busy := a.busy["relay-"+n.ID]
+	stale := a.stale()
+	a.mu.Unlock()
+	m3Card(c, mc, "net-relay").Children(func() {
+		ui.Row(c).FillWidth().Gap(m3Pad).AlignItems(ui.Center).Children(func() {
+			m3Avatar(c, iconRoute, 40, mc.OnSecondaryContainer, mc.SecondaryContainer)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				ui.Text(c, L.FieldRelayForOthers()).FontSize(16).TextColor(mc.OnSurface)
+				ui.Text(c, L.PhoneFieldRelayForOthersHint()).FontSize(13).TextColor(mc.OnSurfaceVariant)
+			})
+			on := !n.RelayDisabled
+			if mobile.Switch(c.Key("net-relay-sw"), &on).Label(L.FieldRelayForOthers()).Disabled(busy || stale).Changed() {
+				a.setEasyTierRelay(n.ID, on)
+			}
+		})
+	})
+}
+
+// setEasyTierRelay writes flags.disable_relay_data on an EasyTier network's
+// document and applies the change off the UI thread.
+func (a *App) setEasyTierRelay(id string, allow bool) {
+	c := a.client()
+	if c == nil {
+		a.showToast(msgNotConnected(), true)
+		return
+	}
+	busyKey := "relay-" + id
+	a.update(func() { a.busy[busyKey] = true })
+	go func() {
+		defer a.update(func() { delete(a.busy, busyKey) })
+		resp, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConfigGet, Network: id})
+		if err != nil {
+			a.showToast(describeError(err), true)
+			return
+		}
+		updated, err := configdoc.SetBool(resp.Config.Text, "flags.disable_relay_data", !allow)
+		if err != nil {
+			a.showToast(describeError(err), true)
+			return
+		}
+		if _, err := c.Do(a.ctx, localapi.Request{
+			Type:     localapi.RequestConfigSave,
+			Network:  id,
+			Text:     updated,
+			Expected: resp.Config.Revision,
+		}); err != nil {
+			a.showToast(describeError(err), true)
+			return
+		}
+		if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestApply, Network: id}); err != nil {
+			a.showToast(describeError(err), true)
+			return
+		}
+		a.showToast(L.ToastApplied(), false)
+	}()
 }
 
 // phoneWiFiOnlyRow is a network's "Wi-Fi only" switch.

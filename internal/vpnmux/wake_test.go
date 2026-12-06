@@ -1,0 +1,193 @@
+package vpnmux
+
+import (
+	"encoding/binary"
+	"net/netip"
+	"testing"
+	"time"
+
+	"golang.org/x/net/dns/dnsmessage"
+)
+
+func buildTCP4Packet(src, dst netip.Addr, sport, dport uint16, flags byte) []byte {
+	s, d := src.As4(), dst.As4()
+	p := make([]byte, 40)
+	p[0] = 0x45
+	binary.BigEndian.PutUint16(p[2:4], 40)
+	p[8] = 64
+	p[9] = 6 // TCP
+	copy(p[12:16], s[:])
+	copy(p[16:20], d[:])
+	binary.BigEndian.PutUint16(p[20:22], sport)
+	binary.BigEndian.PutUint16(p[22:24], dport)
+	p[32] = 0x50
+	p[33] = flags
+	return p
+}
+
+func buildICMP4Packet(src, dst netip.Addr, icmpType byte) []byte {
+	s, d := src.As4(), dst.As4()
+	p := make([]byte, 28)
+	p[0] = 0x45
+	binary.BigEndian.PutUint16(p[2:4], 28)
+	p[8] = 64
+	p[9] = 1
+	copy(p[12:16], s[:])
+	copy(p[16:20], d[:])
+	p[20] = icmpType
+	return p
+}
+
+func buildICMP6Packet(src, dst netip.Addr, icmpType byte) []byte {
+	s, d := src.As16(), dst.As16()
+	p := make([]byte, 48)
+	p[0] = 0x60
+	binary.BigEndian.PutUint16(p[4:6], 8)
+	p[6] = 58
+	p[7] = 64
+	copy(p[8:24], s[:])
+	copy(p[24:40], d[:])
+	p[40] = icmpType
+	return p
+}
+
+func buildTCP4DataPacket(src, dst netip.Addr, sport, dport uint16, flags byte, payload []byte) []byte {
+	s, d := src.As4(), dst.As4()
+	p := make([]byte, 40+len(payload))
+	p[0] = 0x45
+	binary.BigEndian.PutUint16(p[2:4], uint16(len(p)))
+	p[8] = 64
+	p[9] = 6
+	copy(p[12:16], s[:])
+	copy(p[16:20], d[:])
+	binary.BigEndian.PutUint16(p[20:22], sport)
+	binary.BigEndian.PutUint16(p[22:24], dport)
+	p[32] = 0x50
+	p[33] = flags
+	copy(p[40:], payload)
+	return p
+}
+
+func TestShouldWakePacket(t *testing.T) {
+	self := []netip.Prefix{netip.MustParsePrefix("10.144.9.10/24")}
+	routes := []netip.Prefix{netip.MustParsePrefix("10.144.9.0/24")}
+	src := netip.MustParseAddr("10.144.9.10")
+	peer := netip.MustParseAddr("10.144.9.2")
+
+	cases := []struct {
+		name string
+		pkt  []byte
+		want bool
+	}{
+		{"tcp syn wakes", buildTCP4Packet(src, peer, 50000, 443, 0x02), true},
+		{"tcp fin+ack ignored", buildTCP4Packet(src, peer, 50000, 443, 0x11), false},
+		{"tcp rst ignored", buildTCP4Packet(src, peer, 50000, 443, 0x04), false},
+		{"tcp pure ack ignored", buildTCP4Packet(src, peer, 50000, 443, 0x10), false},
+		{"tcp syn+ack ignored", buildTCP4Packet(src, peer, 50000, 443, 0x12), false},
+		{"udp data wakes", buildUDP4(src, peer, 40000, 51820, []byte("hi")), true},
+		{"udp mdns ignored", buildUDP4(src, peer, 5353, 5353, []byte("hi")), false},
+		{"udp port 0 ignored", buildUDP4(src, peer, 40000, 0, []byte("hi")), false},
+		{"self ip ignored", buildTCP4Packet(src, src, 50000, 443, 0x02), false},
+		{"subnet broadcast ignored", buildUDP4(src, netip.MustParseAddr("10.144.9.255"), 137, 137, []byte("nb")), false},
+		{"multicast ignored", buildUDP4(src, netip.MustParseAddr("224.0.0.251"), 5353, 5353, []byte("mdns")), false},
+		{"dns addr ignored by ip wake", buildUDP4(src, DNSAddr, 40000, 53, []byte("q")), false},
+		{"icmp echo req wakes", buildICMP4Packet(src, peer, 8), true},
+		{"icmp dest unreachable ignored", buildICMP4Packet(src, peer, 3), false},
+		{"icmp6 echo req wakes", buildICMP6Packet(netip.MustParseAddr("fd00::1"), netip.MustParseAddr("fd00::2"), 128), true},
+		{"icmp6 neighbor solicitation ignored", buildICMP6Packet(netip.MustParseAddr("fd00::1"), netip.MustParseAddr("fd00::2"), 135), false},
+	}
+	for _, tc := range cases {
+		if got := shouldWakePacket(tc.pkt, self, routes); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestParseDNSQuestionAndMatchZone(t *testing.T) {
+	msg := dnsmessage.Message{
+		Header: dnsmessage.Header{ID: 1, RecursionDesired: true},
+		Questions: []dnsmessage.Question{{
+			Name:  dnsmessage.MustNewName("NAS.M52.MyGo.Internal."),
+			Type:  dnsmessage.TypeA,
+			Class: dnsmessage.ClassINET,
+		}},
+	}
+	wire, err := msg.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, ok := parseDNSQuestion(wire)
+	if !ok || name != "nas.m52.mygo.internal" {
+		t.Fatalf("parseDNSQuestion = %q %v", name, ok)
+	}
+	if !matchZone(name, "m52.mygo.internal") {
+		t.Error("expected matchZone to match subdomain")
+	}
+	if !matchZone("m52.mygo.internal", ".m52.mygo.internal.") {
+		t.Error("expected matchZone exact match")
+	}
+	if matchZone("other-m52.mygo.internal", "m52.mygo.internal") {
+		t.Error("substring label must not match zone")
+	}
+}
+
+func TestFlowClassificationSeparatesProbesAndActiveTraffic(t *testing.T) {
+	self := []netip.Prefix{netip.MustParsePrefix("100.70.119.75/10")}
+	routes := []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10")}
+	phone := netip.MustParseAddr("100.70.119.75")
+	desktop := netip.MustParseAddr("100.88.224.42")
+	etSelf := netip.MustParseAddr("10.144.9.20")
+	ft := newFlowTracker()
+	now := time.Now()
+
+	// Unsolicited inbound SYN (e.g., samehost :25880) + Android outbound RST must NOT keep alive.
+	probeIn := buildTCP4Packet(desktop, phone, 57336, 25880, 0x02)
+	if fk, data := classifyInbound(probeIn); data || ft.MatchInbound(fk, now) {
+		t.Fatalf("unsolicited inbound SYN classified as active data=%v", data)
+	}
+	rstOut := buildTCP4Packet(phone, desktop, 25880, 57336, 0x14)
+	if _, active, td := classifyOutbound(rstOut, self, routes); active || !td {
+		t.Fatalf("outbound RST active=%v teardown=%v", active, td)
+	}
+
+	// Outbound TCP SYN -> Inbound data payload counts as active even if NAT changed local IP.
+	synOut := buildTCP4Packet(phone, desktop, 45000, 80, 0x02)
+	fkOut, active, _ := classifyOutbound(synOut, self, routes)
+	if !active {
+		t.Fatal("outbound SYN must be active")
+	}
+	ft.RecordOutbound(fkOut, now)
+
+	dataIn := buildTCP4DataPacket(desktop, etSelf, 80, 45000, 0x18, []byte("HTTP/1.1 200 OK"))
+	fkIn, data := classifyInbound(dataIn)
+	if !data || !ft.MatchInbound(fkIn, now) {
+		t.Fatalf("inbound data belonging to phone-initiated flow did not match: data=%v", data)
+	}
+
+	// Unsolicited inbound data on unknown port must not match flowTracker.
+	rogueIn := buildTCP4DataPacket(desktop, phone, 9999, 12345, 0x18, []byte("probe"))
+	if fkRogue, ok := classifyInbound(rogueIn); !ok || ft.MatchInbound(fkRogue, now) {
+		t.Fatalf("unsolicited inbound data matched flowTracker unexpectedly")
+	}
+
+	// Outbound FIN tears down tracked flow.
+	finOut := buildTCP4Packet(phone, desktop, 45000, 80, 0x11)
+	if fkTD, active, td := classifyOutbound(finOut, self, routes); active || !td {
+		t.Fatalf("FIN active=%v td=%v", active, td)
+	} else {
+		ft.Delete(fkTD)
+	}
+	if ft.MatchInbound(fkIn, now) {
+		t.Fatal("flow remained active after FIN teardown")
+	}
+
+	// Unsolicited inbound Ping + outbound Echo Reply does NOT keep alive, whereas outbound Echo Request + Reply does.
+	inPingReq := buildICMP4Packet(desktop, phone, 8)
+	if _, data := classifyInbound(inPingReq); data {
+		t.Fatal("inbound ICMP Echo Request must not count as active data")
+	}
+	outPingRep := buildICMP4Packet(phone, desktop, 0)
+	if _, active, _ := classifyOutbound(outPingRep, self, routes); active {
+		t.Fatal("outbound ICMP Echo Reply must not count as active")
+	}
+}

@@ -1,0 +1,311 @@
+package supervisor
+
+import (
+	"context"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/coreadapter"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
+)
+
+type fakeStandbyEngine struct {
+	readyCount   int
+	stoppedCount int
+	sleepCount   int
+	online       bool
+}
+
+func (f *fakeStandbyEngine) Kind() string                            { return "easytier" }
+func (f *fakeStandbyEngine) Binary() string                          { return "" }
+func (f *fakeStandbyEngine) SetBinaries(string, string) bool         { return false }
+func (f *fakeStandbyEngine) Preflight(context.Context, string) error { return nil }
+func (f *fakeStandbyEngine) Args(p string) []string                  { return []string{p} }
+func (f *fakeStandbyEngine) Prepare(string) error                    { return nil }
+func (f *fakeStandbyEngine) Started(string)                          {}
+func (f *fakeStandbyEngine) Stopped()                                { f.stoppedCount++ }
+func (f *fakeStandbyEngine) Withdraw()                               {}
+func (f *fakeStandbyEngine) Ready() bool                             { f.readyCount++; return true }
+func (f *fakeStandbyEngine) newRunner(string) runner                 { return &fakeStandbyRunner{eng: f} }
+func (f *fakeStandbyEngine) Observe(context.Context, bool) Round {
+	r := Round{
+		Core:     health.Observation{Lifecycle: health.LifecycleRunning, Level: health.LevelHealthy},
+		Instance: health.Observation{Lifecycle: health.LifecycleRunning, Level: health.LevelHealthy},
+		Answered: true,
+		Counted:  true,
+		Facts: Facts{
+			VirtualIPv4: "10.144.9.10/24",
+			PeerCount:   1,
+		},
+	}
+	if !f.online {
+		r.Instance.Level = health.LevelDegraded
+		r.Instance.Cause = health.CauseAwaiting
+		r.Facts.PeerCount = 0
+	}
+	return r
+}
+func (f *fakeStandbyEngine) Finish(*Round, bool, bool) {}
+
+type fakeStandbyRunner struct {
+	eng     *fakeStandbyEngine
+	running bool
+	started time.Time
+	exited  chan struct{}
+}
+
+func (r *fakeStandbyRunner) Start([]string) error {
+	r.running = true
+	r.started = time.Now()
+	return nil
+}
+func (r *fakeStandbyRunner) Stop(time.Duration) error {
+	r.running = false
+	return nil
+}
+func (r *fakeStandbyRunner) Sleep(time.Duration) error {
+	r.eng.sleepCount++
+	r.running = false
+	return nil
+}
+func (r *fakeStandbyRunner) Alive() (bool, string)   { return r.running, "" }
+func (r *fakeStandbyRunner) StartedAt() time.Time    { return r.started }
+func (r *fakeStandbyRunner) Exited() <-chan struct{} { return r.exited }
+
+func TestWorkerStandbyWakeAndIdleTimer(t *testing.T) {
+	dir := t.TempDir()
+	revPath := filepath.Join(dir, "rev1.toml")
+	if err := os.WriteFile(revPath, []byte("instance_name = \"x\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eng := &fakeStandbyEngine{online: true}
+	w := New(Config{
+		ID:                "n1",
+		Engine:            eng,
+		Dir:               dir,
+		FastInterval:      time.Second,
+		SlowInterval:      60 * time.Second,
+		StartPollInterval: 200 * time.Millisecond,
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go w.Run(ctx)
+
+	eventually := func(label string, ok func() bool) {
+		t.Helper()
+		dl := time.Now().Add(2 * time.Second)
+		for time.Now().Before(dl) {
+			if ok() {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%s: timeout (status=%+v)", label, w.Status())
+	}
+	if err := w.Connect(ctx, revPath, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	eventually("connected", func() bool { return w.Status().State == localapi.StateConnected })
+
+	// Sleep enters StateStandby and clears stale evidence.
+	if err := w.Sleep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if eng.sleepCount != 1 {
+		t.Fatalf("sleepCount = %d, want 1", eng.sleepCount)
+	}
+	eventually("standby", func() bool {
+		st := w.Status()
+		return st.State == localapi.StateStandby && st.Level == health.LevelUnknown && st.VirtualIPv4 == "" && st.PeerCount == 0
+	})
+
+	// Wake starts core again and flushes Ready when connected.
+	if err := w.Wake(ctx, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	eventually("woke", func() bool { return w.Status().State == localapi.StateConnected && eng.readyCount == 1 })
+
+	// Disconnect from Standby still calls Stopped() to detach TUN ranges.
+	if err := w.Sleep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	eventually("standby2", func() bool { return w.Status().State == localapi.StateStandby })
+	if err := w.Disconnect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	eventually("stopped", func() bool { return w.Status().State == localapi.StateStopped && eng.stoppedCount > 0 })
+}
+
+func TestWorkerNextWakeIntervals(t *testing.T) {
+	now := time.Unix(1000, 0)
+	eng := &fakeStandbyEngine{}
+	w := New(Config{
+		ID:                "n1",
+		Engine:            eng,
+		Dir:               t.TempDir(),
+		FastInterval:      time.Second,
+		SlowInterval:      60 * time.Second,
+		StartPollInterval: 200 * time.Millisecond,
+		StartupWindow:     15 * time.Second,
+		Now:               func() time.Time { return now },
+	})
+	if d := w.nextWake(); d != 0 {
+		t.Fatalf("stopped nextWake = %v, want 0", d)
+	}
+	w.standby = true
+	if d := w.nextWake(); d != 0 {
+		t.Fatalf("standby nextWake = %v, want 0", d)
+	}
+	w.standby = false
+	w.run = true
+	w.rawCore = health.Observation{Level: health.LevelUnknown}
+	w.proc = &fakeStandbyRunner{running: true, started: now.Add(-2 * time.Second)}
+	if d := w.nextWake(); d != 200*time.Millisecond {
+		t.Fatalf("startup core-settling nextWake = %v, want 200ms", d)
+	}
+	w.rawCore = health.Observation{Level: health.LevelHealthy}
+	w.rawInst = health.Observation{Level: health.LevelUnknown}
+	if d := w.nextWake(); d != 500*time.Millisecond {
+		t.Fatalf("startup peer-settling nextWake = %v, want 500ms", d)
+	}
+	w.rawInst = health.Observation{Level: health.LevelHealthy}
+	if d := w.nextWake(); d != 500*time.Millisecond {
+		t.Fatalf("early mesh-settling (<5s) nextWake = %v, want 500ms", d)
+	}
+	w.proc = &fakeStandbyRunner{running: true, started: now.Add(-8 * time.Second)}
+	if d := w.nextWake(); d != time.Second {
+		t.Fatalf("mesh-settling (5s..StartupWindow) nextWake = %v, want 1s", d)
+	}
+	w.proc = &fakeStandbyRunner{running: true, started: now.Add(-20 * time.Second)}
+	if d := w.nextWake(); d != 60*time.Second {
+		t.Fatalf("healthy background after StartupWindow nextWake = %v, want 60s", d)
+	}
+	w.rawInst = health.Observation{Level: health.LevelUnknown}
+	if d := w.nextWake(); d != 60*time.Second {
+		t.Fatalf("offline background after StartupWindow nextWake = %v, want 60s", d)
+	}
+}
+
+type fakeMeshWakeEngine struct {
+	fakeStandbyEngine
+	peers []localapi.PeerInfo
+}
+
+func (f *fakeMeshWakeEngine) Observe(context.Context, bool) Round {
+	r := Round{
+		Core:     health.Observation{Lifecycle: health.LifecycleRunning, Level: health.LevelHealthy},
+		Instance: health.Observation{Lifecycle: health.LifecycleRunning, Level: health.LevelHealthy},
+		Answered: true,
+		Counted:  true,
+		Facts: Facts{
+			VirtualIPv4: "10.144.9.10/24",
+			PeerCount:   len(f.peers) - 1,
+		},
+		Detail: localapi.NetworkDetail{Peers: slices.Clone(f.peers)},
+	}
+	return r
+}
+
+func (f *fakeMeshWakeEngine) newRunner(string) runner {
+	return &fakeStandbyRunner{eng: &f.fakeStandbyEngine}
+}
+
+func TestWorkerWakeWaitsForRealMeshPeer(t *testing.T) {
+	dir := t.TempDir()
+	revPath := filepath.Join(dir, "rev1.toml")
+	if err := os.WriteFile(revPath, []byte("instance_name = \"x\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eng := &fakeMeshWakeEngine{
+		peers: []localapi.PeerInfo{
+			{Hostname: "phone", IPv4: "10.144.9.10", Local: true},
+			{Hostname: "public-relay", IPv4: "10.144.9.1", PublicServer: true},
+		},
+	}
+	eng.online = true
+	w := New(Config{
+		ID:                "n1",
+		Engine:            eng,
+		Dir:               dir,
+		FastInterval:      50 * time.Millisecond,
+		SlowInterval:      time.Second,
+		StartPollInterval: 20 * time.Millisecond,
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go w.Run(ctx)
+
+	if err := w.Connect(ctx, revPath, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	dl := time.Now().Add(2 * time.Second)
+	for time.Now().Before(dl) && w.Status().State != localapi.StateConnected {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := w.Sleep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Wake(ctx, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	// PublicServer alone must NOT trigger Ready prematurely.
+	time.Sleep(150 * time.Millisecond)
+	if eng.readyCount != 0 {
+		t.Fatalf("PublicServer alone triggered Ready %d times", eng.readyCount)
+	}
+
+	// Real non-PublicServer mesh peer arrives -> Ready fires once.
+	eng.peers = append(eng.peers, localapi.PeerInfo{Hostname: "nas", IPv4: "10.144.9.2"})
+	dl = time.Now().Add(2 * time.Second)
+	for time.Now().Before(dl) && eng.readyCount == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if eng.readyCount != 1 {
+		t.Fatalf("expected Ready after real mesh peer arrived, got %d", eng.readyCount)
+	}
+}
+
+func TestSortedRanges(t *testing.T) {
+	st := &ts.Status{
+		Self: &ts.PeerStatus{
+			TailscaleIPs: []netip.Addr{netip.MustParseAddr("fd7a:115c:a1e0::2"), netip.MustParseAddr("100.100.1.2")},
+		},
+		Peer: map[string]*ts.PeerStatus{
+			"b": {PrimaryRoutes: []netip.Prefix{netip.MustParsePrefix("192.168.10.0/24")}},
+			"a": {PrimaryRoutes: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.168.10.0/24")}},
+		},
+	}
+	addrs, routes := tsRanges(st, true)
+	if !slices.IsSortedFunc(addrs, cmpPrefix) || !slices.IsSortedFunc(routes, cmpPrefix) {
+		t.Fatalf("tsRanges unsorted: addrs=%v routes=%v", addrs, routes)
+	}
+	if len(routes) != 4 {
+		t.Fatalf("expected deduplicated 4 routes, got %v", routes)
+	}
+
+	etRoutes := routesOf(netip.MustParsePrefix("10.144.9.10/24"), []coreadapter.PeerRoutePair{
+		{Route: coreadapter.PeerRoute{ProxyCIDRs: []string{"192.168.2.5/24", "10.1.0.0/16", "192.168.2.0/24"}}},
+	})
+	if !slices.IsSortedFunc(etRoutes, cmpPrefix) || len(etRoutes) != 3 {
+		t.Fatalf("routesOf = %v", etRoutes)
+	}
+}
+
+func cmpPrefix(a, b netip.Prefix) int {
+	if c := a.Addr().Compare(b.Addr()); c != 0 {
+		return c
+	}
+	if a.Bits() < b.Bits() {
+		return -1
+	}
+	if a.Bits() > b.Bits() {
+		return 1
+	}
+	return 0
+}

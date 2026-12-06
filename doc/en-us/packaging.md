@@ -5,7 +5,9 @@ platform resources, signs the bundle when `EASYTIER_MYGO_SIGNING_KEY` is set, ru
 `go tool mygo build`. `mygo.json` sets `linux.webview` to `false`, so the `.deb` and `install.sh` need GTK and the tray library, not WebKitGTK.
 `go tool mygo build` produces the platform artifacts: on Linux a `.tar.gz` (with `install.sh`, a
 per-user install) and a `.deb`; on Windows an `.exe` and an NSIS installer; on macOS an `.app` and
-a `.dmg` (macOS host required). With `MYGO_UPDATER_PRIVATE_KEY` set it also writes the signed
+a `.dmg` (macOS host required); on Android (Beta) an arm64 `.apk`
+(`easytier-mygo-<version>-android-arm64.apk`, [android.md](android.md)). With
+`MYGO_UPDATER_PRIVATE_KEY` set it also writes the signed
 update files of each platform ([ci-cd.md](ci-cd.md)); their release notes are the version's
 section of `doc/en-us/version-history.md`.
 
@@ -48,12 +50,14 @@ These directories are build inputs and are not committed.
 
 ## Licenses
 
-EasyTier MyGo is GPL-3.0. The bundled EasyTier binaries are LGPL-3.0: every distribution carries
+EasyTier MyGo is GPL-3.0. The bundled EasyTier binaries (and `libeasytier_ffi.so` in the Android
+APK) are LGPL-3.0: every distribution carries
 their license text and the source location recorded in `third_party/easytier.json`. The icon
 comes from EasyTier-iOS (GPL-3.0-or-later); see `resources/NOTICE`. The bundled `upx` is
 GPL-2.0-or-later with the UPX exception; its license ships as `upx-COPYING`. A few structs in
-`internal/tailscaleadapter` are copied from Tailscale (BSD-3-Clause, `LICENSE.tailscale`); the
-notice is repeated in `resources/NOTICE`. The interface icons
+`internal/tailscaleadapter` are copied from Tailscale (BSD-3-Clause, `LICENSE.tailscale`), and the
+Android APK embeds Tailscale's engine (`tsnet`, BSD-3-Clause); the notice is repeated in
+`resources/NOTICE` (EasyTier MyGo is not affiliated with Tailscale Inc.). The interface icons
 are Lucide (ISC). Vendor logos are not GPL-3.0 source; see below.
 
 ## Vendor logos

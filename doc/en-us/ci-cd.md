@@ -12,8 +12,12 @@ so a push there is checked only by the local gate.
 | `dependabot.yml` | weekly | Action and Go module updates. |
 
 `release.yml` (tag `v*`, or manual) runs `scripts/build.sh` per platform: Linux and Windows on
-Ubuntu (NSIS for the installers), macOS on a macOS runner. A tag publishes the downloads with
-`SHA256SUMS.txt` after checking that it matches `internal/version`. The secret
+Ubuntu (NSIS for the installers), macOS on a macOS runner, and an `android` job (Android Beta,
+`ubuntu-latest`) that builds and caches `libeasytier_ffi.so` from `third_party/easytier.json`
+→ `bundled`, builds `easytier-mygo-<version>-android-arm64.apk`, signs it with the four
+`EASYTIER_MYGO_ANDROID_*` secrets (Keystore base64, keystore password, key alias, key password),
+and verifies the signature with `apksigner`. A tag publishes the downloads with `SHA256SUMS.txt`
+after checking that it matches `internal/version`. The secret
 `EASYTIER_MYGO_SIGNING_KEY` (from `go run ./tools/sign keygen`) signs the bundles; keep the
 private key only there and in the maintainer's offline copy. The secret `MYGO_UPDATER_PRIVATE_KEY`
 (from `go tool mygo keygen`; its public key is `updates.publicKey` in `mygo.json`) signs the app

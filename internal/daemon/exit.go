@@ -90,8 +90,8 @@ func (d *Daemon) exitChoice() localapi.ExitChoice {
 	return d.exit.choice
 }
 
-// project is the copy a core starts with: MyGo DNS's change, then the
-// computer's exit node.
+// project is the copy a core starts with: MyGo DNS's change, the
+// computer's exit node, and Android's default relay-data protection.
 func (d *Daemon) project(id, text string) (string, bool, error) {
 	out, dnsChanged, err := d.projectDNS(text)
 	if err != nil {
@@ -101,7 +101,47 @@ func (d *Daemon) project(id, text string) (string, bool, error) {
 	if err != nil {
 		return text, false, err
 	}
-	return out, dnsChanged || exitChanged, nil
+	out, relayChanged, err := d.projectRelay(id, out)
+	if err != nil {
+		return text, false, err
+	}
+	return out, dnsChanged || exitChanged || relayChanged, nil
+}
+
+// projectRelay disables data relaying in an Android EasyTier network's started
+// copy unless the document explicitly sets flags.disable_relay_data = false.
+// Inputs: id is the network ID; text is the projected TOML document.
+// Returns: the rewritten TOML text, whether any fields were changed, and any edit error.
+// Notes: when relay_network_whitelist is unset, it also sets "" so foreign-network forwarding stays off; the saved document never changes.
+func (d *Daemon) projectRelay(id, text string) (string, bool, error) {
+	p, err := d.store.Get(id)
+	if err != nil || p.Mini || p.EngineKind() != profiles.EngineEasyTier || d.opts.Host != localapi.HostAndroid {
+		return text, false, nil
+	}
+	sum, err := configdoc.Parse(text)
+	if err != nil {
+		return text, false, nil
+	}
+	if sum.DisableRelayData != nil && !*sum.DisableRelayData {
+		return text, false, nil
+	}
+	out := text
+	changed := false
+	if sum.DisableRelayData == nil {
+		out, err = configdoc.SetBool(out, "flags.disable_relay_data", true)
+		if err != nil {
+			return text, false, err
+		}
+		changed = true
+	}
+	if !sum.HasRelayWhitelist {
+		out, err = configdoc.SetString(out, "flags.relay_network_whitelist", "")
+		if err != nil {
+			return text, false, err
+		}
+		changed = true
+	}
+	return out, changed, nil
 }
 
 // projectExit gives an EasyTier network's started copy the computer's exit

@@ -61,6 +61,8 @@ const (
 	RequestMiniCopy      RequestType = "network.mini-copy"       // a copy of Network for EasyTier mini
 	RequestConnect       RequestType = "network.connect"         // run (applies the saved document if never applied)
 	RequestDisconnect    RequestType = "network.disconnect"      // user stop
+	RequestSleep         RequestType = "network.sleep"           // enter on-demand standby (engine off, routes kept)
+	RequestWake          RequestType = "network.wake"            // wake from on-demand standby
 	RequestApply         RequestType = "network.apply"           // restart with the saved document
 	RequestRetry         RequestType = "network.retry"           // re-authorize automatic recovery
 	RequestExitAutoRoute RequestType = "network.exit-auto-route" // Network + AutoRoute
@@ -130,6 +132,7 @@ type Request struct {
 	Since     uint64       `json:"since,omitempty"`    // traffic sequence
 	Session   string       `json:"session,omitempty"`
 	Watch     []string     `json:"watch,omitempty"`      // network IDs on screen
+	Hidden    bool         `json:"hidden,omitempty"`     // true while the client window is not visible; suppresses periodic pushes
 	Tag       string       `json:"tag,omitempty"`        // core release tag
 	Pre       bool         `json:"pre,omitempty"`        // include pre-releases
 	Mini      bool         `json:"mini,omitempty"`       // releases and installs of EasyTier mini
@@ -391,6 +394,7 @@ type State string
 
 const (
 	StateStopped    State = "stopped"
+	StateStandby    State = "standby"
 	StateStarting   State = "starting"
 	StateConnecting State = "connecting" // running, no address or no peers yet
 	StateConnected  State = "connected"
@@ -415,13 +419,14 @@ type NetworkStatus struct {
 	Lifecycle health.Lifecycle     `json:"lifecycle"`
 	Recovery  health.RecoveryState `json:"recovery"`
 
-	NetworkName string `json:"network_name,omitempty"`
-	Hostname    string `json:"hostname,omitempty"`
-	VirtualIPv4 string `json:"virtual_ipv4,omitempty"`
-	PeerCount   int    `json:"peer_count"`
-	NATType     string `json:"nat_type,omitempty"`
-	CoreVersion string `json:"core_version,omitempty"`
-	NoTUN       bool   `json:"no_tun"`
+	NetworkName   string `json:"network_name,omitempty"`
+	Hostname      string `json:"hostname,omitempty"`
+	VirtualIPv4   string `json:"virtual_ipv4,omitempty"`
+	PeerCount     int    `json:"peer_count"`
+	NATType       string `json:"nat_type,omitempty"`
+	CoreVersion   string `json:"core_version,omitempty"`
+	NoTUN         bool   `json:"no_tun"`
+	RelayDisabled bool   `json:"relay_disabled,omitempty"`
 	// Mini marks a network that runs on EasyTier mini. CoreRelease is the
 	// EasyTier release its core comes from ("v2.6.4"; empty for a custom
 	// build or a missing mini core), which decides the settings it runs.
@@ -733,7 +738,7 @@ func NewClient(path string) *Client {
 func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	timeout := c.Timeout
 	switch req.Type {
-	case RequestApply, RequestConnect, RequestDisconnect, RequestNetworkDelete, RequestShutdown, RequestCoreInstall, RequestSettingsSet,
+	case RequestApply, RequestConnect, RequestDisconnect, RequestSleep, RequestWake, RequestNetworkDelete, RequestShutdown, RequestCoreInstall, RequestSettingsSet,
 		RequestCertCAGenerate, RequestCertCAImport, RequestCertJobSet, RequestCertRenew, // key generation, hooks
 		RequestDNSSet, RequestDNSLabel, // networks restart
 		RequestNetworkCore, RequestTSLogin, // a restart; waiting for the control server
@@ -766,6 +771,14 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 // the daemon goes away, or fn returns an error.
 // Returns: the reason the session ended.
 func (c *Client) Attach(ctx context.Context, watch []string, fn func(*Push) error) error {
+	return c.AttachWith(ctx, watch, false, fn)
+}
+
+// AttachWith opens a session with an initial watch list and visibility hint.
+// Inputs: watch names the network IDs displayed in detail view; hidden tells
+// the daemon not to push periodic status frames until the session becomes visible.
+// Returns: the reason the session ended.
+func (c *Client) AttachWith(ctx context.Context, watch []string, hidden bool, fn func(*Push) error) error {
 	conn, err := c.dial(ctx)
 	if err != nil {
 		return err
@@ -773,7 +786,7 @@ func (c *Client) Attach(ctx context.Context, watch []string, fn func(*Push) erro
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
-	if err := writeRequest(conn, Request{Type: RequestSessionAttach, Watch: watch}); err != nil {
+	if err := writeRequest(conn, Request{Type: RequestSessionAttach, Watch: watch, Hidden: hidden}); err != nil {
 		return err
 	}
 	r := bufio.NewReaderSize(conn, maxResponseSize)

@@ -2,15 +2,19 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
-## 未发布
+## 0.5.0（2026-12-06）
 
-- Android 应用（[android.md](android.md)），arm64，Android 10 及以上：一个进程中包含界面、daemon、EasyTier 的库和 Tailscale 的引擎；一个 EasyTier 网络和一个 Tailscale 网络共用一个 VPN，分发器按目标地址路由，MyGo DNS 位于 `100.100.100.53`，VPN 授权、带“断开”的通知、快捷设置磁贴、始终开启的 VPN、撤销、受信任的 Wi-Fi、仅限 Wi-Fi、不经过 VPN 的应用。本地 API 宿主类型 `android`（新增，版本 2 不变）。Go 1.27.4（tsnet）。
+- Android 应用（Beta，[android.md](android.md)），arm64，Android 10 及以上：一个进程中包含界面、daemon、EasyTier 的库和 Tailscale 的引擎；一个 EasyTier 网络和一个 Tailscale 网络共用一个 VPN，分发器按目标地址路由，MyGo DNS 位于 `100.100.100.53`，VPN 授权、带“断开”的通知、快捷设置磁贴、始终开启的 VPN、撤销、受信任的 Wi-Fi、仅限 Wi-Fi、不经过 VPN 的应用。本地 API 宿主类型 `android`（新增，版本 2 不变）。Go 1.27.4（tsnet）。
 - Android 界面：添加网络（加入、带粘贴和导入文件的导入、登录 Tailscale）、登录，以及设置 › DNS、出口节点、外观、导航、语言和关于，都以全屏或面板打开；面板不再使窗口卡死；登录 Tailscale 网络能连到应用内的节点。
 - Android：在不允许应用使用 netlink 的手机上，Tailscale 网络也能启动（此前以“netlinkrib: permission denied”失败，始终不显示登录）；启动失败时不再把数据包套接字关闭两次。
 - Android 界面：VPN 卡片上的开关可打开或关闭全部网络；设置 › 应用中有连接通知开关；受信任的 Wi-Fi 可以输入名称，有“离开后重新连接”，并说明始终开启的 VPN 下 VPN 为何保留；导入配置在文档很长时“创建”仍留在屏幕上。
+- Android 冷启动渲染与配置预检：默认以可见状态创建窗口使 `SurfaceWindow` 在首次绘制前完成挂载，同时启动时以 `App.SetVisible(false)` 保持后台零唤醒；接入 `Power.OnResume`/`Power.OnSuspend` 并监听全部活动手机网络；通过 `libeasytier_ffi` 的 `parse_config`（`LibPreflight`）做配置预检而非启动桌面 CLI，修复保存/应用报错 `exec: no command`。
+- Android 省电、默认不转发与按需待机：Android 非 mini EasyTier 网络默认投影 `flags.disable_relay_data = true` 与 `flags.relay_network_whitelist = ""`，并在网络页提供醒目开关（`NetworkStatus.RelayDisabled`）；按流统计（`internal/vpnmux/wake.go`）过滤未请求的入站探测包（如桌面端 `samehost`）、TCP 断开/纯 ACK 与发现广播，空闲后进入按需待机（`network.sleep` / `network.wake`、`StateStandby`、`Policy.IdleMinutes` 默认 5 分钟、息屏 30 秒、Doze 立即休眠），收到出站用户数据包或匹配域名的 DNS 查询时选择性唤醒并将其他域名转至底层 DNS；空闲 worker 停止定时器（`nextWake == 0`），隐藏会话抑制 500 ms 推送，后台暂停界面重绘与详情轮询，`applyLoop` 防抖合并更新并用 `UpdateStatus` 更新通知，路由规范排序且双引擎并行启动，`tsengine` 接入 `NetMon.InjectEvent()` 并限制日志大小；受信任的 Wi-Fi 接入 `FLAG_INCLUDE_LOCATION_INFO`、`ACCESS_BACKGROUND_LOCATION` 授权引导及 `TrustedStayOff` 触发修复；共用页面使用“本手机”措辞。
+- Android 双引擎并发连通与唤醒可靠性：将 VPN 地址收窄为主机前缀（IPv4 `/32`、IPv6 `/128`），避免 `table main` `/10` 路由污染；在 `internal/vpnmux/nat.go` 中实现按网络 IPv4/IPv6 与 ICMPv4 错误包源地址 NAT；使用非阻塞写（`MSG_DONTWAIT`）防止单个引擎阻塞他人；丢弃发往 `100.100.100.53` 的非 UDP/53 流量；补充跨子网 EasyTier 节点 `/32` 路由并从 Android DNS 中省略未路由的 EasyTier IPv6 地址；唤醒期间保留已保存路由，等待真实非中继 EasyTier 节点就绪后再标记唤醒与 DNS 就绪，并在唤醒后短暂重试 `NXDOMAIN`/`SERVFAIL`。
+- 发布打包与文档：在 `.github/workflows/release.yml` 中加入 Android Beta APK（`easytier-mygo-<version>-android-arm64.apk`）构建与签名任务，更新 `README.md` 标明 Android、Tailscale 与“同一台电脑”为 Beta，并更新 APK 许可证声明。
 - 设置：“同一台电脑”页面与 Tailscale 一样标注为 Beta。
 - 设置表单：宽度小于 600 px 时，若行的标签与控件放不下，控件会移到标签下方。
-- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-04 检查；Tailscale 迁到 1.106.4：LocalAPI 未变，fixture 已重新采集，实测检查通过，已加入 tested）。
+- MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-06 检查，未变；Tailscale 于 2026-12-04 从 1.106.3 迁到 1.106.4：LocalAPI 未变，fixture 已重新采集，实测检查通过，已加入 tested）。
 
 ## 0.4.2（2026-12-03）
 

@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 
 	"github.com/egoist/mygo"
@@ -40,7 +41,8 @@ func main() {
 		// while the app finishes launching, so asking before Run always
 		// answered no and the window opened at login.
 		// An update installed while the window was closed keeps it closed.
-		hidden := a.TakeRelaunchHidden() || mygo.App.WasOpenedAtLogin() && a.StartHidden()
+		desktopHidden := a.TakeRelaunchHidden() || mygo.App.WasOpenedAtLogin() && a.StartHidden()
+		windowHidden, initialVisible := startupWindowState(runtime.GOOS, desktopHidden)
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			{Role: mygo.RoleAppMenu},
 			{Role: mygo.RoleEditMenu},
@@ -54,20 +56,26 @@ func main() {
 			MinWidth:  880,
 			MinHeight: 580,
 			StateKey:  "main",
-			Hidden:    hidden,
+			Hidden:    windowHidden,
 			Content:   ui.View(a.View),
 		}))
 		a.SetWindow(w)
 		a.WatchFullScreen(w)
-		a.SetVisible(!hidden)
-		if hidden && a.HidesDock() {
+		a.SetVisible(initialVisible)
+		if windowHidden && a.HidesDock() {
 			mygo.App.Dock.Hide()
 		}
 		tray := a.NewTray()
 		a.SetTray(tray)
 		w.OnClose(a.HandleClose)
-		w.OnHide(func() { a.SetVisible(false) })
-		w.OnShow(func() { a.SetVisible(true) })
+		if runtime.GOOS == "android" {
+			mygo.App.OnDidBecomeActive(func() { a.SetVisible(true) })
+			mygo.Power.OnResume(func() { a.SetVisible(true) })
+			mygo.Power.OnSuspend(func() { a.SetVisible(false) })
+		} else {
+			w.OnHide(func() { a.SetVisible(false) })
+			w.OnShow(func() { a.SetVisible(true) })
+		}
 		mygo.App.OnLocaleChanged(func(string) { tray.Refresh() })
 		a.Start()
 	})
@@ -84,4 +92,21 @@ func main() {
 		log.Fatal(err)
 	}
 	a.Stop()
+}
+
+// startupWindowState chooses whether the main window is created hidden and
+// whether GUI visibility starts active for the current platform.
+// Inputs: goos, the runtime.GOOS value; desktopHidden, whether relaunch or
+// login-item rules want the desktop window hidden on startup.
+// Returns: windowHidden for WindowOptions.Hidden, and initialVisible for
+// App.SetVisible.
+// Notes: on Android, mygo.App.IsActive reports false before the first window is
+// shown, and passing Hidden=true skips Navigation.show so MyGoActivity renders
+// blank; Android therefore always creates a shown SurfaceWindow while starting
+// initialVisible false until Activity.onResume fires OnDidBecomeActive/OnResume.
+func startupWindowState(goos string, desktopHidden bool) (windowHidden, initialVisible bool) {
+	if goos == "android" {
+		return false, false
+	}
+	return desktopHidden, !desktopHidden
 }

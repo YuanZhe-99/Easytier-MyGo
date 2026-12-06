@@ -220,3 +220,29 @@ func TestExitNodesParseAndValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestTemplateAndParseRelayFlags(t *testing.T) {
+	tmpl, err := Parse(Template())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tmpl.DisableRelayData == nil || !*tmpl.DisableRelayData {
+		t.Fatalf("Template() DisableRelayData = %v, want true", tmpl.DisableRelayData)
+	}
+
+	unset, err := Parse("instance_name = \"x\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unset.DisableRelayData != nil || unset.HasRelayWhitelist {
+		t.Fatalf("unset summary = %+v", unset)
+	}
+
+	explicit, err := Parse("[flags]\ndisable_relay_data = false\nrelay_network_whitelist = \"net1\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if explicit.DisableRelayData == nil || *explicit.DisableRelayData || !explicit.HasRelayWhitelist {
+		t.Fatalf("explicit summary = %+v", explicit)
+	}
+}
