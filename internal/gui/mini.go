@@ -3,6 +3,7 @@ package gui
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
@@ -75,42 +76,42 @@ var miniFlags = map[string]bool{"enable_exit_node": true, "accept_dns": true, "e
 // coreNotes are the notices at the top of the form: what EasyTier mini
 // leaves out of the saved document, and settings the network's core
 // version refuses or ignores.
-func (a *App) coreNotes(c *ui.Context, e *configEditor) {
+func (a *App) coreNotes(e *configEditor) {
 	if !e.mini && len(e.conflicts) == 0 {
 		return
 	}
-	t, k := c.Theme(), tok(c)
-	ui.Column(c.Key("f-notes")).FillWidth().Gap(8).Margin(14, 0, 0, 0).Children(func() {
+	k := tok()
+	ui.Column().Key("f-notes").Style(s.Width(s.Fill), s.Gap(8), s.Margin(14, 0, 0, 0)).Children(func() {
 		if e.mini {
-			callout(c, "f-mini-note", t.Accent, iconCPU, L.EditMiniNote(), nil)
+			callout("f-mini-note", s.Palette.Accent, iconCPU, L.EditMiniNote(), nil)
 			if len(e.miniIgnored) > 0 {
-				callout(c, "f-mini-ignored", k.warn, iconAlert, L.EditMiniIgnored(featureList(e.miniIgnored)), nil)
+				callout("f-mini-ignored", k.warn, iconAlert, L.EditMiniIgnored(featureList(e.miniIgnored)), nil)
 			}
 		}
 		switch {
 		case len(e.conflicts) == 1 && e.conflicts[0] == configdoc.LegacyPortal:
-			callout(c, "f-version", k.warn, iconAlert, L.EditLegacyPortal(), nil)
+			callout("f-version", k.warn, iconAlert, L.EditLegacyPortal(), nil)
 		case len(e.conflicts) > 0:
-			callout(c, "f-version", k.warn, iconAlert, L.EditNeedsNewer(e.release, featureList(e.conflicts)), nil)
+			callout("f-version", k.warn, iconAlert, L.EditNeedsNewer(e.release, featureList(e.conflicts)), nil)
 		}
 	})
 }
 
 // coreSection is the form's Core section: a network on the full core can
 // be copied for EasyTier mini; a mini network says where it runs.
-func (a *App) coreSection(c *ui.Context, r *rows, e *configEditor) {
-	a.mu.Lock()
-	busy := a.busy["mini-copy"]
-	a.mu.Unlock()
-	r.section(c, "f-core", L.EditSectionCore(), nil, func(r *rows) {
+func (a *App) coreSection(r *rows, e *configEditor) {
+	sig := a.sig
+	r.section("f-core", L.EditSectionCore(), nil, func(r *rows) {
 		if e.mini {
-			r.row(c, "f-core-mini", iconCPU, L.CoreMini(), L.EditMiniRuns(), nil)
+			r.row("f-core-mini", iconCPU, L.CoreMini(), L.EditMiniRuns(), nil)
 			return
 		}
-		r.row(c, "f-core-copy", iconCopy, L.ActionMiniCopy(), L.EditMiniCopyAbout(), func() {
-			if ui.Button(c.Key("f-mini-copy"), L.ActionMiniCopy()).Disabled(busy).Clicked() {
+		r.row("f-core-copy", iconCopy, L.ActionMiniCopy(), L.EditMiniCopyAbout(), func() {
+			ui.Button(L.ActionMiniCopy()).Key("f-mini-copy").Disabled(func() bool {
+				return sig.busy.Get()["mini-copy"]
+			}).OnClick(func() {
 				a.miniCopy(e.id)
-			}
+			})
 		})
 	})
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 
@@ -49,6 +50,7 @@ func (a *App) loadPhoneVPN() {
 		loc := phonehost.LocationAccess()
 		a.update(func() {
 			a.phone.vpn.pol, a.phone.vpn.alwaysOn, a.phone.vpn.lockdown, a.phone.vpn.locAccess, a.phone.vpn.loaded, a.phone.vpn.loading = pol, on, lock, loc, true, false
+			a.phoneVPNVer++
 		})
 	}()
 }
@@ -56,15 +58,18 @@ func (a *App) loadPhoneVPN() {
 // setPolicy saves a changed policy and applies it.
 // Side effects: phonehost.SetPolicy (a file write and a re-evaluation).
 func (a *App) setPolicy(change func(p *phonehost.Policy)) {
-	a.mu.Lock()
-	p := a.phone.vpn.pol
-	p.TrustedWiFi = slices.Clone(p.TrustedWiFi)
-	p.WiFiOnly = slices.Clone(p.WiFiOnly)
-	p.Outside = slices.Clone(p.Outside)
-	change(&p)
-	a.phone.vpn.pol = p
-	a.mu.Unlock()
-	go phonehost.SetPolicy(p)
+	var pol phonehost.Policy
+	a.update(func() {
+		p := a.phone.vpn.pol
+		p.TrustedWiFi = slices.Clone(p.TrustedWiFi)
+		p.WiFiOnly = slices.Clone(p.WiFiOnly)
+		p.Outside = slices.Clone(p.Outside)
+		change(&p)
+		a.phone.vpn.pol = p
+		a.phoneVPNVer++
+		pol = p
+	})
+	go phonehost.SetPolicy(pol)
 }
 
 // alwaysOnText is the Always-on row's state.
@@ -106,38 +111,54 @@ func (v phoneVPN) powerText() string {
 }
 
 // phoneVPNRows are the VPN section's rows of the phone's Settings.
-func (a *App) phoneVPNRows(c *ui.Context, mc m3Colors) []func() {
-	a.mu.Lock()
-	v := a.phone.vpn
-	a.mu.Unlock()
-	if !v.loaded {
-		a.loadPhoneVPN()
+func (a *App) phoneVPNRows(mc m3Colors) []func() {
+	sig := a.sig
+	vpnFn := func() phoneVPN {
+		_ = sig.phoneVPNVer.Get()
+		a.mu.Lock()
+		v := a.phone.vpn
+		a.mu.Unlock()
+		return v
 	}
+	ui.Watch(sig.phoneVPNVer.Get, func(_, _ uint64) {
+		a.mu.Lock()
+		need := !a.phone.vpn.loaded && !a.phone.vpn.loading
+		a.mu.Unlock()
+		if need {
+			a.loadPhoneVPN()
+		}
+	})
 	return []func(){
 		func() {
-			if m3ListRow(c, mc, "set-always", iconPower, L.PhoneAlwaysOn(), v.alwaysOnText(), true) {
+			m3ListRow(mc, "set-always", iconPower, L.PhoneAlwaysOn(), func() string { return vpnFn().alwaysOnText() }, true, func() {
 				go phonehost.OpenSettings()
 				a.update(func() { a.phone.vpn.loaded = false }) // read again on return
-			}
+			})
 		},
 		func() {
-			if m3ListRow(c, mc, "set-power", iconClock, L.PhonePowerSaving(), v.powerText(), true) {
+			m3ListRow(mc, "set-power", iconClock, L.PhonePowerSaving(), func() string { return vpnFn().powerText() }, true, func() {
 				a.update(func() { a.phone.sheets.power = true })
-			}
+			})
 		},
 		func() {
-			if m3ListRow(c, mc, "set-wifi", iconWifi, L.PhoneTrustedWifi(), v.trustedText(), true) {
-				a.update(func() { a.phone.sheets.wifi, a.phone.vpn.note = true, "" })
-			}
+			m3ListRow(mc, "set-wifi", iconWifi, L.PhoneTrustedWifi(), func() string { return vpnFn().trustedText() }, true, func() {
+				a.update(func() {
+					a.phone.sheets.wifi, a.phone.vpn.note = true, ""
+					a.phoneVPNVer++
+				})
+			})
 		},
 		func() {
-			if m3ListRow(c, mc, "set-apps", iconPhone, L.PhoneApps(), v.appsText(), true) {
+			m3ListRow(mc, "set-apps", iconPhone, L.PhoneApps(), func() string { return vpnFn().appsText() }, true, func() {
 				a.update(func() { a.phone.sheets.apps = true })
 				go func() {
 					apps := phonehost.Apps()
-					a.update(func() { a.phone.vpn.apps = apps })
+					a.update(func() {
+						a.phone.vpn.apps = apps
+						a.phoneVPNVer++
+					})
 				}()
-			}
+			})
 		},
 	}
 }
@@ -159,7 +180,10 @@ func (a *App) addTrustedWiFi(name string) {
 			cancel()
 		}
 		if ssid == "" {
-			a.update(func() { a.phone.vpn.note = L.PhoneTrustedWifiNoName() })
+			a.update(func() {
+				a.phone.vpn.note = L.PhoneTrustedWifiNoName()
+				a.phoneVPNVer++
+			})
 			return
 		}
 		a.trustWiFi(ssid)
@@ -168,7 +192,10 @@ func (a *App) addTrustedWiFi(name string) {
 
 // trustWiFi adds a Wi-Fi name to the trusted ones (once, ignoring case).
 func (a *App) trustWiFi(ssid string) {
-	a.update(func() { a.phone.vpn.note = "" })
+	a.update(func() {
+		a.phone.vpn.note = ""
+		a.phoneVPNVer++
+	})
 	a.setPolicy(func(p *phonehost.Policy) {
 		if !slices.ContainsFunc(p.TrustedWiFi, func(s string) bool { return strings.EqualFold(s, ssid) }) {
 			p.TrustedWiFi = append(p.TrustedWiFi, ssid)
@@ -178,145 +205,165 @@ func (a *App) trustWiFi(ssid string) {
 
 // phoneVPNSheets are the trusted Wi-Fi and apps sheets
 // (phoneState.sheets).
-func (a *App) phoneVPNSheets(c *ui.Context, mc m3Colors) {
-	a.mu.Lock()
-	v := a.phone.vpn
-	a.mu.Unlock()
-	s := &a.phone.sheets // the UI thread's alone (phoneSheets)
-	mobile.Sheet(c, &s.wifi, mobile.SheetOptions{Detents: []float32{0.6, 0.92}, Label: L.PhoneTrustedWifi()}, func() {
-		ui.Scroll(c.Key("wifi-scroll")).FillWidth().Grow(1).Basis(0).MinHeight(0).Children(func() {
-			ui.Column(c.Key("wifi-col")).FillWidth().Gap(m3Pad).Padding(m3Pad, m3Pad, m3Pad, m3Pad).Children(func() {
-				ui.Text(c, L.PhoneTrustedWifi()).FontSize(22).TextColor(mc.OnSurface)
-				ui.Text(c, L.PhoneTrustedWifiAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant)
-				if v.lockdown {
-					ui.Text(c, L.PhoneTrustedWifiLockdown()).FontSize(14).TextColor(mc.Error)
-				} else if v.alwaysOn {
-					ui.Text(c, L.PhoneTrustedWifiAlwaysOn()).FontSize(14).TextColor(mc.OnSurfaceVariant)
-				}
-				if (v.alwaysOn || len(v.pol.TrustedWiFi) > 0) && v.locAccess != "" && v.locAccess != "background" {
-					m3Card(c, mc, "wifi-bg-warn").Children(func() {
-						ui.Text(c, L.PhoneTrustedWifiBgWarn()).FontSize(13).TextColor(mc.Error)
-						if m3Button(c, mc, "wifi-bg-fix", L.PhoneTrustedWifiBgFix(), m3Tonal, false) {
-							go func() {
-								ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
-								acc := phonehost.AskBackgroundLocation(ctx)
-								cancel()
-								a.update(func() { a.phone.vpn.locAccess = acc })
-							}()
-						}
-					})
-				}
-				if len(v.pol.TrustedWiFi) == 0 {
-					ui.Text(c, L.PhoneTrustedWifiNone()).FontSize(14).TextColor(mc.OnSurfaceVariant)
-				}
-				var rows []func()
-				for _, ssid := range v.pol.TrustedWiFi {
-					rows = append(rows, func() {
-						ui.Row(c.Key("wifi-"+ssid)).FillWidth().Gap(m3Pad).AlignItems(ui.Center).Padding(8, m3Pad, 8, m3Pad).Children(func() {
-							m3Avatar(c, iconWifi, 36, mc.OnSecondaryContainer, mc.SecondaryContainer)
-							ui.Text(c, ssid).FontSize(16).TextColor(mc.OnSurface).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-							if m3Button(c, mc, "wifi-rm-"+ssid, L.ActionRemove(), m3Text, false) {
-								a.setPolicy(func(p *phonehost.Policy) {
-									p.TrustedWiFi = slices.DeleteFunc(p.TrustedWiFi, func(s string) bool { return s == ssid })
+func (a *App) phoneVPNSheets(mc m3Colors) {
+	sig := a.sig
+	vpnFn := func() phoneVPN {
+		_ = sig.phoneVPNVer.Get()
+		a.mu.Lock()
+		v := a.phone.vpn
+		a.mu.Unlock()
+		return v
+	}
+	phoneSheetOverlay(sig.phoneSheets.wifi, func() { a.update(func() { a.phone.sheets.wifi = false }) }, mobile.SheetOptions{Detents: []float32{0.6, 0.92}, Label: L.PhoneTrustedWifi()}, func() {
+		ui.ScrollView().Key("wifi-scroll").Style(style.Width(style.Fill), style.Grow(1), style.Basis(0), style.MinHeight(0)).Children(func() {
+			ui.Column().Key("wifi-col").Style(style.Width(style.Fill), style.Gap(m3Pad), style.Padding(m3Pad, m3Pad, m3Pad, m3Pad)).Children(func() {
+				ui.Text(L.PhoneTrustedWifi()).Style(style.FontSize(22), style.TextColor(mc.OnSurface))
+				ui.Text(L.PhoneTrustedWifiAbout()).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+				ui.Dynamic(func() {
+					v := vpnFn()
+					if v.lockdown {
+						ui.Text(L.PhoneTrustedWifiLockdown()).Style(style.FontSize(14), style.TextColor(mc.Error))
+					} else if v.alwaysOn {
+						ui.Text(L.PhoneTrustedWifiAlwaysOn()).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+					}
+					if (v.alwaysOn || len(v.pol.TrustedWiFi) > 0) && v.locAccess != "" && v.locAccess != "background" {
+						m3Card(mc, "wifi-bg-warn").Children(func() {
+							ui.Text(L.PhoneTrustedWifiBgWarn()).Style(style.FontSize(13), style.TextColor(mc.Error))
+							m3Button(mc, "wifi-bg-fix", L.PhoneTrustedWifiBgFix(), m3Tonal, false, func() {
+								go func() {
+									ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
+									acc := phonehost.AskBackgroundLocation(ctx)
+									cancel()
+									a.update(func() {
+										a.phone.vpn.locAccess = acc
+										a.phoneVPNVer++
+									})
+								}()
+							})
+						})
+					}
+					if len(v.pol.TrustedWiFi) == 0 {
+						ui.Text(L.PhoneTrustedWifiNone()).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+					} else {
+						var rows []func()
+						for _, item := range v.pol.TrustedWiFi {
+							ssid := item
+							rows = append(rows, func() {
+								ui.Row().Key("wifi-"+ssid).Style(style.Width(style.Fill), style.Gap(m3Pad), style.Align(style.Center), style.Padding(8, m3Pad, 8, m3Pad)).Children(func() {
+									m3Avatar(iconWifi, 36, mc.OnSecondaryContainer, mc.SecondaryContainer)
+									ui.Text(ssid).Style(style.FontSize(16), style.TextColor(mc.OnSurface), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+									m3Button(mc, "wifi-rm-"+ssid, L.ActionRemove(), m3Text, false, func() {
+										a.setPolicy(func(p *phonehost.Policy) {
+											p.TrustedWiFi = slices.DeleteFunc(p.TrustedWiFi, func(s string) bool { return s == ssid })
+										})
+									})
 								})
-							}
-						})
-					})
-				}
-				if len(rows) > 0 {
-					m3ListCard(c, mc, "wifi-list", rows...)
-				}
-				if v.note != "" {
-					ui.Text(c, v.note).FontSize(14).TextColor(mc.Error)
-				}
-				if m3Button(c, mc, "wifi-add", L.PhoneTrustedWifiAdd(), m3Filled, false) {
+							})
+						}
+						m3ListCard(mc, "wifi-list", rows...)
+					}
+					if v.note != "" {
+						ui.Text(v.note).Style(style.FontSize(14), style.TextColor(mc.Error))
+					}
+				})
+				m3Button(mc, "wifi-add", L.PhoneTrustedWifiAdd(), m3Filled, false, func() {
 					a.addTrustedWiFi("")
-				}
-				ui.Text(c, L.PhoneTrustedWifiNameAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant)
-				ui.Row(c.Key("wifi-name-row")).FillWidth().Gap(8).AlignItems(ui.End).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						m3Field(c, mc, "wifi-name", L.PhoneTrustedWifiName(), &s.wifiName, "", false)
-					})
-					if m3Button(c, mc, "wifi-name-add", L.PhoneAdd(), m3Tonal, strings.TrimSpace(s.wifiName) == "") {
-						a.addTrustedWiFi(s.wifiName)
-						s.wifiName = ""
-					}
 				})
-				back := !v.pol.TrustedStayOff
-				m3ListCard(c, mc, "wifi-resume-card", func() {
-					if m3SwitchRow(c, mc, "wifi-resume", iconWifi, L.PhoneTrustedWifiResume(), L.PhoneTrustedWifiResumeAbout(), &back) {
-						a.setPolicy(func(p *phonehost.Policy) { p.TrustedStayOff = !back })
-					}
-				})
-			})
-		})
-	})
-	mobile.Sheet(c, &s.power, mobile.SheetOptions{Detents: []float32{0.55}, Label: L.PhonePowerSaving()}, func() {
-		ui.Scroll(c.Key("power-scroll")).FillWidth().Grow(1).Basis(0).MinHeight(0).Children(func() {
-			ui.Column(c.Key("power-col")).FillWidth().Gap(m3Pad).Padding(m3Pad, m3Pad, m3Pad, m3Pad).Children(func() {
-				ui.Text(c, L.PhonePowerSaving()).FontSize(22).TextColor(mc.OnSurface)
-				ui.Text(c, L.PhonePowerSavingAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant)
-				awake := v.pol.KeepAwake
-				m3ListCard(c, mc, "power-awake-card", func() {
-					if m3SwitchRow(c, mc, "power-awake", iconPower, L.PhonePowerSavingKeepAwake(), L.PhonePowerSavingKeepAwakeAbout(), &awake) {
-						a.setPolicy(func(p *phonehost.Policy) { p.KeepAwake = awake })
-					}
-				})
-				eff := v.pol.IdleMinutes
-				if eff <= 0 {
-					eff = 5
-				}
-				ui.Row(c.Key("power-mins")).FillWidth().Gap(8).Wrap().Children(func() {
-					for _, mins := range []int{1, 3, 5, 15} {
-						kind := m3Tonal
-						if !v.pol.KeepAwake && eff == mins {
-							kind = m3Filled
-						}
-						if m3Button(c, mc, "power-min-"+strconv.Itoa(mins), L.PhonePowerSavingMinutes(mins), kind, v.pol.KeepAwake) {
-							m := mins
-							a.setPolicy(func(p *phonehost.Policy) {
-								p.KeepAwake = false
-								p.IdleMinutes = m
-							})
-						}
-					}
-				})
-			})
-		})
-	})
-	mobile.Sheet(c, &s.apps, mobile.SheetOptions{Detents: []float32{0.92}, Label: L.PhoneApps()}, func() {
-		ui.Column(c.Key("apps-head")).FillWidth().Shrink(0).Gap(8).Padding(m3Pad, m3Pad, 8, m3Pad).Children(func() {
-			ui.Text(c, L.PhoneApps()).FontSize(22).TextColor(mc.OnSurface)
-			ui.Text(c, L.PhoneAppsAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant)
-			if v.apps == nil {
-				ui.Row(c.Key("apps-loading")).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Spinner(c)
-					ui.Text(c, L.PhoneAppsLoading()).FontSize(14).TextColor(mc.OnSurfaceVariant)
-				})
-			}
-		})
-		if v.apps == nil {
-			return
-		}
-		ui.Scroll(c.Key("apps-scroll")).FillWidth().Grow(1).Basis(0).MinHeight(0).Padding(0, m3Pad, m3Pad, m3Pad).Children(func() {
-			ui.Column(c.Key("apps-col")).FillWidth().Children(func() {
-				for _, app := range v.apps {
-					ui.Row(c.Key("app-"+app.Package)).FillWidth().Gap(m3Pad).AlignItems(ui.Center).Padding(8, 0, 8, 0).Children(func() {
-						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-							ui.Text(c, app.Label).FontSize(16).TextColor(mc.OnSurface).SingleLine().Ellipsis("…")
-							ui.Text(c, app.Package).FontSize(12).TextColor(mc.OnSurfaceVariant).SingleLine().Ellipsis("…")
+				ui.Text(L.PhoneTrustedWifiNameAbout()).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+				ui.Row().Key("wifi-name-row").Style(style.Width(style.Fill), style.Gap(8), style.Align(style.End)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+						m3Field(mc, "wifi-name", L.PhoneTrustedWifiName(), sig.phoneSheets.wifiName, "", false, func() {
+							a.update(func() { a.phone.sheets.wifiName = sig.phoneSheets.wifiName.Peek() })
 						})
-						in := !slices.Contains(v.pol.Outside, app.Package)
-						if mobile.Switch(c.Key("app-sw-"+app.Package), &in).Label(app.Label).Changed() {
-							a.setPolicy(func(p *phonehost.Policy) {
-								p.Outside = slices.DeleteFunc(p.Outside, func(s string) bool { return s == app.Package })
-								if !in {
-									p.Outside = append(p.Outside, app.Package)
-								}
+					})
+					m3Button(mc, "wifi-name-add", L.PhoneAdd(), m3Tonal, func() bool {
+						return strings.TrimSpace(sig.phoneSheets.wifiName.Get()) == ""
+					}, func() {
+						name := sig.phoneSheets.wifiName.Peek()
+						a.addTrustedWiFi(name)
+						a.update(func() { a.phone.sheets.wifiName = "" })
+					})
+				})
+				m3ListCard(mc, "wifi-resume-card", func() {
+					m3SwitchRow(mc, "wifi-resume", iconWifi, L.PhoneTrustedWifiResume(), L.PhoneTrustedWifiResumeAbout(), func() bool {
+						return !vpnFn().pol.TrustedStayOff
+					}, false, func(back bool) {
+						a.setPolicy(func(p *phonehost.Policy) { p.TrustedStayOff = !back })
+					})
+				})
+			})
+		})
+	})
+	phoneSheetOverlay(sig.phoneSheets.power, func() { a.update(func() { a.phone.sheets.power = false }) }, mobile.SheetOptions{Detents: []float32{0.55}, Label: L.PhonePowerSaving()}, func() {
+		ui.ScrollView().Key("power-scroll").Style(style.Width(style.Fill), style.Grow(1), style.Basis(0), style.MinHeight(0)).Children(func() {
+			ui.Column().Key("power-col").Style(style.Width(style.Fill), style.Gap(m3Pad), style.Padding(m3Pad, m3Pad, m3Pad, m3Pad)).Children(func() {
+				ui.Text(L.PhonePowerSaving()).Style(style.FontSize(22), style.TextColor(mc.OnSurface))
+				ui.Text(L.PhonePowerSavingAbout()).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+				m3ListCard(mc, "power-awake-card", func() {
+					m3SwitchRow(mc, "power-awake", iconPower, L.PhonePowerSavingKeepAwake(), L.PhonePowerSavingKeepAwakeAbout(), func() bool {
+						return vpnFn().pol.KeepAwake
+					}, false, func(awake bool) {
+						a.setPolicy(func(p *phonehost.Policy) { p.KeepAwake = awake })
+					})
+				})
+				ui.Dynamic(func() {
+					v := vpnFn()
+					eff := v.pol.IdleMinutes
+					if eff <= 0 {
+						eff = 5
+					}
+					ui.Row().Key("power-mins").Style(style.Width(style.Fill), style.Gap(8), style.Wrap(true)).Children(func() {
+						for _, item := range []int{1, 3, 5, 15} {
+							mins := item
+							kind := m3Tonal
+							if !v.pol.KeepAwake && eff == mins {
+								kind = m3Filled
+							}
+							m3Button(mc, "power-min-"+strconv.Itoa(mins), L.PhonePowerSavingMinutes(mins), kind, v.pol.KeepAwake, func() {
+								a.setPolicy(func(p *phonehost.Policy) {
+									p.KeepAwake = false
+									p.IdleMinutes = mins
+								})
 							})
 						}
 					})
-				}
+				})
+			})
+		})
+	})
+	phoneSheetOverlay(sig.phoneSheets.apps, func() { a.update(func() { a.phone.sheets.apps = false }) }, mobile.SheetOptions{Detents: []float32{0.92}, Label: L.PhoneApps()}, func() {
+		ui.Column().Key("apps-head").Style(style.Width(style.Fill), style.NoShrink(true), style.Gap(8), style.Padding(m3Pad, m3Pad, 8, m3Pad)).Children(func() {
+			ui.Text(L.PhoneApps()).Style(style.FontSize(22), style.TextColor(mc.OnSurface))
+			ui.Text(L.PhoneAppsAbout()).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+			ui.Show(func() bool { return vpnFn().apps == nil }, func() {
+				ui.Row().Key("apps-loading").Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Spinner()
+					ui.Text(L.PhoneAppsLoading()).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+				})
+			})
+		})
+		ui.Show(func() bool { return vpnFn().apps != nil }, func() {
+			ui.ScrollView().Key("apps-scroll").Style(style.Width(style.Fill), style.Grow(1), style.Basis(0), style.MinHeight(0), style.Padding(0, m3Pad, m3Pad, m3Pad)).Children(func() {
+				ui.Column().Key("apps-col").Style(style.Width(style.Fill)).Children(func() {
+					ui.For(func() []phonehost.App { return vpnFn().apps }, func(app phonehost.App) string { return app.Package }, func(app phonehost.App) {
+						ui.Row().Key("app-"+app.Package).Style(style.Width(style.Fill), style.Gap(m3Pad), style.Align(style.Center), style.Padding(8, 0, 8, 0)).Children(func() {
+							ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+								ui.Text(app.Label).Style(style.FontSize(16), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…"))
+								ui.Text(app.Package).Style(style.FontSize(12), style.TextColor(mc.OnSurfaceVariant), style.SingleLine(true), style.Ellipsis("…"))
+							})
+							syncMobileSwitch(func() bool {
+								return !slices.Contains(vpnFn().pol.Outside, app.Package)
+							}, app.Label, func(in bool) {
+								a.setPolicy(func(p *phonehost.Policy) {
+									p.Outside = slices.DeleteFunc(p.Outside, func(s string) bool { return s == app.Package })
+									if !in {
+										p.Outside = append(p.Outside, app.Package)
+									}
+								})
+							}).Key("app-sw-" + app.Package)
+						})
+					})
+				})
 			})
 		})
 	})
@@ -324,22 +371,24 @@ func (a *App) phoneVPNSheets(c *ui.Context, mc m3Colors) {
 
 // phoneRelayRow renders a prominent EasyTier toggle on a phone network screen
 // to allow or disable relaying data traffic for other nodes (off by default).
-func (a *App) phoneRelayRow(c *ui.Context, mc m3Colors, n localapi.NetworkStatus) {
-	a.mu.Lock()
-	busy := a.busy["relay-"+n.ID]
-	stale := a.stale()
-	a.mu.Unlock()
-	m3Card(c, mc, "net-relay").Children(func() {
-		ui.Row(c).FillWidth().Gap(m3Pad).AlignItems(ui.Center).Children(func() {
-			m3Avatar(c, iconRoute, 40, mc.OnSecondaryContainer, mc.SecondaryContainer)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, L.FieldRelayForOthers()).FontSize(16).TextColor(mc.OnSurface)
-				ui.Text(c, L.PhoneFieldRelayForOthersHint()).FontSize(13).TextColor(mc.OnSurfaceVariant)
+func (a *App) phoneRelayRow(mc m3Colors, id string) {
+	sig := a.sig
+	busyFn := func() bool {
+		return sig.busy.Get()["relay-"+id] || sig.conn.Get().stale
+	}
+	m3Card(mc, "net-relay").Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(m3Pad), style.Align(style.Center)).Children(func() {
+			m3Avatar(iconRoute, 40, mc.OnSecondaryContainer, mc.SecondaryContainer)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(L.FieldRelayForOthers()).Style(style.FontSize(16), style.TextColor(mc.OnSurface))
+				ui.Text(L.PhoneFieldRelayForOthersHint()).Style(style.FontSize(13), style.TextColor(mc.OnSurfaceVariant))
 			})
-			on := !n.RelayDisabled
-			if mobile.Switch(c.Key("net-relay-sw"), &on).Label(L.FieldRelayForOthers()).Disabled(busy || stale).Changed() {
-				a.setEasyTierRelay(n.ID, on)
-			}
+			syncMobileSwitch(func() bool {
+				n, ok := a.netStatusSig(id)
+				return !ok || !n.RelayDisabled
+			}, L.FieldRelayForOthers(), func(on bool) {
+				a.setEasyTierRelay(id, on)
+			}).Key("net-relay-sw").Disabled(busyFn)
 		})
 	})
 }
@@ -384,29 +433,40 @@ func (a *App) setEasyTierRelay(id string, allow bool) {
 }
 
 // phoneWiFiOnlyRow is a network's "Wi-Fi only" switch.
-func (a *App) phoneWiFiOnlyRow(c *ui.Context, mc m3Colors, n localapi.NetworkStatus) {
-	a.mu.Lock()
-	v := a.phone.vpn
-	a.mu.Unlock()
-	if !v.loaded {
-		a.loadPhoneVPN()
+func (a *App) phoneWiFiOnlyRow(mc m3Colors, id string) {
+	sig := a.sig
+	vpnFn := func() phoneVPN {
+		_ = sig.phoneVPNVer.Get()
+		a.mu.Lock()
+		v := a.phone.vpn
+		a.mu.Unlock()
+		return v
 	}
-	m3Card(c, mc, "net-wifi-only").Children(func() {
-		ui.Row(c).FillWidth().Gap(m3Pad).AlignItems(ui.Center).Children(func() {
-			m3Avatar(c, iconWifi, 40, mc.OnSecondaryContainer, mc.SecondaryContainer)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, L.PhoneWifiOnly()).FontSize(16).TextColor(mc.OnSurface)
-				ui.Text(c, L.PhoneWifiOnlyAbout()).FontSize(13).TextColor(mc.OnSurfaceVariant)
+	ui.Watch(sig.phoneVPNVer.Get, func(_, _ uint64) {
+		a.mu.Lock()
+		need := !a.phone.vpn.loaded && !a.phone.vpn.loading
+		a.mu.Unlock()
+		if need {
+			a.loadPhoneVPN()
+		}
+	})
+	m3Card(mc, "net-wifi-only").Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(m3Pad), style.Align(style.Center)).Children(func() {
+			m3Avatar(iconWifi, 40, mc.OnSecondaryContainer, mc.SecondaryContainer)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(L.PhoneWifiOnly()).Style(style.FontSize(16), style.TextColor(mc.OnSurface))
+				ui.Text(L.PhoneWifiOnlyAbout()).Style(style.FontSize(13), style.TextColor(mc.OnSurfaceVariant))
 			})
-			on := slices.Contains(v.pol.WiFiOnly, n.ID)
-			if mobile.Switch(c.Key("net-wifi-only-sw"), &on).Label(L.PhoneWifiOnly()).Changed() {
+			syncMobileSwitch(func() bool {
+				return slices.Contains(vpnFn().pol.WiFiOnly, id)
+			}, L.PhoneWifiOnly(), func(on bool) {
 				a.setPolicy(func(p *phonehost.Policy) {
-					p.WiFiOnly = slices.DeleteFunc(p.WiFiOnly, func(s string) bool { return s == n.ID })
+					p.WiFiOnly = slices.DeleteFunc(p.WiFiOnly, func(s string) bool { return s == id })
 					if on {
-						p.WiFiOnly = append(p.WiFiOnly, n.ID)
+						p.WiFiOnly = append(p.WiFiOnly, id)
 					}
 				})
-			}
+			}).Key("net-wifi-only-sw")
 		})
 	})
 }

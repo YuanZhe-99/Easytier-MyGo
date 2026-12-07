@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
@@ -76,36 +77,36 @@ func needsSignIn(n localapi.NetworkStatus) bool {
 // tsNotes are a running Tailscale network's lines under its header: Sign
 // in while it needs one, the custom control server it trusts (PLAN.md D9)
 // and one that takes effect at the next sign-in, and its key's expiry.
-func (a *App) tsNotes(c *ui.Context, n localapi.NetworkStatus) {
-	t, k := c.Theme(), tok(c)
+func (a *App) tsNotes(n localapi.NetworkStatus) {
+	k := tok()
 	acct := n.Tailscale
 	if needsSignIn(n) {
 		msg := L.DetailTSNeedsLogin()
 		if n.Reason == "key-expired" {
 			msg = L.DetailTSKeyExpired()
 		}
-		callout(c, "ts-signin", t.Accent, iconUser, msg, func() {
-			if ui.PrimaryButton(c.Key("ts-signin-btn"), L.ActionSignIn()).Clicked() {
+		callout("ts-signin", style.Palette.Accent, iconUser, msg, func() {
+			ui.PrimaryButton(L.ActionSignIn()).Key("ts-signin-btn").OnClick(func() {
 				a.openSignIn(n.ID, false)
-			}
+			})
 		})
 	}
 	if acct == nil {
 		return
 	}
 	if acct.ControlHost != "" {
-		callout(c, "ts-control", k.warn, iconServer, a.str1(L.TSControlNote, L.PhoneTSControlNote, acct.ControlHost), nil)
+		callout("ts-control", k.warn, iconServer, a.str1(L.TSControlNote, L.PhoneTSControlNote, acct.ControlHost), nil)
 	}
 	if acct.ControlChanged && signedIn(acct) {
-		callout(c, "ts-control-changed", t.Accent, iconInfo, L.TSControlChanged(), func() {
-			if ui.Button(c.Key("ts-control-again"), L.ActionSignInAgain()).Clicked() {
+		callout("ts-control-changed", style.Palette.Accent, iconInfo, L.TSControlChanged(), func() {
+			ui.Button(L.ActionSignInAgain()).Key("ts-control-again").OnClick(func() {
 				a.openSignIn(n.ID, true)
-			}
+			})
 		})
 	}
 	if acct.State == "Running" && acct.KeyExpiry != nil && time.Until(*acct.KeyExpiry) < 30*24*time.Hour {
-		ui.Text(c, L.TSKeyExpires(acct.KeyExpiry.Local().Format("2006-01-02"))+" "+L.TSKeyExpiryAdvice()).
-			FontSize(sizeSmall).TextColor(t.TextMuted).Padding(0, 4)
+		ui.Text(L.TSKeyExpires(acct.KeyExpiry.Local().Format("2006-01-02"))+" "+L.TSKeyExpiryAdvice()).
+			Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.Padding(0, 4))
 	}
 }
 
@@ -128,6 +129,56 @@ type signIn struct {
 	url             string
 	approval        bool
 	err             string
+
+	sig *signInSignals
+}
+
+type signInSignals struct {
+	loaded   *ui.Signal[bool]
+	host     *ui.Signal[string]
+	control  *ui.Signal[string]
+	method   *ui.Signal[int]
+	key      *ui.Signal[string]
+	phase    *ui.Signal[signPhase]
+	url      *ui.Signal[string]
+	approval *ui.Signal[bool]
+	err      *ui.Signal[string]
+}
+
+// ensureSignals returns or initializes the reactive signals backing d.
+func (d *signIn) ensureSignals() *signInSignals {
+	if d.sig != nil {
+		return d.sig
+	}
+	d.sig = &signInSignals{
+		loaded:   ui.NewSignal(d.loaded),
+		host:     ui.NewSignal(d.host),
+		control:  ui.NewSignal(d.control),
+		method:   ui.NewSignal(d.method),
+		key:      ui.NewSignal(d.key),
+		phase:    ui.NewSignal(d.phase),
+		url:      ui.NewSignal(d.url),
+		approval: ui.NewSignal(d.approval),
+		err:      ui.NewSignal(d.err),
+	}
+	return d.sig
+}
+
+// syncToSignals pushes async sign-in state changes into d.sig.
+func (d *signIn) syncToSignals() {
+	if d == nil || d.sig == nil {
+		return
+	}
+	s := d.sig
+	s.loaded.Set(d.loaded)
+	s.host.Set(d.host)
+	s.control.Set(d.control)
+	s.method.Set(d.method)
+	s.key.Set(d.key)
+	s.phase.Set(d.phase)
+	s.url.Set(d.url)
+	s.approval.Set(d.approval)
+	s.err.Set(d.err)
 }
 
 // signPhase is where a sign-in is.
@@ -152,10 +203,11 @@ func (a *App) openSignIn(id string, force bool) {
 	n, _ := a.networkByID(id)
 	a.mu.Unlock()
 	d := &signIn{network: id, name: n.Name, force: force}
-	a.update(func() { a.signDlg = d })
+	a.update(func() { a.signDlg = d; a.signDlgVer++ })
 	go func() {
 		doc, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConfigGet, Network: id})
 		a.update(func() {
+			a.signDlgVer++
 			if err != nil || doc.Config == nil {
 				d.err = describeError(err)
 				return
@@ -188,9 +240,9 @@ func (a *App) startSignIn(d *signIn) {
 	d.key, d.phase, d.err = "", signWorking, ""
 	text, rev, renamed := d.text, d.rev, d.loaded && host != d.savedHost
 	a.mu.Unlock()
-	a.update(func() {})
+	a.update(func() { a.signDlgVer++ })
 	fail := func(err error) {
-		a.update(func() { d.phase, d.err = signForm, describeError(err) })
+		a.update(func() { d.phase, d.err = signForm, describeError(err); a.signDlgVer++ })
 	}
 	go func() {
 		if renamed {
@@ -204,7 +256,7 @@ func (a *App) startSignIn(d *signIn) {
 				fail(err)
 				return
 			}
-			a.update(func() { d.text, d.rev, d.savedHost = out, saved.Config.Revision, host })
+			a.update(func() { d.text, d.rev, d.savedHost = out, saved.Config.Revision, host; a.signDlgVer++ })
 			if n.Run {
 				if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestApply, Network: d.network}); err != nil {
 					fail(err)
@@ -245,6 +297,7 @@ func (a *App) startSignIn(d *signIn) {
 			default:
 				d.phase, d.url, d.approval = signBrowser, lr.AuthURL, lr.NeedsApproval
 			}
+			a.signDlgVer++
 		})
 		if lr.AuthURL != "" {
 			_ = mygo.Shell.OpenExternal(lr.AuthURL)
@@ -264,109 +317,213 @@ func signInStage(d *signIn, acct *localapi.TailscaleAccount) (done, finishing, a
 }
 
 // signInView is the sign-in dialog, while one is open.
-func (a *App) signInView(c *ui.Context) {
-	a.mu.Lock()
-	d := a.signDlg
-	var n localapi.NetworkStatus
-	if d != nil {
-		n, _ = a.networkByID(d.network)
+func (a *App) signInView() {
+	c := ui.Current()
+	sig, k := a.sig, tok()
+	closeDlg := func() {
+		a.update(func() { a.signDlg = nil })
 	}
-	a.mu.Unlock()
-	if d == nil {
-		return
+	currentSignIn := func() (*signIn, localapi.NetworkStatus) {
+		a.mu.Lock()
+		d := a.signDlg
+		var n localapi.NetworkStatus
+		if d != nil {
+			n, _ = a.networkByID(d.network)
+		}
+		a.mu.Unlock()
+		return d, n
 	}
-	t, k := c.Theme(), tok(c)
-	acct := n.Tailscale
-	done, finishing, approval := signInStage(d, acct)
-	// A network just created may reach the list after the dialog opened.
-	name := d.name
-	if name == "" {
-		name = n.Name
-	}
-	a.dialog(c, "signin", L.SignInTitle(name), func() { a.update(func() { a.signDlg = nil }) }, func(r *rows) {
-		switch {
-		case finishing:
-			r.list(c, "signin-done", func(r *rows) {
-				r.row(c, "signin-done-row", iconCheck, L.SignInFinishing(), "", func() { ui.Spinner(c) })
-			})
-		case done:
-			r.list(c, "signin-done", func(r *rows) {
-				r.rowIn(c, "signin-done-row", iconCheck, L.SignInDone(), L.SignInDoneAbout(acct.LoginName, acct.Tailnet), k.good, nil)
-			})
-		case d.phase == signBrowser:
-			r.list(c, "signin-wait", func(r *rows) {
-				title, about := L.SignInWaiting(), L.SignInWaitingAbout()
-				if approval {
-					title, about = L.SignInDone(), L.SignInApproval()
-				}
-				r.row(c, "signin-wait-row", iconExternal, title, about, func() {
-					if !approval {
-						ui.Spinner(c)
-					}
-				})
-				if d.url != "" && !approval {
-					r.row(c, "signin-link", iconLink, L.SignInLink(), "", func() {
-						ui.Text(c, d.url).FontSize(sizeSmall).TextColor(t.TextMuted).Selectable().MaxWidth(rowControlW).SingleLine()
-					})
-				}
-			})
-		default:
-			ui.Text(c, L.SignInAbout()).TextColor(t.TextMuted).Margin(10, 4, 0, 4)
-			working := d.phase == signWorking
-			r.list(c, "signin-fields", func(r *rows) {
-				r.row(c, "signin-host", iconDevice, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
-					ui.TextInput(c.Key("signin-host-in"), &d.host).Placeholder(L.FieldHostnamePlaceholder()).Width(rowControlW).Disabled(working || !d.loaded)
-				})
-				r.row(c, "signin-method", iconUser, L.SignInMethod(), "", func() {
-					ui.Segmented(c.Key("signin-method-seg"), &d.method, L.SignInBrowser(), L.SignInAuthKey()).Label(L.SignInMethod())
-				})
-				if d.method == 1 {
-					r.row(c, "signin-key", iconKey, L.FieldAuthKey(), L.FieldAuthKeyAbout(), func() {
-						ui.TextInput(c.Key("signin-key-in"), &d.key).Password().Placeholder("tskey-auth-…").Width(rowControlW).Disabled(working)
-					})
-				}
-			})
-			if d.control != "" {
-				ui.Box(c).Height(10)
-				callout(c, "signin-control", k.warn, iconAlert, L.SignInControlWarn(d.control), nil)
+	titleFn := func() string {
+		_ = sig.signDlgVer.Get()
+		d, n := currentSignIn()
+		if d == nil {
+			return ""
+		}
+		name := d.name
+		if name == "" {
+			if netSt, ok := a.netStatusSig(d.network); ok {
+				name = netSt.Name
+			} else {
+				name = n.Name
 			}
 		}
-		if d.err != "" {
-			ui.Text(c, d.err).FontSize(sizeSmall).TextColor(k.bad).Margin(10, 4, 0, 4)
-		}
+		return L.SignInTitle(name)
+	}
+	a.dialog("signin", sig.signDlgOpen, titleFn, closeDlg, func(r *rows) {
+		ui.DynamicOn(func() *signIn {
+			_ = sig.signDlgVer.Get()
+			a.mu.Lock()
+			d := a.signDlg
+			a.mu.Unlock()
+			return d
+		}, func(d *signIn) {
+			if d == nil {
+				return
+			}
+			ds := d.ensureSignals()
+			first := true
+			ui.Watch(sig.signDlgVer.Get, func(_, _ uint64) {
+				if first {
+					first = false
+					return
+				}
+				a.mu.Lock()
+				d.syncToSignals()
+				a.mu.Unlock()
+			})
+			stageFn := func() string {
+				phase := ds.phase.Get()
+				apvSig := ds.approval.Get()
+				netSt, _ := a.netStatusSig(d.network)
+				acct := netSt.Tailscale
+				done := phase == signDone || phase == signBrowser && acct != nil && acct.State == "Running"
+				finishing := done && (acct == nil || acct.LoginName == "")
+				approval := phase == signBrowser && (apvSig || acct != nil && acct.State == "NeedsMachineAuth")
+				switch {
+				case finishing:
+					return "finishing"
+				case done:
+					return "done"
+				case phase == signBrowser && approval:
+					return "approval"
+				case phase == signBrowser:
+					return "browser"
+				default:
+					return "form"
+				}
+			}
+			ui.DynamicOn(stageFn, func(stage string) {
+				var sr rows
+				switch stage {
+				case "finishing":
+					sr.list("signin-done", func(r *rows) {
+						r.row("signin-done-row", iconCheck, L.SignInFinishing(), "", func() { ui.Spinner() })
+					})
+				case "done":
+					ui.Dynamic(func() {
+						netSt, _ := a.netStatusSig(d.network)
+						acct := netSt.Tailscale
+						var dr rows
+						dr.list("signin-done", func(r *rows) {
+							if acct != nil {
+								r.rowIn("signin-done-row", iconCheck, L.SignInDone(), L.SignInDoneAbout(acct.LoginName, acct.Tailnet), k.good, nil)
+							}
+						})
+					})
+				case "approval":
+					sr.list("signin-wait", func(r *rows) {
+						r.row("signin-wait-row", iconExternal, L.SignInDone(), L.SignInApproval(), nil)
+					})
+				case "browser":
+					sr.list("signin-wait", func(r *rows) {
+						r.row("signin-wait-row", iconExternal, L.SignInWaiting(), L.SignInWaitingAbout(), func() {
+							ui.Spinner()
+						})
+						ui.Show(func() bool { return ds.url.Get() != "" }, func() {
+							ur := rows{n: 1}
+							ur.row("signin-link", iconLink, L.SignInLink(), "", func() {
+								ui.Text(ds.url).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.MaxWidth(rowControlW), style.SingleLine(true)).Selectable()
+							})
+						})
+					})
+				default:
+					workingFn := func() bool { return ds.phase.Get() == signWorking }
+					ui.Text(L.SignInAbout()).Style(style.TextColor(style.Palette.TextMuted), style.Margin(10, 4, 0, 4))
+					sr.list("signin-fields", func(r *rows) {
+						r.row("signin-host", iconDevice, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
+							ui.TextInput(ds.host).Placeholder(L.FieldHostnamePlaceholder()).OnChange(func() {
+								d.host = ds.host.Peek()
+							}).Disabled(func() bool {
+								return workingFn() || !ds.loaded.Get()
+							}).Key("signin-host-in").Style(style.Width(rowControlW))
+						})
+						r.row("signin-method", iconUser, L.SignInMethod(), "", func() {
+							ui.Segmented(ds.method, L.SignInBrowser(), L.SignInAuthKey()).OnChange(func() {
+								d.method = ds.method.Peek()
+							}).Key("signin-method-seg").Label(L.SignInMethod())
+						})
+						ui.Show(func() bool { return ds.method.Get() == 1 }, func() {
+							kr := rows{n: 1}
+							kr.row("signin-key", iconKey, L.FieldAuthKey(), L.FieldAuthKeyAbout(), func() {
+								ui.TextInput(ds.key).Password(true).Placeholder("tskey-auth-…").OnChange(func() {
+									d.key = ds.key.Peek()
+								}).Disabled(workingFn).Key("signin-key-in").Style(style.Width(rowControlW))
+							})
+						})
+					})
+					ui.Show(func() bool { return ds.control.Get() != "" }, func() {
+						ui.Box().Style(style.Height(10))
+						ui.Dynamic(func() {
+							callout("signin-control", k.warn, iconAlert, L.SignInControlWarn(ds.control.Get()), nil)
+						})
+					})
+				}
+			})
+			ui.Show(func() bool { return ds.err.Get() != "" }, func() {
+				ui.Text(ds.err).Style(style.FontSize(sizeSmall), style.TextColor(k.bad), style.Margin(10, 4, 0, 4))
+			})
+		})
 	}, func(close func()) {
-		ui.Spacer(c)
-		switch {
-		case done || approval:
-			if ui.PrimaryButton(c.Key("signin-close"), L.ActionClose()).MinWidth(88).Clicked() {
-				close()
+		ui.Spacer()
+		ui.DynamicOn(func() *signIn {
+			_ = sig.signDlgVer.Get()
+			a.mu.Lock()
+			d := a.signDlg
+			a.mu.Unlock()
+			return d
+		}, func(d *signIn) {
+			if d == nil {
+				return
 			}
-		case d.phase == signBrowser:
-			if ui.Button(c.Key("signin-copy"), L.ActionCopyLink()).Disabled(d.url == "").Clicked() {
-				c.WriteClipboard(d.url)
-				a.update(func() { a.setToast(L.Copied(L.SignInLink()), false) })
+			ds := d.ensureSignals()
+			modeFn := func() string {
+				phase := ds.phase.Get()
+				apvSig := ds.approval.Get()
+				netSt, _ := a.netStatusSig(d.network)
+				acct := netSt.Tailscale
+				done := phase == signDone || phase == signBrowser && acct != nil && acct.State == "Running"
+				approval := phase == signBrowser && (apvSig || acct != nil && acct.State == "NeedsMachineAuth")
+				switch {
+				case done || approval:
+					return "done"
+				case phase == signBrowser:
+					return "browser"
+				default:
+					return "form"
+				}
 			}
-			if ui.Button(c.Key("signin-open"), L.ActionOpenBrowser()).Disabled(d.url == "").Clicked() {
-				url := d.url
-				go func() { _ = mygo.Shell.OpenExternal(url) }()
-			}
-			if ui.Button(c.Key("signin-later"), L.ActionClose()).Clicked() {
-				close()
-			}
-		default:
-			if ui.Button(c.Key("signin-cancel"), L.ActionCancel()).Clicked() {
-				close()
-			}
-			working := d.phase == signWorking
-			label := L.ActionSignIn()
-			if working {
-				label = L.ActionSigningIn()
-			}
-			missingKey := d.method == 1 && strings.TrimSpace(d.key) == ""
-			if ui.PrimaryButton(c.Key("signin-go"), label).Disabled(working || !d.loaded || missingKey).MinWidth(88).Clicked() {
-				a.startSignIn(d)
-			}
-		}
+			ui.DynamicOn(modeFn, func(m string) {
+				switch m {
+				case "done":
+					ui.PrimaryButton(L.ActionClose()).Key("signin-close").Style(style.MinWidth(88)).OnClick(close)
+				case "browser":
+					ui.Button(L.ActionCopyLink()).Key("signin-copy").Disabled(func() bool { return ds.url.Get() == "" }).OnClick(func() {
+						u := ds.url.Peek()
+						c.WriteClipboard(u)
+						a.update(func() { a.setToast(L.Copied(L.SignInLink()), false) })
+					})
+					ui.Button(L.ActionOpenBrowser()).Key("signin-open").Disabled(func() bool { return ds.url.Get() == "" }).OnClick(func() {
+						u := ds.url.Peek()
+						go func() { _ = mygo.Shell.OpenExternal(u) }()
+					})
+					ui.Button(L.ActionClose()).Key("signin-later").OnClick(close)
+				default:
+					ui.Button(L.ActionCancel()).Key("signin-cancel").OnClick(close)
+					workingFn := func() bool { return ds.phase.Get() == signWorking }
+					ui.PrimaryButton(func() string {
+						if workingFn() {
+							return L.ActionSigningIn()
+						}
+						return L.ActionSignIn()
+					}).Key("signin-go").Disabled(func() bool {
+						missingKey := ds.method.Get() == 1 && strings.TrimSpace(ds.key.Get()) == ""
+						return workingFn() || !ds.loaded.Get() || missingKey
+					}).Style(style.MinWidth(88)).OnClick(func() {
+						a.startSignIn(d)
+					})
+				}
+			})
+		})
 	})
 }
 
@@ -445,219 +602,277 @@ func systemTSAbout(i systs.Info) string {
 // tailscalePage is Settings › Tailscale: every Tailscale network's account
 // with Sign in or Sign out, and the Tailscale versions installed and
 // available.
-func (a *App) tailscalePage(c *ui.Context) {
-	t, k := c.Theme(), tok(c)
-	r := a.settingsRows(c)
-	a.mu.Lock()
-	tv, connected, busy := a.tsView, a.connected, a.busy["ts-cores"]
-	var nets []localapi.NetworkStatus
-	for _, n := range a.networks {
-		if isTailscale(n) {
-			nets = append(nets, n)
+func (a *App) tailscalePage() {
+	sig, k := a.sig, tok()
+	loadIfNeeded := func() {
+		a.mu.Lock()
+		tv, connected, busy := a.tsView, a.connected, a.busy["ts-cores"]
+		a.mu.Unlock()
+		if connected && !tv.loaded && !busy {
+			a.loadTSCores(false)
+		}
+		if time.Since(tv.sysAt) > systemRefresh {
+			a.loadSystemTS()
 		}
 	}
-	a.mu.Unlock()
-	if connected && !tv.loaded && !busy {
-		a.loadTSCores(false)
-	}
-	if time.Since(tv.sysAt) > systemRefresh {
-		a.loadSystemTS()
-	}
-	c.After(systemRefresh)
-	pageColumn(c, "set-ts", pageColumnW, func() {
-		pageIntro(c, L.SettingsTailscale(), L.SettingsTailscaleAbout())
-		r.section(c, "ts-accounts", L.SectionTSAccounts(), func() {
-			if ui.Button(c.Key("ts-add"), L.ActionAddTailscale()).Disabled(!connected).Clicked() {
+	ui.Watch(func() bool { return sig.conn.Get().connected }, func(connected, _ bool) {
+		if connected || time.Since(ui.Untrack(func() time.Time { a.mu.Lock(); defer a.mu.Unlock(); return a.tsView.sysAt })) > systemRefresh {
+			loadIfNeeded()
+		}
+	})
+	refreshEvery(systemRefresh, func() {
+		a.mu.Lock()
+		sysAt := a.tsView.sysAt
+		a.mu.Unlock()
+		if time.Since(sysAt) > systemRefresh {
+			a.loadSystemTS()
+		}
+	})
+
+	r := a.settingsRows()
+	pageColumn("set-ts", pageColumnW, func() {
+		pageIntro(L.SettingsTailscale(), L.SettingsTailscaleAbout())
+		r.section("ts-accounts", L.SectionTSAccounts(), func() {
+			ui.Button(L.ActionAddTailscale()).Key("ts-add").Disabled(func() bool { return !sig.conn.Get().connected }).OnClick(func() {
 				a.update(func() { a.settingsOpen, a.createDlg = false, &createDialog{engine: 1} })
-			}
+			})
 		}, func(r *rows) {
-			if len(nets) == 0 {
-				r.row(c, "ts-none", iconTailnet, L.TSNoAccounts(), L.TSNoAccountsAbout(), nil)
-			}
-			for _, n := range nets {
-				acct := n.Tailscale
-				about := L.TSAccountStopped()
-				switch {
-				case n.Run && signedIn(acct):
-					about = joinDot(nonEmpty(acct.LoginName, acct.Tailnet, acct.NodeName))
-				case n.Run:
-					about = L.TSAccountSignedOut()
-				}
-				r.row(c, "ts-acct-"+n.ID, iconTailnet, n.Name, about, func() {
-					if n.NoTUN {
-						pill(c, L.TSProxyOnly(), t.TextMuted)
-					} else {
-						pill(c, L.TSWholeComputer(), t.Accent)
+			ui.Dynamic(func() {
+				allNets := sig.networks.Get()
+				_ = sig.tsVer.Get()
+				busyMap := sig.busy.Get()
+				a.mu.Lock()
+				tv := a.tsView
+				a.mu.Unlock()
+				var nets []localapi.NetworkStatus
+				for _, n := range allNets {
+					if isTailscale(n) {
+						nets = append(nets, n)
 					}
-					working := a.isBusy("signout-"+n.ID) || a.isBusy("connect-"+n.ID)
+				}
+				subR := rows{focus: r.focus}
+				if len(nets) == 0 {
+					subR.row("ts-none", iconTailnet, L.TSNoAccounts(), L.TSNoAccountsAbout(), nil)
+				}
+				for _, n := range nets {
+					n := n
+					acct := n.Tailscale
+					about := L.TSAccountStopped()
 					switch {
-					case !n.Run:
-						if ui.Button(c.Key("ts-connect-"+n.ID), L.ActionConnect()).Disabled(working).Clicked() {
-							a.do("connect-"+n.ID, localapi.Request{Type: localapi.RequestConnect, Network: n.ID}, "", nil)
-						}
-					case signedIn(acct):
-						if ui.Button(c.Key("ts-out-"+n.ID), L.ActionSignOut()).Disabled(working).Clicked() {
-							a.signOut(n.ID, n.Name)
-						}
-					default:
-						if ui.PrimaryButton(c.Key("ts-in-"+n.ID), L.ActionSignIn()).Disabled(working).Clicked() {
-							a.update(func() { a.settingsOpen = false })
-							a.openSignIn(n.ID, false)
-						}
+					case n.Run && signedIn(acct):
+						about = joinDot(nonEmpty(acct.LoginName, acct.Tailnet, acct.NodeName))
+					case n.Run:
+						about = L.TSAccountSignedOut()
 					}
-				})
-				if acct == nil || !n.Run {
-					continue
-				}
-				if acct.ControlHost != "" {
-					r.rowIn(c, "ts-ctl-"+n.ID, iconServer, L.FieldControlURL(), L.TSControlNote(acct.ControlHost), k.warn, nil)
-				}
-				if signedIn(acct) {
-					// The advice to turn key expiry off is only for a key that expires.
-					exp, advice := L.TSKeyNoExpiry(), ""
-					if acct.KeyExpiry != nil {
-						exp, advice = L.TSKeyExpires(acct.KeyExpiry.Local().Format("2006-01-02")), L.TSKeyExpiryAdvice()
+					subR.row("ts-acct-"+n.ID, iconTailnet, n.Name, about, func() {
+						if n.NoTUN {
+							pill(L.TSProxyOnly(), style.Palette.TextMuted)
+						} else {
+							pill(L.TSWholeComputer(), style.Palette.Accent)
+						}
+						working := busyMap["signout-"+n.ID] || busyMap["connect-"+n.ID]
+						switch {
+						case !n.Run:
+							ui.Button(L.ActionConnect()).Key("ts-connect-" + n.ID).Disabled(working).OnClick(func() {
+								a.do("connect-"+n.ID, localapi.Request{Type: localapi.RequestConnect, Network: n.ID}, "", nil)
+							})
+						case signedIn(acct):
+							ui.Button(L.ActionSignOut()).Key("ts-out-" + n.ID).Disabled(working).OnClick(func() {
+								a.signOut(n.ID, n.Name)
+							})
+						default:
+							ui.PrimaryButton(L.ActionSignIn()).Key("ts-in-" + n.ID).Disabled(working).OnClick(func() {
+								a.update(func() { a.settingsOpen = false })
+								a.openSignIn(n.ID, false)
+							})
+						}
+					})
+					if acct == nil || !n.Run {
+						continue
 					}
-					r.row(c, "ts-key-"+n.ID, iconKey, exp, advice, nil)
-				}
-			}
-			// Tailscale's own app, read only: never used or changed.
-			if sys := tv.system; sys.Installed {
-				r.row(c, "ts-system", iconInfo, L.TSSystemTitle(), systemTSAbout(sys), func() {
-					if sys.Version != "" {
-						pill(c, sys.Version, t.TextMuted)
+					if acct.ControlHost != "" {
+						subR.rowIn("ts-ctl-"+n.ID, iconServer, L.FieldControlURL(), L.TSControlNote(acct.ControlHost), k.warn, nil)
 					}
-				})
-			}
+					if signedIn(acct) {
+						// The advice to turn key expiry off is only for a key that expires.
+						exp, advice := L.TSKeyNoExpiry(), ""
+						if acct.KeyExpiry != nil {
+							exp, advice = L.TSKeyExpires(acct.KeyExpiry.Local().Format("2006-01-02")), L.TSKeyExpiryAdvice()
+						}
+						subR.row("ts-key-"+n.ID, iconKey, exp, advice, nil)
+					}
+				}
+				// Tailscale's own app, read only: never used or changed.
+				if sys := tv.system; sys.Installed {
+					subR.row("ts-system", iconInfo, L.TSSystemTitle(), systemTSAbout(sys), func() {
+						if sys.Version != "" {
+							pill(sys.Version, style.Palette.TextMuted)
+						}
+					})
+				}
+			})
 		})
-		r.section(c, "ts-updates", L.SectionUpdates(), nil, func(r *rows) {
-			check := a.prefsCopy().CheckTSUpdates
-			r.row(c, "ts-check-daily", iconRefresh, L.SettingsCheckTSUpdates(), L.SettingsCheckTSUpdatesHint(), func() {
-				if ui.Switch(c.Key("ts-check-daily-sw"), &check).Label(L.SettingsCheckTSUpdates()).Changed() {
-					p := a.prefsCopy()
-					p.CheckTSUpdates = check
+		r.section("ts-updates", L.SectionUpdates(), nil, func(r *rows) {
+			r.row("ts-check-daily", iconRefresh, L.SettingsCheckTSUpdates(), L.SettingsCheckTSUpdatesHint(), func() {
+				syncSwitch(func() bool { return sig.prefs.Get().CheckTSUpdates }, "", func(on bool) {
+					p := sig.prefs.Peek()
+					p.CheckTSUpdates = on
 					a.setPrefs(p)
-				}
+				}).Key("ts-check-daily-sw").Label(L.SettingsCheckTSUpdates())
 			})
-			a.coreUpdateRows(c, r, engineTailscale, "Tailscale")
-			if pol := a.settingsCopy().TailscaleUpdates; tv.mac && pol.Auto {
-				// MyGo's build is downloaded unless new versions are built here.
-				build := pol.Build
-				r.row(c, "ts-auto-build", iconCPU, L.TSAutoBuild(), L.TSAutoBuildAbout(), func() {
-					if ui.Switch(c.Key("ts-auto-build-sw"), &build).Label(L.TSAutoBuild()).Disabled(!connected || a.isBusy("core-policy")).Changed() {
-						pol.Build = build
+			a.coreUpdateRows(r, engineTailscale, "Tailscale")
+			ui.Dynamic(func() {
+				_ = sig.tsVer.Get()
+				pol := sig.settings.Get().TailscaleUpdates
+				connected := sig.conn.Get().connected
+				busyPolicy := sig.busy.Get()["core-policy"]
+				a.mu.Lock()
+				mac := a.tsView.mac
+				a.mu.Unlock()
+				if !mac || !pol.Auto {
+					return
+				}
+				build := ui.NewSignal(pol.Build)
+				subR := rows{n: 1, focus: r.focus}
+				subR.row("ts-auto-build", iconCPU, L.TSAutoBuild(), L.TSAutoBuildAbout(), func() {
+					ui.Switch(build, "").Key("ts-auto-build-sw").Label(L.TSAutoBuild()).Disabled(!connected || busyPolicy).OnChange(func() {
+						pol.Build = build.Peek()
 						a.setUpdatePolicy(engineTailscale, pol)
-					}
+					})
 				})
-			}
-		})
-		r.section(c, "ts-versions", L.SectionTSVersions(), func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				unstable := tv.unstable
-				if ui.Switch(c.Key("ts-unstable"), &unstable).Label(L.CoresShowPre()).Changed() {
-					a.update(func() { a.tsView.unstable = unstable })
-					a.loadTSCores(true)
-				}
-				ui.Text(c, L.CoresShowPre()).FontSize(sizeSmall)
 			})
-			if ui.Button(c.Key("ts-check"), L.ActionCheckReleases()).Disabled(busy || !connected).Clicked() {
+		})
+		r.section("ts-versions", L.SectionTSVersions(), func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				syncSwitch(func() bool {
+					_ = sig.tsVer.Get()
+					a.mu.Lock()
+					u := a.tsView.unstable
+					a.mu.Unlock()
+					return u
+				}, "", func(on bool) {
+					a.update(func() { a.tsView.unstable = on; a.tsVer++ })
+					a.loadTSCores(true)
+				}).Key("ts-unstable").Label(L.CoresShowPre())
+				ui.Text(L.CoresShowPre()).Style(style.FontSize(sizeSmall))
+			})
+			ui.Button(L.ActionCheckReleases()).Key("ts-check").Disabled(func() bool {
+				return sig.busy.Get()["ts-cores"] || !sig.conn.Get().connected
+			}).OnClick(func() {
 				a.loadTSCores(true)
-			}
+			})
 		}, func(r *rows) {
-			verAbout := L.TSVersionsAbout()
-			if tv.mac {
-				verAbout = L.TSVersionsAboutMac()
-			}
-			r.row(c, "ts-ver-about", iconInfo, L.TSVersionsTitle(), verAbout, nil)
-			if tv.mac {
-				keep := a.settingsCopy().KeepTailscaleBuild
-				about := L.TSKeepToolsAbout()
-				if tv.buildTools > 0 {
-					about += " " + L.TSKeepToolsSize(formatBytes(float64(tv.buildTools)))
+			ui.Dynamic(func() {
+				_ = sig.tsVer.Get()
+				connected := sig.conn.Get().connected
+				busyMap := sig.busy.Get()
+				busy := busyMap["ts-cores"]
+				busyPolicy := busyMap["core-policy"]
+				settings := sig.settings.Get()
+				a.mu.Lock()
+				tv := a.tsView
+				a.mu.Unlock()
+
+				subR := rows{focus: r.focus}
+				verAbout := L.TSVersionsAbout()
+				if tv.mac {
+					verAbout = L.TSVersionsAboutMac()
 				}
-				r.row(c, "ts-keep-tools", iconCPU, L.TSKeepTools(), about, func() {
-					if ui.Switch(c.Key("ts-keep-tools-sw"), &keep).Label(L.TSKeepTools()).Disabled(!connected || busy || a.isBusy("core-policy")).Changed() {
-						a.setKeepTSBuild(keep)
+				subR.row("ts-ver-about", iconInfo, L.TSVersionsTitle(), verAbout, nil)
+				if tv.mac {
+					keep := ui.NewSignal(settings.KeepTailscaleBuild)
+					about := L.TSKeepToolsAbout()
+					if tv.buildTools > 0 {
+						about += " " + L.TSKeepToolsSize(formatBytes(float64(tv.buildTools)))
 					}
-				})
-			}
-			for _, core := range tv.cores {
-				r.row(c, "ts-core-"+core.Tag, iconCPU, "Tailscale "+core.Tag, tsSourceAbout(core.Source), func() {
-					if core.Tested {
-						pill(c, L.CoreTested(), k.good)
-					} else {
-						pill(c, L.CoreUntested(), k.warn)
-					}
-					if core.Pre {
-						pill(c, L.CorePrerelease(), k.relay)
-					}
-					if core.InUse {
-						pill(c, L.CoreInUse(), t.Accent)
-						return
-					}
-					if ui.Button(c.Key("ts-rm-"+core.Tag), L.ActionRemove()).Disabled(busy).Clicked() {
-						a.tsCoreRequest(localapi.Request{Type: localapi.RequestCoreRemove, Tag: core.Tag, Engine: engineTailscale})
-					}
-				})
-			}
-			// Homebrew's Tailscale, offered until this version of it is copied in.
-			if tv.mac && tv.brewDir != "" && tv.brewVersion != "" && !slices.ContainsFunc(tv.cores, func(c localapi.CoreInfo) bool {
-				return c.Tag == tv.brewVersion && c.Source == "homebrew"
-			}) {
-				r.row(c, "ts-brew", iconDownload, L.TSHomebrewTitle(tv.brewVersion), L.TSHomebrewAbout(), func() {
-					if ui.Button(c.Key("ts-brew-use"), L.ActionUseCore()).Disabled(busy || !connected).Clicked() {
-						a.useHomebrewTS()
-					}
-				})
-			}
-			switch {
-			case busy && tv.building != "":
-				about := L.TSBuildingAbout()
-				if a.settingsCopy().KeepTailscaleBuild {
-					about = L.TSBuildingAboutKept()
+					subR.row("ts-keep-tools", iconCPU, L.TSKeepTools(), about, func() {
+						ui.Switch(keep, "").Key("ts-keep-tools-sw").Label(L.TSKeepTools()).Disabled(!connected || busy || busyPolicy).OnChange(func() {
+							a.setKeepTSBuild(keep.Peek())
+						})
+					})
 				}
-				r.row(c, "ts-busy", iconDownload, L.TSBuilding(tv.building), about, func() { ui.Spinner(c) })
-			case busy:
-				r.row(c, "ts-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner(c) })
-			case !tv.checked:
-				r.row(c, "ts-unchecked", iconDownload, L.CoresUnchecked(), "", nil)
-			}
-			if !tv.checked {
-				return
-			}
-			inUse := ""
-			for _, core := range tv.cores {
-				if core.InUse && newerTag(core.Tag, inUse) {
-					inUse = core.Tag
+				for _, core := range tv.cores {
+					core := core
+					subR.row("ts-core-"+core.Tag, iconCPU, "Tailscale "+core.Tag, tsSourceAbout(core.Source), func() {
+						if core.Tested {
+							pill(L.CoreTested(), k.good)
+						} else {
+							pill(L.CoreUntested(), k.warn)
+						}
+						if core.Pre {
+							pill(L.CorePrerelease(), k.relay)
+						}
+						if core.InUse {
+							pill(L.CoreInUse(), style.Palette.Accent)
+							return
+						}
+						ui.Button(L.ActionRemove()).Key("ts-rm-" + core.Tag).Disabled(busy).OnClick(func() {
+							a.tsCoreRequest(localapi.Request{Type: localapi.RequestCoreRemove, Tag: core.Tag, Engine: engineTailscale})
+						})
+					})
 				}
-			}
-			for _, rel := range tv.releases {
-				if rel.Installed {
-					continue
+				// Homebrew's Tailscale, offered until this version of it is copied in.
+				if tv.mac && tv.brewDir != "" && tv.brewVersion != "" && !slices.ContainsFunc(tv.cores, func(c localapi.CoreInfo) bool {
+					return c.Tag == tv.brewVersion && c.Source == "homebrew"
+				}) {
+					subR.row("ts-brew", iconDownload, L.TSHomebrewTitle(tv.brewVersion), L.TSHomebrewAbout(), func() {
+						ui.Button(L.ActionUseCore()).Key("ts-brew-use").Disabled(busy || !connected).OnClick(func() {
+							a.useHomebrewTS()
+						})
+					})
 				}
-				// Going back has limits: say them where it can happen.
-				about := ""
-				if inUse != "" && newerTag(inUse, rel.Tag) {
-					about = L.TSOlderAbout()
+				switch {
+				case busy && tv.building != "":
+					about := L.TSBuildingAbout()
+					if settings.KeepTailscaleBuild {
+						about = L.TSBuildingAboutKept()
+					}
+					subR.row("ts-busy", iconDownload, L.TSBuilding(tv.building), about, func() { ui.Spinner() })
+				case busy:
+					subR.row("ts-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner() })
+				case !tv.checked:
+					subR.row("ts-unchecked", iconDownload, L.CoresUnchecked(), "", nil)
 				}
-				r.row(c, "ts-rel-"+rel.Tag, iconDownload, "Tailscale "+rel.Tag, about, func() {
-					if rel.Prerelease {
-						pill(c, L.CorePrerelease(), k.relay)
+				if !tv.checked {
+					return
+				}
+				inUse := ""
+				for _, core := range tv.cores {
+					if core.InUse && newerTag(core.Tag, inUse) {
+						inUse = core.Tag
 					}
-					if rel.Tested {
-						pill(c, L.CoreTested(), k.good)
+				}
+				for _, rel := range tv.releases {
+					rel := rel
+					if rel.Installed {
+						continue
 					}
-					// macOS: the same tagged source compiled on this Mac.
-					if tv.mac && !rel.Prerelease && ui.Button(c.Key("ts-build-"+rel.Tag), L.ActionBuildHere()).Disabled(busy).Clicked() {
-						a.update(func() { a.tsView.building = rel.Tag })
-						a.tsCoreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag, Engine: engineTailscale, Build: true})
+					// Going back has limits: say them where it can happen.
+					about := ""
+					if inUse != "" && newerTag(inUse, rel.Tag) {
+						about = L.TSOlderAbout()
 					}
-					if ui.Button(c.Key("ts-dl-"+rel.Tag), L.ActionInstall()).Disabled(busy).Clicked() {
-						a.update(func() { a.tsView.building = "" })
-						a.tsCoreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag, Engine: engineTailscale})
-					}
-				})
-			}
+					subR.row("ts-rel-"+rel.Tag, iconDownload, "Tailscale "+rel.Tag, about, func() {
+						if rel.Prerelease {
+							pill(L.CorePrerelease(), k.relay)
+						}
+						if rel.Tested {
+							pill(L.CoreTested(), k.good)
+						}
+						// macOS: the same tagged source compiled on this Mac.
+						if tv.mac && !rel.Prerelease {
+							ui.Button(L.ActionBuildHere()).Key("ts-build-" + rel.Tag).Disabled(busy).OnClick(func() {
+								a.update(func() { a.tsView.building = rel.Tag })
+								a.tsCoreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag, Engine: engineTailscale, Build: true})
+							})
+						}
+						ui.Button(L.ActionInstall()).Key("ts-dl-" + rel.Tag).Disabled(busy).OnClick(func() {
+							a.update(func() { a.tsView.building = "" })
+							a.tsCoreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag, Engine: engineTailscale})
+						})
+					})
+				}
+			})
 		})
 	})
 }
@@ -765,120 +980,137 @@ type exitState struct {
 // exitPage is Settings › Exit node (PLAN.md D7): the computer's one exit
 // node, "Allow LAN access", and every candidate of every running network
 // with Use. It reads the daemon's list every exitRefresh.
-func (a *App) exitPage(c *ui.Context) {
-	t, k := c.Theme(), tok(c)
-	r := a.settingsRows(c)
-	a.mu.Lock()
-	ev, connected, busy, loading := a.exitView, a.connected, a.busy["exit"], a.busy["exit-load"]
-	a.mu.Unlock()
-	if connected && !busy && !loading && (!ev.loaded || time.Since(ev.loadedAt) > exitRefresh) {
-		a.loadExit()
+func (a *App) exitPage() {
+	sig, k := a.sig, tok()
+	loadIfStale := func() {
+		a.mu.Lock()
+		ev, connected, busy, loading := a.exitView, a.connected, a.busy["exit"], a.busy["exit-load"]
+		a.mu.Unlock()
+		if connected && !busy && !loading && (!ev.loaded || time.Since(ev.loadedAt) > exitRefresh) {
+			a.loadExit()
+		}
 	}
-	if ev.loaded {
-		c.After(exitRefresh)
-	}
-	pageColumn(c, "set-exit", pageColumnW, func() {
-		pageIntro(c, L.SettingsExit(), a.str(L.SettingsExitAbout, L.PhoneSettingsExitAbout))
-		p := ev.page
-		switch {
-		case !connected:
-			ui.Box(c).Height(14)
-			callout(c, "exit-offline", k.warn, iconAlert, msgNotConnected(), nil)
-			return
-		case ev.err != "":
-			ui.Box(c).Height(14)
-			callout(c, "exit-err", k.warn, iconAlert, ev.err, nil)
-			return
-		case p == nil:
-			ui.Row(c.Key("exit-loading")).Gap(8).AlignItems(ui.Center).Margin(18, 4, 0, 4).Children(func() { ui.Spinner(c) })
-			return
+	ui.Watch(func() bool { return sig.conn.Get().connected }, func(connected, _ bool) {
+		if connected {
+			loadIfStale()
 		}
-		if p.Notice != "" {
-			ui.Box(c).Height(14)
-			callout(c, "exit-notice", t.Accent, iconInfo, p.Notice, nil)
-		}
-		ch := p.Choice
-		chosenTS := false
-		for _, cand := range p.Candidates {
-			if cand.Chosen && cand.Engine == engineTailscale {
-				chosenTS = true
+	})
+	refreshEvery(exitRefresh, loadIfStale)
+
+	pageColumn("set-exit", pageColumnW, func() {
+		pageIntro(L.SettingsExit(), a.str(L.SettingsExitAbout, L.PhoneSettingsExitAbout))
+		ui.Dynamic(func() {
+			r := a.settingsRows()
+			connected := sig.conn.Get().connected
+			_ = sig.exitVer.Get()
+			busyMap := sig.busy.Get()
+			busy := busyMap["exit"]
+			a.mu.Lock()
+			ev := a.exitView
+			a.mu.Unlock()
+			p := ev.page
+			switch {
+			case !connected:
+				ui.Box().Style(style.Height(14))
+				callout("exit-offline", k.warn, iconAlert, msgNotConnected(), nil)
+				return
+			case ev.err != "":
+				ui.Box().Style(style.Height(14))
+				callout("exit-err", k.warn, iconAlert, ev.err, nil)
+				return
+			case p == nil:
+				ui.Row().Key("exit-loading").Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 4, 0, 4)).Children(func() { ui.Spinner() })
+				return
 			}
-		}
-		r.section(c, "exit-choice", a.str(L.SectionExitChoice, L.PhoneSectionExitChoice), nil, func(r *rows) {
-			r.row(c, "exit-none", iconPower, L.ExitNone(), a.str(L.ExitNoneAbout, L.PhoneExitNoneAbout), func() {
-				if ch.Network == "" {
-					pill(c, L.ExitChosen(), t.Accent)
-					return
-				}
-				if ui.Button(c.Key("exit-none-btn"), L.ActionUseExit()).Disabled(busy).Clicked() {
-					a.setExit(localapi.ExitChoice{})
-				}
-			})
-			lan := ch.AllowLAN
-			r.row(c, "exit-lan", iconNetwork, L.ExitAllowLAN(), L.ExitAllowLANAbout(), func() {
-				if ui.Switch(c.Key("exit-lan-sw"), &lan).Label(L.ExitAllowLAN()).Disabled(busy || !chosenTS).Changed() {
-					next := ch
-					next.AllowLAN = lan
-					a.setExit(next)
-				}
-			})
-		})
-		if len(p.Candidates) == 0 {
-			r.section(c, "exit-cands", L.SectionExitCandidates(), nil, func(r *rows) {
-				r.row(c, "exit-cands-none", iconExit, L.ExitCandidatesNone(), "", nil)
-			})
-			return
-		}
-		var order []string
-		for _, cand := range p.Candidates {
-			if !slices.Contains(order, cand.Network) {
-				order = append(order, cand.Network)
+			if p.Notice != "" {
+				ui.Box().Style(style.Height(14))
+				callout("exit-notice", style.Palette.Accent, iconInfo, p.Notice, nil)
 			}
-		}
-		for _, id := range order {
-			title := id
+			ch := p.Choice
+			chosenTS := false
 			for _, cand := range p.Candidates {
-				if cand.Network == id {
-					title = cand.NetworkName
-					break
+				if cand.Chosen && cand.Engine == engineTailscale {
+					chosenTS = true
 				}
 			}
-			r.section(c, "exit-net-"+id, title, nil, func(r *rows) {
-				for _, cand := range p.Candidates {
-					if cand.Network != id {
-						continue
+			r.section("exit-choice", a.str(L.SectionExitChoice, L.PhoneSectionExitChoice), nil, func(r *rows) {
+				r.row("exit-none", iconPower, L.ExitNone(), a.str(L.ExitNoneAbout, L.PhoneExitNoneAbout), func() {
+					if ch.Network == "" {
+						pill(L.ExitChosen(), style.Palette.Accent)
+						return
 					}
-					name, about := friendlyName(cand.Hostname), exitCapability(cand)
-					if cand.Capability == "list" {
-						name = L.ExitListTitle(cand.Hostname)
-					}
-					if cand.Addr != "" {
-						about = cand.Addr + " · " + about
-					}
-					if !cand.Online {
-						about += " · " + L.PeerOffline()
-					}
-					col := ui.Color{}
-					if !cand.Selectable {
-						col = t.TextMuted
-					}
-					r.rowIn(c, "exit-c-"+id+"-"+cand.Node, iconExit, name, about, col, func() {
-						switch {
-						case cand.Active:
-							pill(c, L.ExitActivePill(), k.good)
-						case cand.Chosen:
-							pill(c, L.ExitChosen(), t.Accent)
-						case !cand.Selectable:
-							ui.Text(c, exitReason(cand.Reason)).FontSize(sizeSmall).TextColor(t.TextMuted).MaxWidth(rowControlW).TextAlign(ui.End)
-						default:
-							if ui.Button(c.Key("exit-use-"+id+"-"+cand.Node), L.ActionUseExit()).Disabled(busy).Clicked() {
-								a.setExit(localapi.ExitChoice{Network: id, Node: cand.Node, AllowLAN: ch.AllowLAN})
-							}
-						}
+					ui.Button(L.ActionUseExit()).Key("exit-none-btn").Disabled(busy).OnClick(func() {
+						a.setExit(localapi.ExitChoice{})
 					})
-				}
+				})
+				lan := ui.NewSignal(ch.AllowLAN)
+				r.row("exit-lan", iconNetwork, L.ExitAllowLAN(), L.ExitAllowLANAbout(), func() {
+					ui.Switch(lan, "").Key("exit-lan-sw").Label(L.ExitAllowLAN()).Disabled(busy || !chosenTS).OnChange(func() {
+						next := ch
+						next.AllowLAN = lan.Peek()
+						a.setExit(next)
+					})
+				})
 			})
-		}
+			if len(p.Candidates) == 0 {
+				r.section("exit-cands", L.SectionExitCandidates(), nil, func(r *rows) {
+					r.row("exit-cands-none", iconExit, L.ExitCandidatesNone(), "", nil)
+				})
+				return
+			}
+			var order []string
+			for _, cand := range p.Candidates {
+				if !slices.Contains(order, cand.Network) {
+					order = append(order, cand.Network)
+				}
+			}
+			for _, id := range order {
+				id := id
+				title := id
+				for _, cand := range p.Candidates {
+					if cand.Network == id {
+						title = cand.NetworkName
+						break
+					}
+				}
+				r.section("exit-net-"+id, title, nil, func(r *rows) {
+					for _, cand := range p.Candidates {
+						cand := cand
+						if cand.Network != id {
+							continue
+						}
+						name, about := friendlyName(cand.Hostname), exitCapability(cand)
+						if cand.Capability == "list" {
+							name = L.ExitListTitle(cand.Hostname)
+						}
+						if cand.Addr != "" {
+							about = cand.Addr + " · " + about
+						}
+						if !cand.Online {
+							about += " · " + L.PeerOffline()
+						}
+						col := style.Color{}
+						if !cand.Selectable {
+							col = style.Palette.TextMuted
+						}
+						r.rowIn("exit-c-"+id+"-"+cand.Node, iconExit, name, about, col, func() {
+							switch {
+							case cand.Active:
+								pill(L.ExitActivePill(), k.good)
+							case cand.Chosen:
+								pill(L.ExitChosen(), style.Palette.Accent)
+							case !cand.Selectable:
+								ui.Text(exitReason(cand.Reason)).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.MaxWidth(rowControlW), style.TextAlign(style.End))
+							default:
+								ui.Button(L.ActionUseExit()).Key("exit-use-" + id + "-" + cand.Node).Disabled(busy).OnClick(func() {
+									a.setExit(localapi.ExitChoice{Network: id, Node: cand.Node, AllowLAN: ch.AllowLAN})
+								})
+							}
+						})
+					}
+				})
+			}
+		})
 	})
 }
 
@@ -952,6 +1184,53 @@ type tsForm struct {
 	host, port, socks5, httpProxy, routes string
 	control                               string
 	acceptRoutes, advertiseExit, shields  bool
+
+	sig *tsFormSignals
+}
+
+type tsFormSignals struct {
+	mode                                  *ui.Signal[int]
+	host, port, socks5, httpProxy, routes *ui.Signal[string]
+	control                               *ui.Signal[string]
+	acceptRoutes, advertiseExit, shields  *ui.Signal[bool]
+}
+
+// ensureSignals returns or initializes the reactive signals backing f.
+func (f *tsForm) ensureSignals() *tsFormSignals {
+	if f.sig != nil {
+		return f.sig
+	}
+	f.sig = &tsFormSignals{
+		mode:          ui.NewSignal(f.mode),
+		host:          ui.NewSignal(f.host),
+		port:          ui.NewSignal(f.port),
+		socks5:        ui.NewSignal(f.socks5),
+		httpProxy:     ui.NewSignal(f.httpProxy),
+		routes:        ui.NewSignal(f.routes),
+		control:       ui.NewSignal(f.control),
+		acceptRoutes:  ui.NewSignal(f.acceptRoutes),
+		advertiseExit: ui.NewSignal(f.advertiseExit),
+		shields:       ui.NewSignal(f.shields),
+	}
+	return f.sig
+}
+
+// syncToSignals pushes loaded or tab-switched tsForm values into f.sig.
+func (f *tsForm) syncToSignals() {
+	if f == nil || f.sig == nil {
+		return
+	}
+	s := f.sig
+	s.mode.Set(f.mode)
+	s.host.Set(f.host)
+	s.port.Set(f.port)
+	s.socks5.Set(f.socks5)
+	s.httpProxy.Set(f.httpProxy)
+	s.routes.Set(f.routes)
+	s.control.Set(f.control)
+	s.acceptRoutes.Set(f.acceptRoutes)
+	s.advertiseExit.Set(f.advertiseExit)
+	s.shields.Set(f.shields)
 }
 
 // newTSForm fills the form from a document's settings.
@@ -1046,78 +1325,106 @@ func (f *tsForm) text(base string) (string, error) {
 // tsFormView is the editor's form of a Tailscale network: its name and
 // device name, how it connects, routing, and the advanced settings
 // (folded), then Delete network.
-func (a *App) tsFormView(c *ui.Context, e *configEditor) {
-	t, k := c.Theme(), tok(c)
-	a.mu.Lock()
-	busy := a.busy["save-"+e.id]
-	priv := a.info.Privileged
-	a.mu.Unlock()
+func (a *App) tsFormView(e *configEditor) {
+	sig, k := a.sig, tok()
+	es := e.ensureSignals()
 	f := e.ts
+	fs := f.ensureSignals()
+	busyFn := func() bool { return sig.busy.Get()["save-"+e.id] }
 	var r rows
-	field := func(key string, v *string, placeholder string) ui.Element {
-		return ui.TextInput(c.Key(key), v).Placeholder(placeholder).Width(rowControlW)
+	field := func(key string, v *ui.Signal[string], dst *string, placeholder string) {
+		in := ui.TextInput(v).Placeholder(placeholder).OnChange(func() { *dst = v.Peek() })
+		in.Key(key).Style(style.Width(rowControlW))
 	}
-	r.section(c, "t-basic", L.EditSectionBasic(), nil, func(r *rows) {
-		r.row(c, "t-name", iconTag, L.FieldDisplayName(), L.EditNameAbout(), func() { field("t-name-in", &e.name, "") })
-		r.row(c, "t-host", iconDevice, L.FieldTSHostname(), a.str(L.FieldTSHostnameAbout, L.PhoneTSHostnameAbout), func() {
-			field("t-host-in", &f.host, a.str(L.FieldHostnamePlaceholder, L.PhoneFieldHostnamePlaceholder))
+	r.section("t-basic", L.EditSectionBasic(), nil, func(r *rows) {
+		r.row("t-name", iconTag, L.FieldDisplayName(), L.EditNameAbout(), func() { field("t-name-in", es.name, &e.name, "") })
+		r.row("t-host", iconDevice, L.FieldTSHostname(), a.str(L.FieldTSHostnameAbout, L.PhoneTSHostnameAbout), func() {
+			field("t-host-in", fs.host, &f.host, a.str(L.FieldHostnamePlaceholder, L.PhoneFieldHostnamePlaceholder))
 		})
 	})
-	r.section(c, "t-connect", L.EditSectionConnect(), nil, func(r *rows) {
-		about, col := L.FieldTSModeAbout(), ui.Color{}
-		if f.mode == 1 && !priv {
-			about, col = L.CreateTSWholeNeedsHelper(), k.warn
-		}
-		r.rowIn(c, "t-mode", iconDevice, L.FieldTSMode(), about, col, func() {
-			ui.Segmented(c.Key("t-mode-seg"), &f.mode, L.TSProxyOnly(), L.TSWholeComputer()).Label(L.FieldTSMode())
-		})
-		if f.mode == 0 {
-			r.row(c, "t-socks", iconEar, L.FieldSOCKS5(), L.FieldTSProxyAbout(), func() { field("t-socks-in", &f.socks5, "127.0.0.1:1055") })
-			r.row(c, "t-http", iconEar, L.FieldHTTPProxy(), L.FieldTSProxyAbout(), func() { field("t-http-in", &f.httpProxy, "127.0.0.1:1056") })
-		}
-		r.row(c, "t-shields", iconShield, L.FieldShieldsUp(), a.str(L.FieldShieldsUpAbout, L.PhoneFieldShieldsUpAbout), func() {
-			ui.Switch(c.Key("t-shields-sw"), &f.shields).Label(L.FieldShieldsUp())
-		})
-	})
-	r.section(c, "t-routing", L.EditSectionRouting(), nil, func(r *rows) {
-		r.row(c, "t-accept", iconRoute, L.FieldAcceptRoutes(), L.FieldAcceptRoutesAbout(), func() {
-			ui.Switch(c.Key("t-accept-sw"), &f.acceptRoutes).Label(L.FieldAcceptRoutes())
-		})
-		r.rowIn(c, "t-routes", iconRoute, L.FieldAdvertiseRoutes(), L.FieldAdvertiseRoutesAbout(), ui.Color{}, nil)
-		r.block(c, "t-routes-area", func() {
-			ui.TextArea(c.Key("t-routes-in"), &f.routes).Placeholder("192.168.1.0/24").FillWidth().MinHeight(64)
-		})
-		r.row(c, "t-exit", iconExit, L.FieldAdvertiseExit(), a.str(L.FieldAdvertiseExitAbout, L.PhoneFieldAdvertiseExitAbout), func() {
-			ui.Switch(c.Key("t-exit-sw"), &f.advertiseExit).Label(L.FieldAdvertiseExit())
-		})
-	})
-	r.section(c, "t-advanced", L.EditSectionAdvanced(), func() {
-		label := L.ActionShow()
-		if e.advanced {
-			label = L.ActionHide()
-		}
-		if ui.Button(c.Key("t-adv-toggle"), label).Clicked() {
-			e.advanced = !e.advanced
-		}
-	}, func(r *rows) {
-		if !e.advanced {
-			r.row(c, "t-adv-folded", iconFlag, L.EditAdvancedHint(), "", nil)
-			return
-		}
-		r.row(c, "t-port", iconHash, L.FieldTSPort(), L.FieldTSPortAbout(), func() { field("t-port-in", &f.port, "41641") })
-		about, col := L.FieldControlURLAbout(), ui.Color{}
-		if strings.TrimSpace(f.control) != "" {
-			col = k.warn
-		}
-		r.rowIn(c, "t-control", iconServer, L.FieldControlURL(), about, col, func() {
-			field("t-control-in", &f.control, "https://headscale.example.com")
-		})
-	})
-	r.section(c, "t-delete", L.EditSectionDelete(), nil, func(r *rows) {
-		r.rowIn(c, "t-delete-row", iconTrash, L.ActionDeleteNetwork(), a.str(L.EditDeleteTSAbout, L.PhoneEditDeleteTSAbout), t.TextMuted, func() {
-			if ui.Button(c.Key("t-delete-btn"), L.ActionDeleteNetwork()).Disabled(busy).Clicked() {
-				a.confirmDelete(e.id, e.name)
+	r.section("t-connect", L.EditSectionConnect(), nil, func(r *rows) {
+		r.n++
+		ui.Dynamic(func() {
+			priv := sig.conn.Get().info.Privileged
+			mode := fs.mode.Get()
+			about, col := L.FieldTSModeAbout(), style.Color{}
+			if mode == 1 && !priv {
+				about, col = L.CreateTSWholeNeedsHelper(), k.warn
 			}
+			subR := rows{focus: r.focus}
+			subR.rowIn("t-mode", iconDevice, L.FieldTSMode(), about, col, func() {
+				ui.Segmented(fs.mode, L.TSProxyOnly(), L.TSWholeComputer()).Key("t-mode-seg").Label(L.FieldTSMode()).OnChange(func() {
+					f.mode = fs.mode.Peek()
+				})
+			})
+		})
+		ui.Show(func() bool { return fs.mode.Get() == 0 }, func() {
+			pr := rows{n: 1, focus: r.focus}
+			pr.row("t-socks", iconEar, L.FieldSOCKS5(), L.FieldTSProxyAbout(), func() {
+				field("t-socks-in", fs.socks5, &f.socks5, "127.0.0.1:1055")
+			})
+			pr.row("t-http", iconEar, L.FieldHTTPProxy(), L.FieldTSProxyAbout(), func() {
+				field("t-http-in", fs.httpProxy, &f.httpProxy, "127.0.0.1:1056")
+			})
+		})
+		r.row("t-shields", iconShield, L.FieldShieldsUp(), a.str(L.FieldShieldsUpAbout, L.PhoneFieldShieldsUpAbout), func() {
+			ui.Switch(fs.shields, "").Key("t-shields-sw").Label(L.FieldShieldsUp()).OnChange(func() {
+				f.shields = fs.shields.Peek()
+			})
+		})
+	})
+	r.section("t-routing", L.EditSectionRouting(), nil, func(r *rows) {
+		r.row("t-accept", iconRoute, L.FieldAcceptRoutes(), L.FieldAcceptRoutesAbout(), func() {
+			ui.Switch(fs.acceptRoutes, "").Key("t-accept-sw").Label(L.FieldAcceptRoutes()).OnChange(func() {
+				f.acceptRoutes = fs.acceptRoutes.Peek()
+			})
+		})
+		r.rowIn("t-routes", iconRoute, L.FieldAdvertiseRoutes(), L.FieldAdvertiseRoutesAbout(), style.Color{}, nil)
+		r.block("t-routes-area", func() {
+			ui.TextArea(fs.routes).Placeholder("192.168.1.0/24").OnChange(func() {
+				f.routes = fs.routes.Peek()
+			}).Key("t-routes-in").Style(style.Width(style.Fill), style.MinHeight(64))
+		})
+		r.row("t-exit", iconExit, L.FieldAdvertiseExit(), a.str(L.FieldAdvertiseExitAbout, L.PhoneFieldAdvertiseExitAbout), func() {
+			ui.Switch(fs.advertiseExit, "").Key("t-exit-sw").Label(L.FieldAdvertiseExit()).OnChange(func() {
+				f.advertiseExit = fs.advertiseExit.Peek()
+			})
+		})
+	})
+	r.section("t-advanced", L.EditSectionAdvanced(), func() {
+		ui.Button(func() string {
+			if es.advanced.Get() {
+				return L.ActionHide()
+			}
+			return L.ActionShow()
+		}).Key("t-adv-toggle").OnClick(func() {
+			next := !es.advanced.Peek()
+			e.advanced = next
+			es.advanced.Set(next)
+		})
+	}, func(r *rows) {
+		ui.Show(es.advanced, func() {
+			var subR rows
+			subR.row("t-port", iconHash, L.FieldTSPort(), L.FieldTSPortAbout(), func() {
+				field("t-port-in", fs.port, &f.port, "41641")
+			})
+			col := style.Color{}
+			if strings.TrimSpace(f.control) != "" {
+				col = k.warn
+			}
+			subR.rowIn("t-control", iconServer, L.FieldControlURL(), L.FieldControlURLAbout(), col, func() {
+				field("t-control-in", fs.control, &f.control, "https://headscale.example.com")
+			})
+		}, func() {
+			var subR rows
+			subR.row("t-adv-folded", iconFlag, L.EditAdvancedHint(), "", nil)
+		})
+	})
+	r.section("t-delete", L.EditSectionDelete(), nil, func(r *rows) {
+		r.rowIn("t-delete-row", iconTrash, L.ActionDeleteNetwork(), a.str(L.EditDeleteTSAbout, L.PhoneEditDeleteTSAbout), style.Palette.TextMuted, func() {
+			ui.Button(L.ActionDeleteNetwork()).Key("t-delete-btn").Disabled(busyFn).OnClick(func() {
+				a.confirmDelete(e.id, e.name)
+			})
 		})
 	})
 }
@@ -1139,18 +1446,19 @@ func (a *App) createTailscale(d createDialog) {
 		text, err = configdoc.SetString(text, "mode", string(tsdoc.ModeTUN))
 	}
 	if err != nil {
-		a.update(func() { a.createDlg.err = describeError(err) })
+		a.update(func() { a.createDlg.err = describeError(err); a.createVer++ })
 		return
 	}
 	a.mu.Lock()
 	android := a.info.Host == localapi.HostAndroid
 	a.mu.Unlock()
-	a.update(func() { a.busy["create"], a.createDlg.err = true, "" })
+	a.update(func() { a.busy["create"], a.createDlg.err = true, ""; a.createVer++ })
 	fail := func(err error) {
 		a.update(func() {
 			delete(a.busy, "create")
 			if a.createDlg != nil {
 				a.createDlg.err, a.createDlg.progress = describeError(err), ""
+				a.createVer++
 			}
 		})
 	}
@@ -1216,6 +1524,7 @@ func (a *App) installTailscaleIfNone(c *localapi.Client) error {
 	a.update(func() {
 		if a.createDlg != nil {
 			a.createDlg.progress = L.CreateTSDownloading(pick)
+			a.createVer++
 		}
 	})
 	_, err = c.Do(a.ctx, localapi.Request{Type: localapi.RequestCoreInstall, Tag: pick, Engine: engineTailscale})

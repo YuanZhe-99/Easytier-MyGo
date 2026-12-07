@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -470,6 +471,7 @@ func TestViewsRender(t *testing.T) {
 				tt := ui.NewTester(a.view, 1100, 720)
 				tt.SetDark(dark)
 				tt.Frame()
+				assertCleanUI(t, tt)
 				if dir == "" {
 					continue
 				}
@@ -907,10 +909,11 @@ uri = "tcp://public.easytier.cn:11010"
 				a := demoApp(t)
 				a.phone.force = true
 				pg.set(a)
-				tt := ui.NewTester(a.view, pg.w, pg.h)
+				tt := ui.NewTester(a.view, float32(pg.w), float32(pg.h))
 				tt.SetDark(dark)
 				tt.Frame()
 				tt.Frame()
+				assertCleanUI(t, tt)
 				if dir == "" {
 					continue
 				}
@@ -930,4 +933,20 @@ uri = "tcp://public.easytier.cn:11010"
 		}
 	}
 	i18n.SetLocaleFunc(nil)
+}
+
+// assertCleanUI fails t if any reactive read occurred outside a binding, any
+// Watch/Effect read no signals on its first run, or any signal was written inside
+// a reactive scope.
+func assertCleanUI(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if got := tt.Untracked(); len(got) > 0 {
+		t.Errorf("untracked signal reads:\n%s", strings.Join(got, "\n"))
+	}
+	if got := tt.StaticEffects(); len(got) > 0 {
+		t.Errorf("static Watch/Effect (read no signals):\n%s", strings.Join(got, "\n"))
+	}
+	if got := tt.OwnedWrites(); len(got) > 0 {
+		t.Errorf("signal writes inside owned scope:\n%s", strings.Join(got, "\n"))
+	}
 }

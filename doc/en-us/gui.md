@@ -370,9 +370,9 @@ for MyGo). A phone runs one EasyTier network and one Tailscale network at a time
   right (`Prefs.PhoneRailRight`). Content scrolls under the floating bar and ends clear of it.
 - **Back** (`App.phoneBack`): closes a sheet, a sign-in, the editor, a full screen page, Add
   network, a network, then returns to Networks.
-- **Sheets**: each sheet's open state is a field of `phoneSheets` that lives as long as the app,
-  because MyGo's `mobile.Sheet` keeps a sheet's position under the address of that bool; a bool
-  of the frame would be a new sheet every frame, never shown and redrawing without end.
+- **Sheets**: each sheet's open state is a `ui.Signal[bool]` in `appSignals.phoneSheets`
+  (mirrored with `phoneSheets` and closed via `phoneSheetOverlay` / `phoneActionSheetOverlay`) so
+  `mobile.Sheet` and `mobile.ActionSheet` preserve dismissal and animation state across updates.
 - **Networks** (`App.phoneHome`): the VPN card, tinted by its state (primary container when
   connected, surface high when all active networks are on standby, error container when a network
   needs attention), with a switch that turns every slot's network on concurrently or every

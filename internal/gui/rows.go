@@ -1,6 +1,9 @@
 package gui
 
 import (
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,66 +24,78 @@ const (
 
 // pageColumn is a page's body: it scrolls, its column centred and no
 // wider than maxW.
-func pageColumn(c *ui.Context, key string, maxW float32, body func()) {
-	ui.Scroll(c.Key(key)).Grow(1).FillWidth().Padding(4, 24, 24, 24).AlignItems(ui.Center).Children(func() {
-		ui.Column(c.Key(key + "-col")).FillWidth().MaxWidth(maxW).Children(body)
+func pageColumn(key string, maxW float32, body func()) {
+	ui.ScrollView().Key(key).Style(s.Grow(1), s.Width(s.Fill), s.Padding(4, 24, 24, 24), s.Align(s.Center)).Children(func() {
+		ui.Column().Key(key+"-col").Style(s.Width(s.Fill), s.MaxWidth(maxW)).Children(body)
 	})
 }
 
 // pageIntro is a page's title and its one sentence on what it is for.
-func pageIntro(c *ui.Context, title, about string) {
-	t := c.Theme()
-	ui.Text(c, title).FontSize(sizePageTitle).Bold().Margin(14, 0, 0, 0)
+func pageIntro(title, about string) {
+	ui.Text(title).Style(s.FontSize(sizePageTitle), s.FontWeight(s.Bold), s.Margin(14, 0, 0, 0))
 	if about != "" {
-		ui.Text(c, about).TextColor(t.TextMuted).Margin(4, 0, 0, 0)
+		ui.Text(about).Style(s.TextColor(s.Palette.TextMuted), s.Margin(4, 0, 0, 0))
 	}
 }
 
-// rows adds a list's rows, a line between each; hit, when set, tells
-// whether a row is the setting a search leads to (Settings), to scroll it
-// into view and tint it. Each call takes the frame's context, which the
-// struct must not keep.
+// rows adds a list's rows, a line between each; focus, when set, tells
+// which row or section is the setting a search leads to (Settings), to
+// scroll it into view and highlight it.
 type rows struct {
-	n   int
-	hit func(title string) (tint, scroll bool)
+	n     int
+	focus *ui.Signal[settingsFocus]
+}
+
+// bindFocus attaches reactive search-hit scroll-into-view (and tint when
+// tint is true) to el for title.
+func (r *rows) bindFocus(el ui.Element, title string, tint bool) {
+	if r.focus == nil {
+		return
+	}
+	focus := r.focus
+	if tint {
+		el.Style(s.When(func() bool {
+			f := focus.Get()
+			return f.title == title && time.Now().Before(f.until)
+		}, s.Background(s.Palette.Accent.Alpha(0.1))))
+	}
+	var lastUntil time.Time
+	ui.Watch(focus.Get, func(f, _ settingsFocus) {
+		if f.title == title && !f.until.Equal(lastUntil) && time.Now().Before(f.until) {
+			lastUntil = f.until
+			el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	})
 }
 
 // section is a titled group of rows: its muted head with aside on the
 // right (a note or a button; nil for none), then its rows in one rounded
 // list.
-func (r *rows) section(c *ui.Context, key, title string, aside func(), body func(r *rows)) {
-	head := ui.Row(c.Key(key+"-head")).FillWidth().MinHeight(28).AlignItems(ui.Center).Padding(18, 4, 8, 4).Gap(gap)
-	if r.hit != nil {
-		if _, scroll := r.hit(title); scroll {
-			head.ScrollIntoView()
-		}
-	}
+func (r *rows) section(key, title string, aside func(), body func(r *rows)) {
+	head := ui.Row().Key(key+"-head").Style(s.Width(s.Fill), s.MinHeight(28), s.Align(s.Center), s.Padding(18, 4, 8, 4), s.Gap(gap))
+	r.bindFocus(head, title, false)
 	head.Children(func() {
-		ui.Text(c, title).FontSize(sizeSmall).Bold().TextColor(c.Theme().TextMuted).Grow(1)
+		ui.Text(title).Style(s.FontSize(sizeSmall), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 		if aside != nil {
 			aside()
 		}
 	})
-	r.list(c, key, body)
+	r.list(key, body)
 }
 
 // list is a section's rounded list of rows without its head (a dialog
 // whose title already says what the rows are).
-func (r *rows) list(c *ui.Context, key string, body func(r *rows)) {
-	t := c.Theme()
-	bg := t.Background
-	if t.Dark {
-		bg = t.Surface
-	}
-	ui.Column(c.Key(key)).FillWidth().Radius(listRadius).Border(1, t.Border).Background(bg).Clip().Children(func() {
-		body(&rows{hit: r.hit})
+func (r *rows) list(key string, body func(r *rows)) {
+	bg := s.LightDark(s.Palette.Background, s.Palette.Surface)
+	ui.Column().Key(key).Style(s.Width(s.Fill), s.Radius(listRadius), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(bg), s.Overflow(s.Clip)).Children(func() {
+		body(&rows{focus: r.focus})
 	})
 }
 
 // line draws the line above every row but the first.
-func (r *rows) line(c *ui.Context) {
+func (r *rows) line() {
 	if r.n > 0 {
-		ui.Box(c).Height(1).FillWidth().Shrink(0).Background(c.Theme().Border)
+		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.NoShrink(true), s.Background(s.Palette.Border))
 	}
 	r.n++
 }
@@ -88,77 +103,65 @@ func (r *rows) line(c *ui.Context) {
 // row is one setting: its icon in a tile (nil for none), its title, one
 // sentence (muted unless col is set), and its control on the right (nil
 // for none).
-func (r *rows) row(c *ui.Context, key string, icon *ui.SVG, title, about string, control func()) {
-	r.rowIn(c, key, icon, title, about, ui.Color{}, control)
+func (r *rows) row(key string, icon *ui.SVG, title, about string, control func()) {
+	r.rowIn(key, icon, title, about, s.Color{}, control)
 }
 
 // rowIn is row with its sentence in col. In a narrow window (a phone) a
 // control that does not fit beside the words wraps onto a line of its own
 // (a field), while a small one (a switch) stays at the end.
-func (r *rows) rowIn(c *ui.Context, key string, icon *ui.SVG, title, about string, col ui.Color, control func()) {
-	t := c.Theme()
-	r.line(c)
-	w, _ := c.Size()
-	narrow := w < narrowW
-	e := ui.Row(c.Key(key)).FillWidth().MinHeight(rowMinH).Padding(9, 16).Gap(14).AlignItems(ui.Center)
-	if narrow {
-		e.Wrap()
-	}
-	if r.hit != nil {
-		if tint, scroll := r.hit(title); tint || scroll {
-			if tint {
-				e.Background(t.Accent.Alpha(0.1))
-			}
-			if scroll {
-				e.ScrollIntoView()
-			}
-		}
-	}
+func (r *rows) rowIn(key string, icon *ui.SVG, title, about string, col s.Color, control func()) {
+	c := ui.Current()
+	r.line()
+	narrow := func() bool { return c.Size().Get().Width < narrowW }
+	e := ui.Row().Key(key).Style(s.Width(s.Fill), s.MinHeight(rowMinH), s.Padding(9, 16), s.Gap(14), s.Align(s.Center), s.Wrap(narrow))
+	r.bindFocus(e, title, true)
 	e.Children(func() {
 		if icon != nil {
-			ui.Box(c).Size(tileSize, tileSize).Shrink(0).Radius(8).Center().Background(tileBackground(t)).Children(func() {
-				ui.Icon(c, icon).Size(navIconSize, navIconSize).TextColor(t.TextMuted)
+			ui.Box().Style(s.Width(tileSize), s.Height(tileSize), s.NoShrink(true), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.Background(tileBackground())).Children(func() {
+				ui.Icon(icon).Style(s.Width(navIconSize), s.Height(navIconSize), s.TextColor(s.Palette.TextMuted))
 			})
 		}
-		words := ui.Column(c).Grow(1).MinWidth(0).Gap(2)
-		if narrow {
-			words.Basis(0).MinWidth(rowWordsMinW)
-		}
-		words.Children(func() {
-			ui.Text(c, title).FontWeight(500)
+		ui.Column().Style(s.Dynamic(func() s.Attr {
+			if narrow() {
+				return s.Of(s.Grow(1), s.MinWidth(rowWordsMinW), s.Basis(0), s.Gap(2))
+			}
+			return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(2))
+		})).Children(func() {
+			ui.Text(title).Style(s.FontWeight(500))
 			if about != "" {
 				if col.A == 0 {
-					col = t.TextMuted
+					col = s.Palette.TextMuted
 				}
-				ui.Text(c, about).FontSize(sizeSmall).TextColor(col)
+				ui.Text(about).Style(s.FontSize(sizeSmall), s.TextColor(col))
 			}
 		})
 		if control == nil {
 			return
 		}
-		if !narrow {
-			control()
-			return
-		}
-		ui.Row(c).Grow(1).Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(control)
+		ui.Row().Style(s.Dynamic(func() s.Attr {
+			if narrow() {
+				return s.Of(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(8))
+			}
+			return s.Of(s.Align(s.Center), s.Gap(8), s.NoShrink(true))
+		})).Children(control)
 	})
 }
 
 // block is free content under the row before it, lined up with its words:
 // a text area, a list, a form.
-func (r *rows) block(c *ui.Context, key string, body func()) {
-	ui.Column(c.Key(key)).FillWidth().Padding(0, 16, 14, blockIndent).Gap(8).Children(body)
+func (r *rows) block(key string, body func()) {
+	ui.Column().Key(key).Style(s.Width(s.Fill), s.Padding(0, 16, 14, blockIndent), s.Gap(8)).Children(body)
 }
 
 // callout is a tinted strip with an icon, words and actions: in the accent
 // for something to decide, in the warning color for a problem.
-func callout(c *ui.Context, key string, tone ui.Color, icon *ui.SVG, msg string, actions func()) {
-	ui.Row(c.Key(key)).FillWidth().Shrink(0).Padding(10, 12, 10, 14).Radius(10).Border(1, tone).Background(tone.Alpha(0.1)).
-		Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Icon(c, icon).Size(navIconSize, navIconSize).TextColor(tone)
-		ui.Text(c, msg).Grow(1).MinWidth(0)
+func callout(key string, tone s.Color, icon *ui.SVG, msg string, actions func()) {
+	ui.Row().Key(key).Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(10, 12, 10, 14), s.Radius(10), s.BorderWidth(1), s.BorderColor(tone), s.Background(tone.Alpha(0.1)), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Icon(icon).Style(s.Width(navIconSize), s.Height(navIconSize), s.TextColor(tone))
+		ui.Text(msg).Style(s.Grow(1), s.MinWidth(0))
 		if actions != nil {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(actions)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(actions)
 		}
 	})
 }

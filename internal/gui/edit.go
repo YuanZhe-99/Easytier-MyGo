@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -53,6 +54,101 @@ type configEditor struct {
 	peers, listeners, proxies, exits      string
 	mtu, devName                          string
 	flags                                 map[string]bool
+
+	sig *configEditorSignals
+}
+
+type configEditorSignals struct {
+	tab                                   *ui.Signal[int]
+	loaded                                *ui.Signal[bool]
+	err                                   *ui.Signal[string]
+	advanced                              *ui.Signal[bool]
+	name, netName, secret, ipv4, hostname *ui.Signal[string]
+	instanceID                            *ui.Signal[string]
+	dhcp, device, showSecret              *ui.Signal[bool]
+	allowRelay, exitAutoRoute             *ui.Signal[bool]
+	peers, listeners, proxies, exits      *ui.Signal[string]
+	mtu, devName                          *ui.Signal[string]
+	flags                                 map[string]*ui.Signal[bool]
+}
+
+// ensureSignals returns or initializes the reactive signals backing e's form
+// controls without mutating existing signals during view mount.
+func (e *configEditor) ensureSignals() *configEditorSignals {
+	if e.sig != nil {
+		if e.ts != nil {
+			e.ts.ensureSignals()
+		}
+		return e.sig
+	}
+	flags := make(map[string]*ui.Signal[bool], len(advancedFlags))
+	for _, k := range advancedFlags {
+		flags[k] = ui.NewSignal(e.flags[k])
+	}
+	e.sig = &configEditorSignals{
+		tab:           ui.NewSignal(e.tab),
+		loaded:        ui.NewSignal(e.loaded),
+		err:           ui.NewSignal(e.err),
+		advanced:      ui.NewSignal(e.advanced),
+		name:          ui.NewSignal(e.name),
+		netName:       ui.NewSignal(e.netName),
+		secret:        ui.NewSignal(e.secret),
+		ipv4:          ui.NewSignal(e.ipv4),
+		hostname:      ui.NewSignal(e.hostname),
+		instanceID:    ui.NewSignal(e.instanceID),
+		dhcp:          ui.NewSignal(e.dhcp),
+		device:        ui.NewSignal(!e.noTun),
+		showSecret:    ui.NewSignal(e.showSecret),
+		allowRelay:    ui.NewSignal(e.allowRelay),
+		exitAutoRoute: ui.NewSignal(e.exitAutoRoute),
+		peers:         ui.NewSignal(e.peers),
+		listeners:     ui.NewSignal(e.listeners),
+		proxies:       ui.NewSignal(e.proxies),
+		exits:         ui.NewSignal(e.exits),
+		mtu:           ui.NewSignal(e.mtu),
+		devName:       ui.NewSignal(e.devName),
+		flags:         flags,
+	}
+	if e.ts != nil {
+		e.ts.ensureSignals()
+	}
+	return e.sig
+}
+
+// syncToSignals pushes programmatically updated fields (async load, tab switch,
+// or save errors) into e.sig.
+func (e *configEditor) syncToSignals() {
+	if e == nil || e.sig == nil {
+		return
+	}
+	s := e.sig
+	s.tab.Set(e.tab)
+	s.loaded.Set(e.loaded)
+	s.err.Set(e.err)
+	s.advanced.Set(e.advanced)
+	s.name.Set(e.name)
+	s.netName.Set(e.netName)
+	s.secret.Set(e.secret)
+	s.ipv4.Set(e.ipv4)
+	s.hostname.Set(e.hostname)
+	s.instanceID.Set(e.instanceID)
+	s.dhcp.Set(e.dhcp)
+	s.device.Set(!e.noTun)
+	s.showSecret.Set(e.showSecret)
+	s.allowRelay.Set(e.allowRelay)
+	s.exitAutoRoute.Set(e.exitAutoRoute)
+	s.peers.Set(e.peers)
+	s.listeners.Set(e.listeners)
+	s.proxies.Set(e.proxies)
+	s.exits.Set(e.exits)
+	s.mtu.Set(e.mtu)
+	s.devName.Set(e.devName)
+	for k, sig := range s.flags {
+		sig.Set(e.flags[k])
+	}
+	if e.ts != nil {
+		e.ts.syncToSignals()
+	}
 }
 
 // advancedFlags are the flags the form offers, in order, with labels.
@@ -115,6 +211,7 @@ func (a *App) openEditor(id string) {
 			if e == nil || e.id != id {
 				return
 			}
+			a.editorVer++
 			if err != nil {
 				e.err = describeError(err)
 				return
@@ -337,66 +434,86 @@ func (e *configEditor) switchTab(to int) {
 // editView is the editor in the network's pane (doc/en-us/gui.md,
 // "Editing"): its header has Form | TOML, Cancel, Save and Save and apply;
 // the form is rows like Settings', the TOML MyGo's editor.
-func (a *App) editView(c *ui.Context) {
-	t := c.Theme()
-	a.mu.Lock()
-	e := a.editor
-	busy := e != nil && a.busy["save-"+e.id]
-	var title string
-	if e != nil {
+func (a *App) editView() {
+	sig := a.sig
+	ui.DynamicOn(func() *configEditor {
+		_ = sig.editorVer.Get()
+		a.mu.Lock()
+		e := a.editor
+		a.mu.Unlock()
+		return e
+	}, func(e *configEditor) {
+		if e == nil {
+			return
+		}
+		a.mu.Lock()
 		n, _ := a.networkByID(e.id)
-		title = n.Name
-	}
-	a.mu.Unlock()
-	if e == nil {
-		return
-	}
-	head := paneHead{icon: iconPencil, title: title, sub: L.EditConfiguration(),
-		badge: func() {
-			if !e.loaded {
+		title := n.Name
+		es := e.ensureSignals()
+		a.mu.Unlock()
+
+		first := true
+		ui.Watch(sig.editorVer.Get, func(_, _ uint64) {
+			if first {
+				first = false
 				return
 			}
-			tab := e.tab
-			ui.Segmented(c.Key("edit-tab"), &tab, L.EditTabForm(), L.EditTabToml()).Label(L.EditConfiguration())
-			if tab != e.tab {
-				a.mu.Lock()
-				e.switchTab(tab)
-				a.mu.Unlock()
-			}
-		},
-		actions: func() {
-			if ui.Button(c.Key("edit-cancel"), L.ActionCancel()).Clicked() {
-				a.update(func() { a.page, a.editor = pageNetwork, nil })
-			}
-			if ui.Button(c.Key("edit-save"), L.ActionSave()).Disabled(busy || !e.loaded).Clicked() {
-				a.saveEditor(false)
-			}
-			if ui.PrimaryButton(c.Key("edit-apply"), L.ActionSaveApply()).Disabled(busy || !e.loaded).Clicked() {
-				a.saveEditor(true)
-			}
-		},
-	}
-	a.pane(c, head, func() {
-		if e.err != "" {
-			ui.Text(c, e.err).FontSize(sizeSmall).TextColor(tok(c).bad).Padding(4, 24, 8, 24)
+			a.mu.Lock()
+			e.syncToSignals()
+			a.mu.Unlock()
+		})
+
+		saveDisabled := func() bool {
+			return sig.busy.Get()["save-"+e.id] || !es.loaded.Get()
 		}
-		if !e.loaded {
-			ui.Column(c).Grow(1).FillWidth().Center().Children(func() { ui.Spinner(c) })
-			return
+		head := paneHead{icon: iconPencil, title: title, sub: L.EditConfiguration(),
+			badge: func() {
+				ui.Show(es.loaded, func() {
+					ui.Segmented(es.tab, L.EditTabForm(), L.EditTabToml()).Key("edit-tab").Label(L.EditConfiguration()).OnChange(func() {
+						tab := es.tab.Peek()
+						a.update(func() {
+							e.switchTab(tab)
+							a.editorVer++
+						})
+					})
+				})
+			},
+			actions: func() {
+				ui.Button(L.ActionCancel()).Key("edit-cancel").OnClick(func() {
+					a.update(func() { a.page, a.editor = pageNetwork, nil })
+				})
+				ui.Button(L.ActionSave()).Key("edit-save").Disabled(saveDisabled).OnClick(func() {
+					a.saveEditor(false)
+				})
+				ui.PrimaryButton(L.ActionSaveApply()).Key("edit-apply").Disabled(saveDisabled).OnClick(func() {
+					a.saveEditor(true)
+				})
+			},
 		}
-		if e.tab == 1 {
-			ui.Column(c.Key("edit-toml")).Grow(1).FillWidth().MinHeight(0).Padding(4, 24, 24, 24).Gap(10).Children(func() {
-				ui.Text(c, L.EditTomlHint()).FontSize(sizeSmall).TextColor(t.TextMuted)
-				editor.View(c, &e.raw).Grow(1).FillWidth().Border(1, t.Border).Radius(cardRadius)
+		a.pane(head, func() {
+			ui.Show(func() bool { return es.err.Get() != "" }, func() {
+				ui.Text(es.err).Style(style.FontSize(sizeSmall), style.TextColor(tok().bad), style.Padding(4, 24, 8, 24))
 			})
-			return
-		}
-		pageColumn(c, "edit-form", pageColumnW, func() {
-			if e.tailscale {
-				a.tsFormView(c, e)
-				return
-			}
-			a.formView(c, e)
+			ui.Show(es.loaded, func() {
+				ui.DynamicOn(es.tab.Get, func(tab int) {
+					if tab == 1 {
+						ui.Column().Key("edit-toml").Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0), style.Padding(4, 24, 24, 24), style.Gap(10)).Children(func() {
+							ui.Text(L.EditTomlHint()).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+							editor.View(&e.raw).Style(style.Grow(1), style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(cardRadius))
+						})
+						return
+					}
+					pageColumn("edit-form", pageColumnW, func() {
+						if e.tailscale {
+							a.tsFormView(e)
+							return
+						}
+						a.formView(e)
+					})
+				})
+			}, func() {
+				ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Spinner() })
+			})
 		})
 	})
 }
@@ -405,144 +522,184 @@ func (a *App) editView(c *ui.Context) {
 // address, its connections, routing, the advanced flags (folded), and
 // Delete network last. Lists of addresses take a text area under their
 // row.
-func (a *App) formView(c *ui.Context, e *configEditor) {
-	t := c.Theme()
-	a.mu.Lock()
-	busy := a.busy["save-"+e.id]
-	a.mu.Unlock()
+func (a *App) formView(e *configEditor) {
+	sig := a.sig
+	es := e.ensureSignals()
+	busyFn := func() bool { return sig.busy.Get()["save-"+e.id] }
 	var r rows
-	field := func(key string, v *string, placeholder string) ui.Element {
-		return ui.TextInput(c.Key(key), v).Placeholder(placeholder).Width(rowControlW)
+	field := func(key string, v *ui.Signal[string], dst *string, placeholder string, w float32) *ui.TextInputElement {
+		in := ui.TextInput(v).Placeholder(placeholder).OnChange(func() { *dst = v.Peek() })
+		in.Key(key).Style(style.Width(w))
+		return in
 	}
-	area := func(key string, v *string, placeholder string) {
-		ui.TextArea(c.Key(key), v).Placeholder(placeholder).FillWidth().MinHeight(64)
+	area := func(key string, v *ui.Signal[string], dst *string, placeholder string) {
+		in := ui.TextArea(v).Placeholder(placeholder).OnChange(func() { *dst = v.Peek() })
+		in.Key(key).Style(style.Width(style.Fill), style.MinHeight(64))
 	}
 	// On EasyTier mini, rows it does not run say so in the warning color.
-	hint := func(about, onMini string) (string, ui.Color) {
+	hint := func(about, onMini string) (string, style.Color) {
 		if e.mini {
-			return onMini, tok(c).warn
+			return onMini, tok().warn
 		}
-		return about, ui.Color{}
+		return about, style.Color{}
 	}
-	a.coreNotes(c, e)
-	r.section(c, "f-basic", L.EditSectionBasic(), nil, func(r *rows) {
-		r.row(c, "f-name", iconTag, L.FieldDisplayName(), L.EditNameAbout(), func() { field("f-name-in", &e.name, "") })
-		r.row(c, "f-netname", iconNetwork, L.FieldNetworkName(), L.FieldSecretHint(), func() { field("f-netname-in", &e.netName, "") })
-		r.row(c, "f-secret", iconKey, L.FieldNetworkSecret(), L.EditSecretAbout(), func() {
-			in := ui.TextInput(c.Key("f-secret-in"), &e.secret).Width(rowControlW - paneButton - 4)
-			if !e.showSecret {
-				in.Password()
-			}
-			icon, label := iconEye, L.FieldShowSecret()
-			if e.showSecret {
-				icon, label = iconEyeOff, L.ActionHide()
-			}
-			if iconButton(c, "f-secret-show", icon, label, false) {
-				e.showSecret = !e.showSecret
-			}
+	ui.Dynamic(func() {
+		_ = sig.editorVer.Get()
+		a.coreNotes(e)
+	})
+	r.section("f-basic", L.EditSectionBasic(), nil, func(r *rows) {
+		r.row("f-name", iconTag, L.FieldDisplayName(), L.EditNameAbout(), func() {
+			field("f-name-in", es.name, &e.name, "", rowControlW)
 		})
-		r.row(c, "f-host", iconDevice, L.FieldHostname(), L.EditHostnameAbout(), func() {
-			field("f-host-in", &e.hostname, a.str(L.FieldHostnamePlaceholder, L.PhoneFieldHostnamePlaceholder))
+		r.row("f-netname", iconNetwork, L.FieldNetworkName(), L.FieldSecretHint(), func() {
+			field("f-netname-in", es.netName, &e.netName, "", rowControlW)
 		})
-		r.row(c, "f-instance", iconHash, L.FieldInstanceID(), L.FieldInstanceIDHint(), func() {
-			field("f-instance-in", &e.instanceID, "").Width(rowControlW - paneButton - 4)
-			if iconButton(c, "f-instance-new", iconRefresh, L.ActionNewInstanceID(), false) {
-				e.instanceID = configdoc.NewUUID()
-			}
+		r.row("f-secret", iconKey, L.FieldNetworkSecret(), L.EditSecretAbout(), func() {
+			field("f-secret-in", es.secret, &e.secret, "", rowControlW-paneButton-4).Password(func() bool {
+				return !es.showSecret.Get()
+			})
+			ui.DynamicOn(es.showSecret.Get, func(show bool) {
+				icon, label := iconEye, L.FieldShowSecret()
+				if show {
+					icon, label = iconEyeOff, L.ActionHide()
+				}
+				iconButton("f-secret-show", icon, label, nil, func() {
+					next := !es.showSecret.Peek()
+					e.showSecret = next
+					es.showSecret.Set(next)
+				})
+			})
+		})
+		r.row("f-host", iconDevice, L.FieldHostname(), L.EditHostnameAbout(), func() {
+			field("f-host-in", es.hostname, &e.hostname, a.str(L.FieldHostnamePlaceholder, L.PhoneFieldHostnamePlaceholder), rowControlW)
+		})
+		r.row("f-instance", iconHash, L.FieldInstanceID(), L.FieldInstanceIDHint(), func() {
+			field("f-instance-in", es.instanceID, &e.instanceID, "", rowControlW-paneButton-4)
+			iconButton("f-instance-new", iconRefresh, L.ActionNewInstanceID(), nil, func() {
+				id := configdoc.NewUUID()
+				e.instanceID = id
+				es.instanceID.Set(id)
+			})
 		})
 	})
-	r.section(c, "f-address", L.EditSectionAddress(), nil, func(r *rows) {
-		r.row(c, "f-dhcp", iconPin, L.FieldDHCP(), L.EditDHCPAbout(), func() {
-			ui.Switch(c.Key("f-dhcp-sw"), &e.dhcp).Label(L.FieldDHCP())
+	r.section("f-address", L.EditSectionAddress(), nil, func(r *rows) {
+		r.row("f-dhcp", iconPin, L.FieldDHCP(), L.EditDHCPAbout(), func() {
+			ui.Switch(es.dhcp, "").Key("f-dhcp-sw").Label(L.FieldDHCP()).OnChange(func() {
+				e.dhcp = es.dhcp.Peek()
+			})
 		})
-		r.row(c, "f-ipv4", iconPin, L.FieldIPv4(), L.EditIPv4About(), func() {
-			field("f-ipv4-in", &e.ipv4, "10.144.144.1/24").Disabled(e.dhcp)
+		r.row("f-ipv4", iconPin, L.FieldIPv4(), L.EditIPv4About(), func() {
+			field("f-ipv4-in", es.ipv4, &e.ipv4, "10.144.144.1/24", rowControlW).Disabled(es.dhcp)
 		})
 	})
-	r.section(c, "f-connect", L.EditSectionConnect(), nil, func(r *rows) {
+	r.section("f-connect", L.EditSectionConnect(), nil, func(r *rows) {
 		about, col := hint(L.FieldPeersHint(), L.EditMiniSchemes())
-		r.rowIn(c, "f-peers", iconServer, L.FieldPeers(), about, col, nil)
-		r.block(c, "f-peers-area", func() { area("f-peers-in", &e.peers, "tcp://public.easytier.cn:11010") })
+		r.rowIn("f-peers", iconServer, L.FieldPeers(), about, col, nil)
+		r.block("f-peers-area", func() { area("f-peers-in", es.peers, &e.peers, "tcp://public.easytier.cn:11010") })
 		about, col = hint(L.FieldListenersHint(), L.EditMiniSchemes())
-		r.rowIn(c, "f-listeners", iconEar, L.FieldListeners(), about, col, nil)
-		r.block(c, "f-listeners-area", func() { area("f-listeners-in", &e.listeners, "tcp://0.0.0.0:11010\nudp://0.0.0.0:11010") })
-		device := !e.noTun
-		r.row(c, "f-device", iconDevice, L.SummaryDevice(), L.EditDeviceAbout(), func() {
-			if ui.Switch(c.Key("f-device-sw"), &device).Label(L.SummaryDevice()).Changed() {
-				e.noTun = !device
-			}
+		r.rowIn("f-listeners", iconEar, L.FieldListeners(), about, col, nil)
+		r.block("f-listeners-area", func() {
+			area("f-listeners-in", es.listeners, &e.listeners, "tcp://0.0.0.0:11010\nudp://0.0.0.0:11010")
 		})
-		r.row(c, "f-relay", iconRoute, L.FieldRelayForOthers(), a.str(L.FieldRelayForOthersHint, L.PhoneFieldRelayForOthersHint), func() {
-			ui.Switch(c.Key("f-relay-sw"), &e.allowRelay).Label(L.FieldRelayForOthers())
+		r.row("f-device", iconDevice, L.SummaryDevice(), L.EditDeviceAbout(), func() {
+			ui.Switch(es.device, "").Key("f-device-sw").Label(L.SummaryDevice()).OnChange(func() {
+				e.noTun = !es.device.Peek()
+			})
+		})
+		r.row("f-relay", iconRoute, L.FieldRelayForOthers(), a.str(L.FieldRelayForOthersHint, L.PhoneFieldRelayForOthersHint), func() {
+			ui.Switch(es.allowRelay, "").Key("f-relay-sw").Label(L.FieldRelayForOthers()).OnChange(func() {
+				e.allowRelay = es.allowRelay.Peek()
+			})
 		})
 	})
-	r.section(c, "f-routing", L.EditSectionRouting(), nil, func(r *rows) {
+	r.section("f-routing", L.EditSectionRouting(), nil, func(r *rows) {
 		about, col := hint(L.FieldProxiesHint(), L.EditMiniNotRun())
-		r.rowIn(c, "f-proxies", iconRoute, L.FieldProxies(), about, col, nil)
-		r.block(c, "f-proxies-area", func() { area("f-proxies-in", &e.proxies, "192.168.1.0/24") })
+		r.rowIn("f-proxies", iconRoute, L.FieldProxies(), about, col, nil)
+		r.block("f-proxies-area", func() { area("f-proxies-in", es.proxies, &e.proxies, "192.168.1.0/24") })
 		about, col = hint(a.str(L.FieldExitNodesHint, L.PhoneFieldExitNodesHint), L.EditMiniNotRun())
-		r.rowIn(c, "f-exits", iconExit, L.FieldExitNodes(), about, col, nil)
-		r.block(c, "f-exits-area", func() {
-			area("f-exits-in", &e.exits, "10.144.144.2")
-			if msg, msgCol := exitFormWarning(c, e, a.phoneLayout()); msg != "" {
-				ui.Text(c, msg).FontSize(sizeSmall).TextColor(msgCol)
-			}
+		r.rowIn("f-exits", iconExit, L.FieldExitNodes(), about, col, nil)
+		r.block("f-exits-area", func() {
+			area("f-exits-in", es.exits, &e.exits, "10.144.144.2")
+			ui.Dynamic(func() {
+				_ = es.exits.Get()
+				_ = es.device.Get()
+				_ = es.dhcp.Get()
+				_ = es.ipv4.Get()
+				if msg, msgCol := exitFormWarning(e, a.phoneLayout()); msg != "" {
+					ui.Text(msg).Style(style.FontSize(sizeSmall), style.TextColor(msgCol))
+				}
+			})
 		})
 		if !e.mini {
-			r.row(c, "f-exit-auto", iconGlobe, L.FieldExitAutoRoute(), L.FieldExitAutoRouteHint(), func() {
-				ui.Switch(c.Key("f-exit-auto-sw"), &e.exitAutoRoute).Label(L.FieldExitAutoRoute()).Disabled(e.noTun)
+			r.row("f-exit-auto", iconGlobe, L.FieldExitAutoRoute(), L.FieldExitAutoRouteHint(), func() {
+				ui.Switch(es.exitAutoRoute, "").Key("f-exit-auto-sw").Label(L.FieldExitAutoRoute()).Disabled(func() bool {
+					return !es.device.Get()
+				}).OnChange(func() {
+					e.exitAutoRoute = es.exitAutoRoute.Peek()
+				})
 			})
 		}
 	})
-	r.section(c, "f-advanced", L.EditSectionAdvanced(), func() {
-		label := L.ActionShow()
-		if e.advanced {
-			label = L.ActionHide()
-		}
-		if ui.Button(c.Key("adv-toggle"), label).Clicked() {
-			e.advanced = !e.advanced
-		}
+	r.section("f-advanced", L.EditSectionAdvanced(), func() {
+		ui.Button(func() string {
+			if es.advanced.Get() {
+				return L.ActionHide()
+			}
+			return L.ActionShow()
+		}).Key("adv-toggle").OnClick(func() {
+			next := !es.advanced.Peek()
+			e.advanced = next
+			es.advanced.Set(next)
+		})
 	}, func(r *rows) {
-		if !e.advanced {
-			r.row(c, "f-adv-folded", iconFlag, L.EditAdvancedHint(), "", nil)
-			return
-		}
-		for _, key := range advancedFlags {
-			if _, set := e.base.Flags[key]; key == "prefer_peer_relay" && !set && !configdoc.AtLeast27(e.release) {
-				continue // the 2.6 core does not have it
+		ui.Show(es.advanced, func() {
+			subR := rows{focus: r.focus}
+			for _, key := range advancedFlags {
+				key := key
+				if _, set := e.base.Flags[key]; key == "prefer_peer_relay" && !set && !configdoc.AtLeast27(e.release) {
+					continue // the 2.6 core does not have it
+				}
+				sw := es.flags[key]
+				label, h := flagLabel(key)
+				col := style.Color{}
+				if miniFlags[key] {
+					h, col = hint(h, L.EditMiniNotRun())
+				}
+				subR.rowIn("flag-"+key, iconFlag, label, h, col, func() {
+					ui.Switch(sw, "").Key("flag-sw-" + key).Label(label).OnChange(func() {
+						e.flags[key] = sw.Peek()
+					})
+				})
 			}
-			on := e.flags[key]
-			label, h := flagLabel(key)
-			col := ui.Color{}
-			if miniFlags[key] {
-				h, col = hint(h, L.EditMiniNotRun())
-			}
-			r.rowIn(c, "flag-"+key, iconFlag, label, h, col, func() {
-				ui.Switch(c.Key("flag-sw-"+key), &on).Label(label)
+			subR.row("f-dev", iconDevice, L.FieldDevName(), "", func() {
+				field("f-dev-in", es.devName, &e.devName, "et0", rowControlW)
 			})
-			e.flags[key] = on
-		}
-		r.row(c, "f-dev", iconDevice, L.FieldDevName(), "", func() { field("f-dev-in", &e.devName, "et0") })
-		r.row(c, "f-mtu", iconRuler, L.FieldMTU(), "", func() { field("f-mtu-in", &e.mtu, "1380") })
+			subR.row("f-mtu", iconRuler, L.FieldMTU(), "", func() {
+				field("f-mtu-in", es.mtu, &e.mtu, "1380", rowControlW)
+			})
+		}, func() {
+			var subR rows
+			subR.row("f-adv-folded", iconFlag, L.EditAdvancedHint(), "", nil)
+		})
 	})
-	a.coreSection(c, &r, e)
-	r.section(c, "f-delete", L.EditSectionDelete(), nil, func(r *rows) {
-		r.rowIn(c, "f-delete-row", iconTrash, L.ActionDeleteNetwork(), L.EditDeleteAbout(), t.TextMuted, func() {
-			if ui.Button(c.Key("f-delete-btn"), L.ActionDeleteNetwork()).Disabled(busy).Clicked() {
+	a.coreSection(&r, e)
+	r.section("f-delete", L.EditSectionDelete(), nil, func(r *rows) {
+		r.rowIn("f-delete-row", iconTrash, L.ActionDeleteNetwork(), L.EditDeleteAbout(), style.Palette.TextMuted, func() {
+			ui.Button(L.ActionDeleteNetwork()).Key("f-delete-btn").Disabled(busyFn).OnClick(func() {
 				a.confirmDelete(e.id, e.name)
-			}
+			})
 		})
 	})
 }
 
 // exitFormWarning validates the editor's exit-node list and returns an
 // inline error or warning sentence when applicable.
-func exitFormWarning(c *ui.Context, e *configEditor, phone bool) (string, ui.Color) {
+func exitFormWarning(e *configEditor, phone bool) (string, style.Color) {
 	lines := splitLines(e.exits)
 	if len(lines) == 0 {
-		return "", ui.Color{}
+		return "", style.Color{}
 	}
-	k := tok(c)
+	k := tok()
 	addrs, err := configdoc.ParseExitNodes(lines)
 	if err != nil {
 		return L.EditExitBadIP(), k.bad
@@ -564,7 +721,7 @@ func exitFormWarning(c *ui.Context, e *configEditor, phone bool) (string, ui.Col
 			}
 		}
 	}
-	return "", ui.Color{}
+	return "", style.Color{}
 }
 
 // saveEditor saves the document (conflict-checked), renames when needed
@@ -578,7 +735,7 @@ func (a *App) saveEditor(apply bool) {
 	n, _ := a.networkByID(id)
 	a.mu.Unlock()
 	if err != nil {
-		a.update(func() { e.err = err.Error() })
+		a.update(func() { e.err = err.Error(); a.editorVer++ })
 		return
 	}
 	c := a.client()
@@ -591,13 +748,13 @@ func (a *App) saveEditor(apply bool) {
 		defer a.update(func() { delete(a.busy, "save-"+id) })
 		if name != "" && name != n.Name {
 			if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestNetworkRename, Network: id, Name: name}); err != nil {
-				a.update(func() { e.err = describeError(err) })
+				a.update(func() { e.err = describeError(err); a.editorVer++ })
 				return
 			}
 		}
 		if hasTabForm && autoRoute != n.ExitAutoRoute {
 			if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestExitAutoRoute, Network: id, AutoRoute: autoRoute}); err != nil {
-				a.update(func() { e.err = describeError(err) })
+				a.update(func() { e.err = describeError(err); a.editorVer++ })
 				return
 			}
 		}
@@ -609,13 +766,14 @@ func (a *App) saveEditor(apply bool) {
 				} else {
 					e.err = describeError(err)
 				}
+				a.editorVer++
 			})
 			return
 		}
-		a.update(func() { e.load(text, resp.Config.Revision) })
+		a.update(func() { e.load(text, resp.Config.Revision); a.editorVer++ })
 		if apply {
 			if _, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestApply, Network: id}); err != nil {
-				a.update(func() { e.err = describeError(err) })
+				a.update(func() { e.err = describeError(err); a.editorVer++ })
 				return
 			}
 		}
@@ -644,6 +802,60 @@ type createDialog struct {
 	// doc is the document pasted or opened in the phone's Import a
 	// configuration.
 	doc string
+
+	sig *createDialogSignals
+}
+
+type createDialogSignals struct {
+	engine                      *ui.Signal[int]
+	name, netName, secret, peer *ui.Signal[string]
+	host                        *ui.Signal[string]
+	device, allowRelay, tun     *ui.Signal[bool]
+	err                         *ui.Signal[string]
+	progress                    *ui.Signal[string]
+	doc                         *ui.Signal[string]
+}
+
+// ensureSignals returns or initializes reactive signals for d's form fields.
+func (d *createDialog) ensureSignals() *createDialogSignals {
+	if d.sig != nil {
+		return d.sig
+	}
+	d.sig = &createDialogSignals{
+		engine:     ui.NewSignal(d.engine),
+		name:       ui.NewSignal(d.name),
+		netName:    ui.NewSignal(d.netName),
+		secret:     ui.NewSignal(d.secret),
+		peer:       ui.NewSignal(d.peer),
+		host:       ui.NewSignal(d.host),
+		device:     ui.NewSignal(!d.noTun),
+		allowRelay: ui.NewSignal(d.allowRelay),
+		tun:        ui.NewSignal(d.tun),
+		err:        ui.NewSignal(d.err),
+		progress:   ui.NewSignal(d.progress),
+		doc:        ui.NewSignal(d.doc),
+	}
+	return d.sig
+}
+
+// syncToSignals pushes async progress/error/doc updates into d.sig.
+func (d *createDialog) syncToSignals() {
+	if d == nil || d.sig == nil {
+		return
+	}
+	s := d.sig
+	s.engine.Set(d.engine)
+	s.name.Set(d.name)
+	s.netName.Set(d.netName)
+	s.secret.Set(d.secret)
+	s.peer.Set(d.peer)
+	s.host.Set(d.host)
+	s.device.Set(!d.noTun)
+	s.allowRelay.Set(d.allowRelay)
+	s.tun.Set(d.tun)
+	s.err.Set(d.err)
+	s.progress.Set(d.progress)
+	s.doc.Set(d.doc)
 }
 
 func (a *App) openCreate() {
@@ -653,116 +865,147 @@ func (a *App) openCreate() {
 // createDialogView is Add network (doc/en-us/gui.md, "Editing"): a dialog
 // over the dimmed window, its fields as rows, then Import file…, Cancel
 // and Create. The window's buttons stay over the dimming on Windows.
-func (a *App) createDialogView(c *ui.Context) {
-	a.mu.Lock()
-	d := a.createDlg
-	busy := a.busy["create"]
-	priv := a.info.Privileged
-	a.mu.Unlock()
-	if d == nil {
-		return
+func (a *App) createDialogView() {
+	sig := a.sig
+	closeCreate := func() {
+		a.update(func() { a.createDlg = nil })
 	}
-	t := c.Theme()
-	open := true
-	defer func() {
-		if !open {
-			a.update(func() { a.createDlg = nil })
-		}
-	}()
-	formDialogBase(c, &open, func(back, panel ui.Element) {
-		back.Background(sheetScrim).Padding(dialogTop, sheetX, sheetBottom, sheetX).AlignItems(ui.Center).Justify(ui.Start)
-		panel.Radius(paneRadius).Background(t.Background).Shadow(0, 10, 30, 0, sheetShadow).Clip()
-		ui.Column(c.Key("create")).Width(dialogW).Children(func() {
-			ui.Row(c.Key("create-head")).Height(sheetHeaderH).Shrink(0).Padding(0, 12, 0, 20).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, L.CreateTitle()).FontSize(sizeHeading).Bold().Grow(1)
-				if iconButton(c, "create-close", iconClose, L.ActionClose(), false) {
-					open = false
+	formDialogBase(sig.createOpen, closeCreate, func(back, panel ui.Element) {
+		back.Style(style.Background(sheetScrim), style.Padding(dialogTop, sheetX, sheetBottom, sheetX), style.Align(style.Center), style.Justify(style.Start))
+		panel.Style(style.Radius(paneRadius), style.Background(style.Palette.Background), style.Shadow(style.BoxShadow{Y: 10, Blur: 30, Color: sheetShadow}), style.Overflow(style.Clip))
+		ui.DynamicOn(func() *createDialog {
+			_ = sig.createVer.Get()
+			a.mu.Lock()
+			d := a.createDlg
+			a.mu.Unlock()
+			return d
+		}, func(d *createDialog) {
+			if d == nil {
+				return
+			}
+			ds := d.ensureSignals()
+			first := true
+			ui.Watch(sig.createVer.Get, func(_, _ uint64) {
+				if first {
+					first = false
+					return
 				}
+				a.mu.Lock()
+				d.syncToSignals()
+				a.mu.Unlock()
 			})
-			ui.Divider(c)
-			ui.Column(c.Key("create-body")).FillWidth().Padding(16, 20, 20, 20).Children(func() {
-				ui.Segmented(c.Key("create-engine"), &d.engine, "EasyTier", "Tailscale").Label(L.CreateKind()).Disabled(busy)
-				about := L.CreateBody()
-				if d.engine == 1 {
-					about = L.CreateTSAbout()
-				}
-				ui.Text(c, about).TextColor(t.TextMuted).Margin(12, 0, 0, 0)
-				var r rows
-				field := func(key string, v *string, placeholder string) ui.Element {
-					return ui.TextInput(c.Key(key), v).Placeholder(placeholder).Width(rowControlW - 20)
-				}
-				if d.engine == 1 {
-					r.section(c, "create-ts", L.EditSectionBasic(), nil, func(r *rows) {
-						r.row(c, "c-ts-name", nil, L.FieldDisplayName(), L.EditNameAbout(), func() {
-							field("c-ts-name-in", &d.name, L.CreateNamePlaceholder()).AutoFocus()
-						})
-						r.row(c, "c-ts-host", nil, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
-							field("c-ts-host-in", &d.host, L.FieldHostnamePlaceholder())
-						})
-						about, col := L.CreateTSWholeAbout(), ui.Color{}
-						if !priv {
-							about, col = L.CreateTSWholeNeedsHelper(), t.TextMuted
+			busyFn := func() bool { return sig.busy.Get()["create"] }
+			privFn := func() bool { return sig.conn.Get().info.Privileged }
+
+			ui.Column().Key("create").Style(style.Width(dialogW)).Children(func() {
+				ui.Row().Key("create-head").Style(style.Height(sheetHeaderH), style.NoShrink(true), style.Padding(0, 12, 0, 20), style.Align(style.Center)).Children(func() {
+					ui.Text(L.CreateTitle()).Style(style.FontSize(sizeHeading), style.FontWeight(style.Bold), style.Grow(1))
+					iconButton("create-close", iconClose, L.ActionClose(), nil, closeCreate)
+				})
+				ui.Divider()
+				ui.Column().Key("create-body").Style(style.Width(style.Fill), style.Padding(16, 20, 20, 20)).Children(func() {
+					ui.Segmented(ds.engine, "EasyTier", "Tailscale").Key("create-engine").Label(L.CreateKind()).Disabled(busyFn).OnChange(func() {
+						d.engine = ds.engine.Peek()
+					})
+					ui.Text(func() string {
+						if ds.engine.Get() == 1 {
+							return L.CreateTSAbout()
 						}
-						r.rowIn(c, "c-ts-tun", nil, L.TSWholeComputer(), about, col, func() {
-							ui.Switch(c.Key("c-ts-tun-sw"), &d.tun).Label(L.TSWholeComputer()).Disabled(!priv)
+						return L.CreateBody()
+					}).Style(style.TextColor(style.Palette.TextMuted), style.Margin(12, 0, 0, 0))
+					field := func(key string, v *ui.Signal[string], dst *string, placeholder string) *ui.TextInputElement {
+						in := ui.TextInput(v).Placeholder(placeholder).OnChange(func() { *dst = v.Peek() })
+						in.Key(key).Style(style.Width(rowControlW - 20))
+						return in
+					}
+					ui.Show(func() bool { return ds.engine.Get() == 1 }, func() {
+						var r rows
+						r.section("create-ts", L.EditSectionBasic(), nil, func(r *rows) {
+							r.row("c-ts-name", nil, L.FieldDisplayName(), L.EditNameAbout(), func() {
+								field("c-ts-name-in", ds.name, &d.name, L.CreateNamePlaceholder()).AutoFocus()
+							})
+							r.row("c-ts-host", nil, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
+								field("c-ts-host-in", ds.host, &d.host, L.FieldHostnamePlaceholder())
+							})
+							ui.Dynamic(func() {
+								priv := privFn()
+								about, col := L.CreateTSWholeAbout(), style.Color{}
+								if !priv {
+									about, col = L.CreateTSWholeNeedsHelper(), style.Palette.TextMuted
+								}
+								subR := rows{n: 1}
+								subR.rowIn("c-ts-tun", nil, L.TSWholeComputer(), about, col, func() {
+									ui.Switch(ds.tun, "").Key("c-ts-tun-sw").Label(L.TSWholeComputer()).Disabled(!priv).OnChange(func() {
+										d.tun = ds.tun.Peek()
+									})
+								})
+							})
+						})
+						ui.Text(L.CreateTSDownload()).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.Margin(10, 4, 0, 4))
+					}, func() {
+						var r rows
+						createEasyTierFields(&r, d, ds, field)
+					})
+					ui.Show(func() bool { return ds.progress.Get() != "" }, func() {
+						ui.Row().Key("create-progress").Style(style.Gap(8), style.Align(style.Center), style.Margin(10, 4, 0, 4)).Children(func() {
+							ui.Spinner()
+							ui.Text(ds.progress).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
 						})
 					})
-					ui.Text(c, L.CreateTSDownload()).FontSize(sizeSmall).TextColor(t.TextMuted).Margin(10, 4, 0, 4)
-				} else {
-					createEasyTierFields(c, &r, d, field)
-				}
-				if d.progress != "" {
-					ui.Row(c.Key("create-progress")).Gap(8).AlignItems(ui.Center).Margin(10, 4, 0, 4).Children(func() {
-						ui.Spinner(c)
-						ui.Text(c, d.progress).FontSize(sizeSmall).TextColor(t.TextMuted)
+					ui.Show(func() bool { return ds.err.Get() != "" }, func() {
+						ui.Text(ds.err).Style(style.FontSize(sizeSmall), style.TextColor(tok().bad), style.Margin(10, 4, 0, 4))
 					})
-				}
-				if d.err != "" {
-					ui.Text(c, d.err).FontSize(sizeSmall).TextColor(tok(c).bad).Margin(10, 4, 0, 4)
-				}
-				ui.Row(c.Key("create-foot")).FillWidth().Gap(8).AlignItems(ui.Center).Margin(18, 0, 0, 0).Children(func() {
-					if d.engine == 0 && ui.Button(c.Key("c-import"), L.ActionImport()).Disabled(busy).Clicked() {
-						a.importNetwork()
-					}
-					ui.Spacer(c)
-					if ui.Button(c.Key("c-cancel"), L.ActionCancel()).Clicked() {
-						open = false
-					}
-					if ui.PrimaryButton(c.Key("c-create"), L.ActionCreate()).Disabled(busy).MinWidth(88).Clicked() {
-						a.createNetwork()
-					}
+					ui.Row().Key("create-foot").Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Margin(18, 0, 0, 0)).Children(func() {
+						ui.Show(func() bool { return ds.engine.Get() == 0 }, func() {
+							ui.Button(L.ActionImport()).Key("c-import").Disabled(busyFn).OnClick(func() {
+								a.importNetwork()
+							})
+						})
+						ui.Spacer()
+						ui.Button(L.ActionCancel()).Key("c-cancel").OnClick(closeCreate)
+						ui.PrimaryButton(L.ActionCreate()).Key("c-create").Disabled(busyFn).Style(style.MinWidth(88)).OnClick(func() {
+							a.createNetwork()
+						})
+					})
 				})
 			})
 		})
 	})
 	if ownWindowButtons {
-		ui.Overlay(c, func() {
-			ui.Row(c.Key("create-win")).Absolute().Top(paneMargin + (paneHeaderH-winButtonH)/2).Right(2 * paneMargin).Gap(8).Children(func() {
-				a.windowButtons(c, "create-win", true)
+		ui.Show(sig.createOpen, func() {
+			ui.Overlay(func() {
+				ui.Row().Key("create-win").Style(style.Position(style.Absolute), style.Top(paneMargin+(paneHeaderH-winButtonH)/2), style.Right(2*paneMargin), style.Gap(8)).Children(func() {
+					a.windowButtons("create-win", true)
+				})
 			})
 		})
 	}
 }
 
 // createEasyTierFields are Add network's rows for an EasyTier network.
-func createEasyTierFields(c *ui.Context, r *rows, d *createDialog, field func(string, *string, string) ui.Element) {
-	r.section(c, "create-fields", L.EditSectionBasic(), nil, func(r *rows) {
-		r.row(c, "c-name", nil, L.FieldDisplayName(), L.EditNameAbout(), func() {
-			field("c-name-in", &d.name, L.CreateNamePlaceholder()).AutoFocus()
+func createEasyTierFields(r *rows, d *createDialog, ds *createDialogSignals, field func(string, *ui.Signal[string], *string, string) *ui.TextInputElement) {
+	r.section("create-fields", L.EditSectionBasic(), nil, func(r *rows) {
+		r.row("c-name", nil, L.FieldDisplayName(), L.EditNameAbout(), func() {
+			field("c-name-in", ds.name, &d.name, L.CreateNamePlaceholder()).AutoFocus()
 		})
-		r.row(c, "c-net", nil, L.FieldNetworkName(), L.FieldSecretHint(), func() { field("c-net-in", &d.netName, "") })
-		r.row(c, "c-secret", nil, L.FieldNetworkSecret(), L.EditSecretAbout(), func() { field("c-secret-in", &d.secret, "").Password() })
-		r.row(c, "c-peer", nil, L.CreatePeer(), L.CreatePeerAbout(), func() {
-			field("c-peer-in", &d.peer, "tcp://public.easytier.cn:11010")
+		r.row("c-net", nil, L.FieldNetworkName(), L.FieldSecretHint(), func() {
+			field("c-net-in", ds.netName, &d.netName, "")
 		})
-		device := !d.noTun
-		r.row(c, "c-device", nil, L.SummaryDevice(), L.EditDeviceAbout(), func() {
-			if ui.Switch(c.Key("c-device-sw"), &device).Label(L.SummaryDevice()).Changed() {
-				d.noTun = !device
-			}
+		r.row("c-secret", nil, L.FieldNetworkSecret(), L.EditSecretAbout(), func() {
+			field("c-secret-in", ds.secret, &d.secret, "").Password(true)
 		})
-		r.row(c, "c-relay", nil, L.FieldRelayForOthers(), L.FieldRelayForOthersHint(), func() {
-			ui.Switch(c.Key("c-relay-sw"), &d.allowRelay).Label(L.FieldRelayForOthers())
+		r.row("c-peer", nil, L.CreatePeer(), L.CreatePeerAbout(), func() {
+			field("c-peer-in", ds.peer, &d.peer, "tcp://public.easytier.cn:11010")
+		})
+		r.row("c-device", nil, L.SummaryDevice(), L.EditDeviceAbout(), func() {
+			ui.Switch(ds.device, "").Key("c-device-sw").Label(L.SummaryDevice()).OnChange(func() {
+				d.noTun = !ds.device.Peek()
+			})
+		})
+		r.row("c-relay", nil, L.FieldRelayForOthers(), L.FieldRelayForOthersHint(), func() {
+			ui.Switch(ds.allowRelay, "").Key("c-relay-sw").Label(L.FieldRelayForOthers()).OnChange(func() {
+				d.allowRelay = ds.allowRelay.Peek()
+			})
 		})
 	})
 }
@@ -774,14 +1017,14 @@ func (a *App) createNetwork() {
 	a.mu.Unlock()
 	if d.engine == 1 {
 		if strings.TrimSpace(d.name) == "" {
-			a.update(func() { a.createDlg.err = L.CreateMissingName() })
+			a.update(func() { a.createDlg.err = L.CreateMissingName(); a.createVer++ })
 			return
 		}
 		a.createTailscale(d)
 		return
 	}
 	if strings.TrimSpace(d.name) == "" || strings.TrimSpace(d.netName) == "" {
-		a.update(func() { a.createDlg.err = L.CreateMissing() })
+		a.update(func() { a.createDlg.err = L.CreateMissing(); a.createVer++ })
 		return
 	}
 	id := configdoc.NewUUID()
@@ -798,7 +1041,7 @@ func (a *App) createNetwork() {
 	v.Flags = flags
 	text, err := configdoc.ApplyValues(configdoc.Template(), v)
 	if err != nil {
-		a.update(func() { a.createDlg.err = err.Error() })
+		a.update(func() { a.createDlg.err = err.Error(); a.createVer++ })
 		return
 	}
 	a.submitCreate(d.name, text)
@@ -818,7 +1061,7 @@ func (a *App) importNetwork() {
 		}
 		data, err := os.ReadFile(paths[0])
 		if err != nil {
-			a.update(func() { a.createDlg.err = err.Error() })
+			a.update(func() { a.createDlg.err = err.Error(); a.createVer++ })
 			return
 		}
 		if name == "" {

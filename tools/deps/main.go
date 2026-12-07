@@ -112,24 +112,79 @@ func check(args []string) error {
 	return nil
 }
 
-// newerTag reports whether semver tag a ("v2.7.2") is newer than b ("v2.7.1").
+// newerTag reports whether semver tag a ("v2.7.2", "v1.0.0-beta.5") is newer
+// than b ("v2.7.1", "v1.0.0-beta.4").
+// Inputs: a and b, version tags with an optional leading "v" and pre-release.
+// Returns: true if a is strictly newer than b per SemVer 2.0.0 precedence.
 func newerTag(a, b string) bool {
-	pa, pb := tagParts(a), tagParts(b)
+	pa, preA := parseSemver(a)
+	pb, preB := parseSemver(b)
 	for i := range pa {
 		if pa[i] != pb[i] {
 			return pa[i] > pb[i]
 		}
 	}
-	return false
+	return comparePrerelease(preA, preB) > 0
 }
 
-func tagParts(tag string) [3]int {
+// parseSemver extracts numeric major/minor/patch components and any pre-release
+// suffix from a version tag (ignoring build metadata).
+func parseSemver(tag string) ([3]int, string) {
+	s := strings.TrimPrefix(tag, "v")
+	if i := strings.IndexByte(s, '+'); i >= 0 {
+		s = s[:i]
+	}
+	pre := ""
+	if i := strings.IndexByte(s, '-'); i >= 0 {
+		pre = s[i+1:]
+		s = s[:i]
+	}
 	var out [3]int
-	for i, s := range strings.SplitN(strings.TrimPrefix(tag, "v"), ".", 3) {
-		n, _ := strconv.Atoi(strings.TrimFunc(s, func(r rune) bool { return r < '0' || r > '9' }))
+	for i, part := range strings.SplitN(s, ".", 3) {
+		n, _ := strconv.Atoi(part)
 		out[i] = n
 	}
-	return out
+	return out, pre
+}
+
+// comparePrerelease compares two SemVer 2.0.0 pre-release strings ("" means final).
+func comparePrerelease(a, b string) int {
+	switch {
+	case a == b:
+		return 0
+	case a == "":
+		return 1
+	case b == "":
+		return -1
+	}
+	pa := strings.Split(a, ".")
+	pb := strings.Split(b, ".")
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		if pa[i] == pb[i] {
+			continue
+		}
+		na, errA := strconv.Atoi(pa[i])
+		nb, errB := strconv.Atoi(pb[i])
+		switch {
+		case errA == nil && errB == nil:
+			if na < nb {
+				return -1
+			}
+			return 1
+		case errA == nil:
+			return -1
+		case errB == nil:
+			return 1
+		case pa[i] < pb[i]:
+			return -1
+		default:
+			return 1
+		}
+	}
+	if len(pa) < len(pb) {
+		return -1
+	}
+	return 1
 }
 
 // update moves MyGo to its latest version, rewrites the EasyTier manifest

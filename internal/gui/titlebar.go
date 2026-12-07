@@ -4,6 +4,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
@@ -60,14 +61,20 @@ func (a *App) WatchFullScreen(w *mygo.Window) {
 // titleRoom is the room the system's window buttons take over the view
 // (traffic lights on the left on macOS, the desktop's layout on Linux):
 // none in full screen, and none on Windows, where the view draws its own.
-func (a *App) titleRoom(c *ui.Context) ui.TitleBar {
+// Notes: must be read inside a reactive binding or dynamic scope when sig is set.
+func (a *App) titleRoom() ui.TitleBar {
+	c := ui.Current()
 	a.mu.Lock()
+	sig := a.sig
 	full := a.fullScreen
 	a.mu.Unlock()
+	if sig != nil {
+		full = sig.fullScreen.Get()
+	}
 	if full {
 		return ui.TitleBar{}
 	}
-	return c.TitleBar()
+	return c.TitleBar().Get()
 }
 
 // windowButtons are the window's minimize, maximize or restore, and close
@@ -77,52 +84,68 @@ func (a *App) titleRoom(c *ui.Context) ui.TitleBar {
 // separator, light glyphs). Maximize brings Windows 11's snap layouts, as
 // the system's does; close is the system's close (HandleClose decides).
 // The window is nil in the view tests.
-func (a *App) windowButtons(c *ui.Context, key string, onScrim bool) {
+func (a *App) windowButtons(key string, onScrim bool) {
 	if !ownWindowButtons {
 		return
 	}
-	t := c.Theme()
+
 	a.mu.Lock()
 	win := a.window
 	a.mu.Unlock()
-	button := func(name string, glyph *ui.SVG, label string) ui.Element {
-		b := ui.ButtonBase(c.Key(key+"-"+name)).Size(winButtonW, winButtonH).Radius(6).Center().Shrink(0).Label(label)
-		fg, hover := t.TextMuted, t.SurfaceHover
-		if onScrim {
-			fg, hover = scrimGlyph, scrimHover
-		}
-		switch {
-		case b.Hovered() && name == "close":
-			b.Background(closeHover)
-			fg = closeHoverText
-		case b.Hovered():
-			b.Background(hover)
-			if !onScrim {
-				fg = t.Text
+	maximized := ui.NewSignal(win != nil && win.IsMaximized())
+	if win != nil {
+		c := ui.Current()
+		ui.Watch(c.Size().Get, func(_, _ ui.Size) {
+			if m := win.IsMaximized(); maximized.Peek() != m {
+				maximized.Set(m)
 			}
+		})
+	}
+	button := func(name string, glyph *ui.SVG, label string, onClick func()) ui.Element {
+		fg, hover, hoverFg := s.Palette.TextMuted, s.Palette.SurfaceHover, s.Palette.Text
+		if onScrim {
+			fg, hover, hoverFg = scrimGlyph, scrimHover, scrimGlyph
 		}
-		b.Children(func() { ui.Icon(c, glyph).Size(winGlyph, winGlyph).TextColor(fg) })
+		if name == "close" {
+			hover, hoverFg = closeHover, closeHoverText
+		}
+		b := ui.ButtonBase().Key(key+"-"+name).Group().
+			Style(s.Width(winButtonW), s.Height(winButtonH), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				s.Hover(s.Background(hover))).
+			Label(label).Tooltip(label).OnClick(onClick)
+		b.Children(func() {
+			ui.Icon(glyph).Style(s.Width(winGlyph), s.Height(winGlyph), s.TextColor(fg), s.GroupHover(s.TextColor(hoverFg)))
+		})
 		return b
 	}
 	if !onScrim {
-		ui.Box(c).Size(1, 18).Shrink(0).Margin(0, 6).Background(t.Border)
+		ui.Box().Style(s.Width(1), s.Height(18), s.NoShrink(true), s.Margin(0, 6), s.Background(s.Palette.Border))
 	}
-	if button("min", winMinimize, L.WindowMinimize()).Tooltip(L.WindowMinimize()).Clicked() && win != nil {
-		win.Minimize()
-	}
-	maximized := win != nil && win.IsMaximized()
-	glyph, label := winMaximize, L.WindowMaximize()
-	if maximized {
-		glyph, label = winRestore, L.WindowRestore()
-	}
-	if button("max", glyph, label).MaximizeButton().Clicked() && win != nil {
-		if maximized {
+	button("min", winMinimize, L.WindowMinimize(), func() {
+		if win != nil {
+			win.Minimize()
+		}
+	})
+	toggleMax := func() {
+		if win == nil {
+			return
+		}
+		if win.IsMaximized() {
 			win.Unmaximize()
+			maximized.Set(false)
 		} else {
 			win.Maximize()
+			maximized.Set(true)
 		}
 	}
-	if button("close", winClose, L.WindowClose()).Tooltip(L.WindowClose()).Clicked() && win != nil {
-		win.Close()
-	}
+	ui.Show(maximized, func() {
+		button("max", winRestore, L.WindowRestore(), toggleMax).MaximizeButton()
+	}, func() {
+		button("max", winMaximize, L.WindowMaximize(), toggleMax).MaximizeButton()
+	})
+	button("close", winClose, L.WindowClose(), func() {
+		if win != nil {
+			win.Close()
+		}
+	})
 }

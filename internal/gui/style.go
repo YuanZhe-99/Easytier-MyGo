@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
@@ -63,24 +64,24 @@ const (
 )
 
 // paneShadow is the pane's shadow over the window's base.
-var paneShadow = ui.RGBA(16, 24, 40, 0.07)
+var paneShadow = style.RGBA(16, 24, 40, 0.07)
 
 // closeHover is the window's close button under the pointer, white on
 // Windows' red.
 var (
-	closeHover     = ui.RGB(196, 43, 28)
-	closeHoverText = ui.RGB(255, 255, 255)
+	closeHover     = style.RGB(196, 43, 28)
+	closeHoverText = style.RGB(255, 255, 255)
 )
 
 // The Settings sheet's and dialogs' dimming over the window, their shadow,
 // and the window's buttons on the dimming: their glyphs and their face
 // under the pointer.
 var (
-	sheetScrim    = ui.RGBA(0, 0, 0, 0.4)
-	sheetShadow   = ui.RGBA(0, 0, 0, 0.3)
-	scrimGlyph    = ui.RGB(244, 245, 247)
-	scrimHover    = ui.RGBA(255, 255, 255, 0.14)
-	trayPreviewBg = ui.RGBA(0x70, 0x78, 0x85, 0.55)
+	sheetScrim    = style.RGBA(0, 0, 0, 0.4)
+	sheetShadow   = style.RGBA(0, 0, 0, 0.3)
+	scrimGlyph    = style.RGB(244, 245, 247)
+	scrimHover    = style.RGBA(255, 255, 255, 0.14)
+	trayPreviewBg = style.RGBA(0x70, 0x78, 0x85, 0.55)
 )
 
 // The Settings sheet's layout.
@@ -99,48 +100,52 @@ const (
 // windowBase is the window's own color where it has no material (Linux):
 // a shade off the pane, lighter in the light appearance and darker in the
 // dark one, so the pane stands out from it in both.
-func windowBase(t *ui.Theme) ui.Color {
-	if t.Dark {
-		return ui.Hex("#111113")
-	}
-	return t.Surface
+func windowBase() style.Color {
+	return style.LightDark(style.Palette.Surface, style.Hex("#111113"))
 }
+
+// tileBackground is a tile's face: a shade off whatever it sits on.
+func tileBackground() style.Color {
+	return style.LightDark(style.RGBA(9, 9, 11, 0.045), style.RGBA(255, 255, 255, 0.06))
+}
+
+var (
+	tokDownload = style.LightDark(style.Hex("#2f7bf5"), style.Hex("#5b9bff"))
+	tokUpload   = style.LightDark(style.Hex("#f2930d"), style.Hex("#ffb547"))
+	tokLocal    = style.LightDark(style.Hex("#22a559"), style.Hex("#3dcc7a"))
+	tokServer   = style.LightDark(style.Hex("#e64980"), style.Hex("#ff6b9e"))
+	tokPeer     = style.LightDark(style.Hex("#2f7bf5"), style.Hex("#5b9bff"))
+	tokRelay    = style.LightDark(style.Hex("#8e5cf0"), style.Hex("#a985ff"))
+)
 
 // tokens are the app's named colors, derived from the theme so they work
 // in light and dark mode.
 type tokens struct {
-	download, upload ui.Color
-	good, warn, bad  ui.Color
-	onBad            ui.Color // text on a bad (red) fill
-	local, server    ui.Color
-	peer, relay      ui.Color
-	card, muted      ui.Color
-	hairline         ui.Color
+	download, upload style.Color
+	good, warn, bad  style.Color
+	onBad            style.Color // text on a bad (red) fill
+	local, server    style.Color
+	peer, relay      style.Color
+	card, muted      style.Color
+	hairline         style.Color
 }
 
-func tok(c *ui.Context) tokens {
-	t := c.Theme()
-	k := tokens{
-		download: ui.Hex("#2f7bf5"), upload: ui.Hex("#f2930d"),
-		good: t.Success, warn: t.Warning, bad: t.Danger, onBad: ui.Hex("#ffffff"),
-		local: ui.Hex("#22a559"), server: ui.Hex("#e64980"), peer: ui.Hex("#2f7bf5"), relay: ui.Hex("#8e5cf0"),
-		card: t.Surface, muted: t.TextMuted, hairline: t.Border,
+func tok() tokens {
+	return tokens{
+		download: tokDownload, upload: tokUpload,
+		good: style.Palette.Success, warn: style.Palette.Warning, bad: style.Palette.Danger, onBad: style.Hex("#ffffff"),
+		local: tokLocal, server: tokServer, peer: tokPeer, relay: tokRelay,
+		card: style.Palette.Surface, muted: style.Palette.TextMuted, hairline: style.Palette.Border,
 	}
-	if t.Dark {
-		k.download, k.upload = ui.Hex("#5b9bff"), ui.Hex("#ffb547")
-		k.local, k.server, k.peer, k.relay = ui.Hex("#3dcc7a"), ui.Hex("#ff6b9e"), ui.Hex("#5b9bff"), ui.Hex("#a985ff")
-	}
-	return k
 }
 
 // card is a rounded panel.
-func card(c *ui.Context) ui.Element {
-	t := c.Theme()
-	return ui.Column(c).Background(t.Surface).Radius(cardRadius).Padding(cardPad).Gap(gap).FillWidth().Border(1, t.Border)
+func card() ui.Element {
+	return ui.Column().Style(style.Background(style.Palette.Surface), style.Radius(cardRadius), style.Padding(cardPad), style.Gap(gap), style.Width(style.Fill), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
 }
 
 // stateColor is the color of a network state.
-func stateColor(k tokens, s localapi.State) ui.Color {
+func stateColor(k tokens, s localapi.State) style.Color {
 	switch s {
 	case localapi.StateConnected:
 		return k.good
@@ -207,24 +212,24 @@ func stateDetail(n localapi.NetworkStatus) string {
 }
 
 // statusBadge is a capsule with a dot and the state's name.
-func statusBadge(c *ui.Context, n localapi.NetworkStatus) {
-	k := tok(c)
+func statusBadge(n localapi.NetworkStatus) {
+	k := tok()
 	col := stateColor(k, n.State)
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 10).Radius(999).Background(col.Alpha(0.12)).Children(func() {
-		dot(c, col, 8)
-		ui.Text(c, stateLabel(n)).FontSize(sizeSmall).TextColor(col).Bold().NoWrap()
+	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 10), style.Radius(999), style.Background(col.Alpha(0.12))).Children(func() {
+		dot(col, 8)
+		ui.Text(stateLabel(n)).Style(style.FontSize(sizeSmall), style.TextColor(col), style.FontWeight(style.Bold), style.NoWrap(true))
 	})
 }
 
 // dot is a filled circle.
-func dot(c *ui.Context, col ui.Color, d float32) {
-	ui.Box(c).Width(d).Height(d).Radius(d / 2).Background(col)
+func dot(col style.Color, d float32) {
+	ui.Box().Style(style.Width(d), style.Height(d), style.Radius(d/2), style.Background(col))
 }
 
 // capsule is a small colored label.
-func capsule(c *ui.Context, text string, col ui.Color) {
-	ui.Box(c).Padding(2, 8).Radius(999).Background(col.Alpha(0.14)).Children(func() {
-		ui.Text(c, text).FontSize(sizeSmall).TextColor(col).Bold().NoWrap()
+func capsule(text string, col style.Color) {
+	ui.Box().Style(style.Padding(2, 8), style.Radius(999), style.Background(col.Alpha(0.14))).Children(func() {
+		ui.Text(text).Style(style.FontSize(sizeSmall), style.TextColor(col), style.FontWeight(style.Bold), style.NoWrap(true))
 	})
 }
 
@@ -259,7 +264,7 @@ func formatLatency(ms float64) string {
 }
 
 // latencyColor follows EasyTier-iOS: green below 100 ms, orange below 200.
-func latencyColor(k tokens, ms float64) ui.Color {
+func latencyColor(k tokens, ms float64) style.Color {
 	switch {
 	case ms <= 0:
 		return k.muted
@@ -272,7 +277,7 @@ func latencyColor(k tokens, ms float64) ui.Color {
 }
 
 // lossColor: muted below 2 %, orange below 10 %, red above.
-func lossColor(k tokens, loss float64) ui.Color {
+func lossColor(k tokens, loss float64) style.Color {
 	switch {
 	case loss < 0.02:
 		return k.muted

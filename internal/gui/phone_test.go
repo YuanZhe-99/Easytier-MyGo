@@ -59,10 +59,11 @@ func TestPhoneRowsOpen(t *testing.T) {
 			}
 			if tc.settles {
 				tt.Advance(2 * time.Second)
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Errorf("after tapping %q the window keeps asking for frames", tc.tap)
 				}
 			}
+			assertCleanUI(t, tt)
 		})
 	}
 }

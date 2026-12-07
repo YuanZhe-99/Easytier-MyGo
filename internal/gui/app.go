@@ -129,6 +129,16 @@ type App struct {
 	// openAtLogin caches the login item (reading it needs the main thread).
 	openAtLogin bool
 
+	// Reactive UI root context, signal store, and domain change counters.
+	uiCtx                                                       *ui.Context
+	sig                                                         *appSignals
+	trafficVer, detailsVer, eventsVer                           uint64
+	summariesVer, exitTestsVer, expandedVer                     uint64
+	createVer, editorVer                                        uint64
+	certDlgVer, caDlgVer, dnsDlgVer, signDlgVer                 uint64
+	coresVer, certsVer, dnsVer, tsVer, exitVer, compVer, updVer uint64
+	phoneVPNVer                                                 uint64
+
 	pendingNotes []func()
 
 	ctx        context.Context
@@ -199,7 +209,7 @@ func (a *App) Stop() {
 func (a *App) update(fn func()) {
 	a.mu.Lock()
 	fn()
-	w, tr, vis := a.window, a.tray, a.visible
+	w, tr, vis, uiCtx := a.window, a.tray, a.visible, a.uiCtx
 	notes := a.pendingNotes
 	a.pendingNotes = nil
 	a.mu.Unlock()
@@ -207,7 +217,12 @@ func (a *App) update(fn func()) {
 		n()
 	}
 	if w != nil && vis {
-		w.Update(func() { tr.Refresh() })
+		w.Update(func() {
+			a.syncSignals()
+			tr.Refresh()
+		})
+	} else if w == nil && uiCtx != nil {
+		uiCtx.Post(a.syncSignals)
 	}
 }
 
@@ -501,7 +516,7 @@ func (a *App) SetVisible(v bool) {
 	a.mu.Lock()
 	changed := a.visible != v
 	a.visible = v
-	w, tr := a.window, a.tray
+	w, tr, uiCtx := a.window, a.tray, a.uiCtx
 	a.mu.Unlock()
 	if !changed {
 		return
@@ -511,8 +526,15 @@ func (a *App) SetVisible(v bool) {
 	case a.detailWake <- struct{}{}:
 	default:
 	}
-	if v && w != nil {
-		w.Update(func() { tr.Refresh() })
+	if v {
+		if w != nil {
+			w.Update(func() {
+				a.syncSignals()
+				tr.Refresh()
+			})
+		} else if uiCtx != nil {
+			uiCtx.Post(a.syncSignals)
+		}
 	}
 }
 
@@ -592,4 +614,4 @@ func (a *App) reloadTray() {
 }
 
 // View is the window's content.
-func (a *App) View(c *ui.Context) { a.view(c) }
+func (a *App) View() { a.view() }

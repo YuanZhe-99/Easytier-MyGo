@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -65,80 +66,101 @@ func (a *App) setUpdatePolicy(engine string, pol localapi.CoreUpdatePolicy) {
 // install by themselves, and what the last automatic update did.
 // Inputs: engine is "easytier" or engineTailscale; name is the engine's
 // name for the sentences.
-func (a *App) coreUpdateRows(c *ui.Context, r *rows, engine, name string) {
-	t, k := c.Theme(), tok(c)
-	a.mu.Lock()
-	pol, uv, connected := updatePolicy(a.settings, engine), a.updView, a.connected
-	busy := a.busy["core-policy"]
-	a.mu.Unlock()
-	if connected && !a.isBusy("core-updates") && (!uv.loaded || time.Since(uv.loadedAt) > updatesRefresh) {
-		a.loadUpdates()
-	}
-	if uv.loaded {
-		c.After(updatesRefresh)
-	}
-	off := !connected || busy
-	channel := 0
-	if pol.PreRelease {
-		channel = 1
-	}
-	r.row(c, "upd-channel-"+engine, iconTag, L.UpdateChannel(), L.UpdateChannelAbout(), func() {
-		if ui.Segmented(c.Key("upd-channel-seg-"+engine), &channel, L.ChannelStable(), L.ChannelPre()).Label(L.UpdateChannel()).Disabled(off).Changed() {
-			pol.PreRelease = channel == 1
-			a.setUpdatePolicy(engine, pol)
+func (a *App) coreUpdateRows(r *rows, engine, name string) {
+	sig, k := a.sig, tok()
+	loadIfStale := func() {
+		a.mu.Lock()
+		uv := a.updView
+		connected, busy := a.connected, a.busy["core-updates"]
+		a.mu.Unlock()
+		if connected && !busy && (!uv.loaded || time.Since(uv.loadedAt) > updatesRefresh) {
+			a.loadUpdates()
 		}
+	}
+	ui.Watch(func() bool { return sig.conn.Get().connected }, func(connected, _ bool) {
+		if connected {
+			loadIfStale()
+		}
+	})
+	refreshEvery(updatesRefresh, loadIfStale)
+
+	polOf := func() localapi.CoreUpdatePolicy { return updatePolicy(sig.settings.Get(), engine) }
+	offFn := func() bool { return !sig.conn.Get().connected || sig.busy.Get()["core-policy"] }
+
+	r.row("upd-channel-"+engine, iconTag, L.UpdateChannel(), L.UpdateChannelAbout(), func() {
+		ch := syncSegmented(func() int {
+			if polOf().PreRelease {
+				return 1
+			}
+			return 0
+		}, func(v int) {
+			pol := updatePolicy(sig.settings.Peek(), engine)
+			pol.PreRelease = v == 1
+			a.setUpdatePolicy(engine, pol)
+		}, L.ChannelStable(), L.ChannelPre())
+		ch.Key("upd-channel-seg-" + engine).Label(L.UpdateChannel()).Disabled(offFn)
 	})
 	about := L.AutoInstallCoreAbout()
 	if engine == engineTailscale {
 		about = L.AutoInstallTSAbout()
 	}
-	auto := pol.Auto
-	r.row(c, "upd-auto-"+engine, iconDownload, L.AutoInstallCore(), about, func() {
-		if ui.Switch(c.Key("upd-auto-sw-"+engine), &auto).Label(L.AutoInstallCore()).Disabled(off).Changed() {
-			pol.Auto = auto
+	r.row("upd-auto-"+engine, iconDownload, L.AutoInstallCore(), about, func() {
+		syncSwitch(func() bool { return polOf().Auto }, "", func(on bool) {
+			pol := updatePolicy(sig.settings.Peek(), engine)
+			pol.Auto = on
 			a.setUpdatePolicy(engine, pol)
-		}
+		}).Key("upd-auto-sw-" + engine).Label(L.AutoInstallCore()).Disabled(offFn)
 	})
-	if pol.Auto {
-		// Any time (a day after the last check) or within an hour, like the
-		// app's own automatic install.
-		hours := []string{L.CoreInstallAnyTime()}
-		for h := range 24 {
-			hours = append(hours, fmt.Sprintf("%02d:00", h))
-		}
-		cur := hours[0]
-		if pol.Daily {
-			cur = hours[1+min(max(pol.Hour, 0), 23)]
-		}
-		r.row(c, "upd-hour-"+engine, iconClock, L.SettingsAutoInstallTime(), L.CoreInstallTimeAbout(), func() {
-			if ui.Select(c.Key("upd-hour-sel-"+engine), &cur, hours).Width(hourSelectW).Label(L.SettingsAutoInstallTime()).Disabled(off).Changed() {
+	hours := []string{L.CoreInstallAnyTime()}
+	for h := range 24 {
+		hours = append(hours, fmt.Sprintf("%02d:00", h))
+	}
+	ui.Show(func() bool { return polOf().Auto }, func() {
+		hourR := rows{n: 1, focus: r.focus}
+		hourR.row("upd-hour-"+engine, iconClock, L.SettingsAutoInstallTime(), L.CoreInstallTimeAbout(), func() {
+			syncSelect(func() string {
+				pol := polOf()
+				if pol.Daily {
+					return hours[1+min(max(pol.Hour, 0), 23)]
+				}
+				return hours[0]
+			}, hours, func(cur string) {
 				i := slices.Index(hours, cur)
+				pol := updatePolicy(sig.settings.Peek(), engine)
 				pol.Daily, pol.Hour = i > 0, max(i-1, 0)
 				a.setUpdatePolicy(engine, pol)
-			}
+			}).Key("upd-hour-sel-" + engine).Style(style.Width(hourSelectW)).Label(L.SettingsAutoInstallTime()).Disabled(offFn)
 		})
-	}
-	for _, u := range uv.list {
-		if u.Engine != engine {
-			continue
-		}
-		text, bad := updateStatusText(u, name)
-		if text == "" {
-			continue
-		}
-		col := ui.Color{}
-		if bad {
-			col = k.warn
-		}
-		r.rowIn(c, "upd-last-"+engine, iconRefresh, L.UpdateLast(), text, col, func() {
-			if u.Failed == "" && u.Installed != "" && u.Untested {
-				pill(c, L.CoreUntested(), k.warn)
+	})
+	ui.Dynamic(func() {
+		_ = sig.updVer.Get()
+		a.mu.Lock()
+		uv := a.updView
+		a.mu.Unlock()
+		subR := rows{n: 1, focus: r.focus}
+		for _, u := range uv.list {
+			if u.Engine != engine {
+				continue
 			}
-			if u.Failed != "" && u.Error != "" {
-				ui.Text(c, u.Error).FontSize(sizeSmall).TextColor(t.TextMuted).MaxWidth(rowControlW).SingleLine().Selectable()
+			text, bad := updateStatusText(u, name)
+			if text == "" {
+				continue
 			}
-		})
-	}
+			col := style.Color{}
+			if bad {
+				col = k.warn
+			}
+			u := u
+			subR.rowIn("upd-last-"+engine, iconRefresh, L.UpdateLast(), text, col, func() {
+				if u.Failed == "" && u.Installed != "" && u.Untested {
+					pill(L.CoreUntested(), k.warn)
+				}
+				if u.Failed != "" && u.Error != "" {
+					ui.Text(u.Error).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.MaxWidth(rowControlW), style.SingleLine(true)).Selectable()
+				}
+			})
+		}
+	})
 }
 
 // coresHold reports whether the app's automatic install should wait for

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
@@ -13,26 +14,33 @@ import (
 )
 
 // logsView is the timeline of every network's events.
-func (a *App) logsView(c *ui.Context) {
-	a.mu.Lock()
-	evs := slices.Clone(a.events)
-	names := map[string]string{}
-	for _, n := range a.networks {
-		names[n.ID] = n.Name
-	}
-	a.mu.Unlock()
-	for i := range evs {
-		if name := names[evs[i].Component.ID]; name != "" {
-			evs[i].Component.ID = name
-		}
-	}
+func (a *App) logsView() {
+	sig := a.sig
 	head := paneHead{icon: iconActivity, title: L.PageLogs(), sub: L.ActivitySub(), actions: func() {
-		if ui.Button(c.Key("export"), L.ActionExportDiagnostics()).Clicked() {
+		ui.Button(L.ActionExportDiagnostics()).Key("export").OnClick(func() {
 			a.exportDiagnostics()
-		}
+		})
 	}}
-	a.pane(c, head, func() {
-		pageColumn(c, "logs-page", activityW, func() { eventTimeline(c, evs, true) })
+	a.pane(head, func() {
+		pageColumn("logs-page", activityW, func() {
+			ui.Dynamic(func() {
+				_ = sig.eventsVer.Get()
+				nets := sig.networks.Get()
+				a.mu.Lock()
+				evs := slices.Clone(a.events)
+				a.mu.Unlock()
+				names := make(map[string]string, len(nets))
+				for _, n := range nets {
+					names[n.ID] = n.Name
+				}
+				for i := range evs {
+					if name := names[evs[i].Component.ID]; name != "" {
+						evs[i].Component.ID = name
+					}
+				}
+				eventTimeline(evs, true)
+			})
+		})
 	})
 }
 
@@ -45,42 +53,38 @@ const (
 // eventTimeline lists the newest 100 events, newest first, by day: a
 // muted day over a rounded list whose rows hold the time, the state's
 // dot, the sentence with its detail and, when withNetwork, the network.
-func eventTimeline(c *ui.Context, evs []health.Event, withNetwork bool) {
-	t := c.Theme()
-	k := tok(c)
+func eventTimeline(evs []health.Event, withNetwork bool) {
+	k := tok()
 	if len(evs) == 0 {
-		ui.Text(c, L.EventsEmpty()).TextColor(t.TextMuted).Margin(14, 4, 0, 4)
+		ui.Text(L.EventsEmpty()).Style(s.TextColor(s.Palette.TextMuted), s.Margin(14, 4, 0, 4))
 		return
 	}
-	bg := t.Background
-	if t.Dark {
-		bg = t.Surface
-	}
+	bg := s.LightDark(s.Palette.Background, s.Palette.Surface)
 	now := time.Now()
 	for i := len(evs) - 1; i >= 0 && i >= len(evs)-100; {
 		day := evs[i].Time.Local().Format(time.DateOnly)
-		ui.Text(c, dayName(evs[i].Time, now)).FontSize(sizeSmall).Bold().TextColor(t.TextMuted).Padding(18, 4, 8, 4)
-		ui.Column(c.Key("day-"+day)).FillWidth().Radius(listRadius).Border(1, t.Border).Background(bg).Clip().Children(func() {
+		ui.Text(dayName(evs[i].Time, now)).Style(s.FontSize(sizeSmall), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(18, 4, 8, 4))
+		ui.Column().Key("day-"+day).Style(s.Width(s.Fill), s.Radius(listRadius), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(bg), s.Overflow(s.Clip)).Children(func() {
 			first := true
 			for ; i >= 0 && i >= len(evs)-100 && evs[i].Time.Local().Format(time.DateOnly) == day; i-- {
 				e := evs[i]
 				if !first {
-					ui.Box(c).Height(1).FillWidth().Background(t.Border)
+					ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(s.Palette.Border))
 				}
 				first = false
 				text, col := eventSentence(e, k)
-				ui.Row(c.Key(i)).FillWidth().Gap(14).Padding(11, 16).AlignItems(ui.Start).Children(func() {
-					ui.Text(c, e.Time.Local().Format("15:04:05")).FontSize(sizeSmall).TextColor(t.TextMuted).Width(eventTimeW).Shrink(0)
-					ui.Column(c).Width(10).Shrink(0).AlignItems(ui.Center).PaddingY(4).Children(func() { dot(c, col, 8) })
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, text).Selectable()
+				ui.Row().Key(i).Style(s.Width(s.Fill), s.Gap(14), s.Padding(11, 16), s.Align(s.Start)).Children(func() {
+					ui.Text(e.Time.Local().Format("15:04:05")).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.Width(eventTimeW), s.NoShrink(true))
+					ui.Column().Style(s.Width(10), s.NoShrink(true), s.Align(s.Center), s.Padding(4, 0, 4, 0)).Children(func() { dot(col, 8) })
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Text(text).Selectable()
 						if e.Detail != "" {
-							ui.Text(c, e.Detail).FontSize(sizeSmall).TextColor(t.TextMuted).Selectable().MaxLines(3).Ellipsis("…")
+							ui.Text(e.Detail).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.MaxLines(3), s.Ellipsis("…")).Selectable()
 						}
 					})
 					if withNetwork {
-						ui.Box(c).Padding(2, 8).Radius(6).Background(t.SurfaceHover).Shrink(0).Children(func() {
-							ui.Text(c, e.Component.ID).FontSize(sizeSmall).TextColor(t.TextMuted).NoWrap()
+						ui.Box().Style(s.Padding(2, 8), s.Radius(6), s.Background(s.Palette.SurfaceHover), s.NoShrink(true)).Children(func() {
+							ui.Text(e.Component.ID).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.NoWrap(true))
 						})
 					}
 				})
@@ -104,7 +108,7 @@ func dayName(at, now time.Time) string {
 }
 
 // eventSentence turns a health event into words and a color.
-func eventSentence(e health.Event, k tokens) (string, ui.Color) {
+func eventSentence(e health.Event, k tokens) (string, s.Color) {
 	core := e.Component.Kind == health.KindCore
 	switch e.Kind {
 	case health.EventLevelChanged:

@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
@@ -31,9 +32,9 @@ const (
 // their finish in both appearances; the light's, the check's, the sleeping
 // light's.
 var (
-	artLED      = ui.Hex("#34D399")
-	artLEDSleep = ui.Hex("#F59E0B")
-	artWhite    = ui.Hex("#FFFFFF")
+	artLED      = style.Hex("#34D399")
+	artLEDSleep = style.Hex("#F59E0B")
+	artWhite    = style.Hex("#FFFFFF")
 )
 
 // artPlatform is the system whose computer the illustrations show; tests
@@ -57,7 +58,7 @@ type artState struct {
 
 // artColors are an illustration's theme colors.
 type artColors struct {
-	text, muted, card, edge, flow, inbound, cross, accent, good ui.Color
+	text, muted, card, edge, flow, inbound, cross, accent, good style.Color
 }
 
 // artPainter draws in the illustration's space.
@@ -71,13 +72,25 @@ type artPainter struct {
 // drawArt draws the illustration of s into r, centred and scaled to fit.
 // Side effects: asks for the next frame while something moves.
 func drawArt(p *ui.Painter, r ui.Rect, s artState, col artColors) {
+	th := p.Theme()
+	col = artColors{
+		text:    th.Resolve(col.text),
+		muted:   th.Resolve(col.muted),
+		card:    th.Resolve(col.card),
+		edge:    th.Resolve(col.edge),
+		flow:    th.Resolve(col.flow),
+		inbound: th.Resolve(col.inbound),
+		cross:   th.Resolve(col.cross),
+		accent:  th.Resolve(col.accent),
+		good:    th.Resolve(col.good),
+	}
 	scale := min(r.W/artW, r.H/artH)
 	ox, oy := r.X+(r.W-artW*scale)/2, r.Y+(r.H-artH*scale)/2
 	if !s.still {
 		p.AnimationFrame()
 	}
 	d := artPainter{p: p, col: col, now: p.Now(), st: s}
-	p.Transform(ui.Scaling(scale, scale).Then(ui.Translation(ox, oy)), 0, 0, func() {
+	p.Transform(ui.Scaling(scale, scale).Then(ui.Translation(ox, oy)), func() {
 		switch s.step {
 		case tourDevice:
 			d.deviceScene()
@@ -103,24 +116,23 @@ func (d artPainter) phase(period time.Duration) float32 {
 
 // text draws s with its top-left corner at x, y (align 0), centred on x
 // (align 1) or ending at x (align 2), wrapping at width when it is not 0.
-func (d artPainter) text(x, y float32, s string, size float32, weight int, c ui.Color, align int, width float32) {
+func (d artPainter) text(x, y float32, s string, size float32, weight int, c style.Color, align int, width float32) {
 	if c.A == 0 { // a span without a color would take the default one
 		return
 	}
-	span := ui.Span{Text: s, Size: size, Weight: weight, Color: c}
-	w, _ := d.p.MeasureText(width, span)
+	l := d.p.ShapeText(s, style.Of(style.FontSize(size), style.FontWeight(style.Weight(weight))), width)
 	switch align {
 	case 1:
-		x -= w / 2
+		x -= l.Width / 2
 	case 2:
-		x -= w
+		x -= l.Width
 	}
-	d.p.RichText(x, y, width, span)
+	d.p.Text(l, x, y, c)
 }
 
 // flow draws a dashed line from (x0, y0) to (x1, y1) whose dashes move
 // toward its end, as data going that way.
-func (d artPainter) flow(x0, y0, x1, y1 float32, c ui.Color, moving bool) {
+func (d artPainter) flow(x0, y0, x1, y1 float32, c style.Color, moving bool) {
 	dx, dy := x1-x0, y1-y0
 	n := float32(math.Hypot(float64(dx), float64(dy)))
 	if n == 0 || c.A == 0 {
@@ -152,16 +164,15 @@ func (d artPainter) peer(x, y float32, icon *ui.SVG) {
 
 // chip draws a rounded label, at most the width of the space: its left
 // edge at x (or its centre, centred), its middle at y.
-func (d artPainter) chip(x, y float32, s string, face, ink ui.Color, centred bool) {
-	span := ui.Span{Text: s, Size: sizeSmall, Weight: 600, Color: ink}
-	w, h := d.p.MeasureText(0, span)
-	cw := w + 20
+func (d artPainter) chip(x, y float32, s string, face, ink style.Color, centred bool) {
+	l := d.p.ShapeText(s, style.Of(style.FontSize(sizeSmall), style.FontWeight(600)), 0)
+	cw := l.Width + 20
 	if centred {
 		x -= cw / 2
 	}
 	x = min(max(x, 4), artW-4-cw)
 	d.p.Fill(ui.Rect{X: x, Y: y - 12, W: cw, H: 24}, face, 12)
-	d.p.RichText(x+10, y-h/2, 0, span)
+	d.p.Text(l, x+10, y-l.Height/2, ink)
 }
 
 // computer draws this computer with its top's centre at
@@ -200,7 +211,7 @@ func (d artPainter) networkScene(ready bool) {
 	}
 	if d.st.pop > 0 {
 		k := d.st.pop
-		d.p.Transform(ui.Scaling(k, k), 222, 300, func() {
+		d.p.Transform(ui.Scaling(k, k).Around(222, 300), func() {
 			badge := (&ui.Path{}).Circle(222, 300, 17)
 			d.p.FillPath(badge, c.good)
 			d.p.StrokePath(badge, 3, c.card)
@@ -225,7 +236,7 @@ func (d artPainter) deviceScene() {
 	for i, icon := range []*ui.SVG{iconGlobe, iconTerminal, iconGamepad} {
 		x := float32(80 + 80*i)
 		d.p.Fill(ui.Rect{X: x - 22, Y: 78, W: 44, H: 44}, c.card, artTileR)
-		d.p.Stroke(ui.Rect{X: x - 22, Y: 78, W: 44, H: 44}, c.edge, artTileR, 1.5)
+		d.p.Border(ui.Rect{X: x - 22, Y: 78, W: 44, H: 44}, c.edge, 1.5, artTileR)
 		d.p.Icon(icon, ui.Rect{X: x - 10, Y: 90, W: 20, H: 20}, c.text)
 	}
 	d.text(160, 132, L.TourArtApps(), sizeSmall, 400, c.muted, 1, 0)
@@ -266,11 +277,11 @@ func (d artPainter) modesScene() {
 	helperA := 0.3 + 0.7*clamp(m)
 	appA := 1 - 0.55*clamp(m-1)
 	sessionA := clamp(1 - float32(math.Abs(float64(m-1))))
-	slab := func(y float32, face ui.Color, label string, alpha float32) {
+	slab := func(y float32, face style.Color, label string, alpha float32) {
 		layerModel(face).drawAlpha(d.p, 150, y, alpha)
 		d.text(242, y-8, label, sizeSmall, 400, c.text.Alpha(alpha), 0, 76)
 	}
-	slab(410, ui.Hex("#2C2D31"), L.TourArtSystem(), 1)
+	slab(410, style.Hex("#2C2D31"), L.TourArtSystem(), 1)
 	slab(280, c.accent.Mix(artWhite, 0.72), L.TourArtHelper(), helperA)
 	slab(150, c.card, L.TourArtApp(), appA)
 	if sessionA > 0.01 {
@@ -307,7 +318,7 @@ func (d artPainter) startupScene() {
 		d.p.StrokeDashed(ui.Rect{X: 204, Y: 316, W: 16, H: 40}, c.accent.Alpha(s.wait), 8, 1.2)
 	}
 	d.p.Fill(ui.Rect{X: 204, Y: s.barY, W: 16, H: s.barH}, c.accent, 8)
-	node := func(y float32, label, sub string, ink ui.Color, r float32, alpha float32) {
+	node := func(y float32, label, sub string, ink style.Color, r float32, alpha float32) {
 		dot := (&ui.Path{}).Circle(48, y, r)
 		d.p.FillPath(dot, c.card.Alpha(alpha))
 		d.p.StrokePath(dot, 2, ink.Alpha(alpha))
@@ -357,7 +368,7 @@ func (d artPainter) awakeScene() {
 		d.flow(160, 300, 64, 182, c.muted.Alpha(0.5*asleep), false)
 		d.flow(256, 182, 160, 300, c.muted.Alpha(0.5*asleep), false)
 	}
-	d.p.Icon(iconSun, ui.Rect{X: 228, Y: 220, W: 24, H: 24}, ui.Hex("#D97706").Alpha(awake))
+	d.p.Icon(iconSun, ui.Rect{X: 228, Y: 220, W: 24, H: 24}, style.Hex("#D97706").Alpha(awake))
 	d.p.Icon(iconMoon, ui.Rect{X: 228, Y: 220, W: 24, H: 24}, c.muted.Alpha(asleep))
 	if asleep > 0.01 {
 		z := d.phase(2400 * time.Millisecond)
@@ -381,13 +392,13 @@ type boxModel struct {
 	ortho      bool
 	yaw, pitch float64
 	zoom       float64
-	top        [2]ui.Color // the top, from its back to its front
-	side       ui.Color    // the sides, before the light falls on them
-	edge       ui.Color    // the top's rim
-	logo       string      // the system's mark on the top (assets/logos), or ""
-	logoColor  ui.Color
+	top        [2]style.Color // the top, from its back to its front
+	side       style.Color    // the sides, before the light falls on them
+	edge       style.Color    // the top's rim
+	logo       string         // the system's mark on the top (assets/logos), or ""
+	logoColor  style.Color
 	logoSize   float32
-	detail     ui.Color // the mini PC's grooves
+	detail     style.Color // the mini PC's grooves
 	detailW    float32
 	shadow     bool
 }
@@ -409,18 +420,18 @@ func computerModel(goos string) projectedBox {
 	switch goos {
 	case "windows":
 		m = boxModel{w: 150, d: 110, h: 12, r: 10,
-			top: [2]ui.Color{ui.Hex("#6E6E72"), ui.Hex("#3A3A3D")}, side: ui.RGB(58, 58, 61), edge: ui.RGBA(255, 255, 255, 0.18),
-			logo: "windows", logoColor: ui.RGBA(18, 18, 20, 0.5), logoSize: 20}
+			top: [2]style.Color{style.Hex("#6E6E72"), style.Hex("#3A3A3D")}, side: style.RGB(58, 58, 61), edge: style.RGBA(255, 255, 255, 0.18),
+			logo: "windows", logoColor: style.RGBA(18, 18, 20, 0.5), logoSize: 20}
 		led = [2]float64{55, -6}
 	case "darwin":
 		m = boxModel{w: 110, d: 110, h: 34, r: 20,
-			top: [2]ui.Color{ui.Hex("#FBFBFC"), ui.Hex("#D2D2D6")}, side: ui.RGB(230, 230, 234), edge: ui.RGBA(0, 0, 0, 0.1),
-			logo: "apple", logoColor: ui.Hex("#1D1D1F"), logoSize: 30}
+			top: [2]style.Color{style.Hex("#FBFBFC"), style.Hex("#D2D2D6")}, side: style.RGB(230, 230, 234), edge: style.RGBA(0, 0, 0, 0.1),
+			logo: "apple", logoColor: style.Hex("#1D1D1F"), logoSize: 30}
 		led = [2]float64{38, -19}
 	default:
 		m = boxModel{w: 84, d: 84, h: 40, r: 6,
-			top: [2]ui.Color{ui.Hex("#55565C"), ui.Hex("#2F3035")}, side: ui.RGB(54, 55, 60), edge: ui.RGBA(255, 255, 255, 0.14),
-			logo: "linux", logoColor: ui.Hex("#ECECEF"), logoSize: 30, detail: ui.Hex("#1C1D20"), detailW: 1.2}
+			top: [2]style.Color{style.Hex("#55565C"), style.Hex("#2F3035")}, side: style.RGB(54, 55, 60), edge: style.RGBA(255, 255, 255, 0.14),
+			logo: "linux", logoColor: style.Hex("#ECECEF"), logoSize: 30, detail: style.Hex("#1C1D20"), detailW: 1.2}
 	}
 	m.ortho, m.zoom, m.shadow = true, 1.25, true
 	pb := m.project()
@@ -438,10 +449,10 @@ func computerModel(goos string) projectedBox {
 }
 
 // layerModel is a layer of the run-mode illustration, in a color.
-func layerModel(face ui.Color) projectedBox {
-	side := face.Mix(ui.RGB(0, 0, 0), 0.12)
+func layerModel(face style.Color) projectedBox {
+	side := face.Mix(style.RGB(0, 0, 0), 0.12)
 	return boxModel{w: 108, d: 108, h: 9, r: 12, yaw: 45, pitch: 32, zoom: 1,
-		top: [2]ui.Color{face, face.Mix(ui.RGB(0, 0, 0), 0.05)}, side: side, edge: ui.RGBA(0, 0, 0, 0.08)}.project()
+		top: [2]style.Color{face, face.Mix(style.RGB(0, 0, 0), 0.05)}, side: side, edge: style.RGBA(0, 0, 0, 0.08)}.project()
 }
 
 // projectedBox is a boxModel as seen, in the illustration's units around
@@ -454,7 +465,7 @@ type projectedBox struct {
 	stops   []ui.GradientStop
 	details [][2][2]float32
 	led     [2]float32
-	logoT   ui.Transform
+	logoT   ui.Matrix
 	at      func(x, y, z float64) [2]float32
 }
 
@@ -497,7 +508,7 @@ func (m boxModel) project() projectedBox {
 	// The sides facing the viewer, lit from the front left.
 	type lit struct {
 		x float32
-		c ui.Color
+		c style.Color
 	}
 	var shades []lit
 	lx, lz := -0.35, -0.94
@@ -559,9 +570,9 @@ func affineParts(a, b, c, d float64) (sx, sy, skew, turn float64) {
 }
 
 // scaleColor darkens or lightens c by k.
-func scaleColor(c ui.Color, k float32) ui.Color {
+func scaleColor(c style.Color, k float32) style.Color {
 	f := func(v uint8) uint8 { return uint8(min(255, max(0, float32(v)*k+0.5))) }
-	return ui.Color{R: f(c.R), G: f(c.G), B: f(c.B), A: c.A}
+	return style.RGBA(f(c.R), f(c.G), f(c.B), float32(c.A)/255)
 }
 
 // poly is a closed path through pts, moved by (x, y).
@@ -591,9 +602,9 @@ func (pb projectedBox) drawAlpha(p *ui.Painter, x, y float32, alpha float32) {
 		}
 		// A soft oval on the ground, two of them for a blur.
 		cx, cy, rx := x+(x0+x1)/2, y+y1+3, (x1-x0)/2
-		p.Transform(ui.Scaling(1, 0.13), cx, cy, func() {
-			p.FillPath((&ui.Path{}).Circle(cx, cy, rx*1.02), ui.RGBA(0, 0, 0, 0.07*alpha))
-			p.FillPath((&ui.Path{}).Circle(cx, cy, rx*0.82), ui.RGBA(0, 0, 0, 0.08*alpha))
+		p.Transform(ui.Scaling(1, 0.13).Around(cx, cy), func() {
+			p.FillPath((&ui.Path{}).Circle(cx, cy, rx*1.02), style.RGBA(0, 0, 0, 0.07*alpha))
+			p.FillPath((&ui.Path{}).Circle(cx, cy, rx*0.82), style.RGBA(0, 0, 0, 0.08*alpha))
 		})
 	}
 	var sides ui.Path
@@ -615,7 +626,7 @@ func (pb projectedBox) drawAlpha(p *ui.Painter, x, y float32, alpha float32) {
 	if m.logo != "" {
 		if logo := loadLogo(m.logo); logo != nil {
 			s := m.logoSize
-			p.Transform(pb.logoT, x, y, func() {
+			p.Transform(pb.logoT.Around(x, y), func() {
 				p.Icon(logo, ui.Rect{X: x - s/2, Y: y - s/2, W: s, H: s}, m.logoColor.Alpha(alpha))
 			})
 		}

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -22,106 +23,148 @@ import (
 // phonePage is a full screen page with Back in its top bar. DNS and Exit
 // node are the desktop's Settings pages, whose rows wrap on a phone; they
 // carry their own title.
-func (a *App) phonePage(c *ui.Context, mc m3Colors, page string) {
+func (a *App) phonePage(mc m3Colors, page string) {
 	back := func() {
-		if m3IconButton(c, "phone-back", iconArrowBack, L.PhoneBack(), mc.OnSurface, ui.Transparent) {
+		m3IconButton("phone-back", iconArrowBack, L.PhoneBack(), mc.OnSurface, s.Transparent, func() {
 			a.update(func() { a.phone.page = "" })
-		}
+		})
 	}
 	switch page {
 	case phonePageJoin:
-		m3TopBar(c, mc, L.PhoneAddETForm(), back, nil)
-		a.phoneJoin(c, mc)
+		m3TopBar(mc, L.PhoneAddETForm(), back, nil)
+		a.phoneJoin(mc)
 	case phonePageImport:
-		m3TopBar(c, mc, L.PhoneAddETImport(), back, nil)
-		a.phoneImport(c, mc)
+		m3TopBar(mc, L.PhoneAddETImport(), back, nil)
+		a.phoneImport(mc)
 	case phonePageDNS:
-		m3TopBar(c, mc, "", back, nil)
-		a.dnsPage(c)
+		m3TopBar(mc, "", back, nil)
+		a.dnsPage()
 	case phonePageExit:
-		m3TopBar(c, mc, "", back, nil)
-		a.exitPage(c)
+		m3TopBar(mc, "", back, nil)
+		a.exitPage()
 	case phonePageAbout:
-		m3TopBar(c, mc, L.PhoneAbout(), back, nil)
-		a.phoneAbout(c, mc)
+		m3TopBar(mc, L.PhoneAbout(), back, nil)
+		a.phoneAbout(mc)
 	default:
-		m3TopBar(c, mc, "", back, nil)
+		m3TopBar(mc, "", back, nil)
 	}
 }
 
 // openPhoneCreate opens Join a network or Import a configuration with
 // empty fields.
 func (a *App) openPhoneCreate(page string) {
-	a.update(func() { a.createDlg, a.phone.page = &createDialog{}, page })
+	a.update(func() {
+		a.createDlg, a.phone.page = &createDialog{}, page
+		a.createVer++
+	})
 }
 
 // phoneCreateFoot is a create page's error and its Create button.
-func (a *App) phoneCreateFoot(c *ui.Context, mc m3Colors, key string, d *createDialog, busy bool, create func()) {
-	if d.err != "" {
-		ui.Text(c, d.err).FontSize(14).TextColor(mc.Error).Margin(0, 4, 0, 4)
-	}
-	ui.Row(c.Key(key)).FillWidth().Justify(ui.End).Children(func() {
-		if m3Button(c, mc, key+"-create", L.ActionCreate(), m3Filled, busy) {
-			create()
-		}
+func (a *App) phoneCreateFoot(mc m3Colors, key string, ds *createDialogSignals, busyFn func() bool, create func()) {
+	ui.Show(func() bool { return ds.err.Get() != "" }, func() {
+		ui.Text(ds.err).Style(s.FontSize(14), s.TextColor(mc.Error), s.Margin(0, 4, 0, 4))
+	})
+	ui.Row().Key(key).Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+		m3Button(mc, key+"-create", L.ActionCreate(), m3Filled, busyFn, create)
 	})
 }
 
 // phoneJoin is Join a network: the display name, the network's name and
 // secret, and a peer to start from (createNetwork).
-func (a *App) phoneJoin(c *ui.Context, mc m3Colors) {
-	a.mu.Lock()
-	d := a.createDlg
-	busy := a.busy["create"]
-	a.mu.Unlock()
-	if d == nil {
-		return
-	}
-	a.phoneScroll(c, "phone-join", func() {
-		m3Card(c, mc, "join-fields").Gap(16).Children(func() {
-			m3Field(c, mc, "join-name", L.FieldDisplayName(), &d.name, L.CreateNamePlaceholder(), false)
-			m3Field(c, mc, "join-net", L.FieldNetworkName(), &d.netName, "", false)
-			m3Field(c, mc, "join-secret", L.FieldNetworkSecret(), &d.secret, "", true)
-			m3Field(c, mc, "join-peer", L.CreatePeer(), &d.peer, "tcp://public.easytier.cn:11010", false)
-			ui.Text(c, L.CreatePeerAbout()).FontSize(12).TextColor(mc.OnSurfaceVariant)
-			m3SwitchRow(c, mc, "join-relay", iconRoute, L.FieldRelayForOthers(), L.PhoneFieldRelayForOthersHint(), &d.allowRelay)
+func (a *App) phoneJoin(mc m3Colors) {
+	sig := a.sig
+	busyFn := func() bool { return sig.busy.Get()["create"] }
+	ui.DynamicOn(func() *createDialog {
+		_ = sig.createVer.Get()
+		a.mu.Lock()
+		d := a.createDlg
+		a.mu.Unlock()
+		return d
+	}, func(d *createDialog) {
+		if d == nil {
+			return
+		}
+		ds := d.ensureSignals()
+		first := true
+		ui.Watch(sig.createVer.Get, func(_, _ uint64) {
+			if first {
+				first = false
+				return
+			}
+			a.mu.Lock()
+			d.syncToSignals()
+			a.mu.Unlock()
 		})
-		a.phoneCreateFoot(c, mc, "join-foot", d, busy, a.createNetwork)
+		a.phoneScroll("phone-join", func() {
+			m3Card(mc, "join-fields").Style(s.Gap(16)).Children(func() {
+				m3Field(mc, "join-name", L.FieldDisplayName(), ds.name, L.CreateNamePlaceholder(), false, func() { d.name = ds.name.Peek() })
+				m3Field(mc, "join-net", L.FieldNetworkName(), ds.netName, "", false, func() { d.netName = ds.netName.Peek() })
+				m3Field(mc, "join-secret", L.FieldNetworkSecret(), ds.secret, "", true, func() { d.secret = ds.secret.Peek() })
+				m3Field(mc, "join-peer", L.CreatePeer(), ds.peer, "tcp://public.easytier.cn:11010", false, func() { d.peer = ds.peer.Peek() })
+				ui.Text(L.CreatePeerAbout()).Style(s.FontSize(12), s.TextColor(mc.OnSurfaceVariant))
+				m3SwitchRow(mc, "join-relay", iconRoute, L.FieldRelayForOthers(), L.PhoneFieldRelayForOthersHint(), ds.allowRelay.Get, false, func(v bool) {
+					d.allowRelay = v
+				})
+			})
+			a.phoneCreateFoot(mc, "join-foot", ds, busyFn, a.createNetwork)
+		})
 	})
 }
 
 // phoneImport is Import a configuration: a display name and an EasyTier
 // document, pasted or opened from a file, then Create.
-func (a *App) phoneImport(c *ui.Context, mc m3Colors) {
-	a.mu.Lock()
-	d := a.createDlg
-	busy := a.busy["create"]
-	a.mu.Unlock()
-	if d == nil {
-		return
-	}
-	a.phoneScroll(c, "phone-import", func() {
-		m3Card(c, mc, "import-fields").Gap(16).Children(func() {
-			m3Field(c, mc, "import-name", L.FieldDisplayName(), &d.name, L.CreateNamePlaceholder(), false)
-			ui.Column(c.Key("import-doc")).FillWidth().Gap(6).Children(func() {
-				ui.Text(c, L.PhoneImportDoc()).FontSize(13).FontWeight(500).TextColor(mc.OnSurfaceVariant)
-				// A fixed height: the area scrolls a long document itself,
-				// and Create stays reachable below it.
-				ui.TextArea(c.Key("import-doc-in"), &d.doc).FillWidth().Height(phoneImportDocHeight).FontSize(13)
-			})
-			ui.Row(c.Key("import-src")).FillWidth().Gap(8).Wrap().Children(func() {
-				if m3Button(c, mc, "import-paste", L.PhoneActionPaste(), m3Tonal, busy) {
-					go func() {
-						text := mygo.Clipboard.ReadText()
-						a.update(func() { d.doc, d.err = text, "" })
-					}()
-				}
-				if m3Button(c, mc, "import-open", L.ActionImport(), m3Tonal, busy) {
-					a.openImportFile(d)
-				}
-			})
+func (a *App) phoneImport(mc m3Colors) {
+	sig := a.sig
+	busyFn := func() bool { return sig.busy.Get()["create"] }
+	ui.DynamicOn(func() *createDialog {
+		_ = sig.createVer.Get()
+		a.mu.Lock()
+		d := a.createDlg
+		a.mu.Unlock()
+		return d
+	}, func(d *createDialog) {
+		if d == nil {
+			return
+		}
+		ds := d.ensureSignals()
+		first := true
+		ui.Watch(sig.createVer.Get, func(_, _ uint64) {
+			if first {
+				first = false
+				return
+			}
+			a.mu.Lock()
+			d.syncToSignals()
+			a.mu.Unlock()
 		})
-		a.phoneCreateFoot(c, mc, "import-foot", d, busy, func() { a.createImported(d) })
+		a.phoneScroll("phone-import", func() {
+			m3Card(mc, "import-fields").Style(s.Gap(16)).Children(func() {
+				m3Field(mc, "import-name", L.FieldDisplayName(), ds.name, L.CreateNamePlaceholder(), false, func() { d.name = ds.name.Peek() })
+				ui.Column().Key("import-doc").Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Text(L.PhoneImportDoc()).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(mc.OnSurfaceVariant))
+					// A fixed height: the area scrolls a long document itself,
+					// and Create stays reachable below it.
+					ui.TextArea(ds.doc).Key("import-doc-in").Style(s.Width(s.Fill), s.Height(phoneImportDocHeight), s.FontSize(13)).OnChange(func() {
+						d.doc = ds.doc.Peek()
+					})
+				})
+				ui.Row().Key("import-src").Style(s.Width(s.Fill), s.Gap(8), s.Wrap(true)).Children(func() {
+					m3Button(mc, "import-paste", L.PhoneActionPaste(), m3Tonal, busyFn, func() {
+						go func() {
+							text := mygo.Clipboard.ReadText()
+							a.update(func() {
+								d.doc, d.err = text, ""
+								a.createVer++
+							})
+						}()
+					})
+					m3Button(mc, "import-open", L.ActionImport(), m3Tonal, busyFn, func() {
+						a.openImportFile(d)
+					})
+				})
+			})
+			a.phoneCreateFoot(mc, "import-foot", ds, busyFn, func() { a.createImported(d) })
+		})
 	})
 }
 
@@ -142,12 +185,14 @@ func (a *App) openImportFile(d *createDialog) {
 		a.update(func() {
 			if err != nil {
 				d.err = describeError(err)
+				a.createVer++
 				return
 			}
 			d.doc, d.err = string(data), ""
 			if strings.TrimSpace(d.name) == "" {
 				d.name = strings.TrimSuffix(paths[0][strings.LastIndexAny(paths[0], `/\`)+1:], ".toml")
 			}
+			a.createVer++
 		})
 	}()
 }
@@ -160,11 +205,11 @@ func (a *App) createImported(d *createDialog) {
 	a.mu.Unlock()
 	switch {
 	case name == "":
-		a.update(func() { d.err = L.CreateMissingName() })
+		a.update(func() { d.err = L.CreateMissingName(); a.createVer++ })
 	case strings.TrimSpace(doc) == "":
-		a.update(func() { d.err = L.PhoneImportMissing() })
+		a.update(func() { d.err = L.PhoneImportMissing(); a.createVer++ })
 	default:
-		a.update(func() { d.err = "" })
+		a.update(func() { d.err = ""; a.createVer++ })
 		a.submitCreate(name, doc)
 	}
 }
@@ -185,154 +230,216 @@ func (a *App) phoneAddTailscale() {
 		name = fmt.Sprintf("Tailscale %d", i)
 	}
 	d := createDialog{engine: 1, name: name}
-	a.update(func() { a.createDlg = &d })
+	a.update(func() {
+		a.createDlg = &d
+		a.createVer++
+	})
 	a.createTailscale(d)
 }
 
 // phoneSignIn is a Tailscale network's sign-in full screen, as the
 // desktop's dialog (signInView): the device name and the browser or an
 // auth key; then the link while the browser is used; then the account.
-func (a *App) phoneSignIn(c *ui.Context, mc m3Colors) {
-	a.mu.Lock()
-	d := a.signDlg
-	var n localapi.NetworkStatus
-	if d != nil {
-		n, _ = a.networkByID(d.network)
-	}
-	a.mu.Unlock()
-	if d == nil {
-		return
-	}
+func (a *App) phoneSignIn(mc m3Colors) {
+	c, sig := ui.Current(), a.sig
 	closeFn := func() { a.update(func() { a.signDlg = nil }) }
-	name := d.name
-	if name == "" {
-		name = n.Name
-	}
-	acct := n.Tailscale
-	done, finishing, approval := signInStage(d, acct)
-	m3TopBar(c, mc, L.SignInTitle(name), func() {
-		if m3IconButton(c, "phone-back", iconArrowBack, L.PhoneBack(), mc.OnSurface, ui.Transparent) {
-			closeFn()
+	titleFn := func() string {
+		_ = sig.signDlgVer.Get()
+		a.mu.Lock()
+		d := a.signDlg
+		var n localapi.NetworkStatus
+		if d != nil {
+			n, _ = a.networkByID(d.network)
 		}
+		a.mu.Unlock()
+		if d == nil {
+			return ""
+		}
+		name := d.name
+		if name == "" {
+			if netSt, ok := a.netStatusSig(d.network); ok {
+				name = netSt.Name
+			} else {
+				name = n.Name
+			}
+		}
+		return L.SignInTitle(name)
+	}
+	m3TopBar(mc, titleFn, func() {
+		m3IconButton("phone-back", iconArrowBack, L.PhoneBack(), mc.OnSurface, s.Transparent, closeFn)
 	}, nil)
+
 	status := func(key string, icon *ui.SVG, title, about string, spin bool) {
-		m3Card(c, mc, key).Children(func() {
-			ui.Row(c).FillWidth().Gap(m3Pad).AlignItems(ui.Center).Children(func() {
-				m3Avatar(c, icon, 48, mc.OnPrimaryContainer, mc.PrimaryContainer)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Text(c, title).FontSize(18).FontWeight(500).TextColor(mc.OnSurface)
+		m3Card(mc, key).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(m3Pad), s.Align(s.Center)).Children(func() {
+				m3Avatar(icon, 48, mc.OnPrimaryContainer, mc.PrimaryContainer)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+					ui.Text(title).Style(s.FontSize(18), s.FontWeight(500), s.TextColor(mc.OnSurface))
 					if about != "" {
-						ui.Text(c, about).FontSize(14).TextColor(mc.OnSurfaceVariant)
+						ui.Text(about).Style(s.FontSize(14), s.TextColor(mc.OnSurfaceVariant))
 					}
 				})
 				if spin {
-					ui.Spinner(c)
+					ui.Spinner()
 				}
 			})
 		})
 	}
 	buttons := func(key string, body func()) {
-		ui.Row(c.Key(key)).FillWidth().Gap(8).Justify(ui.End).Wrap().Children(body)
+		ui.Row().Key(key).Style(s.Width(s.Fill), s.Gap(8), s.Justify(s.End), s.Wrap(true)).Children(body)
 	}
-	a.phoneScroll(c, "phone-signin", func() {
-		switch {
-		case finishing:
-			status("signin-done", iconCheck, L.SignInFinishing(), "", true)
-		case done:
-			status("signin-done", iconCheck, L.SignInDone(), L.SignInDoneAbout(acct.LoginName, acct.Tailnet), false)
-			buttons("signin-done-foot", func() {
-				if m3Button(c, mc, "signin-close", L.ActionClose(), m3Filled, false) {
-					closeFn()
-				}
-			})
-		case d.phase == signBrowser:
-			title, about := L.SignInWaiting(), L.SignInWaitingAbout()
-			if approval {
-				title, about = L.SignInDone(), L.SignInApproval()
+
+	ui.DynamicOn(func() *signIn {
+		_ = sig.signDlgVer.Get()
+		a.mu.Lock()
+		d := a.signDlg
+		a.mu.Unlock()
+		return d
+	}, func(d *signIn) {
+		if d == nil {
+			return
+		}
+		ds := d.ensureSignals()
+		first := true
+		ui.Watch(sig.signDlgVer.Get, func(_, _ uint64) {
+			if first {
+				first = false
+				return
 			}
-			status("signin-wait", iconExternal, title, about, !approval)
-			if d.url != "" && !approval {
-				ui.Text(c, d.url).FontSize(12).TextColor(mc.OnSurfaceVariant).Selectable().Margin(0, 4, 0, 4)
+			a.mu.Lock()
+			d.syncToSignals()
+			a.mu.Unlock()
+		})
+		stageFn := func() string {
+			phase := ds.phase.Get()
+			apvSig := ds.approval.Get()
+			netSt, _ := a.netStatusSig(d.network)
+			acct := netSt.Tailscale
+			done := phase == signDone || phase == signBrowser && acct != nil && acct.State == "Running"
+			finishing := done && (acct == nil || acct.LoginName == "")
+			approval := phase == signBrowser && (apvSig || acct != nil && acct.State == "NeedsMachineAuth")
+			switch {
+			case finishing:
+				return "finishing"
+			case done:
+				return "done"
+			case phase == signBrowser && approval:
+				return "approval"
+			case phase == signBrowser:
+				return "browser"
+			default:
+				return "form"
 			}
-			buttons("signin-wait-foot", func() {
-				if approval {
-					if m3Button(c, mc, "signin-close", L.ActionClose(), m3Filled, false) {
-						closeFn()
+		}
+
+		a.phoneScroll("phone-signin", func() {
+			ui.DynamicOn(stageFn, func(stage string) {
+				switch stage {
+				case "finishing":
+					status("signin-done", iconCheck, L.SignInFinishing(), "", true)
+				case "done":
+					ui.Dynamic(func() {
+						netSt, _ := a.netStatusSig(d.network)
+						acct := netSt.Tailscale
+						if acct != nil {
+							status("signin-done", iconCheck, L.SignInDone(), L.SignInDoneAbout(acct.LoginName, acct.Tailnet), false)
+						}
+					})
+					buttons("signin-done-foot", func() {
+						m3Button(mc, "signin-close", L.ActionClose(), m3Filled, false, closeFn)
+					})
+				case "approval":
+					status("signin-wait", iconExternal, L.SignInDone(), L.SignInApproval(), false)
+					buttons("signin-wait-foot", func() {
+						m3Button(mc, "signin-close", L.ActionClose(), m3Filled, false, closeFn)
+					})
+				case "browser":
+					status("signin-wait", iconExternal, L.SignInWaiting(), L.SignInWaitingAbout(), true)
+					ui.Show(func() bool { return ds.url.Get() != "" }, func() {
+						ui.Text(ds.url).Style(s.FontSize(12), s.TextColor(mc.OnSurfaceVariant), s.Margin(0, 4, 0, 4)).Selectable()
+					})
+					buttons("signin-wait-foot", func() {
+						noURL := func() bool { return ds.url.Get() == "" }
+						m3Button(mc, "signin-copy", L.ActionCopyLink(), m3Text, noURL, func() {
+							u := ds.url.Peek()
+							c.WriteClipboard(u)
+							a.showToast(L.Copied(L.SignInLink()), false)
+						})
+						m3Button(mc, "signin-open", L.ActionOpenBrowser(), m3Filled, noURL, func() {
+							url := ds.url.Peek()
+							go func() { _ = mygo.Shell.OpenExternal(url) }()
+						})
+					})
+				default:
+					workingFn := func() bool { return ds.phase.Get() == signWorking }
+					ui.Text(L.PhoneSignInAbout()).Style(s.FontSize(14), s.TextColor(mc.OnSurfaceVariant), s.Margin(0, 4, 0, 4))
+					m3Card(mc, "signin-fields").Style(s.Gap(16)).Children(func() {
+						m3Field(mc, "signin-host", L.FieldTSHostname(), ds.host, L.PhoneFieldHostnamePlaceholder(), false, func() { d.host = ds.host.Peek() })
+						ui.Text(L.PhoneTSHostnameAbout()).Style(s.FontSize(12), s.TextColor(mc.OnSurfaceVariant))
+						ui.Text(L.SignInMethod()).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(mc.OnSurfaceVariant))
+						m3Segmented(mc, "signin-method", ds.method, func() { d.method = ds.method.Peek() }, L.SignInBrowser(), L.SignInAuthKey())
+						ui.Show(func() bool { return ds.method.Get() == 1 }, func() {
+							m3Field(mc, "signin-key", L.FieldAuthKey(), ds.key, "tskey-auth-…", true, func() { d.key = ds.key.Peek() })
+							ui.Text(L.FieldAuthKeyAbout()).Style(s.FontSize(12), s.TextColor(mc.OnSurfaceVariant))
+						})
+					})
+					ui.Show(func() bool { return ds.control.Get() != "" }, func() {
+						ui.Text(func() string { return L.PhoneSignInControlWarn(ds.control.Get()) }).Style(s.FontSize(14), s.TextColor(mc.Warning), s.Margin(0, 4, 0, 4))
+					})
+					labelFn := func() string {
+						if workingFn() {
+							return L.ActionSigningIn()
+						}
+						return L.ActionSignIn()
 					}
-					return
-				}
-				if m3Button(c, mc, "signin-copy", L.ActionCopyLink(), m3Text, d.url == "") {
-					c.WriteClipboard(d.url)
-					a.showToast(L.Copied(L.SignInLink()), false)
-				}
-				if m3Button(c, mc, "signin-open", L.ActionOpenBrowser(), m3Filled, d.url == "") {
-					url := d.url
-					go func() { _ = mygo.Shell.OpenExternal(url) }()
-				}
-			})
-		default:
-			working := d.phase == signWorking
-			ui.Text(c, L.PhoneSignInAbout()).FontSize(14).TextColor(mc.OnSurfaceVariant).Margin(0, 4, 0, 4)
-			m3Card(c, mc, "signin-fields").Gap(16).Children(func() {
-				m3Field(c, mc, "signin-host", L.FieldTSHostname(), &d.host, L.PhoneFieldHostnamePlaceholder(), false)
-				ui.Text(c, L.PhoneTSHostnameAbout()).FontSize(12).TextColor(mc.OnSurfaceVariant)
-				ui.Text(c, L.SignInMethod()).FontSize(13).FontWeight(500).TextColor(mc.OnSurfaceVariant)
-				m3Segmented(c, mc, "signin-method", &d.method, L.SignInBrowser(), L.SignInAuthKey())
-				if d.method == 1 {
-					m3Field(c, mc, "signin-key", L.FieldAuthKey(), &d.key, "tskey-auth-…", true)
-					ui.Text(c, L.FieldAuthKeyAbout()).FontSize(12).TextColor(mc.OnSurfaceVariant)
+					goDisabledFn := func() bool {
+						missingKey := ds.method.Get() == 1 && strings.TrimSpace(ds.key.Get()) == ""
+						return workingFn() || !ds.loaded.Get() || missingKey
+					}
+					buttons("signin-foot", func() {
+						ui.Show(workingFn, func() { ui.Spinner() })
+						m3Button(mc, "signin-go", labelFn, m3Filled, goDisabledFn, func() {
+							a.startSignIn(d)
+						})
+					})
 				}
 			})
-			if d.control != "" {
-				ui.Text(c, L.PhoneSignInControlWarn(d.control)).FontSize(14).TextColor(mc.Warning).Margin(0, 4, 0, 4)
-			}
-			label := L.ActionSignIn()
-			if working {
-				label = L.ActionSigningIn()
-			}
-			missingKey := d.method == 1 && strings.TrimSpace(d.key) == ""
-			buttons("signin-foot", func() {
-				if working {
-					ui.Spinner(c)
-				}
-				if m3Button(c, mc, "signin-go", label, m3Filled, working || !d.loaded || missingKey) {
-					a.startSignIn(d)
-				}
+			ui.Show(func() bool { return ds.err.Get() != "" }, func() {
+				ui.Text(ds.err).Style(s.FontSize(14), s.TextColor(mc.Error), s.Margin(0, 4, 0, 4))
 			})
-		}
-		if d.err != "" {
-			ui.Text(c, d.err).FontSize(14).TextColor(mc.Error).Margin(0, 4, 0, 4)
-		}
+		})
 	})
 }
 
 // phoneAbout is About: the app's and EasyTier's versions, the source
 // code, the license of what the app includes, and the design's credit.
-func (a *App) phoneAbout(c *ui.Context, mc m3Colors) {
+func (a *App) phoneAbout(mc m3Colors) {
 	man, _ := third_party.EasyTier()
 	open := func(url string) { go func() { _ = mygo.Shell.OpenExternal(url) }() }
 	const source = "https://github.com/YuanZhe-99/Easytier-MyGo"
-	a.phoneScroll(c, "phone-about", func() {
-		m3ListCard(c, mc, "about-app",
+	a.phoneScroll("phone-about", func() {
+		m3ListCard(mc, "about-app",
 			func() {
-				m3ListRow(c, mc, "about-version", iconNetwork, appTitle+" "+version.Version, L.AboutVersions(man.Bundled), false)
+				m3ListRow(mc, "about-version", iconNetwork, appTitle+" "+version.Version, L.AboutVersions(man.Bundled), false, nil)
 			},
 			func() {
-				if m3ListRow(c, mc, "about-source", iconExternal, L.AboutSource(), strings.TrimPrefix(source, "https://"), true) {
+				m3ListRow(mc, "about-source", iconExternal, L.AboutSource(), strings.TrimPrefix(source, "https://"), true, func() {
 					open(source)
-				}
+				})
 			},
 			func() {
-				if m3ListRow(c, mc, "about-et-source", iconExternal, L.AboutEasyTierSource(), strings.TrimPrefix(man.Source, "https://"), true) {
+				m3ListRow(mc, "about-et-source", iconExternal, L.AboutEasyTierSource(), strings.TrimPrefix(man.Source, "https://"), true, func() {
 					open(man.Source)
-				}
+				})
 			},
 		)
-		m3ListCard(c, mc, "about-credits",
+		m3ListCard(mc, "about-credits",
 			func() {
-				m3ListRow(c, mc, "about-license", iconFile, L.AboutLicenseTitle(), L.AboutLicenseAndroid(), false)
+				m3ListRow(mc, "about-license", iconFile, L.AboutLicenseTitle(), L.AboutLicenseAndroid(), false, nil)
 			},
-			func() { m3ListRow(c, mc, "about-design", iconHeart, L.AboutDesignTitle(), L.AboutDesign(), false) },
+			func() {
+				m3ListRow(mc, "about-design", iconHeart, L.AboutDesignTitle(), L.AboutDesign(), false, nil)
+			},
 		)
 	})
 }

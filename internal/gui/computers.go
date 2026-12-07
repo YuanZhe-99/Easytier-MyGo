@@ -3,6 +3,7 @@ package gui
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -24,84 +25,104 @@ type computersState struct {
 // the switch that spreads connections, why it cannot when it cannot, and
 // every computer seen on two or more networks with its paths and its own
 // switch. It reads the daemon's list every computersRefresh.
-func (a *App) computersPage(c *ui.Context) {
-	t, k := c.Theme(), tok(c)
-	r := a.settingsRows(c)
-	a.mu.Lock()
-	cv, connected, busy, loading := a.compView, a.connected, a.busy["computers"], a.busy["computers-load"]
-	settings := a.settings
-	a.mu.Unlock()
-	if connected && !busy && !loading && (!cv.loaded || time.Since(cv.loadedAt) > computersRefresh) {
-		a.loadComputers()
+func (a *App) computersPage() {
+	sig, k := a.sig, tok()
+	loadIfStale := func() {
+		a.mu.Lock()
+		cv := a.compView
+		connected, busy, loading := a.connected, a.busy["computers"], a.busy["computers-load"]
+		a.mu.Unlock()
+		if connected && !busy && !loading && (!cv.loaded || time.Since(cv.loadedAt) > computersRefresh) {
+			a.loadComputers()
+		}
 	}
-	if cv.loaded {
-		c.After(computersRefresh)
-	}
-	pageColumn(c, "set-computers", pageColumnW, func() {
-		pageIntro(c, L.SettingsComputers(), L.SettingsComputersAbout())
-		if !connected {
-			ui.Box(c).Height(14)
-			callout(c, "comp-offline", k.warn, iconAlert, msgNotConnected(), nil)
-			return
+	ui.Watch(func() bool { return sig.conn.Get().connected }, func(connected, _ bool) {
+		if connected {
+			loadIfStale()
 		}
-		v := cv.view
-		if v != nil {
-			if msg := balanceMessage(v); msg != "" {
-				ui.Box(c).Height(14)
-				callout(c, "comp-state", t.Accent, iconInfo, msg, nil)
+	})
+	refreshEvery(computersRefresh, loadIfStale)
+
+	pageColumn("set-computers", pageColumnW, func() {
+		pageIntro(L.SettingsComputers(), L.SettingsComputersAbout())
+		ui.Dynamic(func() {
+			r := a.settingsRows()
+			cn := sig.conn.Get()
+			if !cn.connected {
+				ui.Box().Style(style.Height(14))
+				callout("comp-offline", k.warn, iconAlert, msgNotConnected(), nil)
+				return
 			}
-		}
-		on := !settings.NoBalance
-		r.section(c, "comp-balance", L.SectionBalancing(), nil, func(r *rows) {
-			r.row(c, "comp-balance-row", iconSplit, L.BalanceSwitch(), L.BalanceSwitchAbout(), func() {
-				if ui.Switch(c.Key("comp-balance-sw"), &on).Label(L.BalanceSwitch()).Disabled(busy).Changed() {
-					a.setBalance(func(s *localapi.Settings) { s.NoBalance = !on })
-				}
-			})
-		})
-		switch {
-		case cv.err != "":
-			ui.Box(c).Height(14)
-			callout(c, "comp-err", k.warn, iconAlert, cv.err, nil)
-			return
-		case v == nil:
-			ui.Row(c.Key("comp-loading")).Gap(8).AlignItems(ui.Center).Margin(18, 4, 0, 4).Children(func() { ui.Spinner(c) })
-			return
-		}
-		if len(v.List) == 0 {
-			r.section(c, "comp-none", L.SettingsComputers(), nil, func(r *rows) {
-				r.row(c, "comp-none-row", iconMonitor, L.ComputersNone(), L.ComputersNoneAbout(), nil)
-			})
-			return
-		}
-		for _, pc := range v.List {
-			title := friendlyName(pc.Name)
-			if title == "" {
-				title = pc.ID
-			}
-			aside := func() {
-				if pc.Balanced && !pc.Excluded {
-					pill(c, L.ComputerSpreading(), k.good)
+			_ = sig.compVer.Get()
+			settings := sig.settings.Get()
+			busyMap := sig.busy.Get()
+			busy := busyMap["computers"]
+			a.mu.Lock()
+			cv := a.compView
+			a.mu.Unlock()
+
+			v := cv.view
+			if v != nil {
+				if msg := balanceMessage(v); msg != "" {
+					ui.Box().Style(style.Height(14))
+					callout("comp-state", style.Palette.Accent, iconInfo, msg, nil)
 				}
 			}
-			r.section(c, "comp-"+pc.ID, title, aside, func(r *rows) {
-				for _, p := range pc.Paths {
-					r.row(c, "comp-"+pc.ID+"-"+p.Network+"-"+p.Addr, iconNetwork, p.NetworkName, pathAbout(p), nil)
-				}
-				include := !pc.Excluded
-				r.row(c, "comp-"+pc.ID+"-sw-row", iconSplit, L.ComputerBalance(), "", func() {
-					if ui.Switch(c.Key("comp-"+pc.ID+"-sw"), &include).Label(L.ComputerBalance()).Disabled(busy || settings.NoBalance).Changed() {
-						id := pc.ID
-						a.setBalance(func(s *localapi.Settings) {
-							s.NoBalanceComputers = without(s.NoBalanceComputers, id)
-							if !include {
-								s.NoBalanceComputers = append(s.NoBalanceComputers, id)
-							}
-						})
-					}
+			on := ui.NewSignal(!settings.NoBalance)
+			r.section("comp-balance", L.SectionBalancing(), nil, func(r *rows) {
+				r.row("comp-balance-row", iconSplit, L.BalanceSwitch(), L.BalanceSwitchAbout(), func() {
+					ui.Switch(on, "").Key("comp-balance-sw").Label(L.BalanceSwitch()).Disabled(busy).OnChange(func() {
+						v := on.Peek()
+						a.setBalance(func(s *localapi.Settings) { s.NoBalance = !v })
+					})
 				})
 			})
-		}
+			switch {
+			case cv.err != "":
+				ui.Box().Style(style.Height(14))
+				callout("comp-err", k.warn, iconAlert, cv.err, nil)
+				return
+			case v == nil:
+				ui.Row().Key("comp-loading").Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 4, 0, 4)).Children(func() { ui.Spinner() })
+				return
+			}
+			if len(v.List) == 0 {
+				r.section("comp-none", L.SettingsComputers(), nil, func(r *rows) {
+					r.row("comp-none-row", iconMonitor, L.ComputersNone(), L.ComputersNoneAbout(), nil)
+				})
+				return
+			}
+			for _, pc := range v.List {
+				pc := pc
+				title := friendlyName(pc.Name)
+				if title == "" {
+					title = pc.ID
+				}
+				aside := func() {
+					if pc.Balanced && !pc.Excluded {
+						pill(L.ComputerSpreading(), k.good)
+					}
+				}
+				r.section("comp-"+pc.ID, title, aside, func(r *rows) {
+					for _, p := range pc.Paths {
+						r.row("comp-"+pc.ID+"-"+p.Network+"-"+p.Addr, iconNetwork, p.NetworkName, pathAbout(p), nil)
+					}
+					include := ui.NewSignal(!pc.Excluded)
+					r.row("comp-"+pc.ID+"-sw-row", iconSplit, L.ComputerBalance(), "", func() {
+						ui.Switch(include, "").Key("comp-" + pc.ID + "-sw").Label(L.ComputerBalance()).Disabled(busy || settings.NoBalance).OnChange(func() {
+							id := pc.ID
+							inc := include.Peek()
+							a.setBalance(func(s *localapi.Settings) {
+								s.NoBalanceComputers = without(s.NoBalanceComputers, id)
+								if !inc {
+									s.NoBalanceComputers = append(s.NoBalanceComputers, id)
+								}
+							})
+						})
+					})
+				})
+			}
+		})
 	})
 }
 

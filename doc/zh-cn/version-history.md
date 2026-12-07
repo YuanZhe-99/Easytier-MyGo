@@ -2,6 +2,12 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.5.2（2026-12-07）
+
+- 将 MyGo 从 `v0.11.1` 升级到 `v1.0.0-beta.4`（[gui.md](gui.md)）：把 `internal/gui` 迁移到基于信号的保留式视图（`appSignals`、`App.initSignals`、`App.syncSignals`、`ui.Show` / `ui.For` / `ui.Dynamic` / `ui.DynamicOn`、`style.Palette` / `style.LightDark`、`dialogOverlay` / `phoneSheetOverlay` / `phoneActionSheetOverlay`），并重新生成 `locales/catalog_gen.go`（`i18n.Say`）以支持实时切换界面语言。
+- 更新了 `tools/deps` 的 SemVer 2.0.0 预发布版本比较逻辑（`newerTag`），并更新 Go 模块依赖（`golang.org/x/crypto` `v0.60.0`、`github.com/ProtonMail/go-crypto` `v1.5.2`、`github.com/cloudflare/circl` `v1.6.5`、`github.com/klauspost/compress` `v1.20.5`、`github.com/ulikunitz/xz` `v0.5.18`、`golang.org/x/oauth2` `v0.38.0`）。
+- MyGo v1.0.0-beta.4 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-07 检查；EasyTier 与 Tailscale 未变）。
+
 ## 0.5.1（2026-12-06）
 
 - 菜单栏 / 托盘图标样式（[gui.md](gui.md)，GitHub issue #5）：设置 › 通用 › 语言和外观新增托盘图标选择器，支持**彩色**、**单色**（随系统栏明暗自动着色的模板图标）、**白色**（纯白图标及镂空警告角标）和**自定义**（选择 PNG/JPEG/GIF 图片，自动规范缩放为 64×64 透明图标并可选设为模板图标）；设置保存在 `gui.json` / `tray-icon.png`，文件缺失或损坏时自动回退到彩色图标。

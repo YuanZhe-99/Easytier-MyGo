@@ -98,9 +98,9 @@ order, and a stale comment leads to a wrong change.
 
 Other conventions:
 
-- MyGo UI code follows `.agents/skills/mygo-maintenance`: views are functions of state, elements
-  are never stored, background results reach the view through `Window.Update`, controls get stable
-  keys where state applies.
+- MyGo UI code follows `.agents/skills/mygo-maintenance`: views mount once against reactive
+  signals (`ui.Show`, `ui.For`, `ui.Dynamic`, `ui.DynamicOn`), background results reach signals
+  through `c.Post` or `Window.Update`, and `ui.For` keys come from item identity.
 - Interface copy is written for the person using the app. Never surface reason codes, hashes,
   policy numbers, socket paths or profile IDs in the main interface.
 - Interface strings go through the ARB catalogs (en, zh-Hans, zh-Hant, ja);

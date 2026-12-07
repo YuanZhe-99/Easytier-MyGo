@@ -122,8 +122,10 @@ func TestPeerCopyActions(t *testing.T) {
 		a, tt := open()
 		if item, ok := strings.CutSuffix(tc.item, " (MyGo)"); ok {
 			tc.item = item
-			a.networks[0].DNSZone = "home.mygo.internal"
-			a.details["n1"].Peers[2].DNSName = "phone.home.mygo.internal"
+			a.update(func() {
+				a.networks[0].DNSZone = "home.mygo.internal"
+				a.details["n1"].Peers[2].DNSName = "phone.home.mygo.internal"
+			})
 			tt.Frame()
 		}
 		if err := tt.RightClick("Phone"); err != nil {
@@ -139,15 +141,15 @@ func TestPeerCopyActions(t *testing.T) {
 	}
 
 	a, tt := open()
-	a.mu.Lock()
-	a.details["n1"].Peers = a.details["n1"].Peers[1:2] // only "nas", so its copy button is the one found
-	a.mu.Unlock()
+	a.update(func() {
+		a.details["n1"].Peers = a.details["n1"].Peers[1:2] // only "nas", so its copy button is the one found
+	})
 	tt.Frame()
 	r, ok := tt.Find("NAS")
 	if !ok {
 		t.Fatal("NAS row not found")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	if _, ok := tt.Find("Copy IP address"); !ok {
 		t.Fatal("copy button not found")

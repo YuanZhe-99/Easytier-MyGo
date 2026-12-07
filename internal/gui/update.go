@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -184,75 +185,83 @@ func (a *App) installApp() {
 // update (installing with its progress, a version found with Install and
 // restart, else when it was last checked with Check for updates), then the
 // daily check. A copy that cannot update itself says so instead.
-func (a *App) appUpdateRows(c *ui.Context, r *rows) {
+func (a *App) appUpdateRows(r *rows) {
 	if !mygo.Updater.Enabled() {
-		r.row(c, "app-update", iconArrowUp, L.SectionUpdates(), L.AppUpdateUnavailable(), nil)
+		r.row("app-update", iconArrowUp, L.SectionUpdates(), L.AppUpdateUnavailable(), nil)
 		return
 	}
-	a.mu.Lock()
-	up, busy, updating, progress, auto, last := a.appUpdate, a.busy["app-update"], a.updating, a.updateProgress, a.prefs.CheckAppUpdates, a.prefs.LastAppCheck
-	a.mu.Unlock()
-	switch {
-	case updating:
-		r.row(c, "app-update", iconArrowUp, L.AppUpdateInstalling(int(progress*100)), L.AppUpdateInstallingAbout(), func() { ui.Spinner(c) })
-	case up != nil:
-		r.row(c, "app-update", iconArrowUp, L.AppUpdateAvailable(up.Version), L.AppUpdateAvailableAbout(), func() {
-			if ui.PrimaryButton(c.Key("app-install"), L.ActionInstallUpdate()).Disabled(busy).Clicked() {
-				a.installApp()
+	sig := a.sig
+	// Render the first row inside its own Dynamic scope (n == 0) so state
+	// transitions update title/action without rebuilding the switches below.
+	r.n++
+	ui.Dynamic(func() {
+		u := sig.appUpd.Get()
+		busy := sig.busy.Get()["app-update"]
+		last := sig.prefs.Get().LastAppCheck
+		subR := rows{focus: r.focus}
+		switch {
+		case u.updating:
+			subR.row("app-update", iconArrowUp, L.AppUpdateInstalling(int(u.progress*100)), L.AppUpdateInstallingAbout(), func() { ui.Spinner() })
+		case u.available:
+			subR.row("app-update", iconArrowUp, L.AppUpdateAvailable(u.version), L.AppUpdateAvailableAbout(), func() {
+				ui.PrimaryButton(L.ActionInstallUpdate()).Key("app-install").Disabled(busy).OnClick(func() {
+					a.installApp()
+				})
+			})
+		default:
+			about := L.AppUpdateNeverChecked()
+			if !last.IsZero() {
+				about = L.AppUpdateLastChecked(last.Local().Format("2006-01-02 15:04"))
 			}
-		})
-	default:
-		about := L.AppUpdateNeverChecked()
-		if !last.IsZero() {
-			about = L.AppUpdateLastChecked(last.Local().Format("2006-01-02 15:04"))
-		}
-		r.row(c, "app-update", iconCheck, L.SectionUpdates(), about, func() {
-			if ui.Button(c.Key("app-check"), L.ActionCheckAppUpdate()).Disabled(busy).Clicked() {
-				go a.checkApp(true)
-			}
-		})
-	}
-	r.row(c, "app-auto", iconRefresh, L.SettingsCheckAppUpdates(), L.SettingsCheckAppUpdatesHint(), func() {
-		if ui.Switch(c.Key("app-auto-sw"), &auto).Label(L.SettingsCheckAppUpdates()).Changed() {
-			a.mu.Lock()
-			p := a.prefs
-			a.mu.Unlock()
-			p.CheckAppUpdates = auto
-			a.setPrefs(p)
+			subR.row("app-update", iconCheck, L.SectionUpdates(), about, func() {
+				ui.Button(L.ActionCheckAppUpdate()).Key("app-check").Disabled(busy).OnClick(func() {
+					go a.checkApp(true)
+				})
+			})
 		}
 	})
-	if auto {
-		a.autoInstallRows(c, r)
-	}
+	r.row("app-auto", iconRefresh, L.SettingsCheckAppUpdates(), L.SettingsCheckAppUpdatesHint(), func() {
+		syncSwitch(func() bool { return sig.prefs.Get().CheckAppUpdates }, "", func(on bool) {
+			p := sig.prefs.Peek()
+			p.CheckAppUpdates = on
+			a.setPrefs(p)
+		}).Key("app-auto-sw").Label(L.SettingsCheckAppUpdates())
+	})
+	ui.Show(func() bool { return sig.prefs.Get().CheckAppUpdates }, func() {
+		a.autoInstallRows(&rows{n: 1, focus: r.focus})
+	})
 }
 
 // autoInstallRows choose the automatic install: never, when idle, or daily
 // at an hour (the hour row shows only for daily). They need the daily
 // check, which finds what they install.
-func (a *App) autoInstallRows(c *ui.Context, r *rows) {
+func (a *App) autoInstallRows(r *rows) {
+	sig := a.sig
 	modes := []string{"", autoInstallIdle, autoInstallDaily}
-	a.mu.Lock()
-	p := a.prefs
-	a.mu.Unlock()
-	idx := max(slices.Index(modes, p.AutoInstall), 0)
-	r.row(c, "app-autoinstall", iconArrowUp, L.SettingsAutoInstall(), L.SettingsAutoInstallAbout(), func() {
-		if ui.Segmented(c.Key("app-autoinstall-seg"), &idx, L.AutoInstallOff(), L.AutoInstallIdle(), L.AutoInstallDaily()).Changed() {
+	r.row("app-autoinstall", iconArrowUp, L.SettingsAutoInstall(), L.SettingsAutoInstallAbout(), func() {
+		ch := syncSegmented(func() int {
+			return max(slices.Index(modes, sig.prefs.Get().AutoInstall), 0)
+		}, func(idx int) {
+			p := sig.prefs.Peek()
 			p.AutoInstall = modes[idx]
 			a.setPrefs(p)
-		}
+		}, L.AutoInstallOff(), L.AutoInstallIdle(), L.AutoInstallDaily())
+		ch.Key("app-autoinstall-seg")
 	})
-	if p.AutoInstall != autoInstallDaily {
-		return
-	}
 	hours := make([]string, 24)
 	for h := range hours {
 		hours[h] = fmt.Sprintf("%02d:00", h)
 	}
-	cur := hours[min(max(p.AutoInstallHour, 0), 23)]
-	r.row(c, "app-autoinstall-hour", iconClock, L.SettingsAutoInstallTime(), L.SettingsAutoInstallTimeAbout(), func() {
-		if ui.Select(c.Key("app-autoinstall-hour-sel"), &cur, hours).Width(hourSelectW).Label(L.SettingsAutoInstallTime()).Changed() {
-			p.AutoInstallHour = slices.Index(hours, cur)
-			a.setPrefs(p)
-		}
+	ui.Show(func() bool { return sig.prefs.Get().AutoInstall == autoInstallDaily }, func() {
+		hourR := rows{n: 1, focus: r.focus}
+		hourR.row("app-autoinstall-hour", iconClock, L.SettingsAutoInstallTime(), L.SettingsAutoInstallTimeAbout(), func() {
+			syncSelect(func() string {
+				return hours[min(max(sig.prefs.Get().AutoInstallHour, 0), 23)]
+			}, hours, func(cur string) {
+				p := sig.prefs.Peek()
+				p.AutoInstallHour = slices.Index(hours, cur)
+				a.setPrefs(p)
+			}).Key("app-autoinstall-hour-sel").Style(s.Width(hourSelectW)).Label(L.SettingsAutoInstallTime())
+		})
 	})
 }

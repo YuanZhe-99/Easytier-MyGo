@@ -3,6 +3,19 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.5.2 (2026-12-07)
+
+- Upgraded MyGo from `v0.11.1` to `v1.0.0-beta.4` ([gui.md](gui.md)): migrated `internal/gui` to
+  retained signal-based views (`appSignals`, `App.initSignals`, `App.syncSignals`,
+  `ui.Show`/`ui.For`/`ui.Dynamic`/`ui.DynamicOn`, `style.Palette`/`style.LightDark`,
+  `dialogOverlay`/`phoneSheetOverlay`/`phoneActionSheetOverlay`), and regenerated
+  `locales/catalog_gen.go` (`i18n.Say`) for live language updates.
+- Updated `tools/deps` SemVer 2.0.0 pre-release comparison (`newerTag`) and refreshed Go module
+  dependencies (`golang.org/x/crypto` `v0.60.0`, `github.com/ProtonMail/go-crypto` `v1.5.2`,
+  `github.com/cloudflare/circl` `v1.6.5`, `github.com/klauspost/compress` `v1.20.5`,
+  `github.com/ulikunitz/xz` `v0.5.18`, `golang.org/x/oauth2` `v0.38.0`).
+- MyGo v1.0.0-beta.4 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-07; EasyTier and Tailscale unchanged).
+
 ## 0.5.1 (2026-12-06)
 
 - Menu bar / tray icon styles ([gui.md](gui.md), GitHub issue #5): Settings › General › Language

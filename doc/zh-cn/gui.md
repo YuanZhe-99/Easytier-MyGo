@@ -110,7 +110,7 @@ Android 客户端的界面（`phone.go`、`phone_theme.go`、`phone_vpn.go`、`p
 - **颜色与形状**（`m3Scheme`、`m3Theme`）：由种子色 `#0061A4` 生成的 Material 3 配色，VPN 模块报告 Android 12 的动态颜色后由其取代。MyGo 的主题使用该配色，因此与桌面版共用的视图（节点行、流量图、提示）保持一致。卡片圆角 20 dp，信息块 16 dp，标签 12 dp；按钮为胶囊形，按下时变为 12 dp 圆角（`m3Morph`）；标题加粗强调。
 - **导航**（`App.phoneView`）：三个目的地：网络、设备、设置。默认是浮动底栏（`App.phoneIsland`）：宽度与其项目相同的胶囊，居中位于手势区上方，在手机和展开的折叠屏上都浮在页面底部；所选目的地在着色的胶囊中显示图标和名称，其他只显示图标，名称作为提示文字。“设置 › 应用 › 导航栏位置”可选“全部底部”“宽屏侧边”或“全部侧边”（`Prefs.PhoneNav`）；“侧边导航栏位置”把侧边导航栏（`App.phoneRail`）放在左侧或右侧（`Prefs.PhoneRailRight`）。内容在浮动底栏下方滚动，末尾为它留出空间。
 - **返回**（`App.phoneBack`）：依次关闭面板、登录、编辑器、全屏页面、添加网络、网络，然后回到“网络”。
-- **面板**：每个面板是否打开都是 `phoneSheets` 中与应用同生命周期的字段，因为 MyGo 的 `mobile.Sheet` 以这个布尔值的地址保存面板的位置；每帧新建的布尔值会让面板每帧都是新的，永远不显示，并且不停重绘。
+- **面板**：每个面板是否打开都是 `appSignals.phoneSheets` 中的 `ui.Signal[bool]`（与 `phoneSheets` 同步，并经由 `phoneSheetOverlay` / `phoneActionSheetOverlay` 处理关闭），让 `mobile.Sheet` 与 `mobile.ActionSheet` 在更新期间保持动画与关闭状态。
 - **网络**（`App.phoneHome`）：VPN 卡片，颜色随状态变化（已连接时为 primary container，全部活跃网络处于待机时为 surface high，有网络需要处理时为 error container），带一个开关，可并发打开每个位置的网络或关闭所有运行中的网络（`App.phoneConnectAll`），然后每种引擎一张卡片（`App.phoneSlot`）：头像、名称、状态标签（`StateStandby` 显示待机文字与“唤醒”按钮，不显示陈旧速率或节点）和开关；已连接时还有一个信息块，显示地址、在线节点数，以及带下载速率的迷你折线图。没有已保存的网络时，虚线卡片提供“添加”；保存了多个且都未运行时，“更换”会打开面板（`Prefs.PhoneSlots` 记住所选）。打开一个网络前，会先停止同一引擎的另一个网络（`App.phoneConnect`）。第一次连接会请求 Android 的 VPN 授权；被拒绝时，提示网络无法连接。
 - **单个网络**（`App.phoneNetworkScreen`）：返回、名称和编辑；状态和开关、与桌面版相同的提示、流量图（提示文字说“触摸”）、四个信息块、“编辑配置”、休眠/唤醒（已连接或待机时）、“出口节点”、仅限 Wi-Fi（`App.phoneWiFiOnlyRow`），然后是节点行；手机布局下与桌面版共用的页面使用“本手机”措辞。
 - **设备**（`App.phoneDevices`）：每个运行中（非待机）网络的节点，按网络分组。

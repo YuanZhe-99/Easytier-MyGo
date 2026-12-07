@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
@@ -109,142 +110,191 @@ func (a *App) openSettings(p settingsPage) {
 // its sections on the left under a search field, the page chosen beside
 // them. Escape, a click outside or × closes it. The window's buttons stay
 // where the pane's header holds them, over the dimming.
-func (a *App) settingsSheet(c *ui.Context) {
-	a.mu.Lock()
-	open, pg := a.settingsOpen, a.settingsAt
-	a.mu.Unlock()
-	if !open {
-		return
+func (a *App) settingsSheet() {
+	c := ui.Current()
+	sig := a.sig
+	closeSettings := func() {
+		a.mu.Lock()
+		wasOpen := a.settingsOpen
+		a.settingsOpen, a.settingsFocus, a.modeErr = false, settingsFocus{}, ""
+		a.mu.Unlock()
+		if wasOpen {
+			a.update(func() {})
+		}
 	}
-	t := c.Theme()
-	w, h := c.Size()
-	ui.DialogBase(c, &open, func(back, panel ui.Element) {
-		back.Background(sheetScrim).Padding(sheetTop, sheetX, sheetBottom, sheetX)
-		panel.Radius(paneRadius).Background(t.Background).Shadow(0, 10, 30, 0, sheetShadow).Clip()
-		ui.Column(c.Key("sheet")).Width(max(w-2*sheetX, 560)).Height(max(h-sheetTop-sheetBottom, 400)).Children(func() {
-			ui.Row(c.Key("sheet-head")).Height(sheetHeaderH).Shrink(0).Padding(0, 12, 0, 20).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, L.PageSettings()).FontSize(sizeHeading).Bold().Grow(1)
-				if iconButton(c, "sheet-close", iconClose, L.ActionClose(), false) {
-					open = false
+
+	var cancelFocus func()
+	cancelFocusFn := func() {
+		if cancelFocus != nil {
+			cancelFocus()
+			cancelFocus = nil
+		}
+	}
+	ui.OnCleanup(cancelFocusFn)
+	ui.Watch(sig.settingsFocus.Get, func(f, _ settingsFocus) {
+		cancelFocusFn()
+		if f.title == "" {
+			return
+		}
+		rem := time.Until(f.until)
+		if rem <= 0 {
+			c.Post(func() {
+				a.update(func() {
+					if a.settingsFocus.title == f.title && a.settingsFocus.until.Equal(f.until) {
+						a.settingsFocus = settingsFocus{}
+					}
+				})
+			})
+			return
+		}
+		cancelFocus = c.After(rem, func() {
+			a.update(func() {
+				if a.settingsFocus.title == f.title && a.settingsFocus.until.Equal(f.until) {
+					a.settingsFocus = settingsFocus{}
 				}
 			})
-			ui.Divider(c)
-			ui.Row(c.Key("sheet-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-				ui.Scroll(c.Key("sheet-nav")).Width(settingsNavW).Shrink(0).Padding(14, 12).Gap(2).Children(func() {
-					a.settingsNav(c, pg)
+		})
+	})
+
+	dialogOverlay(sig.settingsOpen, closeSettings, func(back, panel ui.Element) {
+		back.Style(mygostyle.Background(sheetScrim), mygostyle.Padding(sheetTop, sheetX, sheetBottom, sheetX))
+		panel.Style(mygostyle.Radius(paneRadius), mygostyle.Background(mygostyle.Palette.Background), mygostyle.Shadow(mygostyle.BoxShadow{Y: 10, Blur: 30, Color: sheetShadow}), mygostyle.Overflow(mygostyle.Clip))
+		ui.Column().Key("sheet").Style(
+			mygostyle.Width(func() float32 { return max(c.Size().Get().Width-2*sheetX, 560) }),
+			mygostyle.Height(func() float32 { return max(c.Size().Get().Height-sheetTop-sheetBottom, 400) }),
+		).Children(func() {
+			ui.Row().Key("sheet-head").Style(mygostyle.Height(sheetHeaderH), mygostyle.NoShrink(true), mygostyle.Padding(0, 12, 0, 20), mygostyle.Align(mygostyle.Center)).Children(func() {
+				ui.Text(L.PageSettings()).Style(mygostyle.FontSize(sizeHeading), mygostyle.FontWeight(mygostyle.Bold), mygostyle.Grow(1))
+				iconButton("sheet-close", iconClose, L.ActionClose(), nil, closeSettings)
+			})
+			ui.Divider()
+			ui.Row().Key("sheet-body").Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Align(mygostyle.Stretch)).Children(func() {
+				ui.ScrollView().Key("sheet-nav").Style(mygostyle.Width(settingsNavW), mygostyle.NoShrink(true), mygostyle.Padding(14, 12), mygostyle.Gap(2)).Children(func() {
+					a.settingsNav()
 				})
-				ui.Box(c).Width(1).Shrink(0).Background(t.Border)
-				ui.Column(c.Key("sheet-page")).Grow(1).MinWidth(0).Children(func() { a.settingsPageView(c, pg) })
+				ui.Box().Style(mygostyle.Width(1), mygostyle.NoShrink(true), mygostyle.Background(mygostyle.Palette.Border))
+				ui.Column().Key("sheet-page").Style(mygostyle.Grow(1), mygostyle.MinWidth(0)).Children(func() {
+					ui.DynamicOn(sig.settingsAt.Get, a.settingsPageView)
+				})
 			})
 		})
 	})
 	if ownWindowButtons {
-		ui.Overlay(c, func() {
-			ui.Row(c.Key("sheet-win")).Absolute().Top(paneMargin + (paneHeaderH-winButtonH)/2).Right(2 * paneMargin).Gap(8).Children(func() {
-				a.windowButtons(c, "sheet-win", true)
+		ui.Show(sig.settingsOpen, func() {
+			ui.Overlay(func() {
+				ui.Row().Key("sheet-win").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(paneMargin+(paneHeaderH-winButtonH)/2), mygostyle.Right(2*paneMargin), mygostyle.Gap(8)).Children(func() {
+					a.windowButtons("sheet-win", true)
+				})
 			})
 		})
-	}
-	if !open {
-		a.mu.Lock()
-		a.settingsOpen, a.settingsFocus, a.modeErr = false, settingsFocus{}, ""
-		a.mu.Unlock()
 	}
 }
 
 // settingsPageView draws one page of the sheet.
-func (a *App) settingsPageView(c *ui.Context, pg settingsPage) {
+func (a *App) settingsPageView(pg settingsPage) {
 	switch pg {
 	case setRunMode:
-		a.runModePage(c)
+		a.runModePage()
 	case setCore:
-		a.corePage(c)
+		a.corePage()
 	case setCerts:
-		a.certsPage(c)
+		a.certsPage()
 	case setDNS:
-		a.dnsPage(c)
+		a.dnsPage()
 	case setTailscale:
-		a.tailscalePage(c)
+		a.tailscalePage()
 	case setExit:
-		a.exitPage(c)
+		a.exitPage()
 	case setComputers:
-		a.computersPage(c)
+		a.computersPage()
 	case setAbout:
-		a.aboutPage(c)
+		a.aboutPage()
 	default:
-		a.generalPage(c)
+		a.generalPage()
 	}
 }
 
 // settingsNav is the sheet's navigation: the search field, then the
 // sections, or while it holds words the settings they find, each with its
 // page.
-func (a *App) settingsNav(c *ui.Context, pg settingsPage) {
-	t := c.Theme()
-	a.mu.Lock()
-	q := a.settingsQuery
-	a.mu.Unlock()
-	ui.Row(c.Key("sheet-search")).Height(searchH).Shrink(0).Gap(8).Padding(0, 10).Radius(9).Border(1, t.Border).AlignItems(ui.Center).Margin(0, 0, 6, 0).Children(func() {
-		ui.Icon(c, iconSearch).Size(14, 14).TextColor(t.TextMuted)
-		in := ui.TextInputBase(c.Key("sheet-search-in"), &q).Grow(1).Placeholder(L.SettingsSearch()).Label(L.SettingsSearch())
-		if in.Changed() {
+func (a *App) settingsNav() {
+	sig := a.sig
+	ui.Row().Key("sheet-search").Style(mygostyle.Height(searchH), mygostyle.NoShrink(true), mygostyle.Gap(8), mygostyle.Padding(0, 10), mygostyle.Radius(9), mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.Palette.Border), mygostyle.Align(mygostyle.Center), mygostyle.Margin(0, 0, 6, 0)).Children(func() {
+		ui.Icon(iconSearch).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(mygostyle.Palette.TextMuted))
+		ui.TextInputBase(sig.settingsQuery).Placeholder(L.SettingsSearch()).OnChange(func() {
 			a.mu.Lock()
-			a.settingsQuery = q
+			a.settingsQuery = sig.settingsQuery.Peek()
 			a.mu.Unlock()
+		}).Key("sheet-search-in").Style(mygostyle.Grow(1)).Label(L.SettingsSearch())
+	})
+	ui.Dynamic(func() {
+		q := sig.settingsQuery.Get()
+		if strings.TrimSpace(q) != "" {
+			hits := searchSettings(settingsHits(), q)
+			if len(hits) == 0 {
+				ui.Text(L.SettingsSearchNone()).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Padding(10))
+			}
+			for i, h := range hits {
+				h := h
+				row := ui.ButtonBase().Key("sheet-hit-"+strconv.Itoa(i)).Style(
+					mygostyle.Width(mygostyle.Fill), mygostyle.Radius(8), mygostyle.Padding(6, 10),
+					mygostyle.Hover(mygostyle.Background(mygostyle.Palette.SurfaceHover)),
+				).Label(h.title).OnClick(func() {
+					foc := settingsFocus{title: h.title, until: time.Now().Add(focusTime)}
+					a.mu.Lock()
+					a.settingsAt, a.settingsFocus = h.page, foc
+					a.mu.Unlock()
+					sig.settingsAt.Set(h.page)
+					sig.settingsFocus.Set(foc)
+				})
+				row.Children(func() {
+					ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(2)).Children(func() {
+						ui.Text(h.title)
+						ui.Text(pageName(h.page)).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.SingleLine(true))
+					})
+				})
+			}
+			return
+		}
+		for gi, g := range settingsGroups() {
+			ui.Text(g.title).Style(mygostyle.FontSize(sizeSmall), mygostyle.FontWeight(mygostyle.Bold), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Padding(12, 10, 4, 10))
+			for _, it := range g.items {
+				it := it
+				activeFn := func() bool { return sig.settingsAt.Get() == it.page }
+				row := ui.ButtonBase().Key("sheet-nav-"+strconv.Itoa(gi)+"-"+strconv.Itoa(int(it.page))).Group().Style(
+					mygostyle.Height(navRowH), mygostyle.Width(mygostyle.Fill), mygostyle.Radius(8), mygostyle.Padding(0, 10),
+					mygostyle.Hover(mygostyle.Background(mygostyle.Palette.SurfaceHover.Alpha(0.6))),
+					mygostyle.When(activeFn, mygostyle.Background(mygostyle.Palette.SurfaceHover)),
+				).Label(it.label).OnClick(func() {
+					a.mu.Lock()
+					a.settingsAt, a.settingsFocus = it.page, settingsFocus{}
+					a.mu.Unlock()
+					sig.settingsAt.Set(it.page)
+					sig.settingsFocus.Set(settingsFocus{})
+				})
+				row.Children(func() {
+					ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(10), mygostyle.Align(mygostyle.Center)).Children(func() {
+						ui.Icon(it.icon).Style(
+							mygostyle.Width(navIconSize), mygostyle.Height(navIconSize),
+							mygostyle.TextColor(mygostyle.Palette.TextMuted),
+							mygostyle.When(activeFn, mygostyle.TextColor(mygostyle.Palette.Text)),
+						)
+						ui.Text(it.label).Style(
+							mygostyle.TextColor(mygostyle.Palette.TextMuted),
+							mygostyle.SingleLine(true),
+							mygostyle.When(activeFn, mygostyle.TextColor(mygostyle.Palette.Text)),
+							mygostyle.FontWeight(func() mygostyle.Weight {
+								if activeFn() {
+									return mygostyle.Bold
+								}
+								return mygostyle.Regular
+							}),
+						)
+					})
+				})
+			}
 		}
 	})
-	if strings.TrimSpace(q) != "" {
-		hits := searchSettings(settingsHits(), q)
-		if len(hits) == 0 {
-			ui.Text(c, L.SettingsSearchNone()).FontSize(sizeSmall).TextColor(t.TextMuted).Padding(10)
-		}
-		for i, h := range hits {
-			row := ui.ButtonBase(c.Key("sheet-hit-"+strconv.Itoa(i))).FillWidth().Radius(8).Padding(6, 10).Label(h.title)
-			if row.Hovered() {
-				row.Background(t.SurfaceHover)
-			}
-			row.Children(func() {
-				ui.Column(c).FillWidth().Gap(2).Children(func() {
-					ui.Text(c, h.title)
-					ui.Text(c, pageName(h.page)).FontSize(sizeSmall).TextColor(t.TextMuted).SingleLine()
-				})
-			})
-			if row.Clicked() {
-				a.mu.Lock()
-				a.settingsAt, a.settingsFocus = h.page, settingsFocus{title: h.title, until: time.Now().Add(focusTime)}
-				a.mu.Unlock()
-			}
-		}
-		return
-	}
-	for gi, g := range settingsGroups() {
-		ui.Text(c, g.title).FontSize(sizeSmall).Bold().TextColor(t.TextMuted).Padding(12, 10, 4, 10)
-		for _, it := range g.items {
-			row := ui.ButtonBase(c.Key("sheet-nav-"+strconv.Itoa(gi)+"-"+strconv.Itoa(int(it.page)))).Height(navRowH).FillWidth().Radius(8).Padding(0, 10).Label(it.label)
-			fg := t.TextMuted
-			switch {
-			case it.page == pg:
-				row.Background(t.SurfaceHover)
-				fg = t.Text
-			case row.Hovered():
-				row.Background(t.SurfaceHover.Alpha(0.6))
-			}
-			row.Children(func() {
-				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, it.icon).Size(navIconSize, navIconSize).TextColor(fg)
-					txt := ui.Text(c, it.label).TextColor(fg).SingleLine()
-					if it.page == pg {
-						txt.Bold()
-					}
-				})
-			})
-			if row.Clicked() {
-				a.mu.Lock()
-				a.settingsAt, a.settingsFocus = it.page, settingsFocus{}
-				a.mu.Unlock()
-			}
-		}
-	}
 }
 
 // settingsFocus is the setting a search hit leads to: its title, until
@@ -275,14 +325,8 @@ func (a *App) focused(title string) (tint, scroll bool) {
 }
 
 // settingsRows is a page's rows, tinting what a search leads to.
-func (a *App) settingsRows(c *ui.Context) *rows {
-	a.mu.Lock()
-	f := a.settingsFocus
-	a.mu.Unlock()
-	if f.title != "" && time.Now().Before(f.until) {
-		c.After(time.Until(f.until))
-	}
-	return &rows{hit: a.focused}
+func (a *App) settingsRows() *rows {
+	return &rows{focus: a.sig.settingsFocus}
 }
 
 // settingsHit is a setting search finds: the page it is on, its title (a
@@ -367,27 +411,26 @@ func searchSettings(all []settingsHit, q string) []settingsHit {
 // languageSelect picks the interface language: the system's, or one of the
 // catalogs'. Settings › General and the tour show it.
 // Side effects: switches the locale and remembers the choice.
-func (a *App) languageSelect(c *ui.Context, key string, width float32) {
+func (a *App) languageSelect(key string, width float32) {
+	sig := a.sig
 	langs := mygo.App.Languages()
 	options := []string{L.LanguageSystem()}
 	for _, l := range langs {
 		options = append(options, i18n.Autonym(l))
 	}
-	cur := options[0]
-	a.mu.Lock()
-	chosen := a.prefs.Language
-	a.mu.Unlock()
-	if i := slices.Index(langs, chosen); i >= 0 {
-		cur = options[i+1]
-	}
-	if ui.Select(c.Key(key), &cur, options).Width(width).Label(L.SettingsLanguage()).Changed() {
+	syncSelect(func() string {
+		if i := slices.Index(langs, sig.prefs.Get().Language); i >= 0 {
+			return options[i+1]
+		}
+		return options[0]
+	}, options, func(cur string) {
 		i := slices.Index(options, cur)
 		lang := ""
 		if i > 0 {
 			lang = langs[i-1]
 		}
 		a.setLanguage(lang)
-	}
+	}).Key(key).Style(mygostyle.Width(width)).Label(L.SettingsLanguage())
 }
 
 // setLanguage switches the interface language ("" the system's) and
@@ -410,9 +453,7 @@ func (a *App) setOpenAtLogin(on bool) {
 		a.showToast(err.Error(), true)
 		return
 	}
-	a.mu.Lock()
-	a.openAtLogin = on
-	a.mu.Unlock()
+	a.update(func() { a.openAtLogin = on })
 }
 
 // trayIconTitle returns the OS-appropriate title for the tray icon row.
@@ -424,114 +465,130 @@ func trayIconTitle() string {
 }
 
 // generalPage: language and look, start and close, notifications.
-func (a *App) generalPage(c *ui.Context) {
-	t := c.Theme()
-	r := a.settingsRows(c)
-	pageColumn(c, "set-general", pageColumnW, func() {
-		pageIntro(c, L.SettingsGeneral(), L.SettingsGeneralAbout())
-		r.section(c, "look", L.SectionLook(), nil, func(r *rows) {
-			a.mu.Lock()
-			themeIdx := max(slices.Index([]string{"system", "light", "dark"}, a.prefs.Theme), 0)
-			trayStyle := a.prefs.TrayIcon
-			trayTpl := a.prefs.TrayIconTemplate
-			customPNG := a.customTrayPNG
-			customBmp := a.customTrayBmp
-			a.mu.Unlock()
-			r.row(c, "lang", iconLanguage, L.SettingsLanguage(), L.SettingsLanguageAbout(), func() {
-				a.languageSelect(c, "lang-select", traySelectW)
+func (a *App) generalPage() {
+	sig := a.sig
+	r := a.settingsRows()
+	pageColumn("set-general", pageColumnW, func() {
+		pageIntro(L.SettingsGeneral(), L.SettingsGeneralAbout())
+		r.section("look", L.SectionLook(), nil, func(r *rows) {
+			r.row("lang", iconLanguage, L.SettingsLanguage(), L.SettingsLanguageAbout(), func() {
+				a.languageSelect("lang-select", traySelectW)
 			})
-			r.row(c, "theme", iconSunMoon, L.SettingsTheme(), L.SettingsThemeAbout(), func() {
-				if ui.Segmented(c.Key("theme-seg"), &themeIdx, L.ThemeSystem(), L.ThemeLight(), L.ThemeDark()).Changed() {
-					a.setTheme([]string{"system", "light", "dark"}[themeIdx])
-				}
+			r.row("theme", iconSunMoon, L.SettingsTheme(), L.SettingsThemeAbout(), func() {
+				syncSegmented(func() int {
+					return max(slices.Index([]string{"system", "light", "dark"}, sig.prefs.Get().Theme), 0)
+				}, func(idx int) {
+					a.setTheme([]string{"system", "light", "dark"}[idx])
+				}, L.ThemeSystem(), L.ThemeLight(), L.ThemeDark()).Key("theme-seg")
 			})
 			trayValues := []string{TrayIconColor, TrayIconMonochrome, TrayIconWhite, TrayIconCustom}
 			trayLabels := []string{L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom()}
-			trayIdx := max(slices.Index(trayValues, trayStyle), 0)
-			curTray := trayLabels[trayIdx]
-			r.row(c, "tray-icon", iconTray, trayIconTitle(), L.SettingsTrayIconAbout(), func() {
-				if ui.Select(c.Key("tray-icon-select"), &curTray, trayLabels).Width(traySelectW).Label(trayIconTitle()).Changed() {
+			r.row("tray-icon", iconTray, trayIconTitle(), L.SettingsTrayIconAbout(), func() {
+				syncSelect(func() string {
+					return trayLabels[max(slices.Index(trayValues, sig.prefs.Get().TrayIcon), 0)]
+				}, trayLabels, func(curTray string) {
 					if i := slices.Index(trayLabels, curTray); i >= 0 {
 						a.setTrayIconStyle(trayValues[i])
 					}
-				}
+				}).Key("tray-icon-select").Style(mygostyle.Width(traySelectW)).Label(trayIconTitle())
 			})
-			if trayStyle == TrayIconCustom {
-				about := L.TrayIconCustomNone()
-				if len(customPNG) > 0 {
-					about = L.TrayIconCustomSet()
-				}
-				r.row(c, "tray-custom", iconUpload, L.SettingsTrayIconFile(), about, func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						if customBmp != nil {
-							ui.Box(c).Size(trayPreviewTile, trayPreviewTile).Shrink(0).Radius(6).Border(1, t.Border).Background(trayPreviewBg).Center().Children(func() {
-								ui.Image(c, customBmp).Size(trayPreviewIcon, trayPreviewIcon)
+			ui.Show(func() bool { return sig.prefs.Get().TrayIcon == TrayIconCustom }, func() {
+				ui.Dynamic(func() {
+					_ = sig.customTrayGen.Get()
+					p := sig.prefs.Get()
+					a.mu.Lock()
+					customPNG := a.customTrayPNG
+					customBmp := a.customTrayBmp
+					a.mu.Unlock()
+					subR := rows{n: 1, focus: r.focus}
+					about := L.TrayIconCustomNone()
+					if len(customPNG) > 0 {
+						about = L.TrayIconCustomSet()
+					}
+					subR.row("tray-custom", iconUpload, L.SettingsTrayIconFile(), about, func() {
+						ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+							if customBmp != nil {
+								ui.Box().Style(mygostyle.Width(trayPreviewTile), mygostyle.Height(trayPreviewTile), mygostyle.NoShrink(true), mygostyle.Radius(6), mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.Palette.Border), mygostyle.Background(trayPreviewBg), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
+									ui.Image(customBmp).Style(mygostyle.Width(trayPreviewIcon), mygostyle.Height(trayPreviewIcon))
+								})
+							}
+							ui.Button(L.ActionChooseFile()).Key("tray-custom-pick").OnClick(func() {
+								a.chooseCustomTrayIcon()
 							})
-						}
-						if ui.Button(c.Key("tray-custom-pick"), L.ActionChooseFile()).Clicked() {
-							a.chooseCustomTrayIcon()
-						}
-						if len(customPNG) > 0 && ui.Button(c.Key("tray-custom-reset"), L.ActionReset()).Clicked() {
-							a.clearCustomTrayIcon()
-						}
+							if len(customPNG) > 0 {
+								ui.Button(L.ActionReset()).Key("tray-custom-reset").OnClick(func() {
+									a.clearCustomTrayIcon()
+								})
+							}
+						})
+					})
+					tpl := ui.NewSignal(p.TrayIconTemplate)
+					subR.row("tray-template", iconSunMoon, L.SettingsTrayIconTemplate(), L.SettingsTrayIconTemplateAbout(), func() {
+						ui.Switch(tpl, "").Key("tray-template-sw").Label(L.SettingsTrayIconTemplate()).OnChange(func() {
+							a.setTrayIconTemplate(tpl.Peek())
+						})
 					})
 				})
-				r.row(c, "tray-template", iconSunMoon, L.SettingsTrayIconTemplate(), L.SettingsTrayIconTemplateAbout(), func() {
-					if ui.Switch(c.Key("tray-template-sw"), &trayTpl).Label(L.SettingsTrayIconTemplate()).Changed() {
-						a.setTrayIconTemplate(trayTpl)
+			})
+		})
+		r.section("start", L.SectionStart(), nil, func(r *rows) {
+			r.row("login", iconPower, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint(), func() {
+				syncSwitch(sig.openAtLogin.Get, "", func(on bool) {
+					a.setOpenAtLogin(on)
+				}).Key("login-sw").Label(L.SettingsLaunchAtLogin())
+			})
+			r.row("hidden", iconTray, L.SettingsStartHidden(), L.SettingsStartHiddenAbout(), func() {
+				syncSwitch(func() bool { return sig.prefs.Get().StartHidden }, "", func(on bool) {
+					p := sig.prefs.Peek()
+					p.StartHidden = on
+					a.setPrefs(p)
+				}).Key("hidden-sw").Label(L.SettingsStartHidden())
+			})
+			r.row("close", iconXSquare, L.SettingsCloseButton(), L.SettingsCloseAbout(), func() {
+				syncSegmented(func() int {
+					if sig.prefs.Get().CloseQuits {
+						return 1
 					}
+					return 0
+				}, func(idx int) {
+					p := sig.prefs.Peek()
+					p.CloseQuits = idx == 1
+					a.setPrefs(p)
+				}, L.CloseHide(), L.CloseQuit()).Key("close-seg")
+			})
+			if runtime.GOOS == "darwin" {
+				ui.Show(func() bool { return !sig.prefs.Get().CloseQuits }, func() {
+					dr := rows{n: 1, focus: r.focus}
+					dr.row("dock", iconDock, L.SettingsHideDock(), L.SettingsHideDockHint(), func() {
+						syncSwitch(func() bool { return sig.prefs.Get().HideDock }, "", func(on bool) {
+							p := sig.prefs.Peek()
+							p.HideDock = on
+							a.setPrefs(p)
+						}).Key("dock-sw").Label(L.SettingsHideDock())
+					})
 				})
 			}
 		})
-		a.mu.Lock()
-		login := a.openAtLogin
-		p := a.prefs
-		a.mu.Unlock()
-		changed := false
-		r.section(c, "start", L.SectionStart(), nil, func(r *rows) {
-			r.row(c, "login", iconPower, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint(), func() {
-				if ui.Switch(c.Key("login-sw"), &login).Label(L.SettingsLaunchAtLogin()).Changed() {
-					a.setOpenAtLogin(login)
-				}
-			})
-			r.row(c, "hidden", iconTray, L.SettingsStartHidden(), L.SettingsStartHiddenAbout(), func() {
-				changed = ui.Switch(c.Key("hidden-sw"), &p.StartHidden).Label(L.SettingsStartHidden()).Changed() || changed
-			})
-			closeIdx := 0
-			if p.CloseQuits {
-				closeIdx = 1
-			}
-			r.row(c, "close", iconXSquare, L.SettingsCloseButton(), L.SettingsCloseAbout(), func() {
-				if ui.Segmented(c.Key("close-seg"), &closeIdx, L.CloseHide(), L.CloseQuit()).Changed() {
-					p.CloseQuits = closeIdx == 1
-					changed = true
-				}
-			})
-			if runtime.GOOS == "darwin" && !p.CloseQuits {
-				r.row(c, "dock", iconDock, L.SettingsHideDock(), L.SettingsHideDockHint(), func() {
-					changed = ui.Switch(c.Key("dock-sw"), &p.HideDock).Label(L.SettingsHideDock()).Changed() || changed
-				})
-			}
-		})
-		r.section(c, "notify", L.SettingsNotifications(), nil, func(r *rows) {
-			r.row(c, "notify", iconBell, L.NotifyConnections(), L.NotifyConnectionsAbout(), func() {
-				changed = ui.Switch(c.Key("notify-sw"), &p.Notify).Label(L.NotifyConnections()).Changed() || changed
+		r.section("notify", L.SettingsNotifications(), nil, func(r *rows) {
+			r.row("notify", iconBell, L.NotifyConnections(), L.NotifyConnectionsAbout(), func() {
+				syncSwitch(func() bool { return sig.prefs.Get().Notify }, "", func(on bool) {
+					p := sig.prefs.Peek()
+					p.Notify = on
+					a.setPrefs(p)
+				}).Key("notify-sw").Label(L.NotifyConnections())
 			})
 		})
-		if changed {
-			a.setPrefs(p)
-		}
 	})
 }
 
 // setPrefs stores the GUI preferences.
 func (a *App) setPrefs(p Prefs) {
-	a.mu.Lock()
-	a.prefs = p
-	a.mu.Unlock()
-	if err := savePrefs(p); err != nil {
-		a.showToast(err.Error(), true)
-	}
+	a.update(func() {
+		a.prefs = p
+		if err := savePrefs(p); err != nil {
+			a.setToast(err.Error(), true)
+		}
+	})
 }
 
 // setTheme applies and remembers the appearance.
@@ -623,11 +680,11 @@ func (a *App) clearCustomTrayIcon() {
 		a.showToast(err.Error(), true)
 		return
 	}
-	a.mu.Lock()
-	a.customTrayPNG = nil
-	a.customTrayBmp = nil
-	a.trayGen++
-	a.mu.Unlock()
+	a.update(func() {
+		a.customTrayPNG = nil
+		a.customTrayBmp = nil
+		a.trayGen++
+	})
 	a.reloadTray()
 }
 
@@ -662,220 +719,268 @@ func runModes() []runMode {
 
 // runModePage: the three run modes as rows, the one in use marked and the
 // others with Switch; then the privileged helper.
-func (a *App) runModePage(c *ui.Context) {
-	t := c.Theme()
-	k := tok(c)
-	r := a.settingsRows(c)
-	a.mu.Lock()
-	current, busy, st, outdated, modeErr := a.currentChoice(), a.busy["mode"], a.helperSt, a.helperOutdated, a.modeErr
-	a.mu.Unlock()
-	pageColumn(c, "set-mode", pageColumnW, func() {
-		pageIntro(c, L.SettingsRunMode(), L.SettingsRunModeHint())
-		r.section(c, "modes", L.SectionRunModes(), nil, func(r *rows) {
-			for _, m := range runModes() {
-				r.row(c, "mode-"+strconv.Itoa(int(m.choice)), m.icon, m.title, m.body+" "+m.need, func() {
-					if m.choice == current {
-						pill(c, L.ModeCurrent(), t.Accent)
-						return
-					}
-					if ui.Button(c.Key("mode-switch-"+strconv.Itoa(int(m.choice))), L.ActionSwitch()).Disabled(busy).Clicked() {
-						a.chooseMode(m.choice)
-					}
+func (a *App) runModePage() {
+	sig, k := a.sig, tok()
+	r := a.settingsRows()
+	pageColumn("set-mode", pageColumnW, func() {
+		pageIntro(L.SettingsRunMode(), L.SettingsRunModeHint())
+		ui.Dynamic(func() {
+			p := sig.prefs.Get()
+			stSet := sig.settings.Get()
+			cn := sig.conn.Get()
+			busy := sig.busy.Get()["mode"]
+			current := choiceUser
+			if p.Mode == ModeHelper {
+				if stSet.Background {
+					current = choiceBackground
+				} else {
+					current = choiceFollow
+				}
+			}
+			st, outdated, modeErr := cn.helperSt, cn.helperOutdated, cn.modeErr
+			subR := rows{focus: r.focus}
+			subR.section("modes", L.SectionRunModes(), nil, func(r *rows) {
+				for _, m := range runModes() {
+					m := m
+					r.row("mode-"+strconv.Itoa(int(m.choice)), m.icon, m.title, m.body+" "+m.need, func() {
+						if m.choice == current {
+							pill(L.ModeCurrent(), mygostyle.Palette.Accent)
+							return
+						}
+						ui.Button(L.ActionSwitch()).Key("mode-switch-" + strconv.Itoa(int(m.choice))).Disabled(busy).OnClick(func() {
+							a.chooseMode(m.choice)
+						})
+					})
+				}
+				r.row("mode-tour", iconPlay, L.TourRewatchTitle(), L.TourRewatchAbout(), func() {
+					ui.Button(L.TourRewatch()).Key("mode-tour-go").Disabled(busy).OnClick(func() {
+						a.openTour()
+					})
 				})
-			}
-			r.row(c, "mode-tour", iconPlay, L.TourRewatchTitle(), L.TourRewatchAbout(), func() {
-				if ui.Button(c.Key("mode-tour-go"), L.TourRewatch()).Disabled(busy).Clicked() {
-					a.openTour()
-				}
 			})
-		})
-		ui.Row(c.Key("mode-note")).Gap(8).AlignItems(ui.Center).Margin(10, 4, 0, 4).Children(func() {
-			if busy {
-				ui.Spinner(c)
-				ui.Text(c, L.ModeSwitching()).FontSize(sizeSmall).TextColor(t.TextMuted)
-				return
-			}
-			if modeErr != "" {
-				ui.Text(c, modeErr).FontSize(sizeSmall).TextColor(k.bad)
-				return
-			}
-			ui.Text(c, L.RunModeSwitchNote()).FontSize(sizeSmall).TextColor(t.TextMuted)
-		})
-		r.section(c, "helper", L.SectionHelper(), nil, func(r *rows) {
-			if !st.Installed {
-				r.row(c, "helper", iconShield, L.HelperNotInstalled(), L.HelperNotInstalledAbout(), nil)
-				return
-			}
-			r.row(c, "helper", iconShield, L.HelperInstalled(st.Version), L.HelperAbout(), func() {
-				if outdated && ui.PrimaryButton(c.Key("helper-update"), L.ActionUpdateHelper()).Disabled(busy).Clicked() {
-					a.reinstallHelper()
+			ui.Row().Key("mode-note").Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center), mygostyle.Margin(10, 4, 0, 4)).Children(func() {
+				if busy {
+					ui.Spinner()
+					ui.Text(L.ModeSwitching()).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted))
+					return
 				}
-				if ui.Button(c.Key("helper-remove"), L.ActionUninstallHelper()).Disabled(busy).Clicked() {
-					a.uninstallHelper(false)
+				if modeErr != "" {
+					ui.Text(modeErr).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(k.bad))
+					return
 				}
+				ui.Text(L.RunModeSwitchNote()).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted))
+			})
+			subR.section("helper", L.SectionHelper(), nil, func(r *rows) {
+				if !st.Installed {
+					r.row("helper", iconShield, L.HelperNotInstalled(), L.HelperNotInstalledAbout(), nil)
+					return
+				}
+				r.row("helper", iconShield, L.HelperInstalled(st.Version), L.HelperAbout(), func() {
+					if outdated {
+						ui.PrimaryButton(L.ActionUpdateHelper()).Key("helper-update").Disabled(busy).OnClick(func() {
+							a.reinstallHelper()
+						})
+					}
+					ui.Button(L.ActionUninstallHelper()).Key("helper-remove").Disabled(busy).OnClick(func() {
+						a.uninstallHelper(false)
+					})
+				})
 			})
 		})
 	})
 }
 
 // pill is a small rounded label in a color's tint.
-func pill(c *ui.Context, text string, col ui.Color) {
-	ui.Row(c).Height(22).Padding(0, 9).Radius(999).AlignItems(ui.Center).Background(col.Alpha(0.14)).Shrink(0).Children(func() {
-		ui.Text(c, text).FontSize(sizeSmall).Bold().TextColor(col).NoWrap()
+func pill(text string, col mygostyle.Color) {
+	ui.Row().Style(mygostyle.Height(22), mygostyle.Padding(0, 9), mygostyle.Radius(999), mygostyle.Align(mygostyle.Center), mygostyle.Background(col.Alpha(0.14)), mygostyle.NoShrink(true)).Children(func() {
+		ui.Text(text).Style(mygostyle.FontSize(sizeSmall), mygostyle.FontWeight(mygostyle.Bold), mygostyle.TextColor(col), mygostyle.NoWrap(true))
 	})
 }
 
 // corePage: the cores installed, the daily check, and the official
 // releases with Download.
-func (a *App) corePage(c *ui.Context) {
-	t := c.Theme()
-	k := tok(c)
-	r := a.settingsRows(c)
-	a.mu.Lock()
-	cs, connected, pre, busy := a.coresView, a.connected, a.prefs.ShowPrereleases, a.busy["cores"]
-	upd, auto := a.coreUpdate, a.prefs.CheckCoreUpdates
-	a.mu.Unlock()
-	if connected && !cs.loaded && !busy {
-		a.loadCores(false)
-	}
-	pageColumn(c, "set-core", pageColumnW, func() {
-		pageIntro(c, L.SettingsCores(), L.SettingsCoresHint())
-		if upd != "" {
-			ui.Box(c).Height(14)
-			callout(c, "core-update", t.Accent, iconArrowUp, L.CoreUpdateFound(upd), nil)
+func (a *App) corePage() {
+	sig, k := a.sig, tok()
+	ui.Watch(func() bool { return sig.conn.Get().connected }, func(connected, _ bool) {
+		a.mu.Lock()
+		cs, busy := a.coresView, a.busy["cores"]
+		a.mu.Unlock()
+		if connected && !cs.loaded && !busy {
+			a.loadCores(false)
 		}
-		r.section(c, "installed", L.SectionInstalled(), nil, func(r *rows) {
-			if len(cs.cores) == 0 {
-				r.row(c, "cores-none", iconCPU, L.CoresWorking(), "", nil)
-			}
-			for _, core := range cs.cores {
-				about := L.CoreDownloadedAbout()
-				switch {
-				case core.Source == "bundled":
-					about = L.CoreBundledAbout()
-				case core.Mini:
-					about = L.CoreMiniAbout()
-				}
-				r.row(c, "core-"+core.Tag, iconCPU, core.Tag, about, func() {
-					if core.Tested {
-						pill(c, L.CoreTested(), k.good)
-					} else {
-						pill(c, L.CoreUntested(), k.warn)
-					}
-					if core.Pre {
-						pill(c, L.CorePrerelease(), k.relay)
-					}
-					if core.Selected || core.InUse {
-						pill(c, L.CoreInUse(), t.Accent)
-					}
-					if core.Selected {
-						return
-					}
-					// A mini core is never selected: mini networks use the newest.
-					if !core.Mini && ui.Button(c.Key("use-"+core.Tag), L.ActionUseCore()).Disabled(busy).Clicked() {
-						a.selectCore(core.Tag)
-					}
-					if core.Source != "bundled" && ui.Button(c.Key("rm-"+core.Tag), L.ActionRemove()).Disabled(busy).Clicked() {
-						a.coreRequest(localapi.Request{Type: localapi.RequestCoreRemove, Tag: core.Tag})
-					}
-				})
-			}
+	})
+	r := a.settingsRows()
+	pageColumn("set-core", pageColumnW, func() {
+		pageIntro(L.SettingsCores(), L.SettingsCoresHint())
+		ui.Show(func() bool { return sig.appUpd.Get().coreUpdate != "" }, func() {
+			ui.Box().Style(mygostyle.Height(14))
+			ui.Dynamic(func() {
+				callout("core-update", mygostyle.Palette.Accent, iconArrowUp, L.CoreUpdateFound(sig.appUpd.Get().coreUpdate), nil)
+			})
 		})
-		r.section(c, "core-updates", L.SectionUpdates(), nil, func(r *rows) {
-			r.row(c, "core-auto", iconRefresh, L.SettingsCheckUpdates(), L.SettingsCheckUpdatesHint(), func() {
-				if ui.Switch(c.Key("core-auto-sw"), &auto).Label(L.SettingsCheckUpdates()).Changed() {
-					a.mu.Lock()
-					p := a.prefs
-					a.mu.Unlock()
-					p.CheckCoreUpdates = auto
-					a.setPrefs(p)
+		r.section("installed", L.SectionInstalled(), nil, func(r *rows) {
+			ui.Dynamic(func() {
+				_ = sig.coresVer.Get()
+				busy := sig.busy.Get()["cores"]
+				a.mu.Lock()
+				cs := a.coresView
+				a.mu.Unlock()
+				subR := rows{focus: r.focus}
+				if len(cs.cores) == 0 {
+					subR.row("cores-none", iconCPU, L.CoresWorking(), "", nil)
+				}
+				for _, core := range cs.cores {
+					core := core
+					about := L.CoreDownloadedAbout()
+					switch {
+					case core.Source == "bundled":
+						about = L.CoreBundledAbout()
+					case core.Mini:
+						about = L.CoreMiniAbout()
+					}
+					subR.row("core-"+core.Tag, iconCPU, core.Tag, about, func() {
+						if core.Tested {
+							pill(L.CoreTested(), k.good)
+						} else {
+							pill(L.CoreUntested(), k.warn)
+						}
+						if core.Pre {
+							pill(L.CorePrerelease(), k.relay)
+						}
+						if core.Selected || core.InUse {
+							pill(L.CoreInUse(), mygostyle.Palette.Accent)
+						}
+						if core.Selected {
+							return
+						}
+						// A mini core is never selected: mini networks use the newest.
+						if !core.Mini {
+							ui.Button(L.ActionUseCore()).Key("use-" + core.Tag).Disabled(busy).OnClick(func() {
+								a.selectCore(core.Tag)
+							})
+						}
+						if core.Source != "bundled" {
+							ui.Button(L.ActionRemove()).Key("rm-" + core.Tag).Disabled(busy).OnClick(func() {
+								a.coreRequest(localapi.Request{Type: localapi.RequestCoreRemove, Tag: core.Tag})
+							})
+						}
+					})
 				}
 			})
-			a.coreUpdateRows(c, r, "easytier", "EasyTier")
 		})
-		r.section(c, "releases", L.CoresAvailable(), func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if ui.Switch(c.Key("core-pre"), &pre).Label(L.CoresShowPre()).Changed() {
-					a.mu.Lock()
-					p := a.prefs
-					a.mu.Unlock()
-					p.ShowPrereleases = pre
+		r.section("core-updates", L.SectionUpdates(), nil, func(r *rows) {
+			r.row("core-auto", iconRefresh, L.SettingsCheckUpdates(), L.SettingsCheckUpdatesHint(), func() {
+				syncSwitch(func() bool { return sig.prefs.Get().CheckCoreUpdates }, "", func(on bool) {
+					p := sig.prefs.Peek()
+					p.CheckCoreUpdates = on
+					a.setPrefs(p)
+				}).Key("core-auto-sw").Label(L.SettingsCheckUpdates())
+			})
+			a.coreUpdateRows(r, "easytier", "EasyTier")
+		})
+		r.section("releases", L.CoresAvailable(), func() {
+			ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+				syncSwitch(func() bool { return sig.prefs.Get().ShowPrereleases }, "", func(on bool) {
+					p := sig.prefs.Peek()
+					p.ShowPrereleases = on
 					a.setPrefs(p)
 					a.loadCores(true)
-				}
-				ui.Text(c, L.CoresShowPre()).FontSize(sizeSmall)
+				}).Key("core-pre").Label(L.CoresShowPre())
+				ui.Text(L.CoresShowPre()).Style(mygostyle.FontSize(sizeSmall))
 			})
-			if ui.Button(c.Key("core-check"), L.ActionCheckReleases()).Disabled(busy || !connected).Clicked() {
+			ui.Button(L.ActionCheckReleases()).Key("core-check").Disabled(func() bool {
+				return sig.busy.Get()["cores"] || !sig.conn.Get().connected
+			}).OnClick(func() {
 				a.loadCores(true)
-			}
+			})
 		}, func(r *rows) {
-			switch {
-			case busy:
-				r.row(c, "rel-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner(c) })
-			case !cs.checked:
-				r.row(c, "rel-unchecked", iconDownload, L.CoresUnchecked(), "", nil)
-			case len(cs.releases) == 0:
-				r.row(c, "rel-none", iconDownload, L.CoresNone(), "", nil)
-			}
-			if !cs.checked {
-				return
-			}
-			for _, rel := range cs.releases {
-				r.row(c, "rel-"+rel.Tag, iconDownload, rel.Tag, L.CorePublished(rel.Published.Format("2006-01-02")), func() {
-					if rel.Prerelease {
-						pill(c, L.CorePrerelease(), k.relay)
-					}
-					if rel.Tested {
-						pill(c, L.CoreTested(), k.good)
-					}
-					if rel.Installed {
-						ui.Text(c, L.CoreInstalled()).FontSize(sizeSmall).TextColor(t.TextMuted)
-						return
-					}
-					if ui.Button(c.Key("dl-"+rel.Tag), L.ActionDownload(formatBytes(float64(rel.Size)))).Disabled(busy).Clicked() {
-						a.coreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag})
-					}
-				})
-			}
+			ui.Dynamic(func() {
+				_ = sig.coresVer.Get()
+				busy := sig.busy.Get()["cores"]
+				a.mu.Lock()
+				cs := a.coresView
+				a.mu.Unlock()
+				subR := rows{focus: r.focus}
+				switch {
+				case busy:
+					subR.row("rel-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner() })
+				case !cs.checked:
+					subR.row("rel-unchecked", iconDownload, L.CoresUnchecked(), "", nil)
+				case len(cs.releases) == 0:
+					subR.row("rel-none", iconDownload, L.CoresNone(), "", nil)
+				}
+				if !cs.checked {
+					return
+				}
+				for _, rel := range cs.releases {
+					rel := rel
+					subR.row("rel-"+rel.Tag, iconDownload, rel.Tag, L.CorePublished(rel.Published.Format("2006-01-02")), func() {
+						if rel.Prerelease {
+							pill(L.CorePrerelease(), k.relay)
+						}
+						if rel.Tested {
+							pill(L.CoreTested(), k.good)
+						}
+						if rel.Installed {
+							ui.Text(L.CoreInstalled()).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted))
+							return
+						}
+						ui.Button(L.ActionDownload(formatBytes(float64(rel.Size)))).Key("dl-" + rel.Tag).Disabled(busy).OnClick(func() {
+							a.coreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag})
+						})
+					})
+				}
+			})
 		})
-		a.miniReleases(c, r, cs, busy, connected)
+		a.miniReleases(r)
 	})
 }
 
 // miniReleases is the core manager's EasyTier mini section: the optional
 // compact client, its releases (all of them: mini publishes most as
 // pre-releases) with Download.
-func (a *App) miniReleases(c *ui.Context, r *rows, cs coresState, busy, connected bool) {
-	t, k := c.Theme(), tok(c)
-	r.section(c, "mini", L.CoreMini(), func() {
-		if ui.Button(c.Key("mini-check"), L.ActionCheckReleases()).Disabled(busy || !connected).Clicked() {
+func (a *App) miniReleases(r *rows) {
+	sig, k := a.sig, tok()
+	r.section("mini", L.CoreMini(), func() {
+		ui.Button(L.ActionCheckReleases()).Key("mini-check").Disabled(func() bool {
+			return sig.busy.Get()["cores"] || !sig.conn.Get().connected
+		}).OnClick(func() {
 			a.loadMini()
-		}
+		})
 	}, func(r *rows) {
-		r.row(c, "mini-about", iconInfo, L.CoresMiniTitle(), L.CoresMiniAbout(), nil)
-		if busy && !cs.miniChecked {
-			r.row(c, "mini-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner(c) })
-		}
-		if cs.miniChecked && len(cs.mini) == 0 {
-			r.row(c, "mini-none", iconDownload, L.CoresNone(), "", nil)
-		}
-		for _, rel := range cs.mini {
-			r.row(c, "mini-rel-"+rel.Tag, iconDownload, rel.Tag, L.CorePublished(rel.Published.Format("2006-01-02")), func() {
-				if rel.Prerelease {
-					pill(c, L.CorePrerelease(), k.relay)
-				}
-				if rel.Tested {
-					pill(c, L.CoreTested(), k.good)
-				}
-				if rel.Installed {
-					ui.Text(c, L.CoreInstalled()).FontSize(sizeSmall).TextColor(t.TextMuted)
-					return
-				}
-				if ui.Button(c.Key("mini-dl-"+rel.Tag), L.ActionDownload(formatBytes(float64(rel.Size)))).Disabled(busy).Clicked() {
-					a.coreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag, Mini: true})
-				}
-			})
-		}
+		r.row("mini-about", iconInfo, L.CoresMiniTitle(), L.CoresMiniAbout(), nil)
+		ui.Dynamic(func() {
+			_ = sig.coresVer.Get()
+			busy := sig.busy.Get()["cores"]
+			a.mu.Lock()
+			cs := a.coresView
+			a.mu.Unlock()
+			subR := rows{n: 1, focus: r.focus}
+			if busy && !cs.miniChecked {
+				subR.row("mini-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner() })
+			}
+			if cs.miniChecked && len(cs.mini) == 0 {
+				subR.row("mini-none", iconDownload, L.CoresNone(), "", nil)
+			}
+			for _, rel := range cs.mini {
+				rel := rel
+				subR.row("mini-rel-"+rel.Tag, iconDownload, rel.Tag, L.CorePublished(rel.Published.Format("2006-01-02")), func() {
+					if rel.Prerelease {
+						pill(L.CorePrerelease(), k.relay)
+					}
+					if rel.Tested {
+						pill(L.CoreTested(), k.good)
+					}
+					if rel.Installed {
+						ui.Text(L.CoreInstalled()).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted))
+						return
+					}
+					ui.Button(L.ActionDownload(formatBytes(float64(rel.Size)))).Key("mini-dl-" + rel.Tag).Disabled(busy).OnClick(func() {
+						a.coreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag, Mini: true})
+					})
+				})
+			}
+		})
 	})
 }
 
@@ -952,32 +1057,32 @@ func (a *App) selectCore(tag string) {
 
 // aboutPage: the app's version, license and credits with their links; its
 // updates; and the diagnostics (export and the log folder).
-func (a *App) aboutPage(c *ui.Context) {
-	r := a.settingsRows(c)
+func (a *App) aboutPage() {
+	r := a.settingsRows()
 	man, _ := third_party.EasyTier()
 	link := func(key, label, url string) func() {
-		return func() { ui.Link(c.Key(key), label, url) }
+		return func() { ui.Link(label, url).Key(key) }
 	}
-	pageColumn(c, "set-about", pageColumnW, func() {
-		pageIntro(c, L.SettingsAboutTitle(), L.SettingsAboutAbout())
-		r.section(c, "app", appName, nil, func(r *rows) {
-			r.row(c, "version", iconNetwork, L.AboutVersion(version.Version), L.AboutVersions(man.Bundled),
+	pageColumn("set-about", pageColumnW, func() {
+		pageIntro(L.SettingsAboutTitle(), L.SettingsAboutAbout())
+		r.section("app", appName, nil, func(r *rows) {
+			r.row("version", iconNetwork, L.AboutVersion(version.Version), L.AboutVersions(man.Bundled),
 				link("src", L.AboutSource(), "https://github.com/YuanZhe-99/Easytier-MyGo"))
-			r.row(c, "license", iconFile, L.AboutLicenseTitle(), L.AboutLicense(), link("et-src", L.AboutEasyTierSource(), man.Source))
-			r.row(c, "design", iconHeart, L.AboutDesignTitle(), L.AboutDesign(), link("ios", "EasyTier-iOS", "https://github.com/EasyTier/EasyTier-iOS"))
+			r.row("license", iconFile, L.AboutLicenseTitle(), L.AboutLicense(), link("et-src", L.AboutEasyTierSource(), man.Source))
+			r.row("design", iconHeart, L.AboutDesignTitle(), L.AboutDesign(), link("ios", "EasyTier-iOS", "https://github.com/EasyTier/EasyTier-iOS"))
 		})
-		r.section(c, "updates", L.SectionUpdates(), nil, func(r *rows) { a.appUpdateRows(c, r) })
-		r.section(c, "diag", L.SectionDiagnostics(), nil, func(r *rows) {
-			r.row(c, "diag-file", iconPulse, L.DiagFile(), L.SettingsAdvancedHint(), func() {
-				if ui.Button(c.Key("diag-export"), L.ActionExportDiagnostics()).Clicked() {
+		r.section("updates", L.SectionUpdates(), nil, func(r *rows) { a.appUpdateRows(r) })
+		r.section("diag", L.SectionDiagnostics(), nil, func(r *rows) {
+			r.row("diag-file", iconPulse, L.DiagFile(), L.SettingsAdvancedHint(), func() {
+				ui.Button(L.ActionExportDiagnostics()).Key("diag-export").OnClick(func() {
 					a.exportDiagnostics()
-				}
+				})
 			})
-			r.row(c, "diag-logs", iconFolder, L.DiagLogs(), L.DiagLogsAbout(), func() {
-				if ui.Button(c.Key("diag-open"), L.ActionOpenLogs()).Clicked() {
+			r.row("diag-logs", iconFolder, L.DiagLogs(), L.DiagLogsAbout(), func() {
+				ui.Button(L.ActionOpenLogs()).Key("diag-open").OnClick(func() {
 					dir := userStateDir()
 					go func() { _ = mygo.Shell.OpenPath(dir) }()
-				}
+				})
 			})
 		})
 	})
