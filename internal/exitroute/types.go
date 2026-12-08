@@ -141,7 +141,9 @@ func bestCoveringHalf(routes []OSRoute, half netip.Prefix) (OSRoute, bool) {
 // captured by the TUN split default routes and therefore needs a /32
 // bypass route via the physical gateway.
 // Notes: loopback, multicast, link-local, TUN-subnet addresses, and hosts
-// already covered by a local physical subnet route (0 < bits < 32) return false.
+// already covered by any non-default route (0 < bits < 32) on either a local
+// physical interface or the TUN itself (such as Fusion mesh subnets) return
+// false so physical bypasses never hijack local LAN or virtual mesh traffic.
 func NeedsBypass(routes []OSRoute, dst netip.Addr, tunIfIndex int, tunPrefix netip.Prefix) bool {
 	if !dst.IsValid() || !dst.Is4() {
 		return false
@@ -153,18 +155,19 @@ func NeedsBypass(routes []OSRoute, dst netip.Addr, tunIfIndex int, tunPrefix net
 	if tunPrefix.IsValid() && tunPrefix.Contains(dst) {
 		return false
 	}
-	// If any non-default, non-host physical route (e.g. local LAN /24)
-	// already covers dst, that route is more specific than /1 and keeps
-	// LAN peers off the physical gateway.
+	// If any non-default route on a local physical interface (0 < bits < 32,
+	// e.g. local LAN /24) or any non-default route on the TUN itself (bits > 1,
+	// including Fusion mesh subnets and /32 peer routes) already covers dst,
+	// never override it with a /32 physical-gateway bypass.
 	for _, r := range routes {
 		if !r.Prefix.IsValid() {
 			continue
 		}
 		bits := r.Prefix.Bits()
-		if bits <= 1 || bits >= 32 {
+		if bits <= 1 {
 			continue
 		}
-		if tunIfIndex > 0 && r.IfIndex == tunIfIndex {
+		if bits >= 32 && (tunIfIndex <= 0 || r.IfIndex != tunIfIndex) {
 			continue
 		}
 		if r.Prefix.Contains(dst) {

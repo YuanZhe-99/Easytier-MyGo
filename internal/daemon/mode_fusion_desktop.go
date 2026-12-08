@@ -3,9 +3,11 @@
 package daemon
 
 import (
+	"context"
 	"net/netip"
 	"path/filepath"
 	"slices"
+	"sync"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
@@ -14,20 +16,20 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 )
 
-// fusionTUN holds Desktop Privileged Fusion Mode's single TUN bridge and
-// split-default exit route manager.
+// fusionTUN holds Desktop Privileged Fusion Mode's single TUN bridge,
+// split-default exit route manager, and coalesced background exit-sync loop.
 type fusionTUN struct {
-	bridge  *netmux.TUNBridge
-	exitMgr *exitroute.Manager
+	bridge     *netmux.TUNBridge
+	exitMgr    *exitroute.Manager
+	exitWake   chan struct{}
+	exitCancel context.CancelFunc
+	exitWG     sync.WaitGroup
 }
 
 // startFusionTUNLocked creates EasyTier-MyGo's single Desktop Fusion TUN
 // interface (etmygo0 / utun / EasyTier MyGo) and binds route and exit-route
 // reconciliation to d.fusion.mux (caller holds d.fusion.mu).
 func (d *Daemon) startFusionTUNLocked() {
-	if d.fusion.tun != nil {
-		d.closeFusionTUNLocked()
-	}
 	br, err := netmux.StartTUNBridge(d.fusion.mux, d.opts.Logf)
 	if err != nil {
 		d.fusion.device = ""
@@ -42,6 +44,14 @@ func (d *Daemon) startFusionTUNLocked() {
 			Dir:       filepath.Join(d.opts.StateDir, "run", "_fusion"),
 			Backend:   d.exitBackend,
 		})
+		ft.exitWake = make(chan struct{}, 1)
+		ectx, ecancel := context.WithCancel(context.Background())
+		ft.exitCancel = ecancel
+		ft.exitWG.Add(1)
+		go func() {
+			defer ft.exitWG.Done()
+			d.runFusionExitLoop(ectx, ft)
+		}()
 	}
 	d.fusion.tun = ft
 	d.fusion.device = br.Name()
@@ -57,22 +67,65 @@ func (d *Daemon) startFusionTUNLocked() {
 	d.opts.Logf("fusion TUN active on %s (%s)", br.Name(), netmux.FusionIPv4)
 }
 
-func (d *Daemon) closeFusionTUNLocked() {
+// detachFusionTUNLocked clears the daemon's active Fusion TUN references and
+// returns the detached handle so the caller can stop its goroutine and close
+// OS resources outside d.fusion.mu.
+func (d *Daemon) detachFusionTUNLocked() *fusionTUN {
 	ft := d.fusion.tun
 	d.fusion.tun = nil
 	d.fusion.device = ""
 	d.fusion.exitNet = ""
+	d.fusion.exitNode = ""
 	d.fusion.exitRouted = false
 	d.fusion.exitIPv6Bypassed = false
 	d.fusion.exitErr = ""
+	return ft
+}
+
+// closeFusionTUN stops the background exit-sync loop, withdraws Fusion split
+// defaults and underlay bypasses, and closes the Fusion TUN device.
+func closeFusionTUN(ft *fusionTUN) {
 	if ft == nil {
 		return
 	}
+	if ft.exitCancel != nil {
+		ft.exitCancel()
+	}
+	ft.exitWG.Wait()
 	if ft.exitMgr != nil {
-		ft.exitMgr.Clear()
+		_ = ft.exitMgr.Clear()
 	}
 	if ft.bridge != nil {
 		_ = ft.bridge.Close()
+	}
+}
+
+// wakeFusionExit triggers a coalesced asynchronous exit-route reconciliation
+// so worker OnChange callbacks never block on DNS resolution or OS route commands.
+func (d *Daemon) wakeFusionExit() {
+	if !d.isFusion() || !d.opts.Privileged || d.opts.Host == localapi.HostAndroid {
+		return
+	}
+	d.fusion.mu.Lock()
+	ft := d.fusion.tun
+	d.fusion.mu.Unlock()
+	if ft == nil || ft.exitWake == nil {
+		return
+	}
+	select {
+	case ft.exitWake <- struct{}{}:
+	default:
+	}
+}
+
+func (d *Daemon) runFusionExitLoop(ctx context.Context, ft *fusionTUN) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ft.exitWake:
+			d.syncFusionExit()
+		}
 	}
 }
 
@@ -85,22 +138,28 @@ func (d *Daemon) syncFusionExit() {
 	}
 	d.fusion.mu.Lock()
 	ft := d.fusion.tun
+	prevNet := d.fusion.exitNet
+	prevNode := d.fusion.exitNode
+	prevRouted := d.fusion.exitRouted
 	d.fusion.mu.Unlock()
 	if ft == nil || ft.exitMgr == nil {
-		d.recordFusionExit("", false, false, "")
+		d.recordFusionExit("", "", false, false, "")
 		return
 	}
 
 	ch := d.exitChoice()
 	if ch.Network == "" {
 		ft.exitMgr.Sync(exitroute.SyncInput{Active: false})
-		d.recordFusionExit("", false, false, "")
+		d.recordFusionExit("", "", false, false, "")
 		return
 	}
 	running, online := d.fusionExitPeerState(ch)
-	if !running {
+	if !running || (!online && prevRouted && (prevNet != ch.Network || prevNode != ch.Node)) {
+		// Immediately withdraw split defaults when the chosen network stopped
+		// or the user switched to a different exit peer that is not ready yet
+		// (avoiding an 8-second blackhole while the new exit engine restarts).
 		ft.exitMgr.Sync(exitroute.SyncInput{Active: false})
-		d.recordFusionExit(ch.Network, false, false, "")
+		d.recordFusionExit(ch.Network, ch.Node, false, false, "")
 		return
 	}
 	uris, remotes := d.fusionUnderlay()
@@ -121,19 +180,21 @@ func (d *Daemon) syncFusionExit() {
 	if out.Error != "" {
 		d.opts.Logf("fusion exit route: %s", out.Error)
 	}
-	d.recordFusionExit(ch.Network, out.SystemRouted, out.IPv6Bypassed, out.Error)
+	d.recordFusionExit(ch.Network, ch.Node, out.SystemRouted, out.IPv6Bypassed, out.Error)
 }
 
 // recordFusionExit stores the latest Fusion split-default route status and
 // wakes the affected worker so its ExitNodeStatus updates immediately.
-func (d *Daemon) recordFusionExit(netID string, routed, ipv6Bypassed bool, errMsg string) {
+func (d *Daemon) recordFusionExit(netID, nodeID string, routed, ipv6Bypassed bool, errMsg string) {
 	d.fusion.mu.Lock()
 	prevNet := d.fusion.exitNet
 	changed := d.fusion.exitNet != netID ||
+		d.fusion.exitNode != nodeID ||
 		d.fusion.exitRouted != routed ||
 		d.fusion.exitIPv6Bypassed != ipv6Bypassed ||
 		d.fusion.exitErr != errMsg
 	d.fusion.exitNet = netID
+	d.fusion.exitNode = nodeID
 	d.fusion.exitRouted = routed
 	d.fusion.exitIPv6Bypassed = ipv6Bypassed
 	d.fusion.exitErr = errMsg

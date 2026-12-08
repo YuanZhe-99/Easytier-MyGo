@@ -93,6 +93,11 @@ Each Tailscale network runs a tailscaled of its own in whichever daemon holds it
   included. `easytier-mygo-svc helper uninstall --purge` deletes the helper's state with its
   identities: it first names the networks whose identity still holds a device (`tsstate.Held`) and
   goes on only when `yes` is typed, or with `--yes` (without a terminal it refuses otherwise).
+- Both daemon start (after taking the state lock) and `helper uninstall` clean up any orphaned
+  `easytier-core` or `tailscaled` child processes scoped to that state directory (`core.pid` and
+  argv check; `supervisor.CleanupOrphans`) alongside leftover exit routes (`exitroute.CleanupAll`)
+  and MyGo DNS rules, so an ungraceful crash on platforms without `Pdeathsig` (such as macOS)
+  cannot leave root cores holding ports or `tailscaled.sock`.
 
 ## Network modes (Independent vs. Fusion)
 

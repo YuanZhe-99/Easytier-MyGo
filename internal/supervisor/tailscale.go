@@ -794,7 +794,7 @@ func (e *tailscale) updateUnderlay(st *ts.Status) {
 		}
 		if (exitID != "" && p.ID == exitID) || p.Active {
 			for _, a := range p.Addrs {
-				if a != "" {
+				if isPublicEndpointIPv4(a) {
 					addrs = append(addrs, a)
 				}
 			}
@@ -855,6 +855,35 @@ func (e *tailscale) updateUnderlay(st *ts.Status) {
 	e.underlayURIs, e.underlayAddrs = uris, addrs
 	e.underlayMu.Unlock()
 }
+
+// isPublicEndpointIPv4 reports whether raw ("ip:port" or "ip") carries a
+// globally routable public IPv4 address. Unverified Tailscale candidate Addrs
+// include remote peers' LAN, Docker, and other-mesh virtual IPs (e.g. EasyTier
+// 192.168.x.y); excluding private/CGNAT addresses prevents physical /32
+// bypasses from hijacking other virtual networks.
+func isPublicEndpointIPv4(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return false
+	}
+	var ip netip.Addr
+	if ap, err := netip.ParseAddrPort(raw); err == nil {
+		ip = ap.Addr().Unmap()
+	} else if a, err := netip.ParseAddr(raw); err == nil {
+		ip = a.Unmap()
+	} else {
+		return false
+	}
+	if !ip.Is4() || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return false
+	}
+	if cgnatPrefix.Contains(ip) {
+		return false
+	}
+	return true
+}
+
+var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
 
 // peerRelayIP extracts the IP address from Tailscale's PeerRelay string
 // ("203.0.113.5:40000:123" or "[2001:db8::1]:40000:123").

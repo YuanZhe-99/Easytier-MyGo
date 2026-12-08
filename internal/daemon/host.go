@@ -219,6 +219,9 @@ func Run(ctx context.Context, opts Options) error {
 		return err
 	}
 	defer unlock()
+	if opts.Host != localapi.HostAndroid {
+		supervisor.CleanupOrphans(opts.StateDir, opts.Logf)
+	}
 	store, err := profiles.Open(opts.StateDir)
 	if err != nil {
 		return err

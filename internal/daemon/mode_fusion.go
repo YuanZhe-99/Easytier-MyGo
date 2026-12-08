@@ -31,6 +31,7 @@ type fusionState struct {
 	proxyAddr        string
 	err              string
 	exitNet          string
+	exitNode         string
 	exitRouted       bool
 	exitIPv6Bypassed bool
 	exitErr          string
@@ -94,7 +95,9 @@ func (d *Daemon) ensureFusionMux(prio []string) *netmux.Mux {
 		d.fusion.device = "tun0"
 	} else if d.opts.Privileged {
 		d.fusion.ingress = "tun"
-		d.startFusionTUNLocked()
+		if d.fusion.tun == nil {
+			d.startFusionTUNLocked()
+		}
 	} else {
 		d.fusion.ingress = "proxy"
 		d.startFusionProxyLocked()
@@ -289,7 +292,7 @@ func (d *Daemon) stopFusion() {
 	mux := d.fusion.mux
 	proxy := d.fusion.proxy
 	ext := d.fusion.externalMux
-	d.closeFusionTUNLocked()
+	ft := d.detachFusionTUNLocked()
 	d.fusion.mux = nil
 	d.fusion.proxy = nil
 	d.fusion.externalMux = false
@@ -298,10 +301,12 @@ func (d *Daemon) stopFusion() {
 	d.fusion.proxyAddr = ""
 	d.fusion.err = ""
 	d.fusion.exitNet = ""
+	d.fusion.exitNode = ""
 	d.fusion.exitRouted = false
 	d.fusion.exitIPv6Bypassed = false
 	d.fusion.exitErr = ""
 	d.fusion.mu.Unlock()
+	closeFusionTUN(ft)
 	if proxy != nil {
 		_ = proxy.Close()
 	}
@@ -452,7 +457,7 @@ func (d *Daemon) syncFusionBackend(id string) {
 	p, err := d.store.Get(id)
 	if err != nil {
 		mux.RemoveBackend(id)
-		d.syncFusionExit()
+		d.wakeFusionExit()
 		return
 	}
 	d.mu.Lock()
@@ -460,7 +465,7 @@ func (d *Daemon) syncFusionBackend(id string) {
 	d.mu.Unlock()
 	if e == nil {
 		mux.RemoveBackend(id)
-		d.syncFusionExit()
+		d.wakeFusionExit()
 		return
 	}
 	st := e.w.Status()
@@ -470,13 +475,13 @@ func (d *Daemon) syncFusionBackend(id string) {
 		if st.State == localapi.StateStopped {
 			mux.RemoveBackend(id)
 		}
-		d.syncFusionExit()
+		d.wakeFusionExit()
 		return
 	}
 	detail := e.w.Detail()
 	spec := backendSpecFromDetail(p, st, detail, port)
 	mux.UpsertBackend(spec)
-	d.syncFusionExit()
+	d.wakeFusionExit()
 }
 
 // removeFusionBackend removes a deleted or stopped network from netmux.
@@ -488,7 +493,7 @@ func (d *Daemon) removeFusionBackend(id string) {
 	if mux != nil {
 		mux.RemoveBackend(id)
 	}
-	d.syncFusionExit()
+	d.wakeFusionExit()
 }
 
 // backendSpecFromDetail constructs a netmux.BackendSpec from a running

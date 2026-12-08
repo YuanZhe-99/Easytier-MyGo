@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -17,9 +18,11 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 )
 
 // helperGroup is the group whose members may control the helper.
@@ -103,11 +106,26 @@ func helperCmd(args []string) error {
 				return err
 			}
 		}
+		// Snapshot persisted exit routes before --purge deletes StateDir.
+		var exitStates []exitroute.PersistedState
+		if *purge && helper.Elevated() && helper.StateDir != "" {
+			exitStates = exitroute.LoadAll(filepath.Join(helper.StateDir, "run"))
+		}
 		if err := helper.Uninstall(*purge); err != nil {
 			return err
 		}
-		// A helper that stopped cleanly removed its DNS routing; one that
-		// crashed may not have.
+		// A helper that stopped cleanly ended its cores and removed its routes
+		// and DNS routing; one that crashed may have left orphans behind.
+		if helper.StateDir != "" {
+			supervisor.CleanupOrphans(helper.StateDir, log.Printf)
+			if b := exitroute.DefaultBackend(); b != nil {
+				if *purge {
+					_ = exitroute.CleanupStates(exitStates, b)
+				} else {
+					_ = exitroute.CleanupAll(filepath.Join(helper.StateDir, "run"), b)
+				}
+			}
+		}
 		return dnsmanager.Cleanup()
 	case "status":
 		return json.NewEncoder(os.Stdout).Encode(helper.Inspect())

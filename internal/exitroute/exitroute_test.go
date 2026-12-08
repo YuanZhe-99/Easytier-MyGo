@@ -454,3 +454,98 @@ func TestDefaultBackendListSmoke(t *testing.T) {
 		t.Fatal("expected at least one IPv4 route on Linux")
 	}
 }
+
+// TestManagerConcurrentSyncAndClear verifies that concurrent Sync and Clear
+// calls (as occur in Desktop Privileged Fusion Mode across worker callbacks
+// and API exit switches) never race on Manager.resolved or route state.
+func TestManagerConcurrentSyncAndClear(t *testing.T) {
+	physGW := netip.MustParseAddr("192.168.1.1")
+	tunIP := netip.MustParseAddr("100.64.254.254")
+	b := &fakeBackend{
+		tunIdx:  17,
+		tunName: "utun0",
+		tunIP:   tunIP,
+		routes: []OSRoute{
+			{Prefix: netip.MustParsePrefix("0.0.0.0/0"), Gateway: physGW, IfIndex: 6, IfName: "en0", Metric: 25},
+			{Prefix: netip.MustParsePrefix("192.168.1.0/24"), IfIndex: 6, IfName: "en0"},
+			{Prefix: netip.MustParsePrefix("192.168.156.0/24"), IfIndex: 17, IfName: "utun0"},
+		},
+	}
+	m := NewManager(ManagerConfig{
+		NetworkID: "_fusion",
+		Dir:       t.TempDir(),
+		Backend:   b,
+		Resolve: func(host string) ([]netip.Addr, error) {
+			switch host {
+			case "controlplane.tailscale.com":
+				return []netip.Addr{netip.MustParseAddr("198.51.100.10")}, nil
+			case "log.tailscale.io":
+				return []netip.Addr{netip.MustParseAddr("198.51.100.11")}, nil
+			default:
+				return []netip.Addr{netip.MustParseAddr("203.0.113.20")}, nil
+			}
+		},
+	})
+	var wg sync.WaitGroup
+	for g := range 8 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for i := range 25 {
+				if (id+i)%5 == 0 {
+					_ = m.Clear()
+					continue
+				}
+				m.Sync(SyncInput{
+					Active:          true,
+					Privileged:      true,
+					AutoRoute:       true,
+					TUNPrefix:       netip.PrefixFrom(tunIP, 32),
+					ConfiguredExits: []string{"nExit"},
+					ExitPeerOnline:  (id+i)%3 != 0,
+					PeerURIs:        []string{"https://controlplane.tailscale.com", "https://log.tailscale.io", "tcp://public.example.net:11010"},
+					RemoteAddrs:     []string{"198.51.100.55:41641", "192.168.156.137:41641"},
+				})
+			}
+		}(g)
+	}
+	wg.Wait()
+	if err := m.Clear(); err != nil {
+		t.Fatalf("final Clear: %v", err)
+	}
+}
+
+// TestNeedsBypassSkipsFusionMeshRoutes verifies that destinations covered by
+// non-default routes on the Fusion TUN (such as another network's EasyTier
+// subnet or Tailscale CGNAT range) are never bypassed out the physical gateway,
+// while public underlay endpoints still require a /32 bypass even if an earlier
+// /32 bypass already exists on the physical interface.
+func TestNeedsBypassSkipsFusionMeshRoutes(t *testing.T) {
+	routes := []OSRoute{
+		{Prefix: netip.MustParsePrefix("0.0.0.0/0"), Gateway: netip.MustParseAddr("192.168.1.1"), IfIndex: 6, IfName: "en0"},
+		{Prefix: netip.MustParsePrefix("192.168.1.0/24"), IfIndex: 6, IfName: "en0"},
+		{Prefix: netip.MustParsePrefix("198.51.100.55/32"), Gateway: netip.MustParseAddr("192.168.1.1"), IfIndex: 6, IfName: "en0"},
+		{Prefix: netip.MustParsePrefix("0.0.0.0/1"), IfIndex: 17, IfName: "utun0"},
+		{Prefix: netip.MustParsePrefix("128.0.0.0/1"), IfIndex: 17, IfName: "utun0"},
+		{Prefix: netip.MustParsePrefix("192.168.156.0/24"), IfIndex: 17, IfName: "utun0"},
+		{Prefix: netip.MustParsePrefix("100.64.0.0/10"), IfIndex: 17, IfName: "utun0"},
+		{Prefix: netip.MustParsePrefix("10.99.99.5/32"), IfIndex: 17, IfName: "utun0"},
+	}
+	tunPfx := netip.MustParsePrefix("100.64.254.254/32")
+	cases := []struct {
+		ip   string
+		want bool
+	}{
+		{"192.168.156.137", false}, // EasyTier mesh subnet on Fusion TUN
+		{"100.73.207.15", false},   // Tailscale CGNAT on Fusion TUN
+		{"10.99.99.5", false},      // /32 peer route on Fusion TUN
+		{"192.168.1.50", false},    // local physical LAN
+		{"198.51.100.55", true},    // existing /32 bypass on en0 must remain planned
+		{"203.0.113.44", true},     // public DERP / relay endpoint
+	}
+	for _, tc := range cases {
+		if got := NeedsBypass(routes, netip.MustParseAddr(tc.ip), 17, tunPfx); got != tc.want {
+			t.Errorf("NeedsBypass(%s) = %v, want %v", tc.ip, got, tc.want)
+		}
+	}
+}

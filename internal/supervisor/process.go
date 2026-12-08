@@ -7,12 +7,26 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
-const coreLogMax = 10 << 20 // 10 MiB hard cap on core.log
+const (
+	coreLogMax  = 10 << 20 // 10 MiB hard cap on core.log
+	corePIDFile = "core.pid"
+)
+
+// pidRecord records a started child engine process in <state>/run/<id>/core.pid
+// so startup and helper uninstall can clean up orphaned cores after a crash on
+// platforms without Pdeathsig (notably macOS).
+type pidRecord struct {
+	PID int    `json:"pid"`
+	Bin string `json:"bin"`
+}
 
 // logFilter decides what of one output line reaches the log file.
 // Returns: the line to write (possibly rewritten), or nil to drop it.
@@ -80,6 +94,11 @@ func (p *coreProcess) Start(args []string) error {
 		return fmt.Errorf("start core: %w", err)
 	}
 	adoptProcess(cmd.Process)
+	pid := cmd.Process.Pid
+	pidPath := p.pidPath()
+	if pidPath != "" {
+		_ = fsutil.WriteJSON(pidPath, pidRecord{PID: pid, Bin: p.bin})
+	}
 	p.cmd, p.exited, p.exitErr, p.stopping = cmd, false, nil, false
 	p.startedAt = time.Now()
 	waitCh := make(chan struct{})
@@ -87,6 +106,7 @@ func (p *coreProcess) Start(args []string) error {
 	go func() {
 		err := cmd.Wait()
 		_ = logWriter.Close()
+		clearPIDFile(pidPath, pid)
 		p.mu.Lock()
 		p.exited, p.exitErr = true, err
 		p.mu.Unlock()
@@ -97,6 +117,24 @@ func (p *coreProcess) Start(args []string) error {
 		}
 	}()
 	return nil
+}
+
+func (p *coreProcess) pidPath() string {
+	if p.logPath == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(p.logPath), corePIDFile)
+}
+
+func clearPIDFile(path string, pid int) {
+	if path == "" {
+		return
+	}
+	var rec pidRecord
+	if ok, err := fsutil.ReadJSON(path, &rec); ok && err == nil && rec.PID != pid {
+		return
+	}
+	_ = os.Remove(path)
 }
 
 // coreLog filters core output to errors only (dropping INFO/WARN/DEBUG/TRACE

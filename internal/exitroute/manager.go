@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
@@ -62,8 +63,9 @@ type cachedResolve struct {
 }
 
 // Manager inspects and reconciles split default routes and underlay bypasses
-// for one network.
+// for one network. Safe for concurrent use across worker and API goroutines.
 type Manager struct {
+	mu        sync.Mutex
 	backend   Backend
 	lease     Lease
 	networkID string
@@ -141,6 +143,8 @@ func defaultResolve(host string) ([]netip.Addr, error) {
 // Sync inspects the OS routing table and, when enabled and permitted,
 // installs, updates, or withdraws managed exit routes.
 func (m *Manager) Sync(in SyncInput) SyncOutput {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.backend == nil {
 		return SyncOutput{}
 	}
@@ -161,7 +165,7 @@ func (m *Manager) Sync(in SyncInput) SyncOutput {
 
 	shouldManage := in.Active && !in.Mini && !in.NoTUN && len(in.ConfiguredExits) > 0 && in.AutoRoute && in.Privileged
 	if !shouldManage {
-		if err := m.Clear(); err != nil {
+		if err := m.clearLocked(); err != nil {
 			return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Error: err.Error()}
 		}
 		if listErr != nil {
@@ -184,7 +188,7 @@ func (m *Manager) Sync(in SyncInput) SyncOutput {
 				return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed}
 			}
 		}
-		if err := m.Clear(); err != nil {
+		if err := m.clearLocked(); err != nil {
 			return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Error: err.Error()}
 		}
 		if routes2, err := m.backend.ListIPv4Routes(); err == nil {
@@ -197,7 +201,7 @@ func (m *Manager) Sync(in SyncInput) SyncOutput {
 	m.offlineSince = time.Time{}
 
 	if m.lease != nil && !m.lease.Acquire(m.networkID) {
-		_ = m.Clear()
+		_ = m.clearLocked()
 		return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Conflict: true}
 	}
 
@@ -341,6 +345,12 @@ func (m *Manager) reconcileBypasses(want []BypassRoute) error {
 // Clear withdraws any installed split default routes and bypass routes,
 // removes the persisted state file, and releases the exit-route lease.
 func (m *Manager) Clear() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.clearLocked()
+}
+
+func (m *Manager) clearLocked() error {
 	var firstErr error
 	if m.backend != nil {
 		if m.installedSplit {
@@ -394,6 +404,59 @@ func (m *Manager) persist() error {
 	})
 }
 
+// LoadAll reads all persisted <runDir>/*/exitroute.json records without
+// removing them (used when uninstall --purge will delete StateDir before
+// route cleanup runs).
+func LoadAll(runDir string) []PersistedState {
+	if runDir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(runDir)
+	if err != nil {
+		return nil
+	}
+	var out []PersistedState
+	for _, de := range entries {
+		if !de.IsDir() {
+			continue
+		}
+		p := filepath.Join(runDir, de.Name(), stateFileName)
+		var st PersistedState
+		if ok, err := fsutil.ReadJSON(p, &st); ok && err == nil {
+			out = append(out, st)
+		}
+	}
+	return out
+}
+
+// CleanupStates removes OS routes recorded in states via backend b.
+func CleanupStates(states []PersistedState, b Backend) error {
+	if b == nil || len(states) == 0 {
+		return nil
+	}
+	var errs []string
+	for _, st := range states {
+		if st.SplitInstalled {
+			tunIP, _ := netip.ParseAddr(st.TUNIP)
+			if err := b.DelSplitDefault(st.TUNIfIndex, st.TUNIfName, tunIP); err != nil {
+				errs = append(errs, fmt.Sprintf("%s split: %v", st.NetworkID, err))
+			}
+		}
+		for _, br := range st.Bypasses {
+			if dst, err := netip.ParseAddr(br.Dst); err == nil {
+				gw, _ := netip.ParseAddr(br.Gateway)
+				if err := b.DelBypassHost(dst, gw, br.IfIndex, br.IfName); err != nil {
+					errs = append(errs, fmt.Sprintf("%s bypass %s: %v", st.NetworkID, br.Dst, err))
+				}
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("exitroute cleanup: %s", strings.Join(errs, "; "))
+	}
+	return nil
+}
+
 // CleanupAll scans <runDir>/*/exitroute.json and removes any leftover OS
 // routes left by an earlier process crash.
 func CleanupAll(runDir string, b Backend) error {
@@ -422,19 +485,8 @@ func CleanupAll(runDir string, b Backend) error {
 		if !ok {
 			continue
 		}
-		if st.SplitInstalled {
-			tunIP, _ := netip.ParseAddr(st.TUNIP)
-			if err := b.DelSplitDefault(st.TUNIfIndex, st.TUNIfName, tunIP); err != nil {
-				errs = append(errs, fmt.Sprintf("%s split: %v", st.NetworkID, err))
-			}
-		}
-		for _, br := range st.Bypasses {
-			if dst, err := netip.ParseAddr(br.Dst); err == nil {
-				gw, _ := netip.ParseAddr(br.Gateway)
-				if err := b.DelBypassHost(dst, gw, br.IfIndex, br.IfName); err != nil {
-					errs = append(errs, fmt.Sprintf("%s bypass %s: %v", st.NetworkID, br.Dst, err))
-				}
-			}
+		if err := CleanupStates([]PersistedState{st}, b); err != nil {
+			errs = append(errs, err.Error())
 		}
 		_ = os.Remove(p)
 	}

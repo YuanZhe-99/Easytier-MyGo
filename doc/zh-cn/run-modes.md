@@ -43,6 +43,7 @@ GUI 与助手保持一条长连接会话。会话关闭且当前为随界面方�
 - 切换运行方式时，每个 Tailscale 网络连同身份一起迁移：源端停止它并交出身份，目标端写入并备份，然后源端删除自己的副本。即使目标端已有自己的网络（此时那里的 EasyTier 网络保持不变），也是如此，因此 Tailscale 网络绝不会留在被移除的助手中。
 - 在 Windows 上，tailscaled 按账户保存已登录的配置文件，并隐藏属于其他账户的配置文件。因此引擎每次启动前都把网络已登录的配置文件交给 daemon 运行所用的账户（`tsstate.Identity.Adopt`；助手是 LocalSystem），设为该账户的当前配置文件和 tailscaled 无人值守启动时使用的配置文件，并先备份状态（`before-adopt`）。这样在任一运行方式下回来的都是同一个节点；旧版本在错误账户下启动过的网络，会在下次启动时恢复。
 - 在应用中移除助手时，会先把它的网络连同身份迁移到用户 daemon。`easytier-mygo-svc helper uninstall --purge` 会删除助手的状态及其中的身份：它先列出身份仍对应某个设备的网络（`tsstate.Held`），只有输入 `yes` 或带 `--yes` 时才继续（没有终端时，不带 `--yes` 一律拒绝）。
+- daemon 启动时（拿到状态锁之后）与 `helper uninstall` 都会清理隶属于该状态目录的孤儿 `easytier-core` / `tailscaled` 子进程（校验 `core.pid` 与命令行参数，`supervisor.CleanupOrphans`），并一并清理残留出口路由（`exitroute.CleanupAll`）与 MyGo DNS 规则，防止在没有 `Pdeathsig` 的平台（如 macOS）发生异常崩溃后留下占用端口或 `tailscaled.sock` 的 root 进程。
 
 ## 网络模式（独立模式与融合模式）
 

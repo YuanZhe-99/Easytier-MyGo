@@ -179,6 +179,7 @@ type Worker struct {
 	standby    bool
 	waking     bool
 	current    revision
+	target     revision // requested revision even when initial start fails
 	pending    *candidate
 	recoveryAt time.Time
 	recoveryOf health.Component
@@ -492,6 +493,9 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 		if cmd.rev.Path == "" {
 			cmd.rev = w.current
 		}
+		if cmd.rev.Path == "" {
+			cmd.rev = w.target
+		}
 		if alive, _ := w.proc.Alive(); alive && w.run && w.current.Rev == cmd.rev.Rev {
 			return nil
 		}
@@ -502,6 +506,7 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 		wasStandby := w.standby
 		w.standby = false
 		w.waking = wasStandby || cmd.kind == "wake"
+		w.target = cmd.rev
 		w.setRun(true)
 		return w.start(cmd.rev, revision{})
 	case "sleep":
@@ -524,6 +529,7 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 	case "disconnect":
 		w.standby = false
 		w.waking = false
+		w.target = revision{}
 		w.setRun(false)
 		w.pending = nil
 		w.recoveryAt = time.Time{}
@@ -622,6 +628,7 @@ func (w *Worker) start(rev, prev revision) error {
 		return err
 	}
 	w.current = rev
+	w.target = rev
 	// The engine learns what the core runs: the started copy, which may
 	// differ from the revision (MyGo DNS, the computer's exit node).
 	w.eng.Started(path)
@@ -758,7 +765,7 @@ func hasMeshPeer(peers []localapi.PeerInfo) bool {
 }
 
 // recover runs the scheduled recovery action: a core restart with the
-// current revision.
+// current (or initially requested) revision.
 func (w *Worker) recover() {
 	comp := w.recoveryOf
 	w.recoveryAt = time.Time{}
@@ -767,12 +774,33 @@ func (w *Worker) recover() {
 	}
 	w.saveAttempts()
 	_ = w.proc.Stop(10 * time.Second)
-	path, err := w.runPath(w.current.Path)
+	rev := w.current
+	hadCurrent := rev.Path != ""
+	if !hadCurrent {
+		rev = w.target
+	}
+	var path string
+	var err error
+	if rev.Path == "" {
+		err = errors.New("no configuration revision to start")
+	} else {
+		path, err = w.runPath(rev.Path)
+	}
 	if err == nil {
-		err = w.eng.Prepare(w.current.Path)
+		err = w.eng.Prepare(rev.Path)
 	}
 	if err == nil {
 		err = w.proc.Start(w.eng.Args(path))
+	}
+	if err == nil {
+		w.current = rev
+		w.eng.Started(path)
+		if !hadCurrent && w.pending == nil && rev.Rev != "" {
+			w.pending = &candidate{revision: rev, deadline: w.cfg.Now().Add(w.cfg.ConfirmWindow)}
+		}
+		w.setError("")
+	} else {
+		w.setError(err.Error())
 	}
 	w.engine.EndRecovery(comp, err)
 	w.engine.Grace(w.core)

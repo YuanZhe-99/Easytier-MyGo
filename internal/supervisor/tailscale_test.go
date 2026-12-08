@@ -591,7 +591,7 @@ func TestTailscaleFusionUnderlayAndExitState(t *testing.T) {
 				"nodekey:exit":{
 					"ID":"nExit","HostName":"exit-jp","Online":true,"Active":true,"ExitNodeOption":true,"ExitNode":true,
 					"TailscaleIPs":["100.64.0.9"],"Relay":"tok","PeerRelay":"203.0.113.44:40000:7",
-					"Addrs":["198.51.100.77:41641","192.168.1.9:41641"],
+					"Addrs":["198.51.100.77:41641","192.168.1.9:41641","192.168.156.137:41641","100.73.207.15:41641"],
 					"PeerAPIURL":["http://100.64.0.9:55555"]
 				},
 				"nodekey:dir":{
@@ -656,9 +656,12 @@ func TestTailscaleFusionUnderlayAndExitState(t *testing.T) {
 			t.Errorf("Underlay addrs %v missing %q", addrs, wantAddr)
 		}
 	}
-	// Unused DERP region (nyc) should not bloat bypass list when >8 regions exist.
-	if slices.Contains(addrs, "192.0.2.1") {
-		t.Errorf("Underlay addrs unexpectedly included inactive DERP region nyc: %v", addrs)
+	// Unused DERP region (nyc) and non-public candidate Addrs (RFC1918/CGNAT)
+	// must not pollute bypass routes.
+	for _, unwanted := range []string{"192.0.2.1", "192.168.1.9:41641", "192.168.156.137:41641", "100.73.207.15:41641"} {
+		if slices.Contains(addrs, unwanted) {
+			t.Errorf("Underlay addrs unexpectedly included %q: %v", unwanted, addrs)
+		}
 	}
 
 	// Before Fusion split route is installed: ExitNodeNoRoute (not fake green ExitNodeActive).

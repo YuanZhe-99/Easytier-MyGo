@@ -9,11 +9,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsstate"
@@ -348,5 +351,217 @@ func TestFusionUnderlayApplyDecorateAndOverlaps(t *testing.T) {
 				t.Fatalf("Fusion Mode emitted inter-network overlap %+v", o)
 			}
 		}
+	}
+}
+
+type fakeFusionExitBackend struct {
+	mu      sync.Mutex
+	tunIdx  int
+	tunName string
+	tunIP   netip.Addr
+	routes  []exitroute.OSRoute
+}
+
+func (f *fakeFusionExitBackend) FindTUN(ip netip.Addr) (int, string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if ip == f.tunIP {
+		return f.tunIdx, f.tunName, true
+	}
+	return 0, "", false
+}
+
+func (f *fakeFusionExitBackend) ListIPv4Routes() ([]exitroute.OSRoute, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.routes), nil
+}
+
+func (f *fakeFusionExitBackend) HasNonTUNIPv6Default(int) bool { return false }
+
+func (f *fakeFusionExitBackend) AddSplitDefault(idx int, name string, _ netip.Addr) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.routes = append(f.routes,
+		exitroute.OSRoute{Prefix: netip.MustParsePrefix("0.0.0.0/1"), IfIndex: idx, IfName: name, Metric: 10},
+		exitroute.OSRoute{Prefix: netip.MustParsePrefix("128.0.0.0/1"), IfIndex: idx, IfName: name, Metric: 10},
+	)
+	return nil
+}
+
+func (f *fakeFusionExitBackend) DelSplitDefault(idx int, _ string, _ netip.Addr) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	low := netip.MustParsePrefix("0.0.0.0/1")
+	high := netip.MustParsePrefix("128.0.0.0/1")
+	f.routes = slices.DeleteFunc(f.routes, func(r exitroute.OSRoute) bool {
+		return r.IfIndex == idx && (r.Prefix == low || r.Prefix == high)
+	})
+	return nil
+}
+
+func (f *fakeFusionExitBackend) AddBypassHost(dst, gw netip.Addr, idx int, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.routes = append(f.routes, exitroute.OSRoute{Prefix: netip.PrefixFrom(dst, 32), Gateway: gw, IfIndex: idx, IfName: name})
+	return nil
+}
+
+func (f *fakeFusionExitBackend) DelBypassHost(dst, _ netip.Addr, _ int, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	pfx := netip.PrefixFrom(dst, 32)
+	f.routes = slices.DeleteFunc(f.routes, func(r exitroute.OSRoute) bool { return r.Prefix == pfx })
+	return nil
+}
+
+// TestFusionExitSwitchWithdrawsImmediatelyAndSerializes verifies that:
+//  1. Concurrent syncFusionExit / wakeFusionExit calls never race or crash.
+//  2. Switching exit choice to another network whose peer is not yet online
+//     immediately withdraws split defaults instead of holding an 8s blackhole.
+func TestFusionExitSwitchWithdrawsImmediatelyAndSerializes(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/localapi/v0/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{
+			"BackendState":"Running",
+			"Self":{"ID":"self","HostName":"me","Online":true,"Relay":"sjc","TailscaleIPs":["100.64.0.1"]},
+			"ExitNodeStatus":{"ID":"nExit","Online":true},
+			"Peer":{"nodekey:2":{"ID":"nExit","HostName":"exit-box","Online":true,"Active":true,"ExitNodeOption":true,"ExitNode":true,"Relay":"sjc","TailscaleIPs":["100.64.0.9"]}}
+		}`))
+	})
+	mux.HandleFunc("/localapi/v0/prefs", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"WantRunning":true,"CorpDNS":true,"ExitNodeID":"nExit","AutoUpdate":{"Check":false,"Apply":false}}`))
+	})
+	mux.HandleFunc("/localapi/v0/dns-config", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	mux.HandleFunc("/localapi/v0/derpmap", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"Regions":{"1":{"RegionID":1,"RegionCode":"sjc","Nodes":[{"Name":"1a","RegionID":1,"IPv4":"198.51.100.99"}]}}}`))
+	})
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(ln)
+	defer srv.Close()
+
+	d := storeDaemon(t)
+	d.targetOS = "darwin"
+	d.opts.Host = localapi.HostHelper
+	d.opts.Privileged = true
+	d.settings.NetworkMode = localapi.ModeFusion
+	d.workers = map[string]*workerEntry{}
+	d.changed = make(chan struct{}, 1)
+
+	fb := &fakeFusionExitBackend{
+		tunIdx:  17,
+		tunName: "utun0",
+		tunIP:   netmux.FusionIPv4,
+		routes: []exitroute.OSRoute{
+			{Prefix: netip.MustParsePrefix("0.0.0.0/0"), Gateway: netip.MustParseAddr("192.168.1.1"), IfIndex: 6, IfName: "en0", Metric: 10},
+			{Prefix: netip.MustParsePrefix("192.168.1.0/24"), IfIndex: 6, IfName: "en0"},
+		},
+	}
+	ectx, ecancel := context.WithCancel(context.Background())
+	ft := &fusionTUN{
+		exitMgr: exitroute.NewManager(exitroute.ManagerConfig{
+			NetworkID: "_fusion",
+			Dir:       filepath.Join(d.opts.StateDir, "run", "_fusion"),
+			Backend:   fb,
+			Resolve: func(string) ([]netip.Addr, error) {
+				return []netip.Addr{netip.MustParseAddr("198.51.100.50")}, nil
+			},
+		}),
+		exitWake:   make(chan struct{}, 1),
+		exitCancel: ecancel,
+	}
+	ft.exitWG.Add(1)
+	go func() {
+		defer ft.exitWG.Done()
+		d.runFusionExitLoop(ectx, ft)
+	}()
+	d.fusion.tun = ft
+	defer func() {
+		d.fusion.mu.Lock()
+		det := d.detachFusionTUNLocked()
+		d.fusion.mu.Unlock()
+		closeFusionTUN(det)
+	}()
+
+	tsProf, _ := d.store.CreateEngine("tailnet", "mode = \"tun\"\n", profiles.EngineTailscale)
+	etProf, _ := d.store.Create("easytier", "instance_name = \"et\"\n[network_identity]\nnetwork_name = \"n\"\n")
+	revPath := filepath.Join(d.opts.StateDir, "rev-ts.toml")
+	if err := os.WriteFile(revPath, []byte("mode = \"tun\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eng := supervisor.NewTailscale(supervisor.TailscaleConfig{
+		ID:              tsProf.ID,
+		Identity:        tsstate.Identity{Root: filepath.Join(d.opts.StateDir, "ts", tsProf.ID)},
+		Helper:          true,
+		Fusion:          true,
+		ExitNode:        "nExit",
+		FusionExitState: func() (bool, bool, string) { return d.fusionExitState(tsProf.ID) },
+		Host:            &fakeExitTSHost{addr: ln.Addr().String()},
+		Logf:            t.Logf,
+	})
+	w := supervisor.New(supervisor.Config{
+		ID:                tsProf.ID,
+		Dir:               filepath.Join(d.opts.StateDir, "run", tsProf.ID),
+		Engine:            eng,
+		FastInterval:      20 * time.Millisecond,
+		StartPollInterval: 10 * time.Millisecond,
+		Logf:              t.Logf,
+	})
+	wctx, wcancel := context.WithCancel(context.Background())
+	defer wcancel()
+	go w.Run(wctx)
+	if err := w.Connect(wctx, revPath, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if st := w.Status(); st.ExitNode != nil && st.ExitNode.State != localapi.ExitNodePeerOffline {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	d.workers[tsProf.ID] = &workerEntry{w: w, cancel: wcancel, engine: profiles.EngineTailscale, running: true}
+	etW := supervisor.New(supervisor.Config{ID: etProf.ID, Dir: filepath.Join(d.opts.StateDir, "run", etProf.ID)})
+	d.workers[etProf.ID] = &workerEntry{w: etW, engine: profiles.EngineEasyTier, running: true}
+
+	// Activate Tailscale exit and hammer syncFusionExit + wakeFusionExit concurrently.
+	d.exit.mu.Lock()
+	d.exit.choice = localapi.ExitChoice{Network: tsProf.ID, Node: "nExit"}
+	d.exit.mu.Unlock()
+
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 10 {
+				d.wakeFusionExit()
+				d.syncFusionExit()
+			}
+		}()
+	}
+	wg.Wait()
+
+	if routed, _, errMsg := d.fusionExitState(tsProf.ID); !routed || errMsg != "" {
+		t.Fatalf("Tailscale exit state = (routed=%v, err=%q), want (true, \"\")", routed, errMsg)
+	}
+
+	// Switch to EasyTier peer whose core is restarting (not online yet):
+	// split default routes must withdraw immediately (no 8s grace blackhole).
+	d.exit.mu.Lock()
+	d.exit.choice = localapi.ExitChoice{Network: etProf.ID, Node: "192.168.156.137"}
+	d.exit.mu.Unlock()
+	d.syncFusionExit()
+
+	routes, _ := fb.ListIPv4Routes()
+	if ev := exitroute.Evaluate(routes, 17); ev.SystemRouted {
+		t.Fatalf("split defaults stayed installed during exit-node switch: routes=%+v", routes)
 	}
 }
