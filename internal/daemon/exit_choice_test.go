@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -18,9 +19,25 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsstate"
 )
 
+// storeDaemon opens a profile store in a short temporary directory and returns
+// a minimal Daemon wired to it.
+//
+// Notes: On Unix platforms, the directory lives under /tmp rather than
+// t.TempDir() so long test names and macOS's deep $TMPDIR do not push
+// tailscaled's LocalAPI socket past sun_path (maxSocketPath).
 func storeDaemon(t *testing.T) *Daemon {
 	t.Helper()
-	dir := t.TempDir()
+	var dir string
+	if runtime.GOOS == "windows" {
+		dir = t.TempDir()
+	} else {
+		var err error
+		dir, err = os.MkdirTemp("/tmp", "etm")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(dir) })
+	}
 	store, err := profiles.Open(dir)
 	if err != nil {
 		t.Fatal(err)
