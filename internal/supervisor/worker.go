@@ -709,6 +709,11 @@ func (w *Worker) check(ctx context.Context) {
 	w.rawCore, w.rawInst = r.Core, r.Instance
 
 	actions := append(w.engine.Observe(r.Core), w.engine.Observe(r.Instance)...)
+	if !w.recoveryAt.IsZero() {
+		if st, ok := w.engine.State(w.recoveryOf); !ok || st.Recovery != health.RecoveryScheduled {
+			w.recoveryAt = time.Time{}
+		}
+	}
 	if len(actions) > 0 && w.recoveryAt.IsZero() {
 		a := actions[0]
 		w.recoveryAt, w.recoveryOf = now.Add(a.After), a.Component

@@ -32,6 +32,7 @@ import (
 const (
 	bridgeDialTimeout = 10 * time.Second
 	bridgeUDPIdle     = 60 * time.Second
+	bridgeDNSUDPIdle  = 15 * time.Second
 	tunReadOffset     = 16
 )
 
@@ -314,26 +315,23 @@ func (b *TUNBridge) handleTCP(r *tcp.ForwarderRequest) {
 		return
 	}
 	r.Complete(false)
+	ep.SocketOptions().SetKeepAlive(true)
+	kaIdle := tcpip.KeepaliveIdleOption(60 * time.Second)
+	kaIntv := tcpip.KeepaliveIntervalOption(15 * time.Second)
+	_ = ep.SetSockOpt(&kaIdle)
+	_ = ep.SetSockOpt(&kaIntv)
+	_ = ep.SetSockOptInt(tcpip.KeepaliveCountOption, 4)
 	client := gonet.NewTCPConn(&wq, ep)
 
 	go func() {
+		stop := context.AfterFunc(b.ctx, func() {
+			_ = client.Close()
+			_ = upstream.Close()
+		})
+		defer stop()
 		defer client.Close()
 		defer upstream.Close()
-		var wg sync.WaitGroup
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			_, _ = io.Copy(upstream, client)
-			if tc, ok := upstream.(interface{ CloseWrite() error }); ok {
-				_ = tc.CloseWrite()
-			}
-		}()
-		go func() {
-			defer wg.Done()
-			_, _ = io.Copy(client, upstream)
-			_ = client.CloseWrite()
-		}()
-		wg.Wait()
+		relayTCP(client, client, upstream)
 	}()
 }
 
@@ -413,7 +411,7 @@ func (b *TUNBridge) serveUDP(backend *BackendRef, dialIP netip.Addr, dstPort uin
 func (b *TUNBridge) serveUDPDNSOverTCP(backend *BackendRef, dialIP netip.Addr, client *gonet.UDPConn) {
 	buf := make([]byte, 4096)
 	for {
-		_ = client.SetReadDeadline(time.Now().Add(bridgeUDPIdle))
+		_ = client.SetReadDeadline(time.Now().Add(bridgeDNSUDPIdle))
 		n, err := client.Read(buf)
 		if err != nil {
 			return

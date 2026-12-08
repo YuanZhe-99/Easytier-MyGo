@@ -130,7 +130,7 @@ screenshots (`SCREENSHOT_DIR`).
   sides, 48 from its top and 32 from its bottom, over the window dimmed. Its header says Settings
   with ×; Escape, a click outside or × closes it.
 - On the left a search field and the sections (`settingsGroups`): Preferences › General; This
-  computer › Run mode, EasyTier, Tailscale (Beta), Exit node, Certificates, DNS, Same computer (Beta); EasyTier MyGo › About & updates. While the search holds
+  computer › Run mode, EasyTier, Tailscale (Beta), Exit node (Beta), Certificates, DNS, Same computer (Beta); EasyTier MyGo › About & updates. While the search holds
   words, the settings whose title or words hold every one of them, ignoring case, replace the
   sections, titles that match first, each with its page (`settingsHits`, `searchSettings`; every
   hit shows on its page, `TestSettingsHitsShow`); choosing one opens its page scrolled to it and
@@ -145,7 +145,7 @@ screenshots (`SCREENSHOT_DIR`).
   Switch, a loading indicator while switching ([run-modes.md](run-modes.md)), then "What is the
   difference between the modes?" with Watch tour ([First run](#first-run)); the privileged
   helper, installed with its version (Update helper when it is older, Remove helper) or not; and
-  **Network mode** (`fusionSettingsSection`): Independent | Fusion toggle, live Fusion ingress
+  **Network mode** (`fusionSettingsSection`): Independent | Fusion (Beta) toggle, live Fusion ingress
   status (single TUN device name or unified SOCKS5/HTTP proxy address), editable Fusion proxy
   address in No privileges mode, active **Address conflicts** with winner badges, and **Network
   priority** reordering (Move up / Move down).
@@ -181,7 +181,7 @@ screenshots (`SCREENSHOT_DIR`).
   later builds, and with automatic installs on, Build new versions on this Mac builds them here
   instead of downloading MyGo's build ([tailscale-upstream.md](tailscale-upstream.md)).
 
-- **Exit node** (`exitPage`, [configuration.md](configuration.md)): This computer — None and
+- **Exit node (Beta)** (`exitPage`, [configuration.md](configuration.md)): This computer — None and
   Allow LAN access (only for a Tailscale exit node); then every running network's candidates by
   network: an EasyTier network's exit-node list and its peers, a tailnet's nodes that offer
   themselves, each with its address and how it is known to be an exit node, and Use, Chosen,

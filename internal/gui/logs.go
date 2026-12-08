@@ -156,7 +156,7 @@ func reasonText(r string) string {
 		return L.ReasonExited()
 	case "rpc-timeout":
 		return L.ReasonTimeout()
-	case "rpc-unreachable", "no-instances":
+	case "rpc-unreachable", "no-instances", "core-not-answering":
 		return L.ReasonUnreachable()
 	case "starting", "core-starting":
 		return L.ReasonStarting()
@@ -164,7 +164,7 @@ func reasonText(r string) string {
 		return L.ReasonNoPeers()
 	case "awaiting-address":
 		return L.ReasonAwaitingAddress()
-	case "", "manual-stop", "core-not-running", "core-not-answering":
+	case "", "manual-stop", "core-not-running":
 		return L.ReasonStopped()
 	}
 	return L.ReasonCollector()

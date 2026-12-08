@@ -526,23 +526,7 @@ func localAddrPort(addr net.Addr) netip.AddrPort {
 }
 
 // splice copies bidirectionally between client (with buffered reader br) and
-// upstream until both directions close.
+// upstream with bounded post-FIN half-close drain.
 func splice(client net.Conn, br *bufio.Reader, upstream net.Conn) {
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		_, _ = io.Copy(upstream, br)
-		if tc, ok := upstream.(interface{ CloseWrite() error }); ok {
-			_ = tc.CloseWrite()
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		_, _ = io.Copy(client, upstream)
-		if tc, ok := client.(interface{ CloseWrite() error }); ok {
-			_ = tc.CloseWrite()
-		}
-	}()
-	wg.Wait()
+	relayTCP(br, client, upstream)
 }

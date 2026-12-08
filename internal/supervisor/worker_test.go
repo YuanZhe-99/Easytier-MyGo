@@ -18,6 +18,7 @@ type sleepEngine struct {
 	rolledBack      []string
 	failPrepareLeft int
 	startedPaths    []string
+	observeFn       func(starting bool) Round
 }
 
 func (e *sleepEngine) Kind() string                                  { return "tailscale" }
@@ -37,6 +38,9 @@ func (e *sleepEngine) Started(path string)       { e.startedPaths = append(e.sta
 func (e *sleepEngine) Stopped()                  {}
 func (e *sleepEngine) Withdraw()                 {}
 func (e *sleepEngine) Observe(ctx context.Context, starting bool) Round {
+	if e.observeFn != nil {
+		return e.observeFn(starting)
+	}
 	return Round{}
 }
 func (e *sleepEngine) Finish(r *Round, run, alive bool) {}
@@ -152,5 +156,86 @@ func TestRecoverRetriesTargetAfterFailedConnect(t *testing.T) {
 	}
 	if gotErr := w.Status().Error; gotErr != "" {
 		t.Fatalf("stale error remained after recovery: %q", gotErr)
+	}
+}
+
+// TestWorkerCancelsScheduledRecoveryOnHealthy verifies that if a worker
+// schedules recovery after confirmed timeouts and the core recovers to healthy
+// before the backoff deadline, w.recoveryAt is cleared and a later single
+// transient timeout does not restart the core.
+func TestWorkerCancelsScheduledRecoveryOnHealthy(t *testing.T) {
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	rev := filepath.Join(dir, "rev.toml")
+	if err := os.WriteFile(rev, []byte("mode = \"userspace\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1_000_000, 0)
+	policy := health.DefaultPolicy()
+	policy.FailThreshold = 3
+	policy.OKThreshold = 2
+	policy.GracePeriod = 0
+	policy.BackoffBase = 10 * time.Second
+	policy.Jitter = 0
+	policy.RecoveryEnabled = true
+
+	var nextRound Round
+	eng := &sleepEngine{
+		bin:       bin,
+		observeFn: func(bool) Round { return nextRound },
+	}
+	w := New(Config{
+		ID:     "net1",
+		Dir:    dir,
+		Engine: eng,
+		Policy: policy,
+		Now:    func() time.Time { return now },
+	})
+	ctx := context.Background()
+	defer func() { _ = w.proc.Stop(5 * time.Second) }()
+
+	if err := w.handle(ctx, command{kind: "connect", rev: revision{Path: rev, Rev: "r1"}}); err != nil {
+		t.Fatal(err)
+	}
+	startsBefore := len(eng.startedPaths)
+
+	timeoutRound := Round{
+		Core:     health.Observation{Lifecycle: health.LifecycleRunning, Level: health.LevelFailed, Cause: health.CauseUnresponsive, Reason: "rpc-timeout"},
+		Instance: health.Observation{Lifecycle: health.LifecycleRunning, Level: health.LevelUnknown, Reason: "core-not-answering"},
+	}
+	healthyRound := Round{
+		Core:     health.Observation{Lifecycle: health.LifecycleRunning, Level: health.LevelHealthy},
+		Instance: health.Observation{Lifecycle: health.LifecycleRunning, Level: health.LevelHealthy},
+		Answered: true,
+	}
+
+	nextRound = timeoutRound
+	for range 3 {
+		now = now.Add(time.Second)
+		w.check(ctx)
+	}
+	if w.recoveryAt.IsZero() {
+		t.Fatal("expected recovery to be scheduled after 3 timeouts")
+	}
+
+	// Recover to healthy before the 10s backoff expires.
+	nextRound = healthyRound
+	for range 2 {
+		now = now.Add(time.Second)
+		w.check(ctx)
+	}
+	if !w.recoveryAt.IsZero() {
+		t.Fatalf("w.recoveryAt = %v, want cleared after recovering to healthy", w.recoveryAt)
+	}
+
+	// Advance past the old deadline with a single transient timeout: must NOT restart.
+	now = now.Add(15 * time.Second)
+	nextRound = timeoutRound
+	w.check(ctx)
+	if len(eng.startedPaths) != startsBefore {
+		t.Fatalf("core restarted spuriously after recovering: starts=%d want %d", len(eng.startedPaths), startsBefore)
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
@@ -224,8 +225,13 @@ func (d *Daemon) fusionExitPeerState(ch localapi.ExitChoice) (running, online bo
 		return false, false
 	}
 	st := e.w.Status()
-	if !st.Run || st.State == localapi.StateStopped {
+	if !st.Run || st.State == localapi.StateStopped || st.State == localapi.StateStandby {
 		return false, false
+	}
+	if st.Lifecycle == health.LifecycleStopped || st.State == localapi.StateFailed {
+		// Core exited or confirmed failed: treat exit peer as offline so
+		// exitroute fails open instead of blackholing traffic over stale peers.
+		return true, false
 	}
 	if e.engine == profiles.EngineTailscale {
 		// Any non-offline, non-none ExitNode state means tailscaled reports the

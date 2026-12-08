@@ -79,7 +79,29 @@ func (t *RouteTable) LookupPacket(dst netip.Addr) *BackendRef {
 			return t.prefixes[i].Backend
 		}
 	}
+	if t.exit == nil || !isExitRoutable(dst) {
+		return nil
+	}
+	if dst.Is6() && t.exit.Spec.Engine == "easytier" {
+		// EasyTier's built-in SOCKS5/exit NAT drops all IPv6 packets.
+		return nil
+	}
 	return t.exit
+}
+
+var ipv4Broadcast = netip.AddrFrom4([4]byte{255, 255, 255, 255})
+
+// isExitRoutable reports whether dst may fall through to the Tier-3 exit node.
+// Loopback, multicast (mDNS/SSDP), link-local, unspecified, and limited
+// broadcast traffic must never be dialed through an exit node's SOCKS5 server.
+func isExitRoutable(dst netip.Addr) bool {
+	dst = dst.Unmap()
+	if !dst.IsValid() || dst.IsLoopback() || dst.IsMulticast() ||
+		dst.IsLinkLocalUnicast() || dst.IsLinkLocalMulticast() ||
+		dst.IsUnspecified() || dst == ipv4Broadcast {
+		return false
+	}
+	return true
 }
 
 // ResolveRoute picks the target backend and dial destination IP for a stream or

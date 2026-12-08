@@ -220,6 +220,7 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	defer unlock()
 	if opts.Host != localapi.HostAndroid {
+		supervisor.RaiseFileLimit(opts.Logf)
 		supervisor.CleanupOrphans(opts.StateDir, opts.Logf)
 	}
 	store, err := profiles.Open(opts.StateDir)

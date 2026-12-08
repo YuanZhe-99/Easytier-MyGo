@@ -806,13 +806,13 @@ func (e *Engine) backoff(attempt int) time.Duration {
 
 // BeginRecovery marks a scheduled action as running and counts the
 // attempt, which consumes the recovery budget. ok is false when the
-// component has no state or is no longer allowed to recover (stopped by
-// the user, budget exhausted).
+// component has no state, already recovered, or is no longer allowed to
+// recover (stopped by the user, budget exhausted).
 func (e *Engine) BeginRecovery(c Component) (attempt int, ok bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	st, found := e.states[c]
-	if !found || st.Desired == DesiredStop {
+	if !found || st.Desired == DesiredStop || st.Recovery != RecoveryScheduled || st.Level != LevelFailed {
 		return 0, false
 	}
 	now := e.now()

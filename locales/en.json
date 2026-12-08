@@ -1377,7 +1377,7 @@
   "SectionExitChoice": "This computer",
   "SectionTSAccounts": "Accounts",
   "SectionTSVersions": "Versions",
-  "SettingsExit": "Exit node",
+  "SettingsExit": "Exit node (Beta)",
   "SettingsExitAbout": "This computer sends its internet traffic through one exit node at a time, from any of its networks.",
   "SettingsTailscale": "Tailscale (Beta)",
   "SettingsTailscaleAbout": "Tailscale networks on this computer: their accounts and the Tailscale versions they run on.",
@@ -1897,7 +1897,7 @@
   "NetworkModeLabel": "Multi-network mode",
   "NetworkModeAbout": "Independent gives each network its own device or proxy. Fusion combines all networks under one EasyTier MyGo virtual network, allowing same-subnet merging and Same computer.",
   "NetworkModeIndependent": "Independent",
-  "NetworkModeFusion": "Fusion",
+  "NetworkModeFusion": "Fusion (Beta)",
   "FusionIngressTun": "Unified virtual device: {device}",
   "@FusionIngressTun": {
     "placeholders": {

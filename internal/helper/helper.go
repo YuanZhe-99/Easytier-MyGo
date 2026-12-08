@@ -103,6 +103,7 @@ Restart=on-failure
 RestartSec=3
 StateDirectory=easytier-mygo
 StateDirectoryMode=0700
+LimitNOFILE=65536
 NoNewPrivileges=yes
 ProtectSystem=full
 # The helper updates its own binaries from signed bundles.

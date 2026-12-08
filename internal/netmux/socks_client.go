@@ -77,7 +77,7 @@ func (m *Mux) DialBackend(ctx context.Context, networkID, network, addr string) 
 // DialSOCKS5TCP establishes a TCP tunnel to (host, port) via an unauthenticated
 // loopback SOCKS5 server (RFC 1928 CMD=CONNECT).
 func DialSOCKS5TCP(ctx context.Context, proxyAddr netip.AddrPort, host string, port uint16) (net.Conn, error) {
-	var d net.Dialer
+	d := net.Dialer{KeepAlive: 30 * time.Second}
 	conn, err := d.DialContext(ctx, "tcp", proxyAddr.String())
 	if err != nil {
 		return nil, err

@@ -159,3 +159,32 @@ func TestRestartCannotResetBudget(t *testing.T) {
 		}
 	}
 }
+
+// TestBeginRecoveryRefusesAfterRecoveryToHealthy ensures a scheduled recovery
+// cannot fire once the component has already recovered to healthy (even if a
+// single non-confirmed degraded timeout arrives later before the old timer).
+func TestBeginRecoveryRefusesAfterRecoveryToHealthy(t *testing.T) {
+	clk := &testClock{t: time.Unix(1_000_000, 0)}
+	e := newEngine(clk)
+	e.SetDesired(core, DesiredRun)
+	p := e.Policy()
+
+	var actions []Action
+	for i := 0; i < p.FailThreshold; i++ {
+		actions = observe(e, LevelFailed, CauseUnresponsive)
+	}
+	if len(actions) == 0 {
+		t.Fatal("expected recovery to be scheduled")
+	}
+	for i := 0; i < p.OKThreshold; i++ {
+		observe(e, LevelHealthy, CauseNone)
+	}
+	if st, _ := e.State(core); st.Level != LevelHealthy || st.Recovery != RecoveryIdle {
+		t.Fatalf("after healthy rounds: level=%s recovery=%s, want healthy/idle", st.Level, st.Recovery)
+	}
+	// One transient timeout leaves the core degraded, not failed.
+	observe(e, LevelFailed, CauseUnresponsive)
+	if _, ok := e.BeginRecovery(core); ok {
+		t.Fatal("BeginRecovery succeeded after component already recovered to healthy")
+	}
+}

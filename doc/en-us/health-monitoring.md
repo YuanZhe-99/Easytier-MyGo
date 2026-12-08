@@ -59,7 +59,9 @@ defaults):
 
 ## Recovery rules
 
-1. A `failed` component schedules one action at a time; it runs after its backoff delay.
+1. A `failed` component schedules one action at a time; it runs after its backoff delay. If the
+   component recovers to `healthy` before the timer fires, the scheduled action is cancelled and
+   `BeginRecovery` refuses non-`scheduled` or non-`failed` components.
 2. Starting an action consumes budget; the next observations decide whether it helped — "the start
    command returned" is not success.
 3. After a restart the component gets grace, so startup transients are not punished.

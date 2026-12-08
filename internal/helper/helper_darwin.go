@@ -35,6 +35,10 @@ func plist() string {
 	</array>
 	<key>RunAtLoad</key><true/>
 	<key>KeepAlive</key><true/>
+	<key>SoftResourceLimits</key>
+	<dict>
+		<key>NumberOfFiles</key><integer>10240</integer>
+	</dict>
 	<key>StandardErrorPath</key><string>%s</string>
 </dict>
 </plist>

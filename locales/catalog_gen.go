@@ -9409,13 +9409,13 @@ func (msgs Messages) SectionTSVersions() string {
 	return Catalog.Format(msgs.locale, "SectionTSVersions", nil)
 }
 
-// SettingsExit says "Exit node"
+// SettingsExit says "Exit node (Beta)"
 // in the language the app shows.
 func SettingsExit() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsExit() })
 }
 
-// SettingsExit says "Exit node"
+// SettingsExit says "Exit node (Beta)"
 // in the language of msgs.
 func (msgs Messages) SettingsExit() string {
 	return Catalog.Format(msgs.locale, "SettingsExit", nil)
@@ -12241,13 +12241,13 @@ func (msgs Messages) NetworkModeIndependent() string {
 	return Catalog.Format(msgs.locale, "NetworkModeIndependent", nil)
 }
 
-// NetworkModeFusion says "Fusion"
+// NetworkModeFusion says "Fusion (Beta)"
 // in the language the app shows.
 func NetworkModeFusion() string {
 	return i18n.Say(func(l string) string { return In(l).NetworkModeFusion() })
 }
 
-// NetworkModeFusion says "Fusion"
+// NetworkModeFusion says "Fusion (Beta)"
 // in the language of msgs.
 func (msgs Messages) NetworkModeFusion() string {
 	return Catalog.Format(msgs.locale, "NetworkModeFusion", nil)

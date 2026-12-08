@@ -226,9 +226,7 @@ func (d *Daemon) underlayFor(id string) (peerURIs, remoteAddrs []string) {
 			continue
 		}
 		st := e.w.Status()
-		switch st.State {
-		case localapi.StateConnected, localapi.StateConnecting, localapi.StateDegraded:
-		default:
+		if !st.Run || st.State == localapi.StateStopped || st.State == localapi.StateStandby {
 			continue
 		}
 		if p.EngineKind() != profiles.EngineTailscale {

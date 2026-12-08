@@ -97,7 +97,10 @@ Each Tailscale network runs a tailscaled of its own in whichever daemon holds it
   `easytier-core` or `tailscaled` child processes scoped to that state directory (`core.pid` and
   argv check; `supervisor.CleanupOrphans`) alongside leftover exit routes (`exitroute.CleanupAll`)
   and MyGo DNS rules, so an ungraceful crash on platforms without `Pdeathsig` (such as macOS)
-  cannot leave root cores holding ports or `tailscaled.sock`.
+  cannot leave root cores holding ports or `tailscaled.sock`. On Unix, daemon startup also raises
+  `RLIMIT_NOFILE` explicitly (`supervisor.RaiseFileLimit`, paired with `SoftResourceLimits` in the
+  macOS LaunchDaemon plist and `LimitNOFILE=65536` in the Linux systemd unit) so child cores
+  inherit a high file-descriptor cap rather than macOS launchd's default 256-FD limit.
 
 ## Network modes (Independent vs. Fusion)
 
@@ -107,7 +110,7 @@ networks in one of two cleanly separated **network modes** (`Settings.NetworkMod
 | Mode | Default on | Engine networking | Ingress & routing | Same computer | Exit node |
 |---|---|---|---|---|---|
 | **Independent mode** (`independent`) | Desktop | Each EasyTier and Tailscale network manages its own TUN device or userspace proxy. | Per-network OS routes (privileged helper) or per-network proxy (No privileges); at most one Tailscale TUN. | Off (`needs-fusion`). | Per-engine; macOS Tailscale TUN exit blocked (`macos-fusion-required`). |
-| **Fusion mode** (`fusion`) | Android (opt-in on Desktop) | All EasyTier and Tailscale engines run in userspace (`no_tun` + `use_smoltcp` + `socks5_proxy` for EasyTier; `--tun=userspace-networking` + `--socks5-server` for Tailscale; saved documents stay untouched). | One MyGo-managed virtual network (`internal/netmux`): a single TUN (`etmygo0` / `utun` / `EasyTier MyGo` on Desktop helper; `tun0` on Android) or one loopback auto-detecting SOCKS5 (TCP+UDP) + HTTP CONNECT proxy (`Settings.FusionProxy`, default `127.0.0.1:10808`) in No privileges. | Active in both Privileged TUN and No privileges proxy ([same-computer.md](same-computer.md)). | Unified across EasyTier and Tailscale: split defaults (`0.0.0.0/1` + `128.0.0.0/1`) + `/32` underlay bypass + `ExitDNS` on Desktop helper TUN; proxy default in No privileges; `tun0` default on Android. |
+| **Fusion mode (Beta)** (`fusion`) | Android (opt-in on Desktop) | All EasyTier and Tailscale engines run in userspace (`no_tun` + `use_smoltcp` + `socks5_proxy` for EasyTier; `--tun=userspace-networking` + `--socks5-server` for Tailscale; saved documents stay untouched). | One MyGo-managed virtual network (`internal/netmux`): a single TUN (`etmygo0` / `utun` / `EasyTier MyGo` on Desktop helper; `tun0` on Android) or one loopback auto-detecting SOCKS5 (TCP+UDP) + HTTP CONNECT proxy (`Settings.FusionProxy`, default `127.0.0.1:10808`) in No privileges. | Active in both Privileged TUN and No privileges proxy ([same-computer.md](same-computer.md)). | Unified across EasyTier and Tailscale: split defaults (`0.0.0.0/1` + `128.0.0.0/1`) + `/32` underlay bypass + `ExitDNS` on Desktop helper TUN; proxy default in No privileges; `tun0` default on Android. |
 
 - **Same-subnet merging & priority:** In Fusion mode, arbitrary EasyTier and Tailscale networks
   (including identical subnets such as two `10.126.126.0/24` EasyTier networks or multiple

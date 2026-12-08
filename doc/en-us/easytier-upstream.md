@@ -142,6 +142,13 @@ A compact client built from the same source, released apart in `EasyTier/easytie
     connections arriving on its virtual IP to `127.0.0.1:<port>` without any `port_forward` rule
     (verified live via `10.126.126.2:29201` → `127.0.0.1:29201`), so `samehost.Server` on
     `127.0.0.1:25880` is reachable by peers on `no_tun` EasyTier nodes.
+  - **SOCKS5 half-close FD leak (upstream issue #2930):** EasyTier's SOCKS5 server uses
+    `tokio::io::copy_bidirectional` without a half-close or idle timeout, so sockets can remain in
+    `CLOSE-WAIT`/`FIN-WAIT-2` if a remote peer never replies with `FIN`, eventually exhausting
+    `RLIMIT_NOFILE` (`EMFILE`, starving the RPC portal — especially under macOS launchd's default
+    256-FD limit). To prevent this, `supervisor.RaiseFileLimit` raises the inherited `RLIMIT_NOFILE`
+    limit at daemon startup and `netmux` (`relayTCP`) bounds post-`FIN` idle drain to 5 s before
+    fully closing the loopback SOCKS5 socket.
 
 ## Android library (v2.6.4)
 

@@ -60,6 +60,7 @@
 - 融合模式用户态投影（2026-12-08 在 Windows 11 ARM64 上以 `easytier-core.exe` v2.6.4 实测验证）：
   - 在运行时投影的 TOML 中写入 `flags.no_tun = true`、`flags.use_smoltcp = true`、`flags.accept_dns = false` 以及 `socks5_proxy = "socks5://127.0.0.1:<port>"` 可通过 `--check-config`，使 `netmux` 通过 EasyTier 内置 SOCKS5 服务器经 TCP 访问任意虚拟节点与 `exit_nodes` 互联网目标（保存的原文档保持不变）。需注意 EasyTier 内置 SOCKS5 服务器上游仅支持 TCP CONNECT（不支持 UDP ASSOCIATE；对仅支持 TCP 的出口后端，`netmux.TUNBridge` 会将 UDP 53 端口 DNS 查询透明回退到 RFC 1035 TCP 53 端口转发），且 EasyTier mini 不支持 `socks5_proxy`（在融合模式下保持仅接收）。
   - 在 `--no-tun` + `--use-smoltcp` 下，`easytier-core` v2.6.4 无需任何 `port_forward` 规则即可将到达其虚拟 IP 的入站 TCP 连接自动转发到 `127.0.0.1:<port>`（实测 `10.126.126.2:29201` → `127.0.0.1:29201`），因此监听在 `127.0.0.1:25880` 上的 `samehost.Server` 对 `no_tun` EasyTier 节点上的对端可直接访问。
+  - **SOCKS5 半关闭文件描述符泄漏（上游 issue #2930）：** EasyTier 内置 SOCKS5 服务器使用没有半关闭或空闲超时的 `tokio::io::copy_bidirectional`，远端未回发 `FIN` 时套接字可能长期滞留在 `CLOSE-WAIT`/`FIN-WAIT-2`，最终耗尽 `RLIMIT_NOFILE`（`EMFILE`，导致 RPC 端口无响应——在 macOS launchd 默认 256 文件描述符上限下尤为迅速）。为此，daemon 启动时调用 `supervisor.RaiseFileLimit` 提高子进程继承的 `RLIMIT_NOFILE` 上限，且 `netmux`（`relayTCP`）在单侧 `FIN` 后将空闲排空限制在 5 秒内再彻底关闭回环 SOCKS5 连接。
 
 ## Android 库（v2.6.4）
 
