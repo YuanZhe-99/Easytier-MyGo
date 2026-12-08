@@ -81,10 +81,14 @@ func TestSameComputers(t *testing.T) {
 		t.Fatalf("relayed %v >= direct %v", relayed, fast)
 	}
 
-	// Independent Mode reports BalanceNeedsFusion.
+	// Independent Mode reports BalanceNeedsFusion when enabled, and BalanceOff when disabled.
 	d.settings.NetworkMode = localapi.ModeIndependent
 	if got := d.computers().Balance; got != localapi.BalanceNeedsFusion {
-		t.Fatalf("independent mode Balance = %q, want %q", got, localapi.BalanceNeedsFusion)
+		t.Fatalf("independent mode Balance (enabled) = %q, want %q", got, localapi.BalanceNeedsFusion)
+	}
+	d.settings.NoBalance = true
+	if got := d.computers().Balance; got != localapi.BalanceOff {
+		t.Fatalf("independent mode Balance (disabled) = %q, want %q", got, localapi.BalanceOff)
 	}
 }
 

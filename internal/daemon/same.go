@@ -605,10 +605,10 @@ func hasWorkingPath(paths []netmux.SamePath) bool {
 // balanceState returns the Balance field of localapi.Computers.
 func (d *Daemon) balanceState(off bool) string {
 	switch {
-	case !d.discovers():
-		return localapi.BalanceNeedsFusion
 	case off:
 		return localapi.BalanceOff
+	case !d.discovers():
+		return localapi.BalanceNeedsFusion
 	}
 	return localapi.BalanceOn
 }
