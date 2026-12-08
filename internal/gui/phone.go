@@ -56,8 +56,6 @@ type phoneState struct {
 	// page is a full screen opened over the rest ("" none): one of the
 	// phonePage values, from Add network, Settings or a network.
 	page string
-	// chooser is the slot whose saved networks sheets.chooser lists.
-	chooser string
 	// sheets are the sheets open over the screens.
 	sheets phoneSheets
 	// vpn is what the VPN settings show (Android).
@@ -69,14 +67,14 @@ type phoneState struct {
 // (*ui.Signal[bool]), and phoneSheetOverlay / phoneActionSheetOverlay sync
 // user dismissals back so sheet animations and state persist across updates.
 type phoneSheets struct {
-	chooser, nav, rail, theme, lang, wifi, apps, power bool
+	nav, rail, theme, lang, wifi, apps, power bool
 	// wifiName is the trusted Wi-Fi sheet's typed name.
 	wifiName string
 }
 
 // anyOpen reports whether a sheet is open.
 func (s phoneSheets) anyOpen() bool {
-	return s.chooser || s.nav || s.rail || s.theme || s.lang || s.wifi || s.apps || s.power
+	return s.nav || s.rail || s.theme || s.lang || s.wifi || s.apps || s.power
 }
 
 // phoneImportDocHeight is the height of Import a configuration's text.
@@ -84,11 +82,12 @@ const phoneImportDocHeight = 260
 
 // The full screens a phone opens over its destinations (phoneState.page).
 const (
-	phonePageJoin   = "join"   // Add network › Join a network
-	phonePageImport = "import" // Add network › Import a configuration
-	phonePageDNS    = "dns"    // Settings › DNS
-	phonePageExit   = "exit"   // Settings › Exit node, or a network's Exit node
-	phonePageAbout  = "about"  // Settings › About
+	phonePageJoin     = "join"     // Add network › Join a network
+	phonePageImport   = "import"   // Add network › Import a configuration
+	phonePageDNS      = "dns"      // Settings › DNS
+	phonePageExit     = "exit"     // Settings › Exit node, or a network's Exit node
+	phonePagePriority = "priority" // Settings › Network priority
+	phonePageAbout    = "about"    // Settings › About
 )
 
 // Navigation placements (Prefs.PhoneNav), as in MyApps UI: at the bottom
@@ -469,44 +468,6 @@ func (a *App) networkByIDLocked(id string) (localapi.NetworkStatus, bool) {
 	return n, ok
 }
 
-// slotNetworks are the saved networks of one engine, in the order of the
-// desktop's sidebar.
-func (a *App) slotNetworks(engine string) []localapi.NetworkStatus {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	var out []localapi.NetworkStatus
-	for _, n := range a.networks {
-		if (engine == engineTailscale) == isTailscale(n) {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-// slotNetwork is the network a slot shows: the one that runs, else the one
-// chosen for the slot last, else the first saved.
-// Returns: the network, how many of the engine are saved, and whether any.
-func (a *App) slotNetwork(engine string) (localapi.NetworkStatus, int, bool) {
-	nets := a.slotNetworks(engine)
-	if len(nets) == 0 {
-		return localapi.NetworkStatus{}, 0, false
-	}
-	for _, n := range nets {
-		if n.Run {
-			return n, len(nets), true
-		}
-	}
-	a.mu.Lock()
-	chosen := a.prefs.PhoneSlots[engine]
-	a.mu.Unlock()
-	for _, n := range nets {
-		if n.ID == chosen {
-			return n, len(nets), true
-		}
-	}
-	return nets[0], len(nets), true
-}
-
 // vpnState is what the VPN card says: how many networks run, and the state
 // of the least well among them (unknown while the daemon's data is stale).
 func (a *App) vpnState() (running int, worst localapi.State) {
@@ -538,37 +499,6 @@ func (a *App) vpnState() (running int, worst localapi.State) {
 	return running, worst
 }
 
-// slotNetworksSig reads a slot's saved networks reactively from App signals.
-func (a *App) slotNetworksSig(engine string) []localapi.NetworkStatus {
-	var out []localapi.NetworkStatus
-	for _, n := range a.sig.networks.Get() {
-		if (engine == engineTailscale) == isTailscale(n) {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-// slotNetworkSig returns the active or remembered network for engine reactively.
-func (a *App) slotNetworkSig(engine string) (localapi.NetworkStatus, int, bool) {
-	nets := a.slotNetworksSig(engine)
-	if len(nets) == 0 {
-		return localapi.NetworkStatus{}, 0, false
-	}
-	for _, n := range nets {
-		if n.Run {
-			return n, len(nets), true
-		}
-	}
-	chosen := a.sig.prefs.Get().PhoneSlots[engine]
-	for _, n := range nets {
-		if n.ID == chosen {
-			return n, len(nets), true
-		}
-	}
-	return nets[0], len(nets), true
-}
-
 // vpnStateSig derives the running count and worst state reactively.
 func (a *App) vpnStateSig() (running int, worst localapi.State) {
 	worst = localapi.StateStopped
@@ -597,18 +527,14 @@ func (a *App) vpnStateSig() (running int, worst localapi.State) {
 	return running, worst
 }
 
-// hasSlotNetworkSig reports reactively whether any slot has a saved network.
+// hasSlotNetworkSig reports reactively whether at least one saved network exists.
 func (a *App) hasSlotNetworkSig() bool {
-	for _, e := range []string{engineEasyTier, engineTailscale} {
-		if _, _, ok := a.slotNetworkSig(e); ok {
-			return true
-		}
-	}
-	return false
+	return len(a.sig.networks.Get()) > 0
 }
 
-// phoneHome is Networks: the VPN's state, then the EasyTier and the
-// Tailscale slot, each its network or a way to add one.
+// phoneHome is Networks: the unified Fusion VPN card, any active address
+// conflicts, and the full list of saved EasyTier and Tailscale networks that
+// can run concurrently under one VPN.
 func (a *App) phoneHome(mc m3Colors, wide bool) {
 	m3TopBar(mc, appTitle, nil, func() {
 		m3IconButton("phone-add", iconPlus, L.PhoneAddTitle(), mc.OnSurfaceVariant, style.Transparent, func() {
@@ -618,8 +544,209 @@ func (a *App) phoneHome(mc m3Colors, wide bool) {
 	a.phoneScroll("phone-home", func() {
 		a.noticesView()
 		a.vpnCard(mc)
-		a.phoneSlot(mc, engineEasyTier, wide)
-		a.phoneSlot(mc, engineTailscale, wide)
+		a.phoneConflictBanner(mc)
+		a.phoneNetworkList(mc, wide)
+	})
+}
+
+// phoneConflictBanner shows a compact warning banner on Home when Fusion mode
+// detects exact-IP or shared-subnet conflicts resolved by Network priority.
+func (a *App) phoneConflictBanner(mc m3Colors) {
+	sig := a.sig
+	ui.Dynamic(func() {
+		fs := sig.conn.Get().info.Fusion
+		if fs == nil || len(fs.Conflicts) == 0 {
+			return
+		}
+		cf := fs.Conflicts[0]
+		winner := cf.WinnerName
+		if winner == "" {
+			winner = cf.Winner
+		}
+		shadowed := strings.Join(cf.ShadowedNames, ", ")
+		if shadowed == "" {
+			shadowed = strings.Join(cf.Shadowed, ", ")
+		}
+		m3Card(mc, "phone-conflicts").Style(style.Background(mc.ErrorContainer), style.Gap(6)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center)).Children(func() {
+				ui.Icon(iconAlert).Style(style.Width(20), style.Height(20), style.TextColor(mc.OnErrorContainer))
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+					ui.Text(L.FusionConflictsSection()+": "+cf.Target).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(mc.OnErrorContainer))
+					ui.Text(L.FusionConflictDetail(winner, shadowed)).Style(style.FontSize(13), style.TextColor(mc.OnErrorContainer))
+				})
+				m3Button(mc, "phone-conflicts-prio", L.PhonePriorityTitle(), m3Text, false, func() {
+					a.update(func() { a.phone.page = phonePagePriority })
+				})
+			})
+		})
+	})
+}
+
+// phoneNetworkList displays every saved EasyTier and Tailscale network as a
+// first-class card keyed by network ID, supporting arbitrary concurrent
+// connections under Android's Fusion VPN.
+func (a *App) phoneNetworkList(mc m3Colors, wide bool) {
+	sig := a.sig
+	ui.DynamicOn(func() bool { return len(sig.networks.Get()) == 0 }, func(empty bool) {
+		if empty {
+			ui.Row().Key("phone-nets-empty").Style(style.Width(style.Fill), style.Padding(m3Pad), style.Gap(m3Pad), style.Radius(m3CardRadius), style.BorderWidth(1), style.BorderColor(mc.OutlineVariant), style.BorderStyle(style.Dashed), style.Align(style.Center)).Children(func() {
+				m3Avatar(iconNetwork, m3AvatarSz, mc.OnSurfaceVariant, mc.SurfaceHigh)
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+					ui.Text(L.PhoneSlotEmpty()).Style(style.FontSize(16), style.FontWeight(500), style.TextColor(mc.OnSurface))
+					ui.Text(L.PhoneNetworksEmpty()).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+				})
+				m3Button(mc, "phone-nets-add", L.PhoneAdd(), m3Tonal, false, func() {
+					a.update(func() { a.phone.adding = true })
+				})
+			})
+			return
+		}
+		ui.For(func() []string {
+			nets := sig.networks.Get()
+			ids := make([]string, len(nets))
+			for i, n := range nets {
+				ids[i] = n.ID
+			}
+			return ids
+		}, func(id string) string { return id }, func(id string) {
+			a.phoneNetworkCard(mc, id, wide)
+		})
+	})
+}
+
+// phoneNetworkCard renders one saved network's interactive M3 card on Home.
+func (a *App) phoneNetworkCard(mc m3Colors, id string, wide bool) {
+	sig := a.sig
+	k := tok()
+	netFn := func() (localapi.NetworkStatus, bool) { return a.netStatusSig(id) }
+	busyFn := func() bool { return sig.busy.Get()["connect-"+id] }
+	staleFn := func() bool { return sig.conn.Get().stale }
+	runningFn := func() bool {
+		n, ok := netFn()
+		return ok && n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby
+	}
+	selectedFn := func() bool { return wide && sig.selected.Get() == id }
+	engineFn := func() string {
+		n, _ := netFn()
+		return engineOf(n)
+	}
+
+	box := m3Card(mc, "net-"+id).Label(func() string {
+		n, _ := netFn()
+		return n.Name
+	}).Style(style.When(selectedFn, style.Background(mc.SecondaryContainer.Alpha(0.6)), style.BorderWidth(1.5), style.BorderColor(mc.Primary)))
+	mobile.Ink(box)
+	box.Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(m3Pad), style.Align(style.Center)).Children(func() {
+			ui.DynamicOn(func() struct {
+				running bool
+				engine  string
+			} {
+				return struct {
+					running bool
+					engine  string
+				}{runningFn(), engineFn()}
+			}, func(st struct {
+				running bool
+				engine  string
+			}) {
+				if st.running {
+					m3Avatar(engineIcon(st.engine), m3AvatarSz, mc.OnPrimaryContainer, mc.PrimaryContainer)
+				} else {
+					m3Avatar(engineIcon(st.engine), m3AvatarSz, mc.OnSurfaceVariant, mc.SurfaceHigh)
+				}
+			})
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+				ui.Text(func() string {
+					n, _ := netFn()
+					return n.Name
+				}).Style(style.FontSize(16), style.FontWeight(500), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Wrap(true)).Children(func() {
+					m3Chip(mc, func() string {
+						n, _ := netFn()
+						return stateLabel(n)
+					}, func() style.Color {
+						n, _ := netFn()
+						return phoneStateColor(mc, n.State)
+					})
+					ui.Text(func() string {
+						if engineFn() == engineTailscale {
+							return "Tailscale"
+						}
+						return "EasyTier"
+					}).Style(style.FontSize(12), style.TextColor(mc.OnSurfaceVariant))
+				})
+			})
+			ui.Show(func() bool {
+				n, _ := netFn()
+				return n.State == localapi.StateStandby
+			}, func() {
+				m3Button(mc, "net-wake-"+id, L.PhoneActionWake(), m3Tonal, func() bool {
+					return busyFn() || staleFn()
+				}, func() {
+					a.do("connect-"+id, localapi.Request{Type: localapi.RequestWake, Network: id}, "", func(*localapi.Response) { phonehost.Retry() })
+				})
+			})
+			syncMobileSwitch(func() bool {
+				n, ok := netFn()
+				return ok && n.Run
+			}, L.ActionConnect(), func(on bool) {
+				if n, ok := netFn(); ok {
+					a.phoneConnect(n, on)
+				}
+			}).Key("net-sw-" + id).Disabled(func() bool { return busyFn() || staleFn() })
+		})
+
+		ui.Show(func() bool {
+			n, ok := netFn()
+			return ok && n.State == localapi.StateStandby
+		}, func() {
+			ui.Text(L.PhoneStandbySub()).Style(style.FontSize(13), style.TextColor(mc.OnSurfaceVariant))
+		})
+		ui.Show(func() bool {
+			n, ok := netFn()
+			return ok && !runningFn() && n.State != localapi.StateStandby && networkSub(n) != ""
+		}, func() {
+			ui.Text(func() string {
+				n, _ := netFn()
+				return networkSub(n)
+			}).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant), style.SingleLine(true), style.Ellipsis("…"))
+		})
+		ui.Show(runningFn, func() {
+			m3Tile(mc).Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+					slotFact(mc, L.TileVirtualIP(), func() string {
+						n, _ := netFn()
+						return orDash(shortIP(n.VirtualIPv4))
+					}, 1.6)
+					slotFact(mc, L.TilePeers(), func() string {
+						n, _ := netFn()
+						return fmt.Sprint(n.PeerCount)
+					}, 1)
+				})
+				ui.Row().Key("net-traffic-"+id).Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
+					ui.Box().Key("net-spark-"+id).Style(style.Grow(1), style.MinWidth(0), style.Height(m3SparkH)).Children(func() {
+						a.sparkline(id, k.download)
+					})
+					ui.Row().Style(style.NoShrink(true), style.Gap(4), style.Align(style.Center)).Label(L.TrafficDownload()).Children(func() {
+						ui.Icon(iconDownload).Style(style.Width(14), style.Height(14), style.TextColor(k.download))
+						ui.Text(func() string {
+							n, _ := netFn()
+							return formatRate(n.RxRate)
+						}).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(mc.OnSurface), style.FontFeatures("tnum"), style.SingleLine(true))
+					})
+				})
+			})
+		})
+	})
+	box.OnClick(func() {
+		a.update(func() {
+			a.selected = id
+			if !wide {
+				a.phone.open = id
+			}
+		})
+		a.selectNetwork(id)
 	})
 }
 
@@ -689,31 +816,18 @@ func (a *App) vpnCard(mc m3Colors) {
 	})
 }
 
-// hasSlotNetwork reports whether a slot has a network to turn on.
-func (a *App) hasSlotNetwork() bool {
-	for _, e := range []string{engineEasyTier, engineTailscale} {
-		if _, _, ok := a.slotNetwork(e); ok {
-			return true
-		}
-	}
-	return false
-}
-
-// phoneConnectAll turns every slot's network on concurrently, or every
-// running network off (the home card's switch).
+// phoneConnectAll turns every saved network on concurrently, or every running
+// network off (the home VPN card's master switch).
 func (a *App) phoneConnectAll(on bool) {
+	a.mu.Lock()
+	all := slices.Clone(a.networks)
+	a.mu.Unlock()
 	var targets []localapi.NetworkStatus
-	for _, e := range []string{engineEasyTier, engineTailscale} {
-		if on {
-			if n, _, ok := a.slotNetwork(e); ok && !n.Run {
-				targets = append(targets, n)
-			}
-			continue
-		}
-		for _, n := range a.slotNetworks(e) {
-			if n.Run {
-				targets = append(targets, n)
-			}
+	for _, n := range all {
+		if on && !n.Run {
+			targets = append(targets, n)
+		} else if !on && n.Run {
+			targets = append(targets, n)
 		}
 	}
 	if len(targets) == 0 {
@@ -804,163 +918,6 @@ func phoneStateColor(mc m3Colors, s localapi.State) style.Color {
 		return mc.Error
 	}
 	return mc.OnSurfaceVariant
-}
-
-// phoneSlot is one engine's card on Networks: its network's name, state
-// and switch; while it runs its address, nodes and download with a
-// sparkline. With none saved, a way to add one; with several saved,
-// Change lists them.
-func (a *App) phoneSlot(mc m3Colors, engine string, wide bool) {
-	sig := a.sig
-	label := "EasyTier"
-	if engine == engineTailscale {
-		label = "Tailscale"
-	}
-	m3Section(mc, "slot-head-"+engine, label, func() {
-		ui.Show(func() bool {
-			n, saved, _ := a.slotNetworkSig(engine)
-			return saved > 1 && !n.Run
-		}, func() {
-			m3Button(mc, "slot-change-"+engine, L.PhoneChange(), m3Text, false, func() {
-				a.update(func() { a.phone.chooser, a.phone.sheets.chooser = engine, true })
-			})
-		})
-	})
-
-	ui.DynamicOn(func() string {
-		n, _, ok := a.slotNetworkSig(engine)
-		if !ok {
-			return ""
-		}
-		return n.ID
-	}, func(id string) {
-		if id == "" {
-			ui.Row().Key("slot-empty-"+engine).Style(style.Width(style.Fill), style.Padding(m3Pad), style.Gap(m3Pad), style.Radius(m3CardRadius), style.BorderWidth(1), style.BorderColor(mc.OutlineVariant), style.BorderStyle(style.Dashed), style.Align(style.Center)).Children(func() {
-				m3Avatar(engineIcon(engine), m3AvatarSz, mc.OnSurfaceVariant, mc.SurfaceHigh)
-				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-					ui.Text(L.PhoneSlotEmpty()).Style(style.FontSize(16), style.FontWeight(500), style.TextColor(mc.OnSurface))
-					about := L.PhoneSlotEmptyET()
-					if engine == engineTailscale {
-						about = L.PhoneSlotEmptyTS()
-					}
-					ui.Text(about).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
-				})
-				m3Button(mc, "slot-add-"+engine, L.PhoneAdd(), m3Tonal, false, func() {
-					a.update(func() { a.phone.adding = true })
-				})
-			})
-			return
-		}
-
-		k := tok()
-		netFn := func() (localapi.NetworkStatus, bool) { return a.netStatusSig(id) }
-		busyFn := func() bool { return sig.busy.Get()["connect-"+id] }
-		staleFn := func() bool { return sig.conn.Get().stale }
-		runningFn := func() bool {
-			n, ok := netFn()
-			return ok && n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby
-		}
-		selectedFn := func() bool { return wide && sig.selected.Get() == id }
-
-		box := m3Card(mc, "slot-"+engine).Label(func() string {
-			n, _ := netFn()
-			return n.Name
-		}).Style(style.When(selectedFn, style.Background(mc.SecondaryContainer.Alpha(0.6)), style.BorderWidth(1.5), style.BorderColor(mc.Primary)))
-		mobile.Ink(box)
-		box.Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Gap(m3Pad), style.Align(style.Center)).Children(func() {
-				ui.DynamicOn(runningFn, func(running bool) {
-					if running {
-						m3Avatar(engineIcon(engine), m3AvatarSz, mc.OnPrimaryContainer, mc.PrimaryContainer)
-					} else {
-						m3Avatar(engineIcon(engine), m3AvatarSz, mc.OnSurfaceVariant, mc.SurfaceHigh)
-					}
-				})
-				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-					ui.Text(func() string {
-						n, _ := netFn()
-						return n.Name
-					}).Style(style.FontSize(16), style.FontWeight(500), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…"))
-					m3Chip(mc, func() string {
-						n, _ := netFn()
-						return stateLabel(n)
-					}, func() style.Color {
-						n, _ := netFn()
-						return phoneStateColor(mc, n.State)
-					})
-				})
-				ui.Show(func() bool {
-					n, _ := netFn()
-					return n.State == localapi.StateStandby
-				}, func() {
-					m3Button(mc, "slot-wake-"+engine, L.PhoneActionWake(), m3Tonal, func() bool {
-						return busyFn() || staleFn()
-					}, func() {
-						a.do("connect-"+id, localapi.Request{Type: localapi.RequestWake, Network: id}, "", func(*localapi.Response) { phonehost.Retry() })
-					})
-				})
-				syncMobileSwitch(func() bool {
-					n, ok := netFn()
-					return ok && n.Run
-				}, L.ActionConnect(), func(on bool) {
-					if n, ok := netFn(); ok {
-						a.phoneConnect(n, on)
-					}
-				}).Key("slot-sw-" + engine).Disabled(func() bool { return busyFn() || staleFn() })
-			})
-
-			ui.Show(func() bool {
-				n, ok := netFn()
-				return ok && n.State == localapi.StateStandby
-			}, func() {
-				ui.Text(L.PhoneStandbySub()).Style(style.FontSize(13), style.TextColor(mc.OnSurfaceVariant))
-			})
-			ui.Show(func() bool {
-				n, ok := netFn()
-				return ok && !runningFn() && n.State != localapi.StateStandby && networkSub(n) != ""
-			}, func() {
-				ui.Text(func() string {
-					n, _ := netFn()
-					return networkSub(n)
-				}).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant), style.SingleLine(true), style.Ellipsis("…"))
-			})
-			ui.Show(runningFn, func() {
-				m3Tile(mc).Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
-					ui.Row().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
-						slotFact(mc, L.TileVirtualIP(), func() string {
-							n, _ := netFn()
-							return orDash(shortIP(n.VirtualIPv4))
-						}, 1.6)
-						slotFact(mc, L.TilePeers(), func() string {
-							n, _ := netFn()
-							return fmt.Sprint(n.PeerCount)
-						}, 1)
-					})
-					ui.Row().Key("slot-traffic-"+engine).Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
-						ui.Box().Key("slot-spark-"+engine).Style(style.Grow(1), style.MinWidth(0), style.Height(m3SparkH)).Children(func() {
-							a.sparkline(id, k.download)
-						})
-						ui.Row().Style(style.NoShrink(true), style.Gap(4), style.Align(style.Center)).Label(L.TrafficDownload()).Children(func() {
-							ui.Icon(iconDownload).Style(style.Width(14), style.Height(14), style.TextColor(k.download))
-							ui.Text(func() string {
-								n, _ := netFn()
-								return formatRate(n.RxRate)
-							}).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(mc.OnSurface), style.FontFeatures("tnum"), style.SingleLine(true))
-						})
-					})
-				})
-			})
-		})
-		box.OnClick(func() {
-			a.update(func() {
-				a.selected = id
-				if !wide {
-					a.phone.open = id
-				}
-			})
-			a.selectNetwork(id)
-		})
-	})
 }
 
 // networkSub is the line under a network's name: its EasyTier network
@@ -1298,8 +1255,8 @@ func (a *App) phoneDevices(mc m3Colors) {
 	m3TopBar(mc, L.PhoneNavDevices(), nil, nil)
 	activeFn := func() []localapi.NetworkStatus {
 		var nets []localapi.NetworkStatus
-		for _, e := range []string{engineEasyTier, engineTailscale} {
-			if n, _, ok := a.slotNetworkSig(e); ok && n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby {
+		for _, n := range a.sig.networks.Get() {
+			if n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby {
 				nets = append(nets, n)
 			}
 		}
@@ -1342,6 +1299,11 @@ func (a *App) phoneSettings(mc m3Colors) {
 			func() {
 				m3ListRow(mc, "set-exit", iconExit, L.SettingsExit(), L.PhoneExitAbout(), true, func() {
 					open(phonePageExit)
+				})
+			},
+			func() {
+				m3ListRow(mc, "set-prio", iconSplit, L.PhonePriorityTitle(), L.FusionPriorityAbout(), true, func() {
+					open(phonePagePriority)
 				})
 			},
 		)
@@ -1594,24 +1556,6 @@ func (a *App) phoneSheetsView(mc m3Colors) {
 		}
 	}
 	cancel := L.ActionCancel()
-	ui.Dynamic(func() {
-		engine := sig.phoneChooser.Get()
-		_ = sig.networks.Get()
-		var chooseActs []mobile.Action
-		if engine != "" {
-			for _, n := range a.slotNetworks(engine) {
-				id := n.ID
-				chooseActs = append(chooseActs, mobile.Action{Label: n.Name, OnTap: choose(func(p *Prefs) {
-					if p.PhoneSlots == nil {
-						p.PhoneSlots = map[string]string{}
-					}
-					p.PhoneSlots[engine] = id
-				})})
-			}
-		}
-		phoneActionSheetOverlay(sig.phoneSheets.chooser, func() { a.update(func() { a.phone.sheets.chooser = false }) },
-			mobile.ActionSheetOptions{Title: L.PhoneChooseNetwork(), Cancel: cancel}, chooseActs...)
-	})
 	var navActs, railActs, themeActs, langActs []mobile.Action
 	for _, v := range []string{navBottom, navSideOnWide, navSide} {
 		navActs = append(navActs, mobile.Action{Label: navName(v), OnTap: choose(func(p *Prefs) { p.PhoneNav = v })})

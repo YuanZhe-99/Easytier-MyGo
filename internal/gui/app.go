@@ -404,6 +404,9 @@ func (a *App) applyPush(p *localapi.Push) {
 	}
 	a.pendingNotes = append(a.pendingNotes, a.noticeChanges(a.networks, p.Networks)...)
 	a.networks = p.Networks
+	if p.Fusion != nil {
+		a.info.Fusion = p.Fusion
+	}
 	for id, pts := range p.Traffic {
 		cur := append(a.traffic[id], pts...)
 		if len(cur) > trafficKeep {

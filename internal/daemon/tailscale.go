@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -70,10 +71,18 @@ func (d *Daemon) tailscaleEngine(p profiles.Profile) supervisor.Engine {
 		daemon, cli = c.Binaries()
 	}
 	exit, lan := d.tailscaleExit(p.ID)
+	desktopFusion := d.isFusion() && d.opts.Host != localapi.HostAndroid
+	var fusionSOCKS5 netip.AddrPort
+	if desktopFusion {
+		if port := d.allocFusionBridgePort(p.ID); port > 0 {
+			fusionSOCKS5 = netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), uint16(port))
+		}
+	}
 	return supervisor.NewTailscale(supervisor.TailscaleConfig{
 		ID: p.ID, Daemon: daemon, CLI: cli, Socket: d.tsSocket(p.ID), Identity: d.identity(p.ID),
-		Helper: d.opts.Host == localapi.HostHelper && d.opts.Privileged, Logf: d.opts.Logf,
-		ExitNode: exit, ExitAllowLAN: lan,
+		Helper: d.opts.Host == localapi.HostHelper && d.opts.Privileged,
+		Fusion: desktopFusion, FusionSOCKS5: fusionSOCKS5,
+		Logf: d.opts.Logf, ExitNode: exit, ExitAllowLAN: lan,
 		Host: d.opts.TailscaleHost, Tun: d.opts.Tun,
 	})
 }

@@ -88,6 +88,8 @@ Tailscale 引擎（`supervisor.NewTailscale`）以如下参数启动每个网络
 - 在 Windows 上，没有 LocalAPI 客户端连接时，tailscaled 会切换到“后台配置文件”：没有无人值守模式（`ForceDaemon`）时它会断开连接，并丢弃尚未保存的配置文件的首选项。daemon 的每个请求各用一个连接，所以每个受管实例都打开 `ForceDaemon`（在其他系统上没有作用）。
 - 在 Windows 上，Tailscale 的系统策略（`HKLM\SOFTWARE\Policies\Tailscale`）作用于电脑上的每个 tailscaled，包括受管实例。
 - 在 Windows 上，状态中 `_profiles` 的每个配置文件都写明所有者（`LocalUserID`：账户的 SID，LocalSystem 为空）；账户的当前配置文件是 `_current/<SID>`，LocalSystem 的是 `_current-profile`，`server-mode-start-key` 指明无人值守启动使用的配置文件。某个账户连接时，属于其他账户的配置文件会被隐藏：tailscaled 切换到一个新的空配置文件并删除 `server-mode-start-key`。因此在用户 daemon 与助手之间迁移的状态看起来像已退出登录，直到改换所有者（0.3.9 中切换运行方式时观察到，2026-12-03）；引擎在每次启动前改换所有者（[run-modes.md](run-modes.md)）。
+- 在 macOS 上，独立 `tailscaled` 的 TUN 模式使用 `userspaceBSDRouter`（不带 `-ifscope` 的 `/sbin/route add/delete`）。在该路由器上设置或清除 `ExitNodeID` 会删除物理网卡的全局 `default` 与局域网路由，导致必须重启 Wi-Fi。因此在独立模式下，本应用在 macOS 上阻止选择 Tailscale TUN 出口节点（`macos-fusion-required`，在 `daemon/exit.go` 与 `supervisor/tailscale.go` 双重强制）；在**融合模式**下，`tailscaled` 强制以 `--tun=userspace-networking` + `--socks5-server=127.0.0.1:<port>`、`CorpDNS=true` 与允许 `ExitNodeID` 运行，同时由 `internal/exitroute` 安全管理双半段默认路由（`0.0.0.0/1` + `128.0.0.0/1`）与 `/32` 底层绕行路由，绝不触碰 `en0` 的默认路由。
+- 桌面 Tailscale 引擎订阅 `WatchIPNBus`（`tailscale.watchIPNBus`，`SetNotify` → `Worker.Refresh`），即使窗口隐藏到托盘后轮询放慢，后端状态、健康告警、登录 URL 与节点/出口变化也能立即刷新。
 
 ## 已验证的行为
 
@@ -125,7 +127,7 @@ MyGo DNS 配合已登录的用户态网络（WSL，用户 daemon，2026-12-02）
 
 在 Android 上，引擎链接进应用自己的 Go 程序（PLAN.md，第 5 阶段），而不是以 tailscaled 运行。2026-12-04 在 arm64 Android 16 模拟器上验证，以测试节点登录维护者的 tailnet：
 
-- `tsnet.Server.Tun` 接受来自 Tailscale 的 wireguard-go 分支的自定义 `tun.Device`。它的 `Read` 把数据包填入同一块缓冲区，并在数据包之前、之间和之后各留出 `tun.ReadPacketSpacing`（64）字节。基于 socketpair 一端的设备（每个数据报一个 IP 包，批量大小 1，MTU 1280）即可；不打开内核 TUN。
+- `tsnet.Server.Tun` 接受来自 Tailscale 的 wireguard-go 分支的自定义 `tun.Device`。它的 `Read` 把数据包填入同一块缓冲区，并在数据包之前、之间和之后各留出 `tun.ReadPacketSpacing`（64）字节。v0.6.0 起通过零系统调用的内存桥 `tsengine.MemTun`（批量 1，MTU 1280，直接对接 `netmux.PacketLink`）取代了先前的内核 `AF_UNIX` socketpair，不再打开内核 TUN，也没有额外套接字系统调用开销。
 - 经由该设备：向 tailnet 中一台服务器发送的 20 个 ICMP 回显全部收到回复，平均 43.7 ms。开启 shields up 的节点一个也不回复（它不接受任何入站连接）。
 - 身份保存在状态目录中：重启后 1.7 秒进入 Running，无需重新登录。引擎在应用进程内（应用用户，而非 shell）也能启动，直到等待登录这一步。
 - `TS_NO_LOGS_NO_SUPPORT=true` 使引擎不上传日志。

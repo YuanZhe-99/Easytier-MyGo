@@ -190,6 +190,30 @@ func TestWorkerNextWakeIntervals(t *testing.T) {
 	if d := w.nextWake(); d != 60*time.Second {
 		t.Fatalf("offline background after StartupWindow nextWake = %v, want 60s", d)
 	}
+	// Desktop hidden-window IdleInterval stretches SlowInterval when idle.
+	wDesk := New(Config{
+		ID:           "n2",
+		Engine:       eng,
+		Dir:          t.TempDir(),
+		FastInterval: time.Second,
+		SlowInterval: 10 * time.Second,
+		IdleInterval: 30 * time.Second,
+		Now:          func() time.Time { return now },
+	})
+	wDesk.run = true
+	wDesk.rawCore = health.Observation{Level: health.LevelHealthy}
+	wDesk.proc = &fakeStandbyRunner{running: true, started: now.Add(-60 * time.Second)}
+	if d := wDesk.nextWake(); d != 10*time.Second {
+		t.Fatalf("visible desktop nextWake = %v, want 10s", d)
+	}
+	wDesk.isIdle = true
+	if d := wDesk.nextWake(); d != 30*time.Second {
+		t.Fatalf("hidden desktop nextWake = %v, want 30s", d)
+	}
+	wDesk.isFast = true
+	if d := wDesk.nextWake(); d != time.Second {
+		t.Fatalf("fast overrides idle nextWake = %v, want 1s", d)
+	}
 }
 
 type fakeMeshWakeEngine struct {

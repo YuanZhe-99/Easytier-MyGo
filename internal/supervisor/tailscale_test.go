@@ -269,6 +269,7 @@ func TestTailscaleExitNode(t *testing.T) {
 	exitPeer.PeerAPIURL = []string{"http://100.64.0.2:41000", "http://198.51.100.7:41000"}
 	f.status.ExitNodeStatus = &ts.ExitNodeStatus{ID: "nExit", Online: true}
 	e := newTestTailscale(t, f.serve(t))
+	e.goos = "linux"
 	e.SetExitNode("nExit", true)
 	ctx := context.Background()
 	e.Observe(ctx, false)
@@ -307,6 +308,97 @@ func TestTailscaleExitNode(t *testing.T) {
 	e.Finish(&r, true, true)
 	if r.Facts.Exit.State != "peer-offline" || len(r.Detail.Tailnet.ExitDNS) != 0 {
 		t.Fatalf("offline exit: %+v %+v", r.Facts.Exit, r.Detail.Tailnet)
+	}
+}
+
+// TestTailscaleMacOSExitGuard verifies that standalone macOS tailscaled TUN
+// never receives ExitNodeID in Independent mode, while Fusion userspace mode
+// allows it safely without touching OS routes.
+func TestTailscaleMacOSExitGuard(t *testing.T) {
+	f := &fakeTailscaled{status: running(true)}
+	f.prefs.ExitNodeID = "nStray"
+	exitPeer := f.status.Peer["nodekey:2"]
+	exitPeer.ID, exitPeer.ExitNodeOption = "nExit", true
+	f.status.ExitNodeStatus = &ts.ExitNodeStatus{ID: "nExit", Online: true}
+
+	e := newTestTailscale(t, f.serve(t))
+	e.goos = "darwin"
+	e.settings.Mode = tsdoc.ModeTUN
+	e.SetExitNode("nExit", true)
+
+	ctx := context.Background()
+	e.Observe(ctx, false)
+	if n := len(f.patches); n != 1 || !f.patches[0].ExitNodeIDSet || f.patches[0].ExitNodeID != "" {
+		t.Fatalf("darwin independent TUN must never push ExitNodeID, got %+v", f.patches)
+	}
+
+	// Fusion userspace mode on macOS allows ExitNodeID safely.
+	e.fusion = true
+	e.fusionSOCKS5 = netip.MustParseAddrPort("127.0.0.1:15999")
+	e.settings.Mode = tsdoc.ModeTUN // saved document says tun; Fusion projects userspace
+	e.next = e.settings
+	args := e.Args("")
+	if !slices.Contains(args, "--tun=userspace-networking") || !slices.Contains(args, "--socks5-server=127.0.0.1:15999") {
+		t.Fatalf("fusion Args = %v, want userspace-networking and socks5-server", args)
+	}
+	e.SetExitNode("nExit", true)
+	r := e.Observe(ctx, false)
+	e.Finish(&r, true, true)
+	last := f.patches[len(f.patches)-1]
+	if last.ExitNodeID != "nExit" || !last.ExitNodeAllowLANAccess || !last.CorpDNS {
+		t.Fatalf("darwin fusion userspace should push ExitNodeID + CorpDNS=true, got %+v", last.Prefs)
+	}
+}
+
+// TestTailscaleWatchIPNBusPush verifies that WatchIPNBus notifications push
+// immediate wakeups to onNotify and shut down cleanly on Stopped.
+func TestTailscaleWatchIPNBusPush(t *testing.T) {
+	pushCh := make(chan string, 2)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/localapi/v0/watch-ipn-bus", func(w http.ResponseWriter, r *http.Request) {
+		fl, _ := w.(http.Flusher)
+		w.WriteHeader(http.StatusOK)
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case msg := <-pushCh:
+				_, _ = w.Write([]byte(msg + "\n"))
+				if fl != nil {
+					fl.Flush()
+				}
+			}
+		}
+	})
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(ln)
+	defer srv.Close()
+
+	e := newTestTailscale(t, "")
+	e.client.SetDial(func(ctx context.Context) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", ln.Addr().String())
+	})
+	woken := make(chan struct{}, 4)
+	e.SetNotify(func() {
+		select {
+		case woken <- struct{}{}:
+		default:
+		}
+	})
+	e.Started("")
+	defer e.Stopped()
+
+	pushCh <- `{"State":6}`
+	select {
+	case <-woken:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for WatchIPNBus push wake")
 	}
 }
 

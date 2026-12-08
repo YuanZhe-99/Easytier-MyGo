@@ -63,10 +63,14 @@ Each Tailscale network runs a tailscaled of its own in whichever daemon holds it
 
 - **Userspace mode** runs in every mode without privileges (`--tun=userspace-networking`, on
   Windows also `--windows-mode=dev`); its tailscaled configures no system DNS or routes.
-- **TUN mode** runs only in the privileged helper, for one network per computer, and is refused
+- **TUN mode** runs only in the privileged helper, for one network per computer in Independent mode, and is refused
   while Tailscale's own app runs with its network device (`tailscale0`, `Tailscale`), whose
   routing state a second TUN instance would reset on start. macOS is not checked for this: its
-  `utun` devices do not say whose they are. `internal/systs` detects Tailscale's own installation
+  `utun` devices do not say whose they are. On macOS, selecting a Tailscale TUN exit node in
+  Independent mode is blocked (`macos-fusion-required`) because standalone `tailscaled`'s
+  `userspaceBSDRouter` deletes the physical interface's global default and LAN routes on
+  reconfiguration; Fusion mode avoids this by keeping `tailscaled` in userspace and managing split
+  default routes in `internal/exitroute` ([tailscale-upstream.md](tailscale-upstream.md)). `internal/systs` detects Tailscale's own installation
   read only (Linux packages and socket, the Windows service, the macOS app, its network extension
   and Homebrew's tailscaled) for the Tailscale settings page.
 - The socket is `<state>/run/<id>/tailscaled.sock` in a 0700 directory; on Windows the named pipe
@@ -89,6 +93,28 @@ Each Tailscale network runs a tailscaled of its own in whichever daemon holds it
   included. `easytier-mygo-svc helper uninstall --purge` deletes the helper's state with its
   identities: it first names the networks whose identity still holds a device (`tsstate.Held`) and
   goes on only when `yes` is typed, or with `--yes` (without a terminal it refuses otherwise).
+
+## Network modes (Independent vs. Fusion)
+
+Orthogonal to privilege level (No privileges / Follow GUI / Background service), the daemon runs
+networks in one of two cleanly separated **network modes** (`Settings.NetworkMode`):
+
+| Mode | Default on | Engine networking | Ingress & routing | Same computer | Exit node |
+|---|---|---|---|---|---|
+| **Independent mode** (`independent`) | Desktop | Each EasyTier and Tailscale network manages its own TUN device or userspace proxy. | Per-network OS routes (privileged helper) or per-network proxy (No privileges); at most one Tailscale TUN. | Off (`needs-fusion`). | Per-engine; macOS Tailscale TUN exit blocked (`macos-fusion-required`). |
+| **Fusion mode** (`fusion`) | Android (opt-in on Desktop) | All EasyTier and Tailscale engines run in userspace (`no_tun` + `use_smoltcp` + `socks5_proxy` for EasyTier; `--tun=userspace-networking` + `--socks5-server` for Tailscale; saved documents stay untouched). | One MyGo-managed virtual network (`internal/netmux`): a single TUN (`etmygo0` / `utun` / `EasyTier MyGo` on Desktop helper; `tun0` on Android) or one loopback auto-detecting SOCKS5 (TCP+UDP) + HTTP CONNECT proxy (`Settings.FusionProxy`, default `127.0.0.1:10808`) in No privileges. | Active in both Privileged TUN and No privileges proxy ([same-computer.md](same-computer.md)). | Unified across EasyTier and Tailscale: split defaults (`0.0.0.0/1` + `128.0.0.0/1`) + `/32` underlay bypass + `ExitDNS` on Desktop helper TUN; proxy default in No privileges; `tun0` default on Android. |
+
+- **Same-subnet merging & priority:** In Fusion mode, arbitrary EasyTier and Tailscale networks
+  (including identical subnets such as two `10.126.126.0/24` EasyTier networks or multiple
+  `100.64.0.0/10` tailnets) merge without false conflicts via Tier-1 O(1) exact remote peer
+  `/32`+`/128` host routing and Tier-2 longest-prefix CIDR routing. When two networks assign the
+  exact same peer IP or shared LAN CIDR, `Settings.NetworkPriority` picks the winner immediately and
+  `FusionStatus.Conflicts` reports the shadowed networks; in proxy mode, dialing a MyGo DNS name
+  (such as `<host>.<network>.mygo.internal`) passes a network hint to reach shadowed hosts too.
+- **EasyTier mini in Fusion:** EasyTier mini lacks `socks5_proxy`, so in Fusion mode it stays
+  receive-only while full EasyTier and Tailscale networks carry outbound traffic.
+- **CLI control:** `easytier-mygo-ctl fusion status`, `fusion mode independent|fusion`,
+  `fusion proxy <host:port>`, and `fusion priority <id1> <id2> ...`.
 
 ## Isolation from other EasyTier installations
 

@@ -131,6 +131,8 @@ func balanceMessage(v *localapi.Computers) string {
 	switch v.Balance {
 	case localapi.BalanceNeedsHelper:
 		return L.BalanceNeedsHelper()
+	case localapi.BalanceNeedsFusion:
+		return L.BalanceNeedsFusion()
 	case localapi.BalanceUnsupported:
 		return L.BalanceUnsupported()
 	case localapi.BalanceError:

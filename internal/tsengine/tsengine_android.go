@@ -11,10 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
-	"github.com/tailscale/wireguard-go/tun"
 	// Interfaces when Android denies the app netlink (net.Interfaces
 	// fails with "netlinkrib: permission denied" on most phones): the
 	// addresses the kernel picks for outbound sockets. Inert where
@@ -23,6 +21,7 @@ import (
 	"tailscale.com/ipn/store"
 	"tailscale.com/tsnet"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 )
 
@@ -57,18 +56,28 @@ func New(hostname func() string, logf func(string, ...any)) *Host {
 	return &Host{Hostname: hostname, Logf: logf, nodes: map[string]node{}}
 }
 
-// Start runs a network's node: its identity at stateFile, its other files
-// in dataDir, its packets on a packet socket.
-// Returns: a dialer of the node's LocalAPI and the host's end of the
-// packet socket (the caller owns it).
+// Start satisfies supervisor.TailscaleHost for callers that still expect a
+// file descriptor; Android Fusion mode uses StartLink for zero-syscall MemTun.
 func (h *Host) Start(id, stateFile, dataDir string, s tsdoc.Settings) (func(context.Context) (net.Conn, error), int, error) {
+	dial, link, err := h.StartLink(id, stateFile, dataDir, s)
+	if err != nil {
+		return nil, -1, err
+	}
+	_ = link.Close()
+	return dial, -1, nil
+}
+
+// StartLink runs a network's tsnet node in-process connected directly via a
+// zero-syscall MemTun PacketLink.
+// Returns: a LocalAPI dialer and the netmux.PacketLink end (owned by the caller).
+func (h *Host) StartLink(id, stateFile, dataDir string, s tsdoc.Settings) (func(context.Context) (net.Conn, error), netmux.PacketLink, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if _, ok := h.nodes[id]; ok {
-		return nil, -1, errors.New("this network's node is already running")
+		return nil, nil, errors.New("this network's node is already running")
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		return nil, -1, err
+		return nil, nil, err
 	}
 	logf := func(string, ...any) {}
 	f, err := os.OpenFile(filepath.Join(dataDir, "tsnet.log"), os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0o600)
@@ -102,17 +111,13 @@ func (h *Host) Start(id, stateFile, dataDir string, s tsdoc.Settings) (func(cont
 	}()
 	st, err := store.New(logf, stateFile)
 	if err != nil {
-		return nil, -1, fmt.Errorf("identity: %w", err)
-	}
-	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_SEQPACKET, 0)
-	if err != nil {
-		return nil, -1, err
+		return nil, nil, fmt.Errorf("identity: %w", err)
 	}
 	name := s.Hostname
 	if name == "" && h.Hostname != nil {
 		name = h.Hostname()
 	}
-	dev := newPairTun(fds[1]) // owns fds[1] from here on
+	dev := NewMemTun("mygo-ts-"+id, netmux.MTU)
 	srv := &tsnet.Server{
 		Dir:        dataDir,
 		Store:      st,
@@ -123,15 +128,10 @@ func (h *Host) Start(id, stateFile, dataDir string, s tsdoc.Settings) (func(cont
 		Logf:       logf,
 		UserLogf:   logf,
 	}
-	// A failed start closes the server and the device through their own
-	// Close: closing fds[1] by number left the device's file to close that
-	// number again later, by then another file's (Android aborts the app
-	// for that).
-	fail := func(err error) (func(context.Context) (net.Conn, error), int, error) {
+	fail := func(err error) (func(context.Context) (net.Conn, error), netmux.PacketLink, error) {
 		srv.Close()
 		dev.Close()
-		syscall.Close(fds[0])
-		return nil, -1, err
+		return nil, nil, err
 	}
 	if err := startServer(srv); err != nil {
 		return fail(err)
@@ -143,7 +143,7 @@ func (h *Host) Start(id, stateFile, dataDir string, s tsdoc.Settings) (func(cont
 	h.nodes[id] = node{srv: srv, log: f}
 	ok = true
 	dial := func(ctx context.Context) (net.Conn, error) { return lc.Dial(ctx, "tcp", "local-tailscaled.sock:80") }
-	return dial, fds[0], nil
+	return dial, dev, nil
 }
 
 // Stop stops a network's node; its identity stays.
@@ -179,52 +179,4 @@ func (h *Host) NetworkChanged() {
 			sys.NetMon.Get().InjectEvent()
 		}
 	}
-}
-
-// pairTun is a tun.Device over one end of a packet socket: one IP packet
-// per message, no packet-information header.
-type pairTun struct {
-	f      *os.File
-	events chan tun.Event
-	once   sync.Once
-}
-
-func newPairTun(fd int) *pairTun {
-	_ = syscall.SetNonblock(fd, true) // pollable: Close ends a pending Read
-	t := &pairTun{f: os.NewFile(uintptr(fd), "tsnet-tun"), events: make(chan tun.Event, 1)}
-	t.events <- tun.EventUp
-	return t
-}
-
-// Read reads one packet after the spacing the caller reserves.
-func (t *pairTun) Read(slab []byte, packets []tun.ReadPacket) (int, error) {
-	off := tun.ReadPacketSpacing
-	n, err := t.f.Read(slab[off : len(slab)-tun.ReadPacketSpacing])
-	if err != nil {
-		return 0, err
-	}
-	packets[0] = tun.ReadPacket{Offset: off, Size: n}
-	return 1, nil
-}
-
-// Write writes each packet as one message.
-func (t *pairTun) Write(bufs [][]byte, offset int) (int, error) {
-	for i, b := range bufs {
-		if _, err := t.f.Write(b[offset:]); err != nil {
-			return i, err
-		}
-	}
-	return len(bufs), nil
-}
-
-func (t *pairTun) File() *os.File           { return nil }
-func (t *pairTun) MTU() (int, error)        { return 1280, nil }
-func (t *pairTun) Name() (string, error)    { return "mygo-ts", nil }
-func (t *pairTun) Events() <-chan tun.Event { return t.events }
-func (t *pairTun) BatchSize() int           { return 1 }
-
-// Close closes the device once.
-func (t *pairTun) Close() error {
-	t.once.Do(func() { close(t.events); t.f.Close() })
-	return nil
 }

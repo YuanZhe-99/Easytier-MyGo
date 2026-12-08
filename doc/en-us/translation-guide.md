@@ -126,7 +126,12 @@ and Latin words only where it helps readability.
 | lockdown (Always-on VPN) | 锁定模式（屏蔽未使用 VPN 的连接） |
 | Wi-Fi only | 仅限 Wi-Fi |
 | apps outside the VPN | 不经过 VPN 的应用 |
-| dispatcher (`vpnmux`) | 分发器 |
+| dispatcher (`netmux`) | 融合分发器 |
+| Fusion mode | 融合模式 |
+| Independent mode | 独立模式 |
+| network priority | 网络优先级 |
+| address conflict | 地址冲突 |
+| MemTun | MemTun |
 | foreground service | 前台服务 |
 | on-demand standby | 按需待机 |
 | power saving | 省电策略 |

@@ -48,8 +48,9 @@ type Config struct {
 
 	// FastInterval is the check cadence while a client displays the
 	// network; SlowInterval otherwise; StartPollInterval (when > 0) speeds
-	// up initial startup checks during StartupWindow.
-	FastInterval, SlowInterval, StartPollInterval time.Duration
+	// up initial startup checks during StartupWindow; IdleInterval is used
+	// when no GUI session is visible (tray/headless, defaults to max(30s, SlowInterval)).
+	FastInterval, SlowInterval, StartPollInterval, IdleInterval time.Duration
 	// StartupWindow treats an unreachable portal as "starting" after a
 	// start; ConfirmWindow is how long a new revision must survive.
 	StartupWindow, ConfirmWindow time.Duration
@@ -97,6 +98,9 @@ func (c *Config) defaults() {
 	}
 	if c.SlowInterval <= 0 {
 		c.SlowInterval = 10 * time.Second
+	}
+	if c.IdleInterval <= 0 {
+		c.IdleInterval = max(30*time.Second, c.SlowInterval)
 	}
 	if c.StartupWindow <= 0 {
 		c.StartupWindow = 15 * time.Second
@@ -160,6 +164,7 @@ type Worker struct {
 
 	cmds chan command
 	fast chan bool
+	idle chan bool
 	// poke asks for a check now (Refresh).
 	poke chan struct{}
 
@@ -172,6 +177,7 @@ type Worker struct {
 	recoveryAt time.Time
 	recoveryOf health.Component
 	isFast     bool
+	isIdle     bool
 	// rawCore/rawInst are the latest round's observations; the displayed
 	// state follows them, while recovery follows the settled verdict.
 	rawCore, rawInst health.Observation
@@ -203,7 +209,11 @@ func New(cfg Config) *Worker {
 		inst:  health.Component{Kind: health.KindInstance, ID: cfg.ID},
 		cmds:  make(chan command),
 		fast:  make(chan bool, 1),
+		idle:  make(chan bool, 1),
 		poke:  make(chan struct{}, 1),
+	}
+	if ns, ok := eng.(interface{ SetNotify(func()) }); ok {
+		ns.SetNotify(w.Refresh)
 	}
 	w.engine = health.New(cfg.Policy, health.WithClock(cfg.Now))
 	w.engine.SetEventSink(func(e health.Event) {
@@ -239,6 +249,19 @@ func (w *Worker) Run(ctx context.Context) {
 				continue
 			}
 			w.isFast = f
+		case idle := <-w.idle:
+			if idle == w.isIdle {
+				continue
+			}
+			w.isIdle = idle
+			// Entering idle stretches the timer without forcing an extra check;
+			// leaving idle wakes immediately to refresh stale UI.
+			if idle {
+				if d := w.nextWake(); d > 0 {
+					timer.Reset(d)
+				}
+				continue
+			}
 		case <-w.proc.Exited():
 		case <-w.poke:
 		case <-timer.C:
@@ -282,6 +305,8 @@ func (w *Worker) nextWake() time.Duration {
 		}
 	case w.isFast:
 		d = w.cfg.FastInterval
+	case w.isIdle:
+		d = w.cfg.IdleInterval
 	}
 	for _, t := range []time.Time{w.recoveryAt, w.deadline()} {
 		if !t.IsZero() {
@@ -393,6 +418,20 @@ func (w *Worker) SetFast(fast bool) {
 		default:
 		}
 		w.fast <- fast
+	}
+}
+
+// SetIdle switches between normal SlowInterval (window visible) and slower
+// IdleInterval (tray/hidden/headless) to reduce background wakeups.
+func (w *Worker) SetIdle(idle bool) {
+	select {
+	case w.idle <- idle:
+	default:
+		select {
+		case <-w.idle:
+		default:
+		}
+		w.idle <- idle
 	}
 }
 

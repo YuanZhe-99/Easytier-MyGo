@@ -21,10 +21,10 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsengine"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/vpnmux"
 )
 
 type wakeReq struct {
@@ -36,7 +36,7 @@ type wakeReq struct {
 // host ties the daemon to the VPN.
 type host struct {
 	vpn      androidvpn.VPN
-	mux      *vpnmux.Mux
+	mux      *netmux.Mux
 	ts       *tsengine.Host
 	sock     string
 	state    string
@@ -90,7 +90,7 @@ func start(logf func(string, ...any)) (string, error) {
 	ts := tsengine.New(v.DeviceName, logf)
 	h := &host{
 		vpn:      v,
-		mux:      vpnmux.New(logf),
+		mux:      netmux.New(netmux.Options{TrackActivity: true, Logf: logf}),
 		ts:       ts,
 		sock:     filepath.Join(home, "ctl.sock"),
 		state:    filepath.Join(home, "state"),
@@ -100,7 +100,7 @@ func start(logf func(string, ...any)) (string, error) {
 		wakeCh:   make(chan wakeReq, 8),
 		waking:   map[string]bool{},
 	}
-	h.mux.OnChange(func(vpnmux.Config) {
+	h.mux.OnChange(func(netmux.Config) {
 		h.poke()
 		h.pokeIdle()
 	})
@@ -123,7 +123,7 @@ func start(logf func(string, ...any)) (string, error) {
 		},
 		Logf:          logf,
 		Tun:           h.mux,
-		DNSSystem:     &vpnmux.DNS{Mux: h.mux, Servers: h.servers},
+		DNSSystem:     &netmux.DNS{Mux: h.mux, Servers: h.servers},
 		TailscaleHost: ts,
 	}
 	opts.Policy.RecoveryEnabled = true
@@ -208,7 +208,7 @@ func (h *host) applyLoop() {
 		}
 	apply:
 		c := h.mux.Config()
-		cfg := androidvpn.Config{Session: Session, MTU: vpnmux.MTU, Search: c.Search, Status: h.status()}
+		cfg := androidvpn.Config{Session: Session, MTU: netmux.MTU, Search: c.Search, Status: h.status()}
 		if c.Empty() {
 			// Under Always-on VPN Android restarts a VPN that stops, so
 			// the service stays with an interface that carries nothing.
@@ -220,7 +220,7 @@ func (h *host) applyLoop() {
 				lastKey, lastStatus = "", ""
 				continue
 			}
-			cfg.Addresses = []string{netip.PrefixFrom(vpnmux.DNSAddr, 32).String()}
+			cfg.Addresses = []string{netip.PrefixFrom(netmux.DNSAddr, 32).String()}
 			cfg.Status = ""
 		}
 		for _, a := range c.Addresses {

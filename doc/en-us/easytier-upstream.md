@@ -122,6 +122,19 @@ A compact client built from the same source, released apart in `EasyTier/easytie
     whether an exit peer is online and reachable, while end-to-end forwarding requires an explicit
     user-triggered probe (`network.exit-test`).
 
+- Fusion userspace projection (verified live on Windows 11 ARM64 with `easytier-core.exe` v2.6.4,
+  2026-12-08):
+  - Setting `flags.no_tun = true`, `flags.use_smoltcp = true`, `flags.accept_dns = false`, and
+    `socks5_proxy = "socks5://127.0.0.1:<port>"` in the runtime-projected TOML passes
+    `--check-config` and lets `netmux` dial arbitrary virtual peers over TCP through EasyTier's
+    internal SOCKS5 server (saved documents stay untouched). Note that EasyTier's built-in SOCKS5
+    server supports TCP CONNECT only (UDP ASSOCIATE is not implemented upstream), and EasyTier mini
+    does not support `socks5_proxy` (remaining receive-only in Fusion mode).
+  - Under `--no-tun` + `--use-smoltcp`, `easytier-core` v2.6.4 natively forwards inbound TCP
+    connections arriving on its virtual IP to `127.0.0.1:<port>` without any `port_forward` rule
+    (verified live via `10.126.126.2:29201` → `127.0.0.1:29201`), so `samehost.Server` on
+    `127.0.0.1:25880` is reachable by peers on `no_tun` EasyTier nodes.
+
 ## Android library (v2.6.4)
 
 `easytier-contrib/easytier-ffi` built for `aarch64-linux-android` is the engine on Android

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
@@ -161,7 +162,10 @@ type Options struct {
 	System System
 	// Instance is a Tailscale network's own resolver (userspace tailnets).
 	Instance func(network string) Exchanger
-	Logf     func(string, ...any)
+	// RetryEvery overrides how often Run retries after StateFailed or
+	// StateUnsupported (defaults to 1 minute when <= 0).
+	RetryEvery time.Duration
+	Logf       func(string, ...any)
 }
 
 // Manager owns the registry, the resolver, its server and the system
@@ -185,6 +189,7 @@ type Manager struct {
 	// supportErr is the adapter's last Supported answer, at checkedAt.
 	supportErr error
 	checkedAt  time.Time
+	syncCount  atomic.Int64
 }
 
 // maxRecent bounds the query log.
@@ -211,6 +216,54 @@ func New(opts Options) *Manager {
 
 // Registry is the names' registry the daemon feeds.
 func (m *Manager) Registry() *Registry { return m.reg }
+
+// SetPriority updates the network priority order for reverse PTR tie-breaking.
+func (m *Manager) SetPriority(order []string) { m.reg.SetPriority(order) }
+
+// ResolveHost resolves a hostname using MyGo DNS's in-process resolver (A and
+// AAAA) and returns the resolved IP addresses along with the owning network ID
+// when answered by a network, tailnet, split-DNS, or exit rule.
+// Inputs: host is a domain name (trailing dot optional).
+// Returns: resolved addresses (IPv4 first, then IPv6), the owning network ID
+// ("" for generic upstream/forward answers), and handled=true when MyGo DNS
+// authoritatively owns the name (so callers must not fall back to OS DNS even
+// if addrs is empty, preserving the "private names are never forwarded" rule).
+func (m *Manager) ResolveHost(ctx context.Context, host string) (addrs []netip.Addr, networkID string, handled bool) {
+	if m == nil {
+		return nil, "", false
+	}
+	n, err := dnsmessage.NewName(Canonical(host) + ".")
+	if err != nil {
+		return nil, "", false
+	}
+	res := m.resolver()
+	for _, qtype := range []dnsmessage.Type{dnsmessage.TypeA, dnsmessage.TypeAAAA} {
+		q := dnsmessage.Message{
+			Header:    dnsmessage.Header{ID: 1, RecursionDesired: true},
+			Questions: []dnsmessage.Question{{Name: n, Type: qtype, Class: dnsmessage.ClassINET}},
+		}
+		ans := res.Resolve(ctx, q)
+		switch ans.Rule {
+		case RuleNetwork, RuleLegacy, RulePrivate, RuleAlias, RuleTailnet, RuleSplit, RuleForward, RuleExit:
+			handled = true
+		}
+		if ans.Network != "" && networkID == "" {
+			networkID = ans.Network
+		}
+		if ans.Msg.Header.RCode != dnsmessage.RCodeSuccess {
+			continue
+		}
+		for _, rr := range ans.Msg.Answers {
+			switch b := rr.Body.(type) {
+			case *dnsmessage.AResource:
+				addrs = append(addrs, netip.AddrFrom4(b.A))
+			case *dnsmessage.AAAAResource:
+				addrs = append(addrs, netip.AddrFrom16(b.AAAA))
+			}
+		}
+	}
+	return addrs, networkID, handled || len(addrs) > 0
+}
 
 // Settings returns the current settings.
 func (m *Manager) Settings() Settings {
@@ -266,7 +319,25 @@ func (m *Manager) SetSettings(s Settings) error {
 	m.fwd.Flush()
 	// Applied before returning, so the caller's next status is current.
 	m.sync()
+	m.poke()
 	return nil
+}
+
+// needsRetry reports whether the manager should arm a periodic retry timer:
+// only after a system routing failure or unsupported-system check, never while
+// idle, off, unavailable, or active.
+func (m *Manager) needsRetry() bool {
+	m.mu.Lock()
+	st := m.state
+	m.mu.Unlock()
+	return st == StateFailed || st == StateUnsupported
+}
+
+func (m *Manager) retryInterval() time.Duration {
+	if m.opts.RetryEvery > 0 {
+		return m.opts.RetryEvery
+	}
+	return time.Minute
 }
 
 func (m *Manager) poke() {
@@ -286,8 +357,42 @@ func (m *Manager) Run(ctx context.Context) {
 		}
 	}
 	m.sync()
-	t := time.NewTicker(time.Minute)
-	defer t.Stop()
+	var retryTimer *time.Timer
+	var retryC <-chan time.Time
+	armRetry := func() {
+		if !m.needsRetry() {
+			if retryTimer != nil {
+				if !retryTimer.Stop() {
+					select {
+					case <-retryTimer.C:
+					default:
+					}
+				}
+				retryTimer = nil
+				retryC = nil
+			}
+			return
+		}
+		interval := m.retryInterval()
+		if retryTimer == nil {
+			retryTimer = time.NewTimer(interval)
+		} else {
+			if !retryTimer.Stop() {
+				select {
+				case <-retryTimer.C:
+				default:
+				}
+			}
+			retryTimer.Reset(interval)
+		}
+		retryC = retryTimer.C
+	}
+	defer func() {
+		if retryTimer != nil {
+			retryTimer.Stop()
+		}
+	}()
+	armRetry()
 	for {
 		select {
 		case <-ctx.Done():
@@ -296,11 +401,11 @@ func (m *Manager) Run(ctx context.Context) {
 			m.syncMu.Unlock()
 			return
 		case <-m.wake:
-		case <-t.C:
-			// A failure is retried; a change of the computer's DNS setup
-			// is noticed.
+		case <-retryC:
+			// A previous failure or unsupported check is retried.
 		}
 		m.sync()
+		armRetry()
 	}
 }
 
@@ -309,6 +414,7 @@ func (m *Manager) Run(ctx context.Context) {
 func (m *Manager) sync() {
 	m.syncMu.Lock()
 	defer m.syncMu.Unlock()
+	m.syncCount.Add(1)
 	s := m.Settings()
 	t := m.reg.Table()
 	running := len(m.reg.Sources()) > 0

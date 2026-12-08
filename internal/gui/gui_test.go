@@ -452,6 +452,26 @@ func TestViewsRender(t *testing.T) {
 			a.editor = &configEditor{id: "n3", name: "Work tailnet", tailscale: true}
 			a.editor.load(tsDemoDoc, "rev1")
 		},
+		"settings-fusion": func(a *App) {
+			demoTailscale(a)
+			a.settingsOpen, a.settingsAt = true, setRunMode
+			a.settings.NetworkMode = localapi.ModeFusion
+			a.settings.FusionProxy = "127.0.0.1:10808"
+			a.settings.NetworkPriority = []string{"n1", "n3", "n2"}
+			a.info.Fusion = &localapi.FusionStatus{
+				Active:    true,
+				Mode:      localapi.ModeFusion,
+				Ingress:   "proxy",
+				ProxyAddr: "127.0.0.1:10808",
+				Conflicts: []localapi.RouteConflict{{
+					Target:        "10.126.126.5",
+					Winner:        "n1",
+					WinnerName:    "Home",
+					Shadowed:      []string{"n2"},
+					ShadowedNames: []string{"Office lab"},
+				}},
+			}
+		},
 		"edit-exit-warn": func(a *App) {
 			a.page = pageEdit
 			a.editor = &configEditor{id: "n1", name: "Home", exitAutoRoute: true}
@@ -948,5 +968,65 @@ func assertCleanUI(t *testing.T, tt *ui.Tester) {
 	}
 	if got := tt.OwnedWrites(); len(got) > 0 {
 		t.Errorf("signal writes inside owned scope:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// TestDesktopFusionModeView verifies Settings › Run mode in Fusion Mode
+// (ingress status, proxy input, priority ordering, conflict display) plus
+// macOS exit-guard copy and Same-computer Fusion-required copy.
+func TestDesktopFusionModeView(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "en" })
+	defer i18n.SetLocaleFunc(nil)
+
+	a := demoApp(t)
+	a.settingsOpen, a.settingsAt = true, setRunMode
+	a.settings.NetworkMode = localapi.ModeFusion
+	a.settings.FusionProxy = "127.0.0.1:10808"
+	a.settings.NetworkPriority = []string{"n2", "n1"}
+	a.info.Privileged = false
+	a.info.Fusion = &localapi.FusionStatus{
+		Active:    true,
+		Mode:      localapi.ModeFusion,
+		Ingress:   "proxy",
+		ProxyAddr: "127.0.0.1:10808",
+		Conflicts: []localapi.RouteConflict{{
+			Target:        "10.126.126.5",
+			Winner:        "n2",
+			WinnerName:    "Office lab",
+			Shadowed:      []string{"n1"},
+			ShadowedNames: []string{"Home"},
+		}},
+	}
+	tt := ui.NewTester(a.view, 1100, 1800)
+	tt.Frame()
+	for _, want := range []string{
+		L.SectionNetworkMode(),
+		L.NetworkModeFusion(),
+		L.FusionIngressProxy("127.0.0.1:10808"),
+		L.FusionProxyLabel(),
+		L.FusionPrioritySection(),
+		L.FusionConflictsSection(),
+		"10.126.126.5",
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("Desktop Fusion settings view missing %q", want)
+		}
+	}
+	assertCleanUI(t, tt)
+	if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if f, err := os.Create(filepath.Join(dir, "desktop-fusion-full.png")); err == nil {
+			_ = png.Encode(f, tt.Image())
+			f.Close()
+		}
+	}
+
+	if got := exitReason("macos-fusion-required"); got != L.ExitReasonMacOSFusion() {
+		t.Errorf("exitReason(macos-fusion-required) = %q, want %q", got, L.ExitReasonMacOSFusion())
+	}
+	if got := balanceMessage(&localapi.Computers{Balance: localapi.BalanceNeedsFusion}); got != L.BalanceNeedsFusion() {
+		t.Errorf("balanceMessage(BalanceNeedsFusion) = %q, want %q", got, L.BalanceNeedsFusion())
 	}
 }

@@ -316,6 +316,41 @@ type Info struct {
 	CoreVersion string `json:"core_version,omitempty"`
 	// Privileged reports whether TUN networks can run.
 	Privileged bool `json:"privileged"`
+	// Fusion reports the Fusion multi-network multiplexer status (nil when not loaded).
+	Fusion *FusionStatus `json:"fusion,omitempty"`
+}
+
+// NetworkMode selects how EasyTier-MyGo manages multiple networks.
+type NetworkMode string
+
+const (
+	// ModeIndependent gives each network its own virtual device (TUN) or
+	// userspace proxy (Desktop default).
+	ModeIndependent NetworkMode = "independent"
+	// ModeFusion runs all participating networks in userspace behind one
+	// EasyTier-MyGo managed TUN (helper/Android) or loopback proxy (no privileges).
+	ModeFusion NetworkMode = "fusion"
+)
+
+// RouteConflict reports an exact peer IP or equal-length shared CIDR claimed by
+// more than one running network in Fusion mode, resolved by NetworkPriority.
+type RouteConflict struct {
+	Target        string   `json:"target"`
+	Winner        string   `json:"winner"`
+	WinnerName    string   `json:"winner_name,omitempty"`
+	Shadowed      []string `json:"shadowed"`
+	ShadowedNames []string `json:"shadowed_names,omitempty"`
+}
+
+// FusionStatus summarizes the Fusion network multiplexer's live state.
+type FusionStatus struct {
+	Active    bool            `json:"active"`
+	Mode      NetworkMode     `json:"mode"`
+	Ingress   string          `json:"ingress,omitempty"`
+	Device    string          `json:"device,omitempty"`
+	ProxyAddr string          `json:"proxy_addr,omitempty"`
+	Error     string          `json:"error,omitempty"`
+	Conflicts []RouteConflict `json:"conflicts,omitempty"`
 }
 
 // Settings are the daemon's persisted options.
@@ -339,6 +374,16 @@ type Settings struct {
 	// IDs). NoBalance omits omitempty so an explicit false persists.
 	NoBalance          bool     `json:"no_balance"`
 	NoBalanceComputers []string `json:"no_balance_computers,omitempty"`
+	// NetworkMode chooses between independent per-network devices and unified
+	// Fusion mode (empty uses the platform default: independent on desktop,
+	// fusion on Android).
+	NetworkMode NetworkMode `json:"network_mode,omitempty"`
+	// NetworkPriority orders network IDs from highest to lowest priority when
+	// resolving IP or subnet route conflicts in Fusion mode (and reverse PTR ties).
+	NetworkPriority []string `json:"network_priority,omitempty"`
+	// FusionProxy is the listen address for Desktop No-Privileges Fusion mode
+	// (empty defaults to 127.0.0.1:10808).
+	FusionProxy string `json:"fusion_proxy,omitempty"`
 }
 
 // CoreUpdatePolicy is one engine's update channel and whether this
@@ -547,7 +592,7 @@ type ExitCandidate struct {
 	// exit test tells) or "list" (an EasyTier document's exit_nodes).
 	Capability string `json:"capability"`
 	// Selectable is false when this computer cannot route through it;
-	// Reason says why ("proxy-only", "no-tun", "mini").
+	// Reason says why ("proxy-only", "no-tun", "mini", "macos-fusion-required").
 	Selectable bool   `json:"selectable"`
 	Reason     string `json:"reason,omitempty"`
 	Chosen     bool   `json:"chosen,omitempty"`
@@ -694,6 +739,7 @@ type Push struct {
 	Networks []NetworkStatus           `json:"networks,omitempty"`
 	Traffic  map[string][]TrafficPoint `json:"traffic,omitempty"`
 	Events   []health.Event            `json:"events,omitempty"`
+	Fusion   *FusionStatus             `json:"fusion,omitempty"`
 }
 
 // ErrNotRunning is returned when no daemon answers on the socket.
@@ -869,11 +915,12 @@ type PeerComputer struct {
 
 // Balance states of Computers.Balance.
 const (
-	BalanceOn          = "on"           // the helper balances (when a computer has two working paths)
+	BalanceOn          = "on"           // Fusion mode spreads new connections across working paths
 	BalanceOff         = "off"          // switched off in the settings
-	BalanceNeedsHelper = "needs-helper" // this daemon runs without privileges: it only answers
+	BalanceNeedsHelper = "needs-helper" // legacy: daemon runs without privileges
+	BalanceNeedsFusion = "needs-fusion" // Same computer connection spreading requires Fusion mode
 	BalanceUnsupported = "unsupported"  // not available on this system
-	BalanceError       = "error"        // the adapter could not be created (Error says why)
+	BalanceError       = "error"        // balancing could not start (Error says why)
 )
 
 // Computers answers RequestComputers.

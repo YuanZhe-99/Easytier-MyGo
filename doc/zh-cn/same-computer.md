@@ -19,7 +19,7 @@
 
 - **只为自己的地址签名。** daemon 只为运行中网络上属于自己的地址签名。节点无法把询问转发给另一台电脑、再把那份应答当作自己的，因为签名写明了询问到达的地址。
 - **网络标签。** 标签是用只有该网络成员才知道的密钥对声明做的 HMAC：EasyTier 由运行中版本的 `network_name` 和 `network_secret` 派生（从其冻结副本读取，从不保存）；Tailscale 由 tailnet 名称派生。来自另一个网络、地址相同的应答无法通过。
-- **谁来询问。** 只有特权助手询问（`Daemon.discovers`），因为只有带虚拟网卡的网络才能让 daemon 访问它的节点。它询问每个运行中 TUN 网络上的每个在线节点（公共服务器除外）：新节点立即询问，已验证的每 60 秒再问一次，其余每 5 分钟一次，同时最多 8 个。连接从本机在该网络上的地址发出，并绑定到该网络的接口（`balancer.BoundDialer`）。
+- **谁来询问。** 同一台电脑（Beta）现仅在**融合模式**（[run-modes.md](run-modes.md)）内运行：在融合模式下，所有参与的 EasyTier 与 Tailscale 引擎都在 `internal/netmux` 中注册了用户态桥接。无论是特权助手（单 TUN）还是免授权用户 daemon（单 SOCKS5/HTTP 代理），都会通过 `netmux.DialBackend`（`Daemon.fusionDial`）询问每个运行中融合后端上的在线节点（公共服务器除外）：新节点立即询问，已验证的每 60 秒再问一次，其余每 5 分钟一次，同时最多 8 个。在独立模式下，发现定时器完全关闭，页面显示 `needs-fusion`。
 - 没有 MyGo 的节点不会应答，保持原样。用本机自己的密钥应答的节点（经由另一个网络绕回来的）会被忽略。
 - 在 Windows 上，特权助手启动时添加入站防火墙规则 “EasyTier MyGo - same computer”（TCP 25880，仅限助手程序），卸载时删除（`samehost.AllowInbound`、`RemoveInbound`）。
 
@@ -35,21 +35,20 @@
 
 ## 分摊连接
 
-特权助手把本机自己的新连接分摊到满足以下条件的电脑：有两条或更多路径，且至少一条可用（`balancer.Routable`）。不在网络之间转发任何东西，不改变路由、ACL 或其他电脑；对方电脑必须本来就在每个网络上接受本机。
+在**融合模式**下，`internal/netmux` 会把本机发往任意已识别电脑（具有两条或更多路径且至少一条可用）的新连接分摊过去（`Mux.SetComputers`）。不在网络之间转发任何东西，不改变路由、ACL 或其他电脑；对方电脑必须本来就在每个网络上接受本机。
 
-- **网卡。** 特权助手创建自己的网卡（`balancer`：Linux 为 `mygobal0`，Windows 通过 WinTun 创建 `MyGo Balance`，macOS 为 `utun`），地址为 `169.254.83.1`，并把那台电脑的每个地址路由到它。用户态 TCP/IP 协议栈（gVisor）接收连接，助手再向所选路径的地址发起一个新连接：从本机在该网络上的地址发出，并绑定到该网络的接口（Linux `SO_BINDTODEVICE`、Windows `IP_UNICAST_IF`、macOS `IP_BOUND_IF` 配合 `-ifscope` 主机路由），然后双向复制数据。应用照常使用地址 X 或 Y。
-- **按连接分摊。** 每个新的 TCP 连接按权重选择一条可用路径；拨号被拒绝或失败时尝试下一条。连接在整个生命周期内留在同一路径上，从不拆分。UDP 在自身地址的路径可用时使用它，否则使用最好的另一条。ping 由经过某条路径的真实 ping 应答。
-- **只处理外发连接。** Linux 只路由本机发起的新连接（优先级 5200 的规则匹配未设置的源地址和网卡自己的地址，路由表 5280），因此对方电脑发起的连接的回复仍走它自己的网络。Windows 通过强主机模型达到同样效果。在 macOS 上，接口作用域路由（`-ifscope`）先于全局主机路由安装、晚于全局主机路由删除；新建外发连接以 `169.254.83.1` 进入 gVisor，而带着本机某个网络源地址进入分摊网卡的数据包（入站连接的回复或显式绑定源地址的套接字）绕过 gVisor，直接通过 `SOCK_RAW` + `IP_HDRINCL` + `IP_BOUND_IF` 从该网络的网卡注入发出（`Balancer.passthrough`、`prepareRawIPv4`）。
-- **仅 IPv4。** IPv6 地址不会路由到这块网卡。
-- **生命周期。** 第一台电脑开始分摊时创建网卡；没有电脑需要分摊且没有打开的连接时关闭。停止时删除规则、路由和网卡；崩溃的助手留下的东西会在它下次启动时删除。
-- **设置。** 在 Beta 阶段默认关闭（未设置时 `Settings.NoBalance` 默认为 `true`；显式设为 `false` 会持久保存在 `settings.json` 中）。设置 › 同一台电脑可为所有电脑开启或关闭，或排除单台电脑（`Settings.NoBalance`、`Settings.NoBalanceComputers`；`easytier-mygo-ctl computers balance on|off`、`exclude|include <id>`）。页面会说明它没有运行的原因：需要特权助手、此系统不支持，或无法启动及其原因。
-- **不分摊：** 没有虚拟网卡的网络（免授权、`no_tun`、Tailscale 用户态）会应答，也能被其他电脑识别，但本机不会通过它们询问，也不会分摊到它们上。
+- **统一的融合数据平面（不再需要独立旁路网卡）。** 连接分摊直接内置在 `internal/netmux` 中（已退役独立的 `internal/balancer` `mygobal0` 旁路 TUN）。在特权融合模式下，进入 MyGo 单一融合 TUN（`etmygo0` / `utun` / `EasyTier MyGo`）的新建外发连接经 `netmux.TUNBridge` 拨往所选路径的后端；在免授权融合模式下，进入 MyGo 单一融合 SOCKS5/HTTP 代理（`netmux.Proxy`）的新连接按完全相同的加权路径分摊。应用照常使用地址 X 或 Y。
+- **按连接分摊。** 每个新的 TCP 连接按权重选择一条可用路径（`ComputerPaths.Pick()`）；拨号被拒绝或失败时按优先级尝试下一条。连接在整个生命周期内留在同一路径上，从不拆分。UDP 在自身地址的路径可用时优先使用它，否则使用权重最高的可用路径。
+- **只处理外发连接。** 只分摊本机主动发起并进入 MyGo 融合 TUN 或融合代理的新连接；远端节点发起的入站连接保持在原网络上。
+- **生命周期与清理。** 融合 TUN 及其路由归 `internal/netmux` 管理（Linux 启动时也会清理旧版 5280 路由表的残留规则）。当同一台电脑关闭、运行中网络少于两个或处于独立模式时，发现循环会停用定时器（`sameNextTick == 0`），仅在配置或网络变化时唤醒（`Daemon.wakeSame`）。
+- **设置。** 在 Beta 阶段默认关闭（未设置时 `Settings.NoBalance` 默认为 `true`；显式设为 `false` 会持久保存在 `settings.json` 中）。设置 › 同一台电脑可为所有电脑开启或关闭，或排除单台电脑（`Settings.NoBalance`、`Settings.NoBalanceComputers`；`easytier-mygo-ctl computers balance on|off`、`exclude|include <id>`）。页面会说明它没有运行的原因：需要融合模式（`needs-fusion`）、需要特权助手、此系统不支持，或无法启动及其原因。
+- **独立模式：** 独立模式下的网络仍会在 25880 端口应答，便于融合模式下的对端识别本机，但本机在启用融合模式之前不会主动询问或分摊连接。
 
 ## 本地 API
 
 | 请求或字段 | 含义 |
 |---|---|
-| `computers` → `Response.Computers` | 本机 ID、分摊状态（`on`、`off`、`needs-helper`、`unsupported`、带 `Error` 的 `error`）、打开的连接数，以及每台电脑的名称、是否正在分摊或已排除、它的路径（网络、地址、是否可用、往返时间、是否中继、连接数） |
+| `computers` → `Response.Computers` | 本机 ID、分摊状态（`on`、`off`、`needs-fusion`、`needs-helper`、`unsupported`、带 `Error` 的 `error`）、打开的连接数，以及每台电脑的名称、是否正在分摊或已排除、它的路径（网络、地址、是否可用、往返时间、是否中继、连接数） |
 | `PeerInfo.Computer` | 在属于已识别电脑的节点上：它的 ID、它所在的其他网络，以及发往它的连接是否正在分摊 |
 | `Settings.NoBalance`、`Settings.NoBalanceComputers` | 上述开关 |
 

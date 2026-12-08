@@ -1,0 +1,402 @@
+//go:build !android
+
+package netmux
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/netip"
+	"slices"
+	"sync"
+	"time"
+
+	"golang.zx2c4.com/wireguard/tun"
+	"gvisor.dev/gvisor/pkg/buffer"
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
+	"gvisor.dev/gvisor/pkg/tcpip/header"
+	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
+	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
+	"gvisor.dev/gvisor/pkg/tcpip/network/ipv6"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/icmp"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
+	"gvisor.dev/gvisor/pkg/waiter"
+)
+
+const (
+	bridgeDialTimeout = 10 * time.Second
+	bridgeUDPIdle     = 60 * time.Second
+	tunReadOffset     = 16
+)
+
+// TUNBridge terminates L3 IPv4/IPv6 packets from EasyTier-MyGo's single
+// Desktop Fusion TUN device in a thin userspace gVisor TCP/UDP stack and
+// forwards each flow through Mux's RouteTable to the winning backend's
+// userspace SOCKS5 bridge (supporting Same Computer spreading, same-subnet
+// merging, priority resolution, and Fusion exit nodes).
+type TUNBridge struct {
+	mux    *Mux
+	dev    tun.Device
+	name   string
+	sys    tunSystem
+	stack  *stack.Stack
+	ep     *channel.Endpoint
+	logf   func(string, ...any)
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+
+	mu      sync.Mutex
+	routed  map[netip.Prefix]bool
+	closing bool
+}
+
+// StartTUNBridge creates the Desktop Fusion TUN device, assigns FusionIPv4 and
+// FusionIPv6, and starts forwarding TCP and UDP traffic through mux.
+// Inputs: mux holds the live RouteTable; logf receives non-secret diagnostics.
+// Returns: the running TUNBridge or an error when TUN creation/bring-up fails.
+// Side effects: creates a single virtual TUN interface (etmygo0 / utun / EasyTier MyGo).
+func StartTUNBridge(mux *Mux, logf func(string, ...any)) (*TUNBridge, error) {
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
+	sys := newTUNSystem()
+	if sys == nil {
+		return nil, ErrTUNUnsupported
+	}
+	sys.cleanup()
+	dev, err := tun.CreateTUN(sys.adapterName(), MTU)
+	if err != nil {
+		return nil, fmt.Errorf("create Fusion TUN: %w", err)
+	}
+	name, _ := dev.Name()
+	if err := sys.up(name); err != nil {
+		_ = dev.Close()
+		return nil, fmt.Errorf("bring up Fusion TUN %s: %w", name, err)
+	}
+	b, err := newTUNBridgeWithDevice(mux, dev, name, sys, logf)
+	if err != nil {
+		_ = dev.Close()
+		return nil, err
+	}
+	return b, nil
+}
+
+// newTUNBridgeWithDevice wires a gVisor IPv4/IPv6 stack to an already-opened
+// tun.Device (also used by cross-platform unit tests with a fake TUN device).
+func newTUNBridgeWithDevice(mux *Mux, dev tun.Device, name string, sys tunSystem, logf func(string, ...any)) (*TUNBridge, error) {
+	s := stack.New(stack.Options{
+		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol, ipv6.NewProtocol},
+		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol, icmp.NewProtocol4, icmp.NewProtocol6},
+	})
+	ep := channel.New(512, MTU, "")
+	if e := s.CreateNIC(1, ep); e != nil {
+		return nil, fmt.Errorf("gvisor CreateNIC: %v", e)
+	}
+	_ = s.SetPromiscuousMode(1, true)
+	_ = s.SetSpoofing(1, true)
+	s.SetRouteTable([]tcpip.Route{
+		{Destination: header.IPv4EmptySubnet, NIC: 1},
+		{Destination: header.IPv6EmptySubnet, NIC: 1},
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	b := &TUNBridge{
+		mux:    mux,
+		dev:    dev,
+		name:   name,
+		sys:    sys,
+		stack:  s,
+		ep:     ep,
+		logf:   logf,
+		ctx:    ctx,
+		cancel: cancel,
+		routed: map[netip.Prefix]bool{},
+	}
+	s.SetTransportProtocolHandler(tcp.ProtocolNumber, tcp.NewForwarder(s, 0, 2048, b.handleTCP).HandlePacket)
+	s.SetTransportProtocolHandler(udp.ProtocolNumber, udp.NewForwarder(s, b.handleUDP).HandlePacket)
+
+	b.wg.Add(2)
+	go func() { defer b.wg.Done(); b.readTUN() }()
+	go func() { defer b.wg.Done(); b.writeTUN() }()
+	return b, nil
+}
+
+// Name returns the OS interface name of the Fusion TUN device.
+func (b *TUNBridge) Name() string { return b.name }
+
+// SyncRoutes reconciles non-default OS routes on the Fusion TUN interface.
+// Default routes (0.0.0.0/0, ::/0) are ignored here because exit-node default
+// routing is managed via internal/exitroute split defaults (0.0.0.0/1 + 128.0.0.0/1).
+func (b *TUNBridge) SyncRoutes(prefixes []netip.Prefix) error {
+	if b.sys == nil {
+		return nil
+	}
+	want := map[netip.Prefix]bool{}
+	for _, p := range prefixes {
+		if !p.IsValid() || p.Bits() == 0 {
+			continue
+		}
+		pm := p.Masked()
+		// Never install a TUN route for MyGo DNS's loopback/virtual address on Desktop
+		// (Desktop MyGo DNS listens on its own system-DNS address, not inside TUN).
+		if pm == netip.PrefixFrom(DNSAddr, 32) {
+			continue
+		}
+		want[pm] = true
+	}
+
+	b.mu.Lock()
+	if b.closing {
+		b.mu.Unlock()
+		return nil
+	}
+	var toAdd, toDel []netip.Prefix
+	for p := range want {
+		if !b.routed[p] {
+			toAdd = append(toAdd, p)
+		}
+	}
+	for p := range b.routed {
+		if !want[p] {
+			toDel = append(toDel, p)
+		}
+	}
+	b.mu.Unlock()
+
+	slices.SortFunc(toAdd, comparePrefix)
+	slices.SortFunc(toDel, comparePrefix)
+
+	var firstErr error
+	for _, p := range toDel {
+		if err := b.sys.delRoute(b.name, p); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		b.mu.Lock()
+		delete(b.routed, p)
+		b.mu.Unlock()
+	}
+	for _, p := range toAdd {
+		if err := b.sys.addRoute(b.name, p); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		b.mu.Lock()
+		b.routed[p] = true
+		b.mu.Unlock()
+	}
+	return firstErr
+}
+
+// Close removes all non-default OS routes installed on the Fusion TUN device,
+// closes the TUN and gVisor stack, and waits for bridge goroutines to finish.
+func (b *TUNBridge) Close() error {
+	b.mu.Lock()
+	if b.closing {
+		b.mu.Unlock()
+		return nil
+	}
+	b.closing = true
+	var toDel []netip.Prefix
+	for p := range b.routed {
+		toDel = append(toDel, p)
+	}
+	b.routed = map[netip.Prefix]bool{}
+	b.mu.Unlock()
+
+	if b.sys != nil {
+		for _, p := range toDel {
+			_ = b.sys.delRoute(b.name, p)
+		}
+	}
+	b.cancel()
+	b.ep.Close()
+	err := b.dev.Close()
+	b.stack.Close()
+	b.wg.Wait()
+	return err
+}
+
+func (b *TUNBridge) readTUN() {
+	batch := b.dev.BatchSize()
+	if batch <= 0 {
+		batch = 1
+	}
+	bufs := make([][]byte, batch)
+	sizes := make([]int, batch)
+	for i := range bufs {
+		bufs[i] = make([]byte, tunReadOffset+65536)
+	}
+	for {
+		n, err := b.dev.Read(bufs, sizes, tunReadOffset)
+		if err != nil {
+			return
+		}
+		for i := 0; i < n; i++ {
+			pkt := bufs[i][tunReadOffset : tunReadOffset+sizes[i]]
+			if len(pkt) < 1 {
+				continue
+			}
+			var proto tcpip.NetworkProtocolNumber
+			switch pkt[0] >> 4 {
+			case 4:
+				proto = ipv4.ProtocolNumber
+			case 6:
+				proto = ipv6.ProtocolNumber
+			default:
+				continue
+			}
+			pb := stack.NewPacketBuffer(stack.PacketBufferOptions{
+				Payload: buffer.MakeWithData(pkt),
+			})
+			b.ep.InjectInbound(proto, pb)
+			pb.DecRef()
+		}
+	}
+}
+
+func (b *TUNBridge) writeTUN() {
+	out := make([]byte, tunReadOffset+65536)
+	bufs := [][]byte{out}
+	for {
+		pb := b.ep.ReadContext(b.ctx)
+		if pb == nil {
+			return
+		}
+		view := pb.ToView()
+		n := copy(out[tunReadOffset:], view.AsSlice())
+		view.Release()
+		pb.DecRef()
+		if n == 0 {
+			continue
+		}
+		bufs[0] = out[:tunReadOffset+n]
+		_, _ = b.dev.Write(bufs, tunReadOffset)
+	}
+}
+
+func (b *TUNBridge) handleTCP(r *tcp.ForwarderRequest) {
+	id := r.ID()
+	dstIP, ok := tcpipAddrToNetip(id.LocalAddress)
+	if !ok {
+		r.Complete(true)
+		return
+	}
+	backend, dialIP, routed := b.mux.Table().ResolveRoute(dstIP, "")
+	if !routed || backend == nil {
+		r.Complete(true)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(b.ctx, bridgeDialTimeout)
+	upstream, err := DialBackend(ctx, backend, "tcp", dialIP.String(), id.LocalPort)
+	cancel()
+	if err != nil {
+		r.Complete(true)
+		return
+	}
+
+	var wq waiter.Queue
+	ep, tcperr := r.CreateEndpoint(&wq)
+	if tcperr != nil {
+		_ = upstream.Close()
+		r.Complete(true)
+		return
+	}
+	r.Complete(false)
+	client := gonet.NewTCPConn(&wq, ep)
+
+	go func() {
+		defer client.Close()
+		defer upstream.Close()
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			_, _ = io.Copy(upstream, client)
+			if tc, ok := upstream.(interface{ CloseWrite() error }); ok {
+				_ = tc.CloseWrite()
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			_, _ = io.Copy(client, upstream)
+			_ = client.CloseWrite()
+		}()
+		wg.Wait()
+	}()
+}
+
+func (b *TUNBridge) handleUDP(r *udp.ForwarderRequest) bool {
+	id := r.ID()
+	dstIP, ok := tcpipAddrToNetip(id.LocalAddress)
+	if !ok {
+		return false
+	}
+	backend, dialIP, routed := b.mux.Table().ResolveRoute(dstIP, "")
+	if !routed || backend == nil {
+		return false
+	}
+
+	ctx, cancel := context.WithTimeout(b.ctx, bridgeDialTimeout)
+	upstream, err := DialBackend(ctx, backend, "udp", dialIP.String(), id.LocalPort)
+	cancel()
+	if err != nil {
+		return false
+	}
+
+	var wq waiter.Queue
+	ep, tcperr := r.CreateEndpoint(&wq)
+	if tcperr != nil {
+		_ = upstream.Close()
+		return false
+	}
+	client := gonet.NewUDPConn(&wq, ep)
+
+	go func() {
+		defer client.Close()
+		defer upstream.Close()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			buf := make([]byte, 65535)
+			for {
+				_ = upstream.SetReadDeadline(time.Now().Add(bridgeUDPIdle))
+				n, err := upstream.Read(buf)
+				if err != nil {
+					return
+				}
+				if _, err := client.Write(buf[:n]); err != nil {
+					return
+				}
+			}
+		}()
+		buf := make([]byte, 65535)
+		for {
+			_ = client.SetReadDeadline(time.Now().Add(bridgeUDPIdle))
+			n, err := client.Read(buf)
+			if err != nil {
+				break
+			}
+			if _, err := upstream.Write(buf[:n]); err != nil {
+				break
+			}
+		}
+		_ = upstream.Close()
+		<-done
+	}()
+	return true
+}
+
+func tcpipAddrToNetip(a tcpip.Address) (netip.Addr, bool) {
+	raw := a.AsSlice()
+	ip, ok := netip.AddrFromSlice(raw)
+	if !ok {
+		return netip.Addr{}, false
+	}
+	return ip.Unmap(), true
+}

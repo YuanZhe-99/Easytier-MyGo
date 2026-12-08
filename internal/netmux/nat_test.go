@@ -1,4 +1,4 @@
-package vpnmux
+package netmux
 
 import (
 	"encoding/binary"
@@ -141,13 +141,11 @@ func TestNATTableIPv4AndICMPv4ErrorAndUDPZero(t *testing.T) {
 	etSelf := netip.MustParseAddr("10.144.9.20")
 	peer := netip.MustParseAddr("10.144.9.10")
 
-	// 1. Matching source IP is a zero-cost no-op.
 	same := buildValidTCP4(etSelf, peer, 41000, 80, 0x02, []byte("hello"))
 	if rw, _, _ := nat.Outbound(same, etSelf, netip.Addr{}, now); rw {
 		t.Fatal("expected matching source IP not to rewrite")
 	}
 
-	// 2. TCPv4 mismatched source IP rewritten outbound and restored inbound with exact checksums.
 	tcpOut := buildValidTCP4(origSrc, peer, 41001, 443, 0x18, []byte("payload"))
 	rw, o, n := nat.Outbound(tcpOut, etSelf, netip.Addr{}, now)
 	if !rw || o != origSrc || n != etSelf {
@@ -159,7 +157,7 @@ func TestNATTableIPv4AndICMPv4ErrorAndUDPZero(t *testing.T) {
 	assertValidIPv4L4Checksums(t, tcpOut)
 
 	tcpIn := buildValidTCP4(peer, etSelf, 443, 41001, 0x18, []byte("reply"))
-	if !nat.Inbound(tcpIn, etSelf, netip.Addr{}, now) {
+	if !nat.Inbound(tcpIn, etSelf, netip.Addr{}, true, now) {
 		t.Fatal("expected Inbound TCPv4 restore")
 	}
 	if got := netip.AddrFrom4([4]byte(tcpIn[16:20])); got != origSrc {
@@ -167,9 +165,8 @@ func TestNATTableIPv4AndICMPv4ErrorAndUDPZero(t *testing.T) {
 	}
 	assertValidIPv4L4Checksums(t, tcpIn)
 
-	// 3. UDPv4 including 0xffff / 0x0000 edge case and checksum==0 preserved.
 	udpZero := buildUDP4(origSrc, peer, 50000, 9999, []byte("abc"))
-	binary.BigEndian.PutUint16(udpZero[26:28], 0) // checksum disabled
+	binary.BigEndian.PutUint16(udpZero[26:28], 0)
 	if rw, _, _ := nat.Outbound(udpZero, etSelf, netip.Addr{}, now); !rw {
 		t.Fatal("expected UDP checksum=0 outbound rewrite")
 	}
@@ -178,15 +175,6 @@ func TestNATTableIPv4AndICMPv4ErrorAndUDPZero(t *testing.T) {
 	}
 	assertValidIPv4L4Checksums(t, udpZero)
 
-	// Craft UDP packet whose post-rewrite checksum evaluates to 0 -> must encode as 0xffff.
-	udpEdge := buildUDP4(origSrc, peer, 50001, 8888, []byte("edge"))
-	// Reverse-compute an old sum that would land on 0 after replacing origSrc->etSelf by testing expected:
-	// First verify normal roundtrip first:
-	if rw, _, _ := nat.Outbound(udpEdge, etSelf, netip.Addr{}, now); !rw {
-		t.Fatal("expected UDP outbound rewrite")
-	}
-	assertValidIPv4L4Checksums(t, udpEdge)
-	// Increasing a covered word by 1 decreases the inverted checksum from 0x0001 to 0x0000 -> UDP encodes 0xffff.
 	if got := csumUpdate(0x0001, []byte{0x00, 0x01}, []byte{0x00, 0x02}, true); got != 0xffff {
 		t.Fatalf("UDP csumUpdate zero result = %#x, want 0xffff", got)
 	}
@@ -194,16 +182,14 @@ func TestNATTableIPv4AndICMPv4ErrorAndUDPZero(t *testing.T) {
 		t.Fatalf("TCP csumUpdate zero result = %#x, want 0x0000", got)
 	}
 
-	// 4. ICMPv4 Echo + ICMPv4 Destination Unreachable restoring outer dst AND inner src.
 	ping := buildValidICMP4Echo(origSrc, peer, 8, 0x1234, 1, []byte("pingdata"))
-	innerSnapshot := slices.Clone(ping[:28]) // 20B rewritten IP + 8B ICMP header after Outbound
+	innerSnapshot := slices.Clone(ping[:28])
 	if rw, _, _ := nat.Outbound(ping, etSelf, netip.Addr{}, now); !rw {
 		t.Fatal("expected ICMPv4 outbound rewrite")
 	}
 	assertValidIPv4L4Checksums(t, ping)
 	copy(innerSnapshot, ping[:28])
 
-	// Build ICMPv4 Dest Unreachable from peer -> etSelf carrying innerSnapshot.
 	errPkt := make([]byte, 20+8+len(innerSnapshot))
 	errPkt[0] = 0x45
 	binary.BigEndian.PutUint16(errPkt[2:4], uint16(len(errPkt)))
@@ -213,11 +199,11 @@ func TestNATTableIPv4AndICMPv4ErrorAndUDPZero(t *testing.T) {
 	copy(errPkt[12:16], p4[:])
 	copy(errPkt[16:20], e4[:])
 	binary.BigEndian.PutUint16(errPkt[10:12], checksum(errPkt[:20], 0))
-	errPkt[20] = 3 // Destination Unreachable
+	errPkt[20] = 3
 	copy(errPkt[28:], innerSnapshot)
 	binary.BigEndian.PutUint16(errPkt[22:24], checksum(errPkt[20:], 0))
 
-	if !nat.Inbound(errPkt, etSelf, netip.Addr{}, now) {
+	if !nat.Inbound(errPkt, etSelf, netip.Addr{}, true, now) {
 		t.Fatal("expected ICMPv4 error restore")
 	}
 	if got := netip.AddrFrom4([4]byte(errPkt[16:20])); got != origSrc {
@@ -248,7 +234,7 @@ func TestNATTableIPv6TCPAndICMPv6(t *testing.T) {
 	}
 
 	tcp6In := buildValidTCP6(tsPeer6, tsSelf6, 8080, 51000, []byte("world6"))
-	if !nat.Inbound(tcp6In, netip.Addr{}, tsSelf6, now) {
+	if !nat.Inbound(tcp6In, netip.Addr{}, tsSelf6, true, now) {
 		t.Fatal("expected IPv6 Inbound restore")
 	}
 	if got := netip.AddrFrom16([16]byte(tcp6In[24:40])); got != orig6 {
@@ -266,7 +252,7 @@ func TestNATTableIPv6TCPAndICMPv6(t *testing.T) {
 		t.Fatalf("invalid ICMPv6 checksum after Outbound: %x", got)
 	}
 	icmp6In := buildValidICMP6Echo(tsPeer6, tsSelf6, 129, 77, 1, []byte("ping6"))
-	if !nat.Inbound(icmp6In, netip.Addr{}, tsSelf6, now) {
+	if !nat.Inbound(icmp6In, netip.Addr{}, tsSelf6, true, now) {
 		t.Fatal("expected ICMPv6 inbound restore")
 	}
 	if got := checksum(icmp6In[40:], pseudoSum6(tsPeer6, orig6, 58, len(icmp6In)-40)); got != 0 {

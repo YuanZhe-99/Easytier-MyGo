@@ -14,6 +14,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/coreadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 )
 
 // EasyTierLib is EasyTier's library (easytier-ffi, internal/etffi), which
@@ -32,7 +33,7 @@ type EasyTierLib interface {
 }
 
 // TunHost carries the packets of networks that run inside this process:
-// Android's VPN interface (internal/vpnmux).
+// Android's VPN interface (internal/netmux).
 type TunHost interface {
 	// Attach takes over fd, the host's end of a network's packet socket.
 	Attach(id string, fd int)
@@ -49,6 +50,18 @@ type StandbyTunHost interface {
 	TunHost
 	Sleep(id string)
 	Ready(id string)
+}
+
+// LinkTunHost extends TunHost with zero-syscall in-memory PacketLink attachment
+// (used by Android tsengine MemTun).
+type LinkTunHost interface {
+	AttachLink(id string, link netmux.PacketLink)
+}
+
+// PeerRangesTunHost extends TunHost to publish exact remote peer host IPs
+// alongside subnets so netmux merges overlapping-subnet networks at O(1).
+type PeerRangesTunHost interface {
+	SetRangesWithPeers(id string, addrs, routes []netip.Prefix, peers []netip.Addr)
 }
 
 // libRunning is the set of instance names running in the library, which
@@ -204,8 +217,32 @@ func (e *easyTierLib) read() (*coreadapter.NodeInfo, []coreadapter.PeerRoutePair
 		node.IPv4Addr = m.VirtualIPv4.String()
 		self, _ = netip.ParsePrefix(node.IPv4Addr)
 	}
-	e.run.attach(self, routesOf(self, info.PeerRoutePairs), e.logf)
+	e.run.attach(self, routesOf(self, info.PeerRoutePairs), peersOf(self, info.PeerRoutePairs), e.logf)
 	return node, info.PeerRoutePairs, nil
+}
+
+// peersOf lists every remote non-public-server peer's virtual IPv4 address for
+// Tier-1 exact host routing in Fusion mode.
+func peersOf(self netip.Prefix, pairs []coreadapter.PeerRoutePair) []netip.Addr {
+	var out []netip.Addr
+	selfAddr := netip.Addr{}
+	if self.IsValid() {
+		selfAddr = self.Addr().Unmap()
+	}
+	for _, p := range pairs {
+		if p.Route.IPv4Addr == nil || p.Route.IPv4Addr.Address.Addr == 0 {
+			continue
+		}
+		if p.Route.FeatureFlag["is_public_server"] {
+			continue
+		}
+		ip := p.Route.IPv4Addr.IPv4().Unmap()
+		if ip.IsValid() && ip != selfAddr {
+			out = append(out, ip)
+		}
+	}
+	slices.SortFunc(out, netip.Addr.Compare)
+	return slices.Compact(out)
 }
 
 // routesOf lists the ranges a network routes: its own subnet, any peer
@@ -363,7 +400,7 @@ func (r *libRunner) fail(msg string) {
 // attach gives the instance its packet socket once it has an address (an
 // earlier descriptor is dropped when the instance finishes starting), and
 // keeps the VPN's ranges for it current.
-func (r *libRunner) attach(self netip.Prefix, routes []netip.Prefix, logf func(string, ...any)) {
+func (r *libRunner) attach(self netip.Prefix, routes []netip.Prefix, peers []netip.Addr, logf func(string, ...any)) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.running || r.tun == nil || !self.IsValid() {
@@ -384,7 +421,11 @@ func (r *libRunner) attach(self netip.Prefix, routes []netip.Prefix, logf func(s
 		r.tunFD, r.attached = theirs, true
 		r.tun.Attach(r.id, mine)
 	}
-	r.tun.SetRanges(r.id, []netip.Prefix{self}, routes)
+	if pt, ok := r.tun.(PeerRangesTunHost); ok {
+		pt.SetRangesWithPeers(r.id, []netip.Prefix{self}, routes, peers)
+	} else {
+		r.tun.SetRanges(r.id, []netip.Prefix{self}, routes)
+	}
 }
 
 // Alive reports whether the instance runs.

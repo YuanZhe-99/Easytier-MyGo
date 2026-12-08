@@ -166,6 +166,18 @@ Facts the engine relies on (1.104.7 source, unchanged in 1.106.3 and 1.106.4):
   user daemon and the helper therefore looks signed out until its owner is changed (seen moving
   between run modes in 0.3.9, 2026-12-03); the engine changes it before each start
   ([run-modes.md](run-modes.md)).
+- On macOS, standalone `tailscaled` in TUN mode uses `userspaceBSDRouter` (`/sbin/route add/delete`
+  without `-ifscope`). Setting or clearing `ExitNodeID` on that router can delete the physical
+  interface's global `default` and LAN routes until Wi-Fi is restarted. In Independent mode, this
+  application therefore blocks setting a Tailscale TUN exit node on macOS (`macos-fusion-required`,
+  enforced in both `daemon/exit.go` and `supervisor/tailscale.go`); in **Fusion mode**, `tailscaled`
+  is forced into `--tun=userspace-networking` + `--socks5-server=127.0.0.1:<port>` with
+  `CorpDNS=true` and `ExitNodeID` enabled, while `internal/exitroute` manages split defaults
+  (`0.0.0.0/1` + `128.0.0.0/1`) + `/32` underlay bypasses safely without touching `en0`'s default
+  route.
+- Desktop Tailscale engines subscribe to `WatchIPNBus` (`tailscale.watchIPNBus`, `SetNotify` →
+  `Worker.Refresh`) so backend state, health, login URL, and peer/exit changes refresh immediately
+  even while idle polling slows down when the window is hidden in the tray.
 
 ## Verified behavior
 
@@ -243,8 +255,9 @@ tailnet as a test node:
 
 - `tsnet.Server.Tun` takes a custom `tun.Device` from Tailscale's wireguard-go fork. Its `Read`
   fills one buffer with packets and keeps `tun.ReadPacketSpacing` (64) bytes free before, between
-  and after them. A device over one end of a socketpair (one IP packet per datagram, batch size
-  1, MTU 1280) is enough; no kernel TUN is opened.
+  and after them. From v0.6.0, a zero-syscall in-memory bridge (`tsengine.MemTun`, batch size 1,
+  MTU 1280, wired directly to `netmux.PacketLink`) replaces the earlier kernel `AF_UNIX` socketpair,
+  opening no kernel TUN and avoiding extra socket syscalls.
 - Through that device: 20 of 20 ICMP echoes to a tailnet server answered, 43.7 ms on average. A
   node with shields up answers none (it accepts no incoming connections).
 - The identity stays in the state directory: a restart reached Running in 1.7 s with no new

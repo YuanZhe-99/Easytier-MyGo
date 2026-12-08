@@ -1,6 +1,9 @@
 package gui
 
 import (
+	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -34,11 +37,7 @@ func TestPhoneRowsOpen(t *testing.T) {
 		{"about", L.PhoneAbout(), settings, L.AboutLicenseAndroid, true},
 		{"join", L.PhoneAddETForm(), adding, L.FieldNetworkSecret, true},
 		{"import", L.PhoneAddETImport(), adding, L.PhoneImportDoc, true},
-		{"change", L.PhoneChange(), func(a *App) {
-			for i := range a.networks {
-				a.networks[i].Run, a.networks[i].State = false, localapi.StateStopped
-			}
-		}, L.PhoneChooseNetwork, true},
+		{"network priority", L.PhonePriorityTitle(), settings, L.FusionPriorityAbout, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -88,6 +87,57 @@ func TestPhoneSignInShows(t *testing.T) {
 
 // settings shows the phone's Settings.
 func settings(a *App) { a.phone.tab = tabSettings }
+
+// TestPhoneMultiNetworkFusionList verifies that Android's Fusion Home screen
+// displays arbitrary concurrent EasyTier and Tailscale networks together along
+// with any active address-conflict banner and zero reactive violations.
+func TestPhoneMultiNetworkFusionList(t *testing.T) {
+	a := demoApp(t)
+	a.phone.force = true
+	demoTailscale(a)
+	a.info.Fusion = &localapi.FusionStatus{
+		Active:  true,
+		Mode:    localapi.ModeFusion,
+		Ingress: "tun",
+		Device:  "tun0",
+		Conflicts: []localapi.RouteConflict{{
+			Target:        "10.126.126.5",
+			Winner:        "n1",
+			WinnerName:    "Home",
+			Shadowed:      []string{"n2"},
+			ShadowedNames: []string{"Office lab"},
+		}},
+	}
+	tt := ui.NewTester(a.view, 412, 1600)
+	tt.Frame()
+	tt.Frame()
+	for _, want := range []string{"Home", "Office lab", "Work tailnet", "10.126.126.5"} {
+		if !tt.HasText(want) {
+			t.Errorf("multi-network Fusion phone home missing %q", want)
+		}
+	}
+	assertCleanUI(t, tt)
+	if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if f, err := os.Create(filepath.Join(dir, "phone-fusion-home.png")); err == nil {
+			_ = png.Encode(f, tt.Image())
+			f.Close()
+		}
+		// Also capture the Settings › Network priority screen.
+		a.phone.tab = tabSettings
+		a.phone.page = phonePagePriority
+		tt2 := ui.NewTester(a.view, 412, 915)
+		tt2.Frame()
+		tt2.Frame()
+		assertCleanUI(t, tt2)
+		if f, err := os.Create(filepath.Join(dir, "phone-fusion-priority.png")); err == nil {
+			_ = png.Encode(f, tt2.Image())
+			f.Close()
+		}
+	}
+}
 
 // adding shows Add network.
 func adding(a *App) { a.phone.adding = true }

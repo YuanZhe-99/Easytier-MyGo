@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -15,7 +15,6 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 )
 
 // exitState is the computer's one exit node (PLAN.md D7).
@@ -91,7 +90,8 @@ func (d *Daemon) exitChoice() localapi.ExitChoice {
 }
 
 // project is the copy a core starts with: MyGo DNS's change, the
-// computer's exit node, and Android's default relay-data protection.
+// computer's exit node, Android's default relay-data protection, and Desktop
+// Fusion Mode's userspace SOCKS5 bridge projection.
 func (d *Daemon) project(id, text string) (string, bool, error) {
 	out, dnsChanged, err := d.projectDNS(text)
 	if err != nil {
@@ -105,7 +105,11 @@ func (d *Daemon) project(id, text string) (string, bool, error) {
 	if err != nil {
 		return text, false, err
 	}
-	return out, dnsChanged || exitChanged || relayChanged, nil
+	out, fusionChanged, err := d.projectFusionEasyTier(id, out)
+	if err != nil {
+		return text, false, err
+	}
+	return out, dnsChanged || exitChanged || relayChanged || fusionChanged, nil
 }
 
 // projectRelay disables data relaying in an Android EasyTier network's started
@@ -208,9 +212,9 @@ func (d *Daemon) exitPage() *localapi.ExitPage {
 		}
 		var cs []localapi.ExitCandidate
 		if p.EngineKind() == profiles.EngineTailscale {
-			cs = d.tailscaleExits(p, st, e)
+			cs = d.modeTailscaleExits(p, st, e)
 		} else {
-			cs = d.easyTierExits(p, st, e)
+			cs = d.modeEasyTierExits(p, st, e)
 		}
 		for i := range cs {
 			c := &cs[i]
@@ -223,65 +227,12 @@ func (d *Daemon) exitPage() *localapi.ExitPage {
 	return page
 }
 
-func (d *Daemon) tailscaleExits(p profiles.Profile, st localapi.NetworkStatus, e *workerEntry) []localapi.ExitCandidate {
-	if st.Tailscale == nil || st.Tailscale.State != "Running" {
-		return nil
+// goos returns the operating system name for runtime checks and unit tests.
+func (d *Daemon) goos() string {
+	if d.targetOS != "" {
+		return d.targetOS
 	}
-	tun := d.tsMode(p.ID, st.Applied) == tsdoc.ModeTUN
-	var out []localapi.ExitCandidate
-	for _, peer := range e.w.Detail().Peers {
-		if peer.Local || !peer.ExitOption || peer.NodeID == "" {
-			continue
-		}
-		c := localapi.ExitCandidate{Node: peer.NodeID, Hostname: peer.Hostname, Addr: peer.IPv4, Online: !peer.Offline,
-			Capability: "offered", Selectable: tun}
-		if !tun {
-			c.Reason = "proxy-only"
-		}
-		out = append(out, c)
-	}
-	return out
-}
-
-func (d *Daemon) easyTierExits(p profiles.Profile, st localapi.NetworkStatus, e *workerEntry) []localapi.ExitCandidate {
-	sum, err := configdoc.Parse(d.runningText(p.ID, st.Applied))
-	if err != nil {
-		return nil
-	}
-	reason := ""
-	switch {
-	case p.Mini:
-		reason = "mini"
-	case sum.NoTun:
-		reason = "no-tun"
-	}
-	online := map[string]bool{}
-	var peers []localapi.ExitCandidate
-	for _, peer := range e.w.Detail().Peers {
-		if peer.Local || peer.PublicServer {
-			continue
-		}
-		ip := peer.IPv4
-		if pfx, err := netip.ParsePrefix(ip); err == nil {
-			ip = pfx.Addr().String()
-		}
-		if _, err := netip.ParseAddr(ip); err != nil {
-			continue
-		}
-		online[ip] = true
-		peers = append(peers, localapi.ExitCandidate{Node: ip, Hostname: peer.Hostname, Addr: ip, Online: true,
-			Capability: "unknown", Selectable: reason == "", Reason: reason})
-	}
-	var out []localapi.ExitCandidate
-	if len(sum.ExitNodes) > 0 {
-		list := localapi.ExitCandidate{Node: "", Hostname: strings.Join(sum.ExitNodes, ", "), Capability: "list",
-			Selectable: reason == "", Reason: reason}
-		for _, ip := range sum.ExitNodes {
-			list.Online = list.Online || online[ip]
-		}
-		out = append(out, list)
-	}
-	return append(out, peers...)
+	return runtime.GOOS
 }
 
 var errNotExit = errors.New("not an exit node this computer can use now")
@@ -351,11 +302,23 @@ func (d *Daemon) applyExit(ctx context.Context, old, ch localapi.ExitChoice) {
 			}
 		}
 	}
+	d.fusion.mu.Lock()
+	mux := d.fusion.mux
+	d.fusion.mu.Unlock()
+	if mux != nil {
+		mux.SetExit(ch.Network)
+	}
+	d.syncFusionExit()
 	d.notify()
 }
 
 // tailscaleExit is a Tailscale network's part of the choice at start.
+// Notes: on macOS in Independent mode, never pass an exit node to standalone
+// tailscaled TUN because its userspaceBSDRouter breaks en0's default/LAN routes.
 func (d *Daemon) tailscaleExit(id string) (node string, allowLAN bool) {
+	if !d.isFusion() && d.goos() == "darwin" {
+		return "", false
+	}
 	if ch := d.exitChoice(); ch.Network == id {
 		return ch.Node, ch.AllowLAN
 	}

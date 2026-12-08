@@ -46,7 +46,7 @@ import (
 func main() {
 	socket := flag.String("socket", "", "daemon socket")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|sleep|wake|apply|retry|delete|detail|config|save|watch|background|cert|dns|tailscale|exit|computers ...")
+		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|sleep|wake|apply|retry|delete|detail|config|save|watch|background|cert|dns|tailscale|exit|computers|fusion ...")
 	}
 	flag.Parse()
 	args := flag.Args()
@@ -362,6 +362,8 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 		return runExit(ctx, c, args[1:])
 	case "computers":
 		return runComputers(ctx, c, args[1:])
+	case "fusion":
+		return runFusion(ctx, c, args[1:])
 	case "watch":
 		return c.Attach(ctx, args[1:], func(p *localapi.Push) error {
 			if p.Session != "" {

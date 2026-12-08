@@ -18,6 +18,8 @@
 - **重名不会合并。** 被两个不同节点占用的名称不予解析，并作为冲突列出（“设置 › DNS”、`dns status`）。同一节点以相同地址出现两次，只算一个名称。
 - **旧名称绑定到网络。** 第一个单独占用某个旧名称的网络保留它（`<state>/dns/bindings.json`）。该网络停止时，此名称应答“名称不存在”，且绝不转发；其他网络占用它时视为冲突，直到用户选择网络（`dns.bind`）。删除网络会同时删除它的绑定。
 - 名称只来自运行中的网络。网络停止、失败或被删除时，其名称立即消失；不会用旧数据应答。
+- **独立模式与融合模式共用。** MyGo DNS 对两种网络模式一视同仁：`<host>.<network>.mygo.internal` 用网络标签区分不同网络，Tailscale 各自的 `*.tailXXXX.ts.net` 后缀也互不冲突。在融合模式下，碰撞虚拟 IP 的反向 `PTR` 查询按 `Settings.NetworkPriority` 决定归属（`Registry.SetPriority`）；融合 SOCKS5/HTTP 代理通过 `Manager.ResolveHost` 解析域名并获取所属网络提示，使发往 `<host>.<network>.mygo.internal` 的连接即使在另一网络 IP 优先级更高时也能准确到达被覆盖的节点（而未知私有域名返回 NXDOMAIN，绝不泄露给上游）。
+- **空闲省电：** 当系统 DNS 关闭、不可用、空闲或健康（`StateOff`、`StateUnavailable`、`StateIdle`、`StateActive`）时，`Manager.Run` 会停用 60 秒系统 DNS 重试定时器，仅在系统 DNS 配置失败或不受支持时启用。
 
 ## 查询由谁应答
 
@@ -56,7 +58,7 @@ Tailscale 下发的网络 DNS 在 `NetworkDetail.Tailnet` 中（后缀、分流�
 | Linux | 在虚拟接口 `etmdns` 上设置 systemd-resolved 的链路配置：DNS 服务器、`~zone` 路由域（接管全部 DNS 时为 `~.` 并设为默认路由），关闭 LLMNR、mDNS、DNSSEC 与 DNS over TLS | `etmdns` 上的 `169.254.53.53:53` | 删除 `etmdns`，其配置随之消失 |
 | Windows | `HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig` 下的 NRPT 规则，键名为 `{00000000-5b7f-4e2a-9c1d-e7a5…}`（每个正向区域以及接管全部 DNS 的 `.` 各自单独成一条规则，避免其他程序的冲突规则连带丢弃无关区域；反向区域另按最多 50 个分组；前导零排在随机 GUID 之前，例如残留的 EasyTier MagicDNS 规则；旧前缀 `{6d3c8e1a-5b7f-4e2a-9c1d-e7a5…}` 的键也会一并清理），然后刷新计算机策略（`RefreshPolicyEx`，使 DNS 客户端重新读取 NRPT），再执行 `ipconfig /registerdns` 与 `/flushdns` | `127.0.0.153:53` | 删除带此前缀的键 |
 | macOS | 带本应用标记头的 `/etc/resolver/<zone>` 文件；接管全部 DNS 时在动态存储中加一条补充项（`scutil`） | `127.0.0.1:53` | 删除带标记的文件和该条目 |
-| Android | 应用的 VPN：DNS 服务器为 `100.100.100.53`，由分发器转给解析器；以及各网络的搜索域（[android.md](android.md)） | 应用内的回环端口 | VPN 关闭 |
+| Android | 应用的 VPN：DNS 服务器为 `100.100.100.53`，由 `netmux` 转给解析器；以及各网络的搜索域（[android.md](android.md)） | 应用内的回环端口 | VPN 关闭 |
 
 - Linux 仅在 `/etc/resolv.conf` 指向 resolved 的存根（或 `nsswitch.conf` 先查询 `resolve`）且 resolved 能应答时受支持；否则不做任何改动并显示原因。若组策略自带 NRPT 规则，Windows 会拒绝（此时 Windows 忽略本地规则表）。
 - 本机自己的服务器：resolved 的上游（`/run/systemd/resolve/resolv.conf`）、已启用网络适配器的 DNS 服务器（Windows）、`/etc/resolv.conf`（macOS）、手机的网络连接（Android）。

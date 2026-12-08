@@ -97,6 +97,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 			d.opts.Logf("network %s: remove identity: %v", req.Network, err)
 		}
 		d.dns.Registry().Forget(req.Network)
+		d.removeFusionBackend(req.Network)
 		d.notify()
 		return localapi.Response{OK: true, Networks: d.statuses()}
 	case localapi.RequestNetworkRename:
@@ -113,9 +114,6 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 			if err := d.checkPrivilege(req.Network); err != nil {
 				return failOf(err)
 			}
-		}
-		if run {
-			d.disconnectSameEngine(req.Network)
 		}
 		if _, err := d.store.SetRun(req.Network, run); err != nil {
 			return failOf(err)
@@ -235,6 +233,9 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if (req.Settings.TailscaleUpdates.Build || req.Settings.KeepTailscaleBuild) && !canBuildTailscale() {
 			return localapi.Fail("", "building Tailscale on this computer works on macOS and Linux")
 		}
+		if err := validateModeSettings(d.opts.Host, req.Settings); err != nil {
+			return localapi.Fail("", "%s", err)
+		}
 		if tag := req.Settings.Core; tag != "" && tag != cores.BundledTag {
 			if d.opts.Cores == nil {
 				return localapi.Fail("", "core management is not available")
@@ -285,6 +286,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 			d.kickUpdates(on...)
 		}
 		d.reconcile()
+		d.applyModeSettings(ctx, old, s)
 		if s.NoBalance != old.NoBalance || !slices.Equal(s.NoBalanceComputers, old.NoBalanceComputers) {
 			d.wakeSame()
 		}
@@ -592,6 +594,7 @@ func (d *Daemon) info(access localapi.Access) *localapi.Info {
 	return &localapi.Info{
 		Version: d.opts.Version, Host: d.opts.Host, Access: access,
 		StartedAt: d.startedAt, Privileged: d.opts.Privileged,
+		Fusion: d.fusionStatus(),
 	}
 }
 

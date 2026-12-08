@@ -22,7 +22,9 @@ Decided by the maintainer on 2026-11-30:
 | v0.4.2 | Phase 4 (same computer, spreading connections; `doc/en-us/same-computer.md`) | released 2026-12-03 |
 | v0.4.x | Phase 2, 3 and 4 leftovers below | |
 | v0.5.0 | Phase 5, Android Beta | released 2026-12-06 |
-| v0.5.1 | Tray/menu bar icon styles (#5), Same computer default off, and macOS Same computer support | ready 2026-12-06 |
+| v0.5.1 | Tray/menu bar icon styles (#5), Same computer default off, and macOS Same computer support | released 2026-12-06 |
+| v0.5.2 | MyGo v1.0.0-beta.4 retained signal UI migration and dependency refresh | released 2026-12-07 |
+| v0.6.0 (tentative) | Phase 6: Fusion multi-network mode (Android default, Desktop opt-in alongside Independent mode), Same computer folded into Fusion, macOS Tailscale exit-node crash fix, power efficiency | in progress |
 
 ## Ground rules
 
@@ -432,6 +434,31 @@ connectivity, and standby battery consumption acceptable for v0.5.0 (Beta). Rema
 environment-specific checks (real-AP `TrustedStayOff` SSID edge cases, 24 h `dumpsys batterystats`)
 continue alongside Beta feedback.
 
+## Phase 6: Fusion multi-network mode & macOS Tailscale exit-node fix (v0.6.0 tentative)
+
+Decided by the maintainer (2026-12-08):
+
+- **macOS Tailscale exit-node crash fix:** standalone `tailscaled` on macOS uses `userspaceBSDRouter` (`/sbin/route add/delete`), which breaks `en0`'s global `default` and LAN routes when `ExitNodeID` is toggled/disabled. Independent Mode blocks selecting a Tailscale TUN exit node on macOS (guiding users to Fusion Mode); Fusion Mode runs `tailscaled` in userspace and routes exit traffic cleanly via `internal/exitroute` split defaults (`0.0.0.0/1` + `128.0.0.0/1`, `::/1` + `8000::/1`) + underlay `/32` bypass + MyGo DNS `ExitDNS`.
+- **Two cleanly separated network modes:**
+  - **Independent Mode (Desktop default):** existing per-network TUN / userspace proxy behavior preserved untouched (plus macOS Tailscale TUN exit guard).
+  - **Fusion Mode (Desktop opt-in, Android default):** EasyTier-MyGo owns ONE managed virtual network (`internal/netmux`) — a single TUN in privileged helper / Android VPN, or a single loopback SOCKS5 (TCP+UDP) + HTTP CONNECT proxy in unprivileged mode — forcing all EasyTier and Tailscale engines to run in userspace behind it.
+- **Same-subnet merging & explicit priority:** arbitrary concurrent EasyTier and Tailscale networks (including overlapping subnets such as two `10.x.x.0/24` EasyTier networks or multiple `100.64.0.0/10` tailnets) merge seamlessly via Tier-1 O(1) exact peer `/32`+`/128` host routing, Tier-2 longest-prefix CIDR routing, and user-ordered `Settings.NetworkPriority` conflict resolution (with visible conflict badges and DNS-network-hint disambiguation in proxy mode).
+- **MyGo DNS stays shared across both modes** (`<host>.<net>.mygo.internal` and unique `*.tailXXXX.ts.net` prevent domain conflicts; Fusion adds priority-aware `PTR`, proxy DNS resolution with network hint, and Android N-network standby wake).
+- **Exit node differs by mode:** Independent keeps per-engine exit selection (with macOS Tailscale guard); Fusion provides one unified exit node across all EasyTier and Tailscale networks (split defaults + underlay bypass + `ExitDNS` on Desktop TUN; proxy default in No Privileges; `tun0` default on Android).
+- **Same computer (Beta) moves exclusively into Fusion Mode:** reuses `internal/samehost` (port 25880 discovery/signature), dials peers via `netmux.DialBackend` (working in both Privileged TUN and No-Privileges SOCKS5), spreads connections inside `netmux`, and retires `internal/balancer`'s separate `mygobal0` sidecar TUN.
+- **Desktop vs. Android process architecture:** Desktop keeps stock child processes (`easytier-core`, `tailscaled`) bridged to `netmux` (never bundling Tailscale on Desktop); Android consolidates in-process (`libeasytier_ffi.so` + `tsnet` via zero-syscall `memTun`, pure L3, zero gVisor) and lifts the 1+1 network cap to arbitrary N concurrent networks.
+- **Extreme simplicity & power efficiency:** 0-alloc / lock-free `atomic.Pointer` `RouteTable` hot path, zero-syscall `memTun` on Android, 0-tick N-network standby, disarmed idle tickers in `same.go` and `dnsmanager`, push-based `WatchIPNBus` for Desktop Tailscale, and `Request.Hidden` slow polling on desktop tray.
+
+### Phase 6 milestones
+
+- [x] M6.0 Safety guard & idle-ticker power fixes: macOS Independent Mode Tailscale TUN exit-node guard (`exit.go`, `supervisor/tailscale.go`); disarm idle 2 s `same.go` ticker and 60 s `dnsmanager` retry ticker.
+- [x] M6.1 `internal/netmux` core + daemon mode boundary: cross-platform lock-free `RouteTable` (`50.56 ns/op, 0 B/op, 0 allocs/op`), stateless `FusionIPv4`/`FusionIPv6` NAT + stateful fallback, generalized N-network `wake.go`, `NetworkMode`/`NetworkPriority`/`FusionProxy`/`RouteConflict`/`BalanceNeedsFusion` in `localapi` v2, priority-aware `dnsmanager` `PTR` + `ResolveHost`, and separated `daemon/mode_{independent,fusion}.go`.
+- [x] M6.2 Android default Fusion Mode & `MemTun`: replaced `tsengine`'s `AF_UNIX` `pairTun` with zero-syscall in-process `MemTun`, removed 1+1 cap (`disconnectSameEngine`), retired `internal/vpnmux`, wired `phonehost` to `netmux` for N concurrent networks with 0-rebuild standby, and updated phone UI to an N-network `ui.For` list + conflict banner + Priority screen (`phone_pages.go`). (Cross-compiled for `android/arm64` & unit/UI-tested; live run on Android emulator/device left.)
+- [x] M6.3 Desktop Fusion No-Privileges proxy & integrated Same Computer: userspace projection for EasyTier & Tailscale (`ExitNodeID` enabled in Fusion), single SOCKS5 (TCP+UDP) + HTTP CONNECT proxy (`netmux/proxy.go`) with DNS-network-hint disambiguation, Same Computer folded exclusively into Fusion (`netmux.DialBackend` + `netmux.SetComputers`), live verification on Windows 11 ARM64 against 4 real `easytier-core.exe` v2.6.4 peers sharing `10.126.126.0/24` (also proving `--no-tun --use-smoltcp` natively forwards inbound virtual TCP to `127.0.0.1:<port>`), and Desktop GUI/CLI (`easytier-mygo-ctl fusion`).
+- [x] M6.4 Desktop Fusion Privileged single TUN, safe macOS exit node & `WatchIPNBus`: single MyGo TUN + thin gVisor stream bridge (`netmux/bridge.go`, `tun_{linux,darwin,windows}.go`), `exitroute` split defaults + cross-network underlay bypass + `ExitDNS`, retired `internal/balancer`, push-based `WatchIPNBus` + desktop hidden-window `IdleInterval` (30 s) slow polling. (Unit-tested & cross-compiled for linux/darwin/windows; live elevated helper TUN / real Mac exit-node run left.)
+- [x] M6.5 Documentation (`doc/en-us/` & `doc/zh-cn/`), 4-language ARB catalogs (`en`, `zh-Hans`, `zh-Hant`, `ja`), live multi-network verification on Windows ARM64 (leaving existing WSL/Windows/Android Tailscale credentials untouched), and full local verification gate.
+- [ ] Phase 6 hardware follow-ups (optional before/after `v0.6.0` tag): live macOS helper Fusion TUN + Tailscale exit-node toggle (confirming Wi-Fi stays intact), live Linux/Windows elevated helper Fusion TUN + two-computer Same Computer spreading, and live Android N-network Fusion APK run on emulator/phone.
+
 ## Next step
 
-v0.5.1 is ready for user-confirmed local commit, `v0.5.1` tag, and push to `origin` and `github`. Remaining backlog for later releases: Phase 4 leftovers (Windows TUN live run, optional real two-computer macOS helper run), `etm` naming decision, M5.6 optional `m3Scheme` dynamic colours / upstream MyGo Gradle report, and remaining long-term Android items.
+Confirm `v0.6.0` version bump, tagging, and pushing with the maintainer, then run hardware follow-ups on macOS / Android as available.

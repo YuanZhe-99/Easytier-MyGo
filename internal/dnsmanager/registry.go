@@ -152,6 +152,7 @@ type Registry struct {
 	mu       sync.Mutex
 	sources  map[string]Source
 	bindings map[string]string // legacy name → network ID
+	priority []string          // ordered network IDs (highest priority first)
 	table    *Table
 	changed  []func()
 }
@@ -173,6 +174,31 @@ func NewRegistry(path string, logf func(string, ...any)) *Registry {
 	}
 	r.table = r.buildLocked()
 	return r
+}
+
+// SetPriority sets the network priority order used to break reverse-DNS (PTR)
+// ties when multiple running networks publish the same IP address.
+// Inputs: order lists network IDs from highest to lowest priority.
+// Side effects: rebuilds the table when order changes.
+func (r *Registry) SetPriority(order []string) {
+	r.mu.Lock()
+	if slices.Equal(r.priority, order) {
+		r.mu.Unlock()
+		return
+	}
+	r.priority = slices.Clone(order)
+	r.rebuildLocked()
+}
+
+// priorityRankLocked returns a network's rank in r.priority (lower is higher
+// priority), or len(r.priority) when not listed.
+func (r *Registry) priorityRankLocked(network string) int {
+	for i, id := range r.priority {
+		if id == network {
+			return i
+		}
+	}
+	return len(r.priority)
 }
 
 // OnChange adds fn to the functions run (outside the lock) after the
@@ -382,6 +408,12 @@ func (r *Registry) buildLocked() *Table {
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	type ptrOwner struct {
+		legacy bool
+		rank   int
+		name   string
+	}
+	ptrOwners := map[netip.Addr]ptrOwner{}
 	for _, name := range names {
 		// One node reported twice with the same addresses (seen right
 		// after a core starts) is not a conflict.
@@ -445,8 +477,14 @@ func (r *Registry) buildLocked() *Table {
 			continue // tailnet addresses get no reverse names (their zones are not routed)
 		}
 		for _, ad := range append(slices.Clone(a.v4), a.v6...) {
-			// A MyGo name wins the reverse record over a legacy one.
-			if old, ok := t.ptr[ad]; !ok || (!legacy && !InZone(old, Zone)) {
+			// A MyGo name wins the reverse record over a legacy one; among
+			// equal kinds, higher-priority networks win, then alphabetical name.
+			cand := ptrOwner{legacy: legacy, rank: r.priorityRankLocked(c.network), name: name}
+			old, ok := ptrOwners[ad]
+			if !ok ||
+				(!cand.legacy && old.legacy) ||
+				(cand.legacy == old.legacy && (cand.rank < old.rank || (cand.rank == old.rank && cand.name < old.name))) {
+				ptrOwners[ad] = cand
 				t.ptr[ad] = name
 			}
 		}

@@ -32,7 +32,7 @@ process, under one VPN ([android.md](android.md)).
 | `internal/tsbuild` | Compiles tailscaled and the CLI from Tailscale's tagged source in an isolated scratch environment (macOS cores: release CI and Build here) ([tailscale-upstream.md](tailscale-upstream.md)). |
 | `internal/profiles` | Network store: raw documents, metadata (engine and Tailscale version pin included), run intent, frozen applied revisions. |
 | `internal/supervisor` | One worker per network: engine process, checks, bounded recovery, apply with rollback, traffic. The engine-specific parts sit behind `supervisor.Engine`: EasyTier (full and mini) and Tailscale; the engine runs as a child process, or on Android as a library in the process (`runner`). |
-| `internal/daemon` | The host: workers, run-mode decisions, sessions, API handlers. |
+| `internal/daemon` | The host: workers, run-mode decisions, cleanly separated Independent vs Fusion network modes (`mode_independent.go`, `mode_fusion.go`), sessions, API handlers. |
 | `internal/helper` | Installing, removing and inspecting the privileged helper (Linux: systemd). |
 | `internal/bundlesig` | Signing and verifying the app bundle the helper updates itself from (Linux, Windows; macOS checks the code signature); verified files are returned as bytes, never re-read. |
 | `internal/sdnotify` | systemd notifications and socket activation. |
@@ -41,12 +41,11 @@ process, under one VPN ([android.md](android.md)).
 | `internal/routemap` | Ranges the running TUN networks route into this computer that overlap a local network or each other; reported, never changed ([configuration.md](configuration.md)). |
 | `internal/dnsmanager` | MyGo DNS: the names of every running network, tailnets' own names and split DNS, the resolver and forwarder (plain DNS and DNS-over-HTTPS), and routing this computer's DNS to it (systemd-resolved, NRPT, resolver files) ([dns.md](dns.md)). |
 | `internal/samehost` | This computer's ID, the answer on port 25880 that proves which computer owns an address, asking and probing peers ([same-computer.md](same-computer.md)). |
-| `internal/phonehost` | Android: the daemon in the app's process, the VPN it builds, the phone's own settings (trusted Wi-Fi, Wi-Fi only, apps outside) ([android.md](android.md)). |
+| `internal/netmux` | Fusion multi-network multiplexer: lock-free `atomic.Pointer` `RouteTable` (Tier-1 peer host routing, Tier-2 longest-prefix CIDR routing with explicit `NetworkPriority` and conflict tracking, Tier-3 exit fallback), stateless `FusionIPv4`/`FusionIPv6` NAT, generalized N-network Android standby/wake, Desktop single-TUN gVisor bridge (`etmygo0` / `utun` / `EasyTier MyGo`), auto-detecting SOCKS5 (TCP+UDP) + HTTP CONNECT proxy with DNS-network-hint disambiguation, and integrated Same Computer connection spreading. |
+| `internal/phonehost` | Android: the daemon in the app's process, the VPN it builds over `netmux`, the phone's own settings (trusted Wi-Fi, Wi-Fi only, apps outside) ([android.md](android.md)). |
 | `internal/androidvpn` | Android's `VpnService`, notification and Quick Settings tile, as a MyGo native module in Kotlin. |
-| `internal/vpnmux` | The dispatcher that owns the Android VPN's descriptor, routes packets to each network by destination and relays MyGo DNS's address. |
 | `internal/etffi` | EasyTier's C library (`libeasytier_ffi.so`) opened on Android. |
-| `internal/tsengine` | Tailscale's engine (tsnet) inside the process, Android only. |
-| `internal/balancer` | The helper's adapter and user-space TCP/IP stack that spread this computer's new connections to a computer over its working paths; its routes and rules ([same-computer.md](same-computer.md)). |
+| `internal/tsengine` | Tailscale's engine (tsnet) inside the process, Android only, bridged to `netmux` via zero-syscall `MemTun`. |
 | `internal/fsutil` | Atomic file writes and JSON documents. |
 | `internal/gui` | The GUI: daemon connection, session, views, tray. |
 | `internal/version` | The single product version. |
@@ -59,8 +58,11 @@ explicit management port allocated from 25888 upwards. Applying a saved document
 core's `--check-config`, then restarts the core with a frozen copy; if the new revision fails within
 the confirmation window (30 s), the worker returns to the revision that was running.
 
-Checks run every second while a session displays the network (or while its core is not healthy)
-and every 10 s otherwise; one `node` and one `-v peer` query feed both health and traffic.
+Checks run every second while a session displays the network (or while its core is not healthy),
+every 10 s when a visible window shows another network, and every 30 s (`IdleInterval`,
+`Worker.SetIdle`) when all desktop sessions are hidden in the tray (60 s on Android background); one
+`node` and one `-v peer` query feed both health and traffic, while Desktop Tailscale engines also
+subscribe to `WatchIPNBus` so state, peer, exit, and login transitions trigger immediate refreshes.
 
 ## Performance
 
@@ -153,7 +155,7 @@ hour waits for the next day.
   sources `mygo-build`, `built-here` and `homebrew`, then `Settings.KeepTailscaleBuild`,
   `CoreUpdatePolicy.Build` and `Response.BuildTools`, and in 0.4.2 the `computers` request
 (`Response.Computers`), `PeerInfo.Computer`, `Settings.NoBalance` and `NoBalanceComputers`
-([same-computer.md](same-computer.md)); then `network.sleep`, `network.wake`, `StateStandby` (`standby`), and `Request.Hidden` for Android on-demand standby and background push suppression;
+([same-computer.md](same-computer.md)); then `network.sleep`, `network.wake`, `StateStandby` (`standby`), and `Request.Hidden` for Android on-demand standby and background push suppression; and in 0.6.0 `NetworkMode` (`independent` / `fusion`), `Settings.NetworkMode`, `Settings.NetworkPriority`, `Settings.FusionProxy`, `Info.Fusion`, `Push.Fusion` (`FusionStatus`, `RouteConflict`), and `BalanceNeedsFusion`;
   an older daemon answers
   a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.

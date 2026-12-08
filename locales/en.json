@@ -1890,5 +1890,48 @@
   "TrayIconCustomNone": "Choose a PNG, JPEG or GIF image; the default icon shows until one is chosen.",
   "SettingsTrayIconTemplate": "Tint custom icon to match the bar",
   "SettingsTrayIconTemplateAbout": "Turns a single-color shape black on light bars and white on dark bars.",
-  "ActionReset": "Reset"
+  "ActionReset": "Reset",
+  "ExitReasonMacOSFusion": "Use Fusion mode to route through a Tailscale exit node on macOS",
+  "BalanceNeedsFusion": "Spreading connections across networks works in Fusion mode. Switch to Fusion mode in Settings › Run mode.",
+  "SectionNetworkMode": "Network mode",
+  "NetworkModeLabel": "Multi-network mode",
+  "NetworkModeAbout": "Independent gives each network its own device or proxy. Fusion combines all networks under one EasyTier MyGo virtual network, allowing same-subnet merging and Same computer.",
+  "NetworkModeIndependent": "Independent",
+  "NetworkModeFusion": "Fusion",
+  "FusionIngressTun": "Unified virtual device: {device}",
+  "@FusionIngressTun": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "FusionIngressProxy": "Unified SOCKS5 / HTTP proxy: {addr}",
+  "@FusionIngressProxy": {
+    "placeholders": {
+      "addr": {
+        "type": "String"
+      }
+    }
+  },
+  "FusionProxyLabel": "Fusion proxy address",
+  "FusionProxyAbout": "Loopback address for SOCKS5 (TCP and UDP) and HTTP CONNECT when running without privileges",
+  "FusionPrioritySection": "Network priority",
+  "FusionPriorityAbout": "When two networks assign the same IP address or shared subnet, the higher network wins.",
+  "FusionPriorityMoveUp": "Move up",
+  "FusionPriorityMoveDown": "Move down",
+  "FusionConflictsSection": "Address conflicts",
+  "FusionConflictDetail": "{winner} wins over {shadowed}",
+  "@FusionConflictDetail": {
+    "placeholders": {
+      "winner": {
+        "type": "String"
+      },
+      "shadowed": {
+        "type": "String"
+      }
+    }
+  },
+  "PhoneNetworksEmpty": "Add EasyTier or Tailscale networks to combine them under one VPN.",
+  "PhonePriorityTitle": "Network priority"
 }

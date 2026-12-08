@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/mobile"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
@@ -42,12 +43,88 @@ func (a *App) phonePage(mc m3Colors, page string) {
 	case phonePageExit:
 		m3TopBar(mc, "", back, nil)
 		a.exitPage()
+	case phonePagePriority:
+		m3TopBar(mc, L.PhonePriorityTitle(), back, nil)
+		a.phonePriorityPage(mc)
 	case phonePageAbout:
 		m3TopBar(mc, L.PhoneAbout(), back, nil)
 		a.phoneAbout(mc)
 	default:
 		m3TopBar(mc, "", back, nil)
 	}
+}
+
+// phonePriorityPage lets Android users inspect Fusion route conflicts and
+// reorder network priority cleanly on touch screens.
+func (a *App) phonePriorityPage(mc m3Colors) {
+	sig := a.sig
+	a.phoneScroll("phone-priority", func() {
+		ui.Text(L.FusionPriorityAbout()).Style(s.FontSize(14), s.TextColor(mc.OnSurfaceVariant))
+		ui.Dynamic(func() {
+			nets := sig.networks.Get()
+			stSet := sig.settings.Get()
+			busy := sig.busy.Get()["fusion"]
+			fs := sig.conn.Get().info.Fusion
+			if fs != nil && len(fs.Conflicts) > 0 {
+				m3Section(mc, "prio-conflicts", L.FusionConflictsSection(), nil)
+				m3Card(mc, "prio-conflicts-card").Style(s.Gap(8)).Children(func() {
+					for _, cf := range fs.Conflicts {
+						winner := cf.WinnerName
+						if winner == "" {
+							winner = cf.Winner
+						}
+						shadowed := strings.Join(cf.ShadowedNames, ", ")
+						if shadowed == "" {
+							shadowed = strings.Join(cf.Shadowed, ", ")
+						}
+						ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+							ui.Text(cf.Target).Style(s.FontSize(15), s.FontWeight(600), s.TextColor(mc.OnSurface))
+							ui.Text(L.FusionConflictDetail(winner, shadowed)).Style(s.FontSize(13), s.TextColor(mc.OnSurfaceVariant))
+						})
+					}
+				})
+			}
+			ordered := orderedPriorityNetworks(nets, stSet.NetworkPriority)
+			if len(ordered) == 0 {
+				return
+			}
+			m3Section(mc, "prio-order", L.FusionPrioritySection(), nil)
+			m3Card(mc, "prio-order-card").Style(s.Gap(10)).Children(func() {
+				for i, n := range ordered {
+					i, n := i, n
+					ui.Row().Key("phone-prio-"+n.ID).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+						m3Avatar(engineIcon(engineOf(n)), 36, mc.OnSurfaceVariant, mc.SurfaceHigh)
+						ui.Text(fmt.Sprintf("%d. %s", i+1, n.Name)).Style(s.Grow(1), s.MinWidth(0), s.FontSize(15), s.FontWeight(500), s.TextColor(mc.OnSurface), s.SingleLine(true), s.Ellipsis("…"))
+						upDisabled := busy || i == 0
+						dnDisabled := busy || i == len(ordered)-1
+						prioBtn := func(key string, icon *ui.SVG, label string, disabled bool, onClick func()) {
+							fg, bg := mc.OnSecondaryContainer, mc.SecondaryContainer
+							if disabled {
+								fg, bg = mc.OnSurface.Alpha(0.32), mc.SurfaceHigh
+							}
+							b := ui.ButtonBase().Key(key).Label(label).Tooltip(label).Disabled(disabled).Style(
+								s.Width(40), s.Height(40), s.NoShrink(true), s.Background(bg),
+								s.Align(s.Center), s.Justify(s.Center), s.Overflow(s.Clip), m3Morph(20),
+							)
+							if !disabled {
+								b.OnClick(onClick)
+								mobile.Ink(b)
+							}
+							b.Children(func() { ui.Icon(icon).Style(s.Width(20), s.Height(20), s.TextColor(fg)) })
+						}
+						prioBtn("phone-prio-up-"+n.ID, iconChevronUp, L.FusionPriorityMoveUp(), upDisabled, func() {
+							next := swapPriorityOrder(ordered, i, i-1)
+							a.setFusionSettings(func(st *localapi.Settings) { st.NetworkPriority = next })
+						})
+						prioBtn("phone-prio-dn-"+n.ID, iconChevron, L.FusionPriorityMoveDown(), dnDisabled, func() {
+							next := swapPriorityOrder(ordered, i, i+1)
+							a.setFusionSettings(func(st *localapi.Settings) { st.NetworkPriority = next })
+						})
+					})
+				}
+			})
+		})
+	})
 }
 
 // openPhoneCreate opens Join a network or Import a configuration with

@@ -1,0 +1,813 @@
+package netmux
+
+import (
+	"context"
+	"net/netip"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	maxPendingPackets = 32
+	wakeCooldown      = 3 * time.Second
+	dnsWakeTimeout    = 6 * time.Second
+	dnsSettleWindow   = 4 * time.Second
+	wakeSettleWindow  = 5 * time.Second
+)
+
+// backend holds the mutable control-plane state of one attached or sleeping
+// network inside Mux. Hot-path readers never touch this struct under Mux.mu;
+// instead they read immutable BackendRef snapshots from Mux.table.
+type backend struct {
+	id        string
+	spec      BackendSpec
+	link      PacketLink
+	state     backendState
+	wokeAt    time.Time
+	pending   [][]byte
+	lastWake  time.Time
+	lastAct   atomic.Int64
+	nat       *natTable
+	flows     *flowTracker
+	natLogged atomic.Bool
+}
+
+// Mux is EasyTier-MyGo's unified Fusion Mode network multiplexer.
+// Safe for concurrent use; packet dispatch and route lookups read an immutable
+// RouteTable through atomic.Pointer with zero global locks.
+type Mux struct {
+	logf          func(string, ...any)
+	trackActivity bool // true on Android for standby idle detection
+
+	// table is the lock-free hot-path routing snapshot.
+	table atomic.Pointer[RouteTable]
+	// ingress is the host-side L3 PacketLink (Android VpnService or Desktop TUN).
+	ingress atomic.Pointer[PacketLink]
+
+	mu          sync.Mutex
+	backends    map[string]*backend
+	priority    []string
+	exitID      string
+	computers   []ComputerTarget
+	cursors     map[string]*atomic.Uint64
+	zones       map[string][]string
+	dnsUpdates  chan struct{}
+	dnsReady    map[string]bool
+	dnsTo       string
+	search      []string
+	dnsOff      bool
+	fallbackDNS func() []netip.AddrPort
+	onChange    func(Config)
+	onWake      func(id, reason, target string)
+	lastCfg     Config
+
+	in, out, dns, dropped atomic.Uint64
+}
+
+// Options configures a Mux instance.
+type Options struct {
+	// TrackActivity enables per-flow activity tracking for on-demand standby
+	// (Android). Desktop leaves this false for minimal hot-path overhead.
+	TrackActivity bool
+	Logf          func(string, ...any)
+}
+
+// New creates a new Fusion Mode multiplexer with an empty routing table.
+func New(opts Options) *Mux {
+	if opts.Logf == nil {
+		opts.Logf = func(string, ...any) {}
+	}
+	m := &Mux{
+		logf:          opts.Logf,
+		trackActivity: opts.TrackActivity,
+		backends:      map[string]*backend{},
+		cursors:       map[string]*atomic.Uint64{},
+		zones:         map[string][]string{},
+		dnsReady:      map[string]bool{},
+	}
+	m.table.Store(&RouteTable{})
+	return m
+}
+
+// Table returns the current immutable RouteTable snapshot without locking.
+func (m *Mux) Table() *RouteTable {
+	return m.table.Load()
+}
+
+// Counters returns the aggregate L3 packet counters.
+func (m *Mux) Counters() Counters {
+	return Counters{
+		In:      m.in.Load(),
+		Out:     m.out.Load(),
+		DNS:     m.dns.Load(),
+		Dropped: m.dropped.Load(),
+	}
+}
+
+// Conflicts returns all active exact-IP and shared-CIDR conflicts.
+func (m *Mux) Conflicts() []Conflict {
+	return m.table.Load().Conflicts()
+}
+
+// OnChange registers a callback invoked (outside m.mu) whenever the required
+// L3 interface Config changes.
+func (m *Mux) OnChange(fn func(Config)) {
+	m.mu.Lock()
+	m.onChange = fn
+	m.mu.Unlock()
+}
+
+// OnWake registers a callback invoked (outside m.mu) when an outbound packet
+// or matching DNS query requires waking a sleeping network.
+func (m *Mux) OnWake(fn func(id, reason, target string)) {
+	m.mu.Lock()
+	m.onWake = fn
+	m.mu.Unlock()
+}
+
+// SetFallbackDNS sets the upstream server source used when every network is
+// sleeping and MyGo DNS's local server is stopped.
+func (m *Mux) SetFallbackDNS(fn func() []netip.AddrPort) {
+	m.mu.Lock()
+	m.fallbackDNS = fn
+	m.mu.Unlock()
+}
+
+// SetPriority sets the network priority list used to resolve IP and CIDR
+// conflicts (highest priority first).
+// Side effects: rebuilds and atomically publishes RouteTable.
+func (m *Mux) SetPriority(order []string) {
+	m.mu.Lock()
+	if slices.Equal(m.priority, order) {
+		m.mu.Unlock()
+		return
+	}
+	m.priority = slices.Clone(order)
+	m.rebuildLocked()
+	fn, cfg := m.changedLocked()
+	m.mu.Unlock()
+	if fn != nil {
+		fn(cfg)
+	}
+}
+
+// SetExit selects which network acts as the Tier-3 default exit backend
+// ("" disables exit routing).
+// Side effects: rebuilds and atomically publishes RouteTable.
+func (m *Mux) SetExit(networkID string) {
+	m.mu.Lock()
+	if m.exitID == networkID {
+		m.mu.Unlock()
+		return
+	}
+	m.exitID = networkID
+	m.rebuildLocked()
+	fn, cfg := m.changedLocked()
+	m.mu.Unlock()
+	if fn != nil {
+		fn(cfg)
+	}
+}
+
+// SetComputers updates the Same Computer multi-path spreading overlay.
+// Side effects: rebuilds and atomically publishes RouteTable.
+func (m *Mux) SetComputers(targets []ComputerTarget) {
+	cp := make([]ComputerTarget, len(targets))
+	for i, t := range targets {
+		cp[i] = ComputerTarget{ID: t.ID, Paths: slices.Clone(t.Paths)}
+	}
+	m.mu.Lock()
+	m.computers = cp
+	m.rebuildLocked()
+	m.mu.Unlock()
+}
+
+// UpsertBackend creates or updates a backend's routing metadata (self IPs,
+// peers, routes, SOCKS5/Dial endpoint) without disturbing an attached PacketLink.
+// Side effects: rebuilds RouteTable and notifies OnChange if Config changed.
+func (m *Mux) UpsertBackend(spec BackendSpec) {
+	spec.Addrs = slices.Clone(spec.Addrs)
+	spec.Peers = slices.Clone(spec.Peers)
+	spec.Routes = normalizePrefixes(spec.Routes)
+	if !spec.SelfV4.IsValid() || !spec.SelfV6.IsValid() {
+		v4, v6 := selfAddrs(spec.Addrs)
+		if !spec.SelfV4.IsValid() {
+			spec.SelfV4 = v4
+		}
+		if !spec.SelfV6.IsValid() {
+			spec.SelfV6 = v6
+		}
+	}
+	m.mu.Lock()
+	b := m.backends[spec.ID]
+	if b == nil {
+		b = &backend{
+			id:    spec.ID,
+			state: stateActive,
+			nat:   newNATTable(),
+			flows: newFlowTracker(),
+		}
+		b.lastAct.Store(time.Now().UnixNano())
+		m.backends[spec.ID] = b
+	}
+	if b.spec.SelfV4 != spec.SelfV4 || b.spec.SelfV6 != spec.SelfV6 {
+		b.nat.Clear()
+		b.natLogged.Store(false)
+	}
+	b.spec = spec
+	m.rebuildLocked()
+	fn, cfg := m.changedLocked()
+	m.mu.Unlock()
+	if fn != nil {
+		fn(cfg)
+	}
+}
+
+// AttachLink binds an L3 PacketLink to backend id and starts copying inbound
+// packets from link to the host ingress interface.
+// Side effects: closes any earlier link on id; if id was sleeping, keeps saved
+// routes and queued wake packets intact until Ready(id) is called.
+func (m *Mux) AttachLink(id string, link PacketLink) {
+	now := time.Now()
+	nowNS := now.UnixNano()
+	m.mu.Lock()
+	b := m.backends[id]
+	var oldLink PacketLink
+	if b != nil && b.state == stateSleeping {
+		oldLink = b.link
+		b.link = link
+		b.state = stateWaking
+		b.wokeAt = now
+		b.nat.Clear()
+		b.flows.Clear()
+		b.natLogged.Store(false)
+	} else {
+		if b != nil {
+			oldLink = b.link
+		} else {
+			b = &backend{
+				id:    id,
+				spec:  BackendSpec{ID: id},
+				nat:   newNATTable(),
+				flows: newFlowTracker(),
+			}
+			m.backends[id] = b
+		}
+		b.link = link
+		b.state = stateActive
+	}
+	b.lastAct.Store(nowNS)
+	m.rebuildLocked()
+	fn, cfg := m.changedLocked()
+	m.mu.Unlock()
+	if oldLink != nil {
+		_ = oldLink.Close()
+	}
+	if fn != nil {
+		fn(cfg)
+	}
+	if link != nil {
+		go m.fromBackend(b, link)
+	}
+}
+
+// SetRanges updates a backend's addresses and routed prefixes while preserving
+// its current peer list (implements supervisor.TunHost).
+func (m *Mux) SetRanges(id string, addrs, routes []netip.Prefix) {
+	m.mu.Lock()
+	var peers []netip.Addr
+	if b := m.backends[id]; b != nil {
+		peers = b.spec.Peers
+	}
+	m.mu.Unlock()
+	m.SetRangesWithPeers(id, addrs, routes, peers)
+}
+
+// SetRangesWithPeers updates a backend's addresses, routed prefixes, and exact
+// remote peer host IPs for Tier-1 O(1) same-subnet merging.
+// Notes: preserves existing Spec fields (Name, Engine, SOCKS5, Dial) and is
+// safe to call while the backend is active or waking.
+func (m *Mux) SetRangesWithPeers(id string, addrs, routes []netip.Prefix, peers []netip.Addr) {
+	addrs = normalizePrefixesPreserveHost(addrs)
+	routes = normalizePrefixes(routes)
+	peers = normalizeAddrs(peers)
+	v4, v6 := selfAddrs(addrs)
+
+	m.mu.Lock()
+	b := m.backends[id]
+	if b == nil {
+		m.mu.Unlock()
+		return
+	}
+	if slices.Equal(b.spec.Addrs, addrs) && slices.Equal(b.spec.Routes, routes) && slices.Equal(b.spec.Peers, peers) {
+		m.mu.Unlock()
+		return
+	}
+	if b.spec.SelfV4 != v4 || b.spec.SelfV6 != v6 {
+		b.nat.Clear()
+		b.natLogged.Store(false)
+	}
+	b.spec.Addrs = addrs
+	b.spec.Routes = routes
+	b.spec.Peers = peers
+	b.spec.SelfV4 = v4
+	b.spec.SelfV6 = v6
+	m.rebuildLocked()
+	fn, cfg := m.changedLocked()
+	m.mu.Unlock()
+	if fn != nil {
+		fn(cfg)
+	}
+}
+
+// Detach closes backend id's link and withdraws its ranges (implements supervisor.TunHost).
+func (m *Mux) Detach(id string) { m.RemoveBackend(id) }
+
+// HasRoutes reports whether backend id has at least one virtual address or
+// route installed on the interface.
+func (m *Mux) HasRoutes(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b := m.backends[id]
+	return b != nil && (len(b.spec.Addrs) > 0 || len(b.spec.Routes) > 0)
+}
+
+// Waking reports whether backend id is currently waking from standby or within
+// its post-wake settle window.
+func (m *Mux) Waking(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b := m.backends[id]
+	if b == nil {
+		return false
+	}
+	return b.state == stateWaking || (!b.wokeAt.IsZero() && time.Since(b.wokeAt) < wakeSettleWindow)
+}
+
+// LastActivity returns the last traffic/DNS activity timestamp recorded for id.
+func (m *Mux) LastActivity(id string) time.Time { return m.LastActive(id) }
+
+// HasVPN reports whether a host-side L3 interface is attached.
+func (m *Mux) HasVPN() bool { return m.HasIngress() }
+
+// CloseVPN detaches and closes the host-side L3 interface.
+func (m *Mux) CloseVPN() { m.CloseIngress() }
+
+// Sleep puts backend id into on-demand standby by closing its PacketLink while
+// keeping its saved routes and DNS zones intact on the host VPN interface.
+func (m *Mux) Sleep(id string) {
+	m.mu.Lock()
+	b := m.backends[id]
+	if b == nil || b.state == stateSleeping {
+		m.mu.Unlock()
+		return
+	}
+	oldLink := b.link
+	b.link = nil
+	b.state = stateSleeping
+	b.wokeAt = time.Time{}
+	b.lastWake = time.Time{}
+	b.pending = nil
+	b.nat.Clear()
+	b.flows.Clear()
+	b.natLogged.Store(false)
+	delete(m.dnsReady, id)
+	m.broadcastDNSUpdateLocked()
+	m.rebuildLocked()
+	fn, cfg := m.changedLocked()
+	m.mu.Unlock()
+	if oldLink != nil {
+		_ = oldLink.Close()
+	}
+	if fn != nil {
+		fn(cfg)
+	}
+}
+
+// Ready marks a waking backend ready for outbound packets and flushes any
+// packets queued during wake.
+func (m *Mux) Ready(id string) {
+	m.mu.Lock()
+	b := m.backends[id]
+	if b == nil || b.state != stateWaking || b.link == nil {
+		m.mu.Unlock()
+		return
+	}
+	b.state = stateActive
+	pend := b.pending
+	b.pending = nil
+	link := b.link
+	addrs := b.spec.Addrs
+	routes := b.spec.Routes
+	v4, v6 := b.spec.SelfV4, b.spec.SelfV6
+	now := time.Now()
+	nowNS := now.UnixNano()
+	b.lastAct.Store(nowNS)
+	m.rebuildLocked()
+	m.mu.Unlock()
+
+	for _, pkt := range pend {
+		if m.trackActivity {
+			if fk, active, teardown := classifyOutbound(pkt, addrs, routes); active {
+				b.flows.RecordOutbound(fk, nowNS)
+			} else if teardown {
+				b.flows.Delete(fk)
+			}
+		}
+		if rw, orig, rep := b.nat.Outbound(pkt, v4, v6, now); rw && b.natLogged.CompareAndSwap(false, true) {
+			m.logf("netmux: NAT source IP %s -> %s for network %s", orig, rep, id)
+		}
+		if err := link.WritePacket(pkt); err != nil {
+			m.dropped.Add(1)
+		} else {
+			m.out.Add(1)
+		}
+	}
+}
+
+// RemoveBackend detaches backend id, closes any attached PacketLink, and drops
+// its routes and DNS zones.
+func (m *Mux) RemoveBackend(id string) {
+	m.mu.Lock()
+	b := m.backends[id]
+	delete(m.backends, id)
+	delete(m.zones, id)
+	delete(m.dnsReady, id)
+	m.broadcastDNSUpdateLocked()
+	m.rebuildLocked()
+	fn, cfg := m.changedLocked()
+	m.mu.Unlock()
+	if b != nil && b.link != nil {
+		_ = b.link.Close()
+	}
+	if fn != nil {
+		fn(cfg)
+	}
+}
+
+// IsSleeping reports whether backend id is currently in on-demand standby.
+func (m *Mux) IsSleeping(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b := m.backends[id]
+	return b != nil && b.state == stateSleeping
+}
+
+// HasSleeping reports whether at least one backend is currently in standby.
+func (m *Mux) HasSleeping() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, b := range m.backends {
+		if b.state == stateSleeping {
+			return true
+		}
+	}
+	return false
+}
+
+// LastActive returns the last activity timestamp recorded for backend id.
+func (m *Mux) LastActive(id string) time.Time {
+	m.mu.Lock()
+	b := m.backends[id]
+	m.mu.Unlock()
+	if b == nil {
+		return time.Time{}
+	}
+	if ns := b.lastAct.Load(); ns != 0 {
+		return time.Unix(0, ns)
+	}
+	return time.Time{}
+}
+
+// SetIngress binds the host-side L3 PacketLink (Android VpnService or Desktop
+// Privileged TUN) and starts reading outbound packets from it.
+// Side effects: closes the previous ingress link after the new reader starts.
+func (m *Mux) SetIngress(link PacketLink) {
+	var ptr *PacketLink
+	if link != nil {
+		l := link
+		ptr = &l
+	}
+	old := m.ingress.Swap(ptr)
+	if link != nil {
+		go m.fromIngress(link)
+	}
+	if old != nil && *old != nil {
+		_ = (*old).Close()
+	}
+}
+
+// CloseIngress detaches and closes the host-side L3 PacketLink.
+func (m *Mux) CloseIngress() {
+	if old := m.ingress.Swap(nil); old != nil && *old != nil {
+		_ = (*old).Close()
+	}
+}
+
+// HasIngress reports whether a host-side L3 PacketLink is currently attached.
+func (m *Mux) HasIngress() bool {
+	p := m.ingress.Load()
+	return p != nil && *p != nil
+}
+
+// toIngress writes one inbound packet to the host-side L3 PacketLink.
+func (m *Mux) toIngress(p []byte) {
+	ptr := m.ingress.Load()
+	if ptr == nil || *ptr == nil {
+		m.dropped.Add(1)
+		return
+	}
+	if err := (*ptr).WritePacket(p); err != nil {
+		m.dropped.Add(1)
+		return
+	}
+	m.in.Add(1)
+}
+
+// fromIngress reads raw IP packets from the host-side L3 interface until closed.
+func (m *Mux) fromIngress(link PacketLink) {
+	buf := make([]byte, 65536)
+	for {
+		k, err := link.ReadPacket(buf)
+		if err != nil {
+			return
+		}
+		m.Dispatch(buf[:k])
+	}
+}
+
+// fromBackend copies inbound packets from a backend PacketLink to the host
+// ingress interface, rewriting dst selfIP -> FusionIPv4/FusionIPv6 statelessly.
+func (m *Mux) fromBackend(b *backend, link PacketLink) {
+	buf := make([]byte, 65536)
+	for {
+		k, err := link.ReadPacket(buf)
+		if err != nil {
+			return
+		}
+		pkt := buf[:k]
+		var now time.Time
+		if m.trackActivity {
+			now = time.Now()
+			if fk, data := classifyInbound(pkt); data && b.flows.MatchInbound(fk, now.UnixNano()) {
+				b.lastAct.Store(now.UnixNano())
+			}
+		}
+		ref := m.table.Load().Backend(b.id)
+		if ref != nil {
+			b.nat.Inbound(pkt, ref.SelfV4, ref.SelfV6, true, now)
+		}
+		m.toIngress(pkt)
+	}
+}
+
+// Dispatch routes one outbound L3 IP packet from the host ingress interface to
+// its winning backend (or MyGo DNS when addressed to DNSAddr).
+// Notes: on the active steady-state path, Dispatch acquires zero global locks
+// and makes zero heap allocations.
+func (m *Mux) Dispatch(p []byte) {
+	dst, ok := destination(p)
+	if !ok {
+		m.dropped.Add(1)
+		return
+	}
+	if dst == DNSAddr {
+		if q, ok := parseUDP4(p); ok && q.dstPort == 53 {
+			m.dns.Add(1)
+			go m.answerDNS(q)
+			return
+		}
+		m.dropped.Add(1)
+		return
+	}
+	ref := m.table.Load().LookupPacket(dst)
+	if ref == nil {
+		m.dropped.Add(1)
+		return
+	}
+	if ref.State != stateActive {
+		m.dispatchWake(ref.ID, dst, p)
+		return
+	}
+	if ref.Link == nil {
+		m.dropped.Add(1)
+		return
+	}
+	var now time.Time
+	if ref.TrackActivity {
+		now = time.Now()
+		nowNS := now.UnixNano()
+		if fk, active, teardown := classifyOutbound(p, ref.Addrs, ref.Routes); active {
+			ref.flows.RecordOutbound(fk, nowNS)
+			ref.lastAct.Store(nowNS)
+		} else if teardown {
+			ref.flows.Delete(fk)
+		}
+	}
+	if rw, orig, rep := ref.nat.Outbound(p, ref.SelfV4, ref.SelfV6, now); rw && ref.natLogged.CompareAndSwap(false, true) {
+		m.logf("netmux: NAT source IP %s -> %s for network %s", orig, rep, ref.ID)
+	}
+	if err := ref.Link.WritePacket(p); err != nil {
+		m.dropped.Add(1)
+		return
+	}
+	m.out.Add(1)
+}
+
+// dispatchWake handles the slow path when a packet hits a sleeping or waking
+// backend: validates wakeability, queues up to maxPendingPackets, and invokes
+// OnWake outside m.mu.
+func (m *Mux) dispatchWake(id string, dst netip.Addr, p []byte) {
+	now := time.Now()
+	m.mu.Lock()
+	b := m.backends[id]
+	if b == nil {
+		m.mu.Unlock()
+		m.dropped.Add(1)
+		return
+	}
+	if b.state == stateSleeping {
+		if !shouldWakePacket(p, b.spec.Addrs, b.spec.Routes) {
+			m.mu.Unlock()
+			m.dropped.Add(1)
+			return
+		}
+		if len(b.pending) < maxPendingPackets {
+			b.pending = append(b.pending, slices.Clone(p))
+		}
+		var wake func(id, reason, target string)
+		if now.Sub(b.lastWake) >= wakeCooldown {
+			b.lastWake = now
+			wake = m.onWake
+		}
+		m.mu.Unlock()
+		if wake != nil {
+			wake(id, "packet", dst.String())
+		}
+		return
+	}
+	if b.state == stateWaking {
+		if len(b.pending) < maxPendingPackets {
+			b.pending = append(b.pending, slices.Clone(p))
+		} else {
+			m.dropped.Add(1)
+		}
+		m.mu.Unlock()
+		return
+	}
+	m.mu.Unlock()
+	// Transitioned to active while we acquired m.mu; retry once.
+	m.Dispatch(p)
+}
+
+// Config returns the L3 virtual interface configuration required by the
+// current backends and DNS zones.
+func (m *Mux) Config() Config {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.configLocked()
+}
+
+func (m *Mux) configLocked() Config {
+	tbl := m.table.Load()
+	var hasV4, hasV6 bool
+	for _, b := range m.backends {
+		if b.spec.SelfV4.IsValid() {
+			hasV4 = true
+		}
+		if b.spec.SelfV6.IsValid() {
+			hasV6 = true
+		}
+		for _, r := range b.spec.Routes {
+			if r.Addr().Is4() {
+				hasV4 = true
+			} else {
+				hasV6 = true
+			}
+		}
+	}
+	var c Config
+	if hasV4 {
+		c.Addresses = append(c.Addresses, netip.PrefixFrom(FusionIPv4, 32))
+	}
+	if hasV6 {
+		c.Addresses = append(c.Addresses, netip.PrefixFrom(FusionIPv6, 128))
+	}
+	if len(c.Addresses) == 0 {
+		return c
+	}
+	routes := tbl.OSRoutes()
+	if !m.dnsOff && (m.dnsTo != "" || len(m.zones) > 0) {
+		c.DNS = DNSAddr
+		c.Search = m.searchLocked()
+		routes = append(routes, netip.PrefixFrom(DNSAddr, 32))
+	}
+	c.Routes = normalizePrefixes(routes)
+	return c
+}
+
+func (m *Mux) searchLocked() []string {
+	var all []string
+	all = append(all, m.search...)
+	for _, zs := range m.zones {
+		all = append(all, zs...)
+	}
+	return normalizeStrings(all)
+}
+
+func (m *Mux) changedLocked() (func(Config), Config) {
+	c := m.configLocked()
+	if c.Equal(m.lastCfg) {
+		return nil, c
+	}
+	m.lastCfg = c
+	return m.onChange, c
+}
+
+func (m *Mux) rebuildLocked() {
+	refs := make([]*BackendRef, 0, len(m.backends))
+	for _, b := range m.backends {
+		refs = append(refs, &BackendRef{
+			ID:            b.id,
+			Spec:          b.spec,
+			SelfV4:        b.spec.SelfV4,
+			SelfV6:        b.spec.SelfV6,
+			Addrs:         b.spec.Addrs,
+			Routes:        b.spec.Routes,
+			Link:          b.link,
+			State:         b.state,
+			TrackActivity: m.trackActivity,
+			nat:           b.nat,
+			flows:         b.flows,
+			lastAct:       &b.lastAct,
+			natLogged:     &b.natLogged,
+		})
+	}
+	tbl := buildRouteTable(refs, m.priority, m.exitID, m.computers, m.cursors)
+	m.table.Store(tbl)
+}
+
+// Run blocks until ctx ends, then closes the ingress interface and all attached
+// backend PacketLinks cleanly.
+func (m *Mux) Run(ctx context.Context) {
+	<-ctx.Done()
+	m.CloseIngress()
+	m.mu.Lock()
+	bs := m.backends
+	m.backends = map[string]*backend{}
+	m.zones = map[string][]string{}
+	m.dnsReady = map[string]bool{}
+	m.broadcastDNSUpdateLocked()
+	m.table.Store(&RouteTable{})
+	m.mu.Unlock()
+	for _, b := range bs {
+		if b.link != nil {
+			_ = b.link.Close()
+		}
+	}
+}
+
+func normalizePrefixesPreserveHost(in []netip.Prefix) []netip.Prefix {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]netip.Prefix, 0, len(in))
+	for _, p := range in {
+		if p.IsValid() {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, comparePrefix)
+	return slices.Compact(out)
+}
+
+func normalizeAddrs(in []netip.Addr) []netip.Addr {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]netip.Addr, 0, len(in))
+	for _, a := range in {
+		if a = a.Unmap(); a.IsValid() {
+			out = append(out, a)
+		}
+	}
+	slices.SortFunc(out, netip.Addr.Compare)
+	return slices.Compact(out)
+}
+
+func normalizeStrings(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		if s = strings.Trim(strings.ToLower(strings.TrimSpace(s)), "."); s != "" {
+			out = append(out, s)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}

@@ -12168,3 +12168,231 @@ func ActionReset() string {
 func (msgs Messages) ActionReset() string {
 	return Catalog.Format(msgs.locale, "ActionReset", nil)
 }
+
+// ExitReasonMacOSFusion says "Use Fusion mode to route through a Tailscale exit node on macOS"
+// in the language the app shows.
+func ExitReasonMacOSFusion() string {
+	return i18n.Say(func(l string) string { return In(l).ExitReasonMacOSFusion() })
+}
+
+// ExitReasonMacOSFusion says "Use Fusion mode to route through a Tailscale exit node on macOS"
+// in the language of msgs.
+func (msgs Messages) ExitReasonMacOSFusion() string {
+	return Catalog.Format(msgs.locale, "ExitReasonMacOSFusion", nil)
+}
+
+// BalanceNeedsFusion says "Spreading connections across networks works in Fusion mode. Switch to Fusion mode in Settings › Run mode."
+// in the language the app shows.
+func BalanceNeedsFusion() string {
+	return i18n.Say(func(l string) string { return In(l).BalanceNeedsFusion() })
+}
+
+// BalanceNeedsFusion says "Spreading connections across networks works in Fusion mode. Switch to Fusion mode in Settings › Run mode."
+// in the language of msgs.
+func (msgs Messages) BalanceNeedsFusion() string {
+	return Catalog.Format(msgs.locale, "BalanceNeedsFusion", nil)
+}
+
+// SectionNetworkMode says "Network mode"
+// in the language the app shows.
+func SectionNetworkMode() string {
+	return i18n.Say(func(l string) string { return In(l).SectionNetworkMode() })
+}
+
+// SectionNetworkMode says "Network mode"
+// in the language of msgs.
+func (msgs Messages) SectionNetworkMode() string {
+	return Catalog.Format(msgs.locale, "SectionNetworkMode", nil)
+}
+
+// NetworkModeLabel says "Multi-network mode"
+// in the language the app shows.
+func NetworkModeLabel() string {
+	return i18n.Say(func(l string) string { return In(l).NetworkModeLabel() })
+}
+
+// NetworkModeLabel says "Multi-network mode"
+// in the language of msgs.
+func (msgs Messages) NetworkModeLabel() string {
+	return Catalog.Format(msgs.locale, "NetworkModeLabel", nil)
+}
+
+// NetworkModeAbout says "Independent gives each network its own device or proxy. Fusion combines all networks under one EasyTier MyGo virtual …"
+// in the language the app shows.
+func NetworkModeAbout() string {
+	return i18n.Say(func(l string) string { return In(l).NetworkModeAbout() })
+}
+
+// NetworkModeAbout says "Independent gives each network its own device or proxy. Fusion combines all networks under one EasyTier MyGo virtual …"
+// in the language of msgs.
+func (msgs Messages) NetworkModeAbout() string {
+	return Catalog.Format(msgs.locale, "NetworkModeAbout", nil)
+}
+
+// NetworkModeIndependent says "Independent"
+// in the language the app shows.
+func NetworkModeIndependent() string {
+	return i18n.Say(func(l string) string { return In(l).NetworkModeIndependent() })
+}
+
+// NetworkModeIndependent says "Independent"
+// in the language of msgs.
+func (msgs Messages) NetworkModeIndependent() string {
+	return Catalog.Format(msgs.locale, "NetworkModeIndependent", nil)
+}
+
+// NetworkModeFusion says "Fusion"
+// in the language the app shows.
+func NetworkModeFusion() string {
+	return i18n.Say(func(l string) string { return In(l).NetworkModeFusion() })
+}
+
+// NetworkModeFusion says "Fusion"
+// in the language of msgs.
+func (msgs Messages) NetworkModeFusion() string {
+	return Catalog.Format(msgs.locale, "NetworkModeFusion", nil)
+}
+
+// FusionIngressTun says "Unified virtual device: {device}"
+// in the language the app shows.
+func FusionIngressTun(device string) string {
+	return i18n.Say(func(l string) string { return In(l).FusionIngressTun(device) })
+}
+
+// FusionIngressTun says "Unified virtual device: {device}"
+// in the language of msgs.
+func (msgs Messages) FusionIngressTun(device string) string {
+	return Catalog.Format(msgs.locale, "FusionIngressTun", map[string]any{"device": device})
+}
+
+// FusionIngressProxy says "Unified SOCKS5 / HTTP proxy: {addr}"
+// in the language the app shows.
+func FusionIngressProxy(addr string) string {
+	return i18n.Say(func(l string) string { return In(l).FusionIngressProxy(addr) })
+}
+
+// FusionIngressProxy says "Unified SOCKS5 / HTTP proxy: {addr}"
+// in the language of msgs.
+func (msgs Messages) FusionIngressProxy(addr string) string {
+	return Catalog.Format(msgs.locale, "FusionIngressProxy", map[string]any{"addr": addr})
+}
+
+// FusionProxyLabel says "Fusion proxy address"
+// in the language the app shows.
+func FusionProxyLabel() string {
+	return i18n.Say(func(l string) string { return In(l).FusionProxyLabel() })
+}
+
+// FusionProxyLabel says "Fusion proxy address"
+// in the language of msgs.
+func (msgs Messages) FusionProxyLabel() string {
+	return Catalog.Format(msgs.locale, "FusionProxyLabel", nil)
+}
+
+// FusionProxyAbout says "Loopback address for SOCKS5 (TCP and UDP) and HTTP CONNECT when running without privileges"
+// in the language the app shows.
+func FusionProxyAbout() string {
+	return i18n.Say(func(l string) string { return In(l).FusionProxyAbout() })
+}
+
+// FusionProxyAbout says "Loopback address for SOCKS5 (TCP and UDP) and HTTP CONNECT when running without privileges"
+// in the language of msgs.
+func (msgs Messages) FusionProxyAbout() string {
+	return Catalog.Format(msgs.locale, "FusionProxyAbout", nil)
+}
+
+// FusionPrioritySection says "Network priority"
+// in the language the app shows.
+func FusionPrioritySection() string {
+	return i18n.Say(func(l string) string { return In(l).FusionPrioritySection() })
+}
+
+// FusionPrioritySection says "Network priority"
+// in the language of msgs.
+func (msgs Messages) FusionPrioritySection() string {
+	return Catalog.Format(msgs.locale, "FusionPrioritySection", nil)
+}
+
+// FusionPriorityAbout says "When two networks assign the same IP address or shared subnet, the higher network wins."
+// in the language the app shows.
+func FusionPriorityAbout() string {
+	return i18n.Say(func(l string) string { return In(l).FusionPriorityAbout() })
+}
+
+// FusionPriorityAbout says "When two networks assign the same IP address or shared subnet, the higher network wins."
+// in the language of msgs.
+func (msgs Messages) FusionPriorityAbout() string {
+	return Catalog.Format(msgs.locale, "FusionPriorityAbout", nil)
+}
+
+// FusionPriorityMoveUp says "Move up"
+// in the language the app shows.
+func FusionPriorityMoveUp() string {
+	return i18n.Say(func(l string) string { return In(l).FusionPriorityMoveUp() })
+}
+
+// FusionPriorityMoveUp says "Move up"
+// in the language of msgs.
+func (msgs Messages) FusionPriorityMoveUp() string {
+	return Catalog.Format(msgs.locale, "FusionPriorityMoveUp", nil)
+}
+
+// FusionPriorityMoveDown says "Move down"
+// in the language the app shows.
+func FusionPriorityMoveDown() string {
+	return i18n.Say(func(l string) string { return In(l).FusionPriorityMoveDown() })
+}
+
+// FusionPriorityMoveDown says "Move down"
+// in the language of msgs.
+func (msgs Messages) FusionPriorityMoveDown() string {
+	return Catalog.Format(msgs.locale, "FusionPriorityMoveDown", nil)
+}
+
+// FusionConflictsSection says "Address conflicts"
+// in the language the app shows.
+func FusionConflictsSection() string {
+	return i18n.Say(func(l string) string { return In(l).FusionConflictsSection() })
+}
+
+// FusionConflictsSection says "Address conflicts"
+// in the language of msgs.
+func (msgs Messages) FusionConflictsSection() string {
+	return Catalog.Format(msgs.locale, "FusionConflictsSection", nil)
+}
+
+// FusionConflictDetail says "{winner} wins over {shadowed}"
+// in the language the app shows.
+func FusionConflictDetail(winner string, shadowed string) string {
+	return i18n.Say(func(l string) string { return In(l).FusionConflictDetail(winner, shadowed) })
+}
+
+// FusionConflictDetail says "{winner} wins over {shadowed}"
+// in the language of msgs.
+func (msgs Messages) FusionConflictDetail(winner string, shadowed string) string {
+	return Catalog.Format(msgs.locale, "FusionConflictDetail", map[string]any{"winner": winner, "shadowed": shadowed})
+}
+
+// PhoneNetworksEmpty says "Add EasyTier or Tailscale networks to combine them under one VPN."
+// in the language the app shows.
+func PhoneNetworksEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).PhoneNetworksEmpty() })
+}
+
+// PhoneNetworksEmpty says "Add EasyTier or Tailscale networks to combine them under one VPN."
+// in the language of msgs.
+func (msgs Messages) PhoneNetworksEmpty() string {
+	return Catalog.Format(msgs.locale, "PhoneNetworksEmpty", nil)
+}
+
+// PhonePriorityTitle says "Network priority"
+// in the language the app shows.
+func PhonePriorityTitle() string {
+	return i18n.Say(func(l string) string { return In(l).PhonePriorityTitle() })
+}
+
+// PhonePriorityTitle says "Network priority"
+// in the language of msgs.
+func (msgs Messages) PhonePriorityTitle() string {
+	return Catalog.Format(msgs.locale, "PhonePriorityTitle", nil)
+}

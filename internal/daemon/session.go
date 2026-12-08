@@ -63,7 +63,7 @@ func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access locala
 			ticker.Reset(pushInterval)
 		}
 		if first || !hidden {
-			push := &localapi.Push{Networks: d.statuses(), Traffic: map[string][]localapi.TrafficPoint{}}
+			push := &localapi.Push{Networks: d.statuses(), Traffic: map[string][]localapi.TrafficPoint{}, Fusion: d.fusionStatus()}
 			if first {
 				push.Session = s.id
 				push.Events = d.events.recent(50)
@@ -129,15 +129,25 @@ func (d *Daemon) setWatch(id string, watch []string, hidden bool) {
 	}
 }
 
-// applyWatch gives watched networks the fast cadence when their session is visible.
+// applyWatch gives watched networks the fast cadence when their session is
+// visible, and slows background polling to IdleInterval when all sessions are
+// hidden (tray) or detached (headless background service).
 func (d *Daemon) applyWatch() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	anyVisible := false
+	for _, s := range d.sessions {
+		if !s.isHidden() {
+			anyVisible = true
+			break
+		}
+	}
 	for id, e := range d.workers {
 		fast := false
 		for _, s := range d.sessions {
 			fast = fast || (!s.isHidden() && slices.Contains(s.watch, id))
 		}
 		e.w.SetFast(fast)
+		e.w.SetIdle(!anyVisible)
 	}
 }

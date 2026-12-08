@@ -2,6 +2,7 @@ package dnsmanager
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"slices"
@@ -19,12 +20,18 @@ type fakeSystem struct {
 	all      bool
 	routed   int
 	cleared  int
+	checks   int
 	upstream netip.AddrPort
 	failWith error
 }
 
-func (f *fakeSystem) Name() string             { return "fake" }
-func (f *fakeSystem) Supported() error         { return nil }
+func (f *fakeSystem) Name() string { return "fake" }
+func (f *fakeSystem) Supported() error {
+	f.mu.Lock()
+	f.checks++
+	f.mu.Unlock()
+	return nil
+}
 func (f *fakeSystem) Prepare() (string, error) { return "127.0.0.1:0", nil }
 func (f *fakeSystem) Route(addr string, zones []string, all bool) error {
 	f.mu.Lock()
@@ -212,4 +219,88 @@ func mustPack(t *testing.T, m dnsmessage.Message) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// TestManagerRetryTimerDisarmedWhenHealthy verifies that Manager.Run disarms
+// its retry timer in StateIdle and StateActive, arms it in StateFailed to
+// recover automatically, and disarms it again once recovery succeeds.
+func TestManagerRetryTimerDisarmedWhenHealthy(t *testing.T) {
+	sys := &fakeSystem{upstream: startUpstream(t)}
+	m := New(Options{Dir: t.TempDir(), System: sys, RetryEvery: 15 * time.Millisecond})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { m.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+
+	waitFor(t, "initial idle sync", func() bool { return m.syncCount.Load() >= 1 && m.Status().State == StateIdle })
+	idleSyncs := m.syncCount.Load()
+	time.Sleep(60 * time.Millisecond)
+	if after := m.syncCount.Load(); after != idleSyncs {
+		t.Fatalf("idle retry timer woke sync: %d -> %d", idleSyncs, after)
+	}
+
+	// Simulate routing failure: manager enters StateFailed and retries.
+	sys.mu.Lock()
+	sys.failWith = errors.New("temporary route error")
+	sys.mu.Unlock()
+	m.Registry().Set(Source{Network: "n1", Label: "home",
+		Hosts: []Host{{Name: "nas", IPv4: netip.MustParseAddr("10.126.126.2")}}})
+	waitFor(t, "failed", func() bool { return m.Status().State == StateFailed })
+	failedSyncs := m.syncCount.Load()
+	waitFor(t, "retry tick while failed", func() bool { return m.syncCount.Load() > failedSyncs })
+
+	// Clear the error: retry timer recovers automatically to StateActive.
+	sys.mu.Lock()
+	sys.failWith = nil
+	sys.mu.Unlock()
+	waitFor(t, "recovered active", func() bool { return m.Status().State == StateActive })
+
+	// Once active, retry timer must disarm (no further periodic syncs).
+	activeSyncs := m.syncCount.Load()
+	time.Sleep(60 * time.Millisecond)
+	if after := m.syncCount.Load(); after != activeSyncs {
+		t.Fatalf("active retry timer woke sync: %d -> %d", activeSyncs, after)
+	}
+}
+
+// TestPriorityPTRAndResolveHost verifies that SetPriority breaks reverse PTR
+// ties for colliding IPs across networks and ResolveHost returns owning network
+// hints while keeping unknown private names from leaking upstream.
+func TestPriorityPTRAndResolveHost(t *testing.T) {
+	m := New(Options{})
+	ip := netip.MustParseAddr("10.126.126.5")
+	m.Registry().Set(Source{
+		Network: "net-a", Label: "alpha",
+		Prefixes: []netip.Prefix{netip.MustParsePrefix("10.126.126.0/24")},
+		Hosts:    []Host{{Name: "nas", IPv4: ip}},
+	})
+	m.Registry().Set(Source{
+		Network: "net-b", Label: "beta",
+		Prefixes: []netip.Prefix{netip.MustParsePrefix("10.126.126.0/24")},
+		Hosts:    []Host{{Name: "nas", IPv4: ip}},
+	})
+	// Default alphabetical: nas.alpha.mygo.internal wins PTR.
+	if got := m.Registry().Table().ptr[ip]; got != "nas.alpha.mygo.internal" {
+		t.Fatalf("default PTR = %q, want nas.alpha.mygo.internal", got)
+	}
+	// Put net-b ahead of net-a: nas.beta.mygo.internal now wins PTR.
+	m.SetPriority([]string{"net-b", "net-a"})
+	if got := m.Registry().Table().ptr[ip]; got != "nas.beta.mygo.internal" {
+		t.Fatalf("prioritized PTR = %q, want nas.beta.mygo.internal", got)
+	}
+	// ResolveHost returns the exact owning network hint for disambiguating colliding IPs.
+	addrs, netID, handled := m.ResolveHost(context.Background(), "nas.beta.mygo.internal")
+	if !handled || netID != "net-b" || !slices.Equal(addrs, []netip.Addr{ip}) {
+		t.Fatalf("ResolveHost(beta) = (%v, %q, %v), want ([%s], net-b, true)", addrs, netID, handled, ip)
+	}
+	// Unknown private mygo.internal name is handled (NXDOMAIN) and never leaked.
+	addrs, netID, handled = m.ResolveHost(context.Background(), "missing.beta.mygo.internal")
+	if !handled || len(addrs) != 0 {
+		t.Fatalf("ResolveHost(missing private) = (%v, %q, %v), want ([], _, true)", addrs, netID, handled)
+	}
+	// Unrelated public name with no system upstreams returns handled=false.
+	addrs, _, handled = m.ResolveHost(context.Background(), "example.com")
+	if handled || len(addrs) != 0 {
+		t.Fatalf("ResolveHost(public without upstreams) = (%v, %v), want ([], false)", addrs, handled)
+	}
 }

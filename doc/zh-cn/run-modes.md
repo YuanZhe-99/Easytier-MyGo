@@ -37,12 +37,25 @@ GUI 与助手保持一条长连接会话。会话关闭且当前为随界面方�
 每个 Tailscale 网络都在持有它的 daemon 中运行一个自己的 tailscaled：
 
 - **用户态模式**在任何运行方式下都无需权限（`--tun=userspace-networking`，Windows 上还加 `--windows-mode=dev`）；它的 tailscaled 不配置系统 DNS 或路由。
-- **TUN 模式**只在特权助手中运行，每台电脑只有一个网络能用；Tailscale 自己的应用带着网络设备（`tailscale0`、`Tailscale`）运行时会被拒绝，因为第二个 TUN 实例启动时会重置它的路由状态。macOS 上不做此检查：它的 `utun` 设备看不出属于谁。`internal/systs` 以只读方式检测 Tailscale 自己的安装（Linux 的软件包与 socket、Windows 服务、macOS 的应用、其网络扩展和 Homebrew 的 tailscaled），供 Tailscale 设置页使用。
+- **TUN 模式**只在特权助手中运行，独立模式下每台电脑只有一个网络能用；Tailscale 自己的应用带着网络设备（`tailscale0`、`Tailscale`）运行时会被拒绝，因为第二个 TUN 实例启动时会重置它的路由状态。macOS 上不做此检查：它的 `utun` 设备看不出属于谁。在 macOS 上，独立模式阻止选择 Tailscale TUN 出口节点（`macos-fusion-required`），因为独立 `tailscaled` 的 `userspaceBSDRouter` 在变更配置时会删掉物理网卡的全局默认路由和局域网路由；融合模式通过让 `tailscaled` 保持在用户态并由 `internal/exitroute` 管理双半段默认路由来避免该问题（[tailscale-upstream.md](tailscale-upstream.md)）。`internal/systs` 以只读方式检测 Tailscale 自己的安装（Linux 的软件包与 socket、Windows 服务、macOS 的应用、其网络扩展和 Homebrew 的 tailscaled），供 Tailscale 设置页使用。
 - socket 为 0700 目录中的 `<state>/run/<id>/tailscaled.sock`；Windows 上是命名管道 `\\.\pipe\easytier-mygo-ts-<id>`（助手的位于 `ProtectedPrefix\Administrators\` 之下），dev 模式使其只属于 daemon 的账户；属于其他账户或其他账户也能提供服务的管道会被 daemon 拒绝。
 - 网络之前的 tailscaled 仍在其 socket 上应答时拒绝启动，因此同一身份绝不会同时运行两份。
 - 切换运行方式时，每个 Tailscale 网络连同身份一起迁移：源端停止它并交出身份，目标端写入并备份，然后源端删除自己的副本。即使目标端已有自己的网络（此时那里的 EasyTier 网络保持不变），也是如此，因此 Tailscale 网络绝不会留在被移除的助手中。
 - 在 Windows 上，tailscaled 按账户保存已登录的配置文件，并隐藏属于其他账户的配置文件。因此引擎每次启动前都把网络已登录的配置文件交给 daemon 运行所用的账户（`tsstate.Identity.Adopt`；助手是 LocalSystem），设为该账户的当前配置文件和 tailscaled 无人值守启动时使用的配置文件，并先备份状态（`before-adopt`）。这样在任一运行方式下回来的都是同一个节点；旧版本在错误账户下启动过的网络，会在下次启动时恢复。
 - 在应用中移除助手时，会先把它的网络连同身份迁移到用户 daemon。`easytier-mygo-svc helper uninstall --purge` 会删除助手的状态及其中的身份：它先列出身份仍对应某个设备的网络（`tsstate.Held`），只有输入 `yes` 或带 `--yes` 时才继续（没有终端时，不带 `--yes` 一律拒绝）。
+
+## 网络模式（独立模式与融合模式）
+
+与权限层级（免授权 / 随界面 / 后台服务）正交，daemon 以两种清晰分离的**网络模式**之一运行网络（`Settings.NetworkMode`）：
+
+| 模式 | 默认用于 | 引擎网络形态 | 入口与路由 | 同一台电脑 | 出口节点 |
+|---|---|---|---|---|---|
+| **独立模式**（`independent`） | 桌面端 | 每个 EasyTier 与 Tailscale 网络各自维护自己的 TUN 设备或用户态代理。 | 按网络分别配置系统路由（特权助手）或各自代理（免授权）；最多一个 Tailscale TUN。 | 关闭（`needs-fusion`）。 | 按引擎独立选择；macOS 阻止选择 Tailscale TUN 出口（`macos-fusion-required`）。 |
+| **融合模式**（`fusion`） | Android（桌面端可选） | 所有 EasyTier 与 Tailscale 引擎均强制以用户态运行（EasyTier 投影 `no_tun` + `use_smoltcp` + `socks5_proxy`；Tailscale 投影 `--tun=userspace-networking` + `--socks5-server`；保存的原文档保持不变）。 | 一个由 EasyTier MyGo 统一管理的虚拟网络（`internal/netmux`）：特权助手为单个 TUN（`etmygo0` / `utun` / `EasyTier MyGo`，Android 为 `tun0`），免授权为单个回环自动识别 SOCKS5（TCP+UDP）+ HTTP CONNECT 代理（`Settings.FusionProxy`，默认 `127.0.0.1:10808`）。 | 在特权 TUN 与免授权代理下均可用（[same-computer.md](same-computer.md)）。 | 跨 EasyTier 与 Tailscale 统一选择：桌面助手 TUN 使用双半段默认路由（`0.0.0.0/1` + `128.0.0.0/1`）+ `/32` 底层绕行 + `ExitDNS`；免授权走融合代理默认出口；Android 走 `tun0` 默认路由。 |
+
+- **同网段合并与优先级：** 在融合模式下，任意数量的 EasyTier 和 Tailscale 网络（包括完全相同的子网，例如两个 `10.126.126.0/24` EasyTier 网络或多个 `100.64.0.0/10` tailnet）通过一级 O(1) 精确远端节点 `/32`+`/128` 主机路由与二级最长前缀 CIDR 路由无缝合并，不会产生误报冲突。当两个网络分配了完全相同的节点 IP 或共享局域网网段时，`Settings.NetworkPriority` 立即决定优胜网络，并由 `FusionStatus.Conflicts` 报告被覆盖的网络；在代理模式下，直接拨号 MyGo DNS 名称（如 `<host>.<network>.mygo.internal`）还会携带网络提示，从而同样可达被覆盖网络上的节点。
+- **融合模式下的 EasyTier mini：** EasyTier mini 不支持 `socks5_proxy`，因此在融合模式下保持仅接收模式，由完整版 EasyTier 与 Tailscale 网络承载出站流量。
+- **命令行控制：** `easytier-mygo-ctl fusion status`、`fusion mode independent|fusion`、`fusion proxy <host:port>` 与 `fusion priority <id1> <id2> ...`。
 
 ## 与其他 EasyTier 安装隔离
 

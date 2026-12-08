@@ -1,9 +1,10 @@
-package vpnmux
+package netmux
 
 import (
 	"encoding/binary"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -12,8 +13,8 @@ const (
 	natEntryTTL   = 5 * time.Minute
 )
 
-// natFlowKey identifies a rewritten connection by transport tuple so inbound
-// replies recover the Android socket's original source address.
+// natFlowKey identifies a fallback-rewritten flow when the OS emitted a source
+// IP other than the fixed Fusion host IP (FusionIPv4 / FusionIPv6).
 type natFlowKey struct {
 	v6        bool
 	proto     byte
@@ -33,15 +34,22 @@ type natEntry struct {
 	expires time.Time
 }
 
-// natTable performs stateless-address / stateful-flow source NAT for one
-// network so packets stamped by Android with another engine's source IP still
-// reach and return from the target network cleanly. Safe for concurrent use.
+// natTable rewrites packet source/destination addresses between EasyTier-MyGo's
+// fixed Fusion host address (FusionIPv4 / FusionIPv6) and one backend network's
+// own virtual IP.
+//
+// Notes: when packets carry FusionIPv4/FusionIPv6 (the steady-state fast path),
+// Outbound and Inbound are completely stateless, lock-free, and zero-allocation,
+// handling both outbound replies and unsolicited inbound connections cleanly.
+// A bounded fallback table handles rare non-fusion OS source addresses.
 type natTable struct {
-	mu      sync.Mutex
-	flows   map[natFlowKey]natEntry
-	byProto map[natProtoKey]natEntry
+	hasForeign atomic.Bool
+	mu         sync.Mutex
+	flows      map[natFlowKey]natEntry
+	byProto    map[natProtoKey]natEntry
 }
 
+// newNATTable allocates a backend NAT state table.
 func newNATTable() *natTable {
 	return &natTable{
 		flows:   map[natFlowKey]natEntry{},
@@ -49,21 +57,22 @@ func newNATTable() *natTable {
 	}
 }
 
-// Clear discards all tracked NAT mappings (e.g. on standby, detach, or address change).
+// Clear drops any fallback stateful NAT entries.
 func (t *natTable) Clear() {
-	if t == nil {
+	if t == nil || !t.hasForeign.Load() {
 		return
 	}
 	t.mu.Lock()
 	clear(t.flows)
 	clear(t.byProto)
+	t.hasForeign.Store(false)
 	t.mu.Unlock()
 }
 
-// Outbound rewrites p's source address to selfV4/selfV6 when Android stamped
-// another source address onto an outbound packet routed to this network.
-// Inputs: p is mutated in place; selfV4/selfV6 are this network's own virtual IPs.
-// Returns: whether p was rewritten, along with the original and replacement source IPs.
+// Outbound rewrites p's source address to selfV4/selfV6 in place.
+// Inputs: p is the raw IP packet; selfV4/selfV6 are the backend's virtual IPs;
+// now is used only if a non-fusion source IP needs fallback flow tracking.
+// Returns: whether p was rewritten, along with original and replacement IPs.
 func (t *natTable) Outbound(p []byte, selfV4, selfV6 netip.Addr, now time.Time) (rewritten bool, origSrc, newSrc netip.Addr) {
 	if t == nil || len(p) < 1 {
 		return false, netip.Addr{}, netip.Addr{}
@@ -82,16 +91,18 @@ func (t *natTable) Outbound(p []byte, selfV4, selfV6 netip.Addr, now time.Time) 
 		if orig == selfV4 {
 			return false, netip.Addr{}, netip.Addr{}
 		}
-		dst := netip.AddrFrom4([4]byte(p[16:20]))
 		proto := p[9]
 		fragOff := binary.BigEndian.Uint16(p[6:8]) & 0x1fff
-		hasFlow := false
-		var fk natFlowKey
-		if fragOff == 0 {
-			fk, hasFlow = extractOutboundFlow(false, proto, dst, p[ihl:total])
+		// Only record stateful flow state when OS used a non-fusion source IP.
+		if orig != FusionIPv4 {
+			dst := netip.AddrFrom4([4]byte(p[16:20]))
+			var fk natFlowKey
+			hasFlow := false
+			if fragOff == 0 {
+				fk, hasFlow = extractOutboundFlow(false, proto, dst, p[ihl:total])
+			}
+			t.record(fk, hasFlow, natProtoKey{v6: false, proto: proto, remote: dst}, orig, now)
 		}
-		t.record(fk, hasFlow, natProtoKey{v6: false, proto: proto, remote: dst}, orig, now)
-
 		var oldSrc4 [4]byte
 		copy(oldSrc4[:], p[12:16])
 		newSrc4 := selfV4.As4()
@@ -111,19 +122,20 @@ func (t *natTable) Outbound(p []byte, selfV4, selfV6 netip.Addr, now time.Time) 
 		if orig == selfV6 {
 			return false, netip.Addr{}, netip.Addr{}
 		}
-		dst := netip.AddrFrom16([16]byte(p[24:40]))
 		end := ipv6End(p)
 		proto, off, isFrag, ok := ipv6Upper(p[:end])
 		if !ok {
 			return false, netip.Addr{}, netip.Addr{}
 		}
-		hasFlow := false
-		var fk natFlowKey
-		if !isFrag {
-			fk, hasFlow = extractOutboundFlow(true, proto, dst, p[off:end])
+		if orig != FusionIPv6 {
+			dst := netip.AddrFrom16([16]byte(p[24:40]))
+			var fk natFlowKey
+			hasFlow := false
+			if !isFrag {
+				fk, hasFlow = extractOutboundFlow(true, proto, dst, p[off:end])
+			}
+			t.record(fk, hasFlow, natProtoKey{v6: true, proto: proto, remote: dst}, orig, now)
 		}
-		t.record(fk, hasFlow, natProtoKey{v6: true, proto: proto, remote: dst}, orig, now)
-
 		var oldSrc16 [16]byte
 		copy(oldSrc16[:], p[8:24])
 		newSrc16 := selfV6.As16()
@@ -136,11 +148,13 @@ func (t *natTable) Outbound(p []byte, selfV4, selfV6 netip.Addr, now time.Time) 
 	return false, netip.Addr{}, netip.Addr{}
 }
 
-// Inbound restores the original Android socket destination address on an inbound
-// reply packet when its flow was rewritten on Outbound.
-// Inputs: p is mutated in place; selfV4/selfV6 are this network's own virtual IPs.
-// Returns: true if p's destination (or embedded ICMP error source) was restored.
-func (t *natTable) Inbound(p []byte, selfV4, selfV6 netip.Addr, now time.Time) bool {
+// Inbound rewrites an inbound packet's destination address from this backend's
+// selfV4/selfV6 to the target host address (FusionIPv4/FusionIPv6 on the
+// stateless fast path, or a recorded foreign source address when present).
+// Inputs: p is mutated in place; selfV4/selfV6 are the backend's virtual IPs;
+// fusionDest is true when the host interface holds fixed FusionIPv4/FusionIPv6.
+// Returns: true if p was rewritten.
+func (t *natTable) Inbound(p []byte, selfV4, selfV6 netip.Addr, fusionDest bool, now time.Time) bool {
 	if t == nil || len(p) < 1 {
 		return false
 	}
@@ -158,27 +172,34 @@ func (t *natTable) Inbound(p []byte, selfV4, selfV6 netip.Addr, now time.Time) b
 		if dst != selfV4 {
 			return false
 		}
-		src := netip.AddrFrom4([4]byte(p[12:16]))
 		proto := p[9]
 		fragOff := binary.BigEndian.Uint16(p[6:8]) & 0x1fff
 
-		// ICMPv4 errors carry the offending outbound IPv4 header + 8 payload bytes.
 		if fragOff == 0 && proto == 1 && total >= ihl+8 && isICMP4Error(p[ihl]) {
-			return t.inboundICMP4Error(p, ihl, total, selfV4, now)
+			return t.inboundICMP4Error(p, ihl, total, selfV4, fusionDest, now)
 		}
 
-		var fk natFlowKey
-		hasFlow := false
-		if fragOff == 0 {
-			fk, hasFlow = extractInboundFlow(false, proto, src, p[ihl:total])
+		target := netip.Addr{}
+		if t.hasForeign.Load() {
+			src := netip.AddrFrom4([4]byte(p[12:16]))
+			var fk natFlowKey
+			hasFlow := false
+			if fragOff == 0 {
+				fk, hasFlow = extractInboundFlow(false, proto, src, p[ihl:total])
+			}
+			if orig, ok := t.lookup(fk, hasFlow, natProtoKey{v6: false, proto: proto, remote: src}, now); ok && orig.Is4() {
+				target = orig
+			}
 		}
-		origSrc, ok := t.lookup(fk, hasFlow, natProtoKey{v6: false, proto: proto, remote: src}, now)
-		if !ok || !origSrc.Is4() || origSrc == selfV4 {
+		if !target.IsValid() && fusionDest {
+			target = FusionIPv4
+		}
+		if !target.IsValid() || target == selfV4 {
 			return false
 		}
 		var oldDst4 [4]byte
 		copy(oldDst4[:], p[16:20])
-		newDst4 := origSrc.As4()
+		newDst4 := target.As4()
 		copy(p[16:20], newDst4[:])
 		ipSum := binary.BigEndian.Uint16(p[10:12])
 		binary.BigEndian.PutUint16(p[10:12], csumUpdate(ipSum, oldDst4[:], newDst4[:], false))
@@ -195,24 +216,32 @@ func (t *natTable) Inbound(p []byte, selfV4, selfV6 netip.Addr, now time.Time) b
 		if dst != selfV6 {
 			return false
 		}
-		src := netip.AddrFrom16([16]byte(p[8:24]))
 		end := ipv6End(p)
 		proto, off, isFrag, ok := ipv6Upper(p[:end])
 		if !ok {
 			return false
 		}
-		var fk natFlowKey
-		hasFlow := false
-		if !isFrag {
-			fk, hasFlow = extractInboundFlow(true, proto, src, p[off:end])
+		target := netip.Addr{}
+		if t.hasForeign.Load() {
+			src := netip.AddrFrom16([16]byte(p[8:24]))
+			var fk natFlowKey
+			hasFlow := false
+			if !isFrag {
+				fk, hasFlow = extractInboundFlow(true, proto, src, p[off:end])
+			}
+			if orig, ok := t.lookup(fk, hasFlow, natProtoKey{v6: true, proto: proto, remote: src}, now); ok && orig.Is6() {
+				target = orig
+			}
 		}
-		origSrc, found := t.lookup(fk, hasFlow, natProtoKey{v6: true, proto: proto, remote: src}, now)
-		if !found || !origSrc.Is6() || origSrc == selfV6 {
+		if !target.IsValid() && fusionDest {
+			target = FusionIPv6
+		}
+		if !target.IsValid() || target == selfV6 {
 			return false
 		}
 		var oldDst16 [16]byte
 		copy(oldDst16[:], p[24:40])
-		newDst16 := origSrc.As16()
+		newDst16 := target.As16()
 		copy(p[24:40], newDst16[:])
 		if !isFrag {
 			updateTransportCsum6(p[off:end], proto, oldDst16[:], newDst16[:])
@@ -222,7 +251,7 @@ func (t *natTable) Inbound(p []byte, selfV4, selfV6 netip.Addr, now time.Time) b
 	return false
 }
 
-func (t *natTable) inboundICMP4Error(p []byte, outerIHL, total int, selfV4 netip.Addr, now time.Time) bool {
+func (t *natTable) inboundICMP4Error(p []byte, outerIHL, total int, selfV4 netip.Addr, fusionDest bool, now time.Time) bool {
 	innerStart := outerIHL + 8
 	if total < innerStart+20 {
 		return false
@@ -238,22 +267,30 @@ func (t *natTable) inboundICMP4Error(p []byte, outerIHL, total int, selfV4 netip
 	if netip.AddrFrom4([4]byte(inner[12:16])) != selfV4 {
 		return false
 	}
-	innerDst := netip.AddrFrom4([4]byte(inner[16:20]))
-	innerProto := inner[9]
-	fk, hasFlow := extractOutboundFlow(false, innerProto, innerDst, inner[innerIHL:])
-	origSrc, ok := t.lookup(fk, hasFlow, natProtoKey{v6: false, proto: innerProto, remote: innerDst}, now)
-	if !ok || !origSrc.Is4() || origSrc == selfV4 {
+	target := netip.Addr{}
+	if t.hasForeign.Load() {
+		innerDst := netip.AddrFrom4([4]byte(inner[16:20]))
+		innerProto := inner[9]
+		fk, hasFlow := extractOutboundFlow(false, innerProto, innerDst, inner[innerIHL:])
+		if orig, ok := t.lookup(fk, hasFlow, natProtoKey{v6: false, proto: innerProto, remote: innerDst}, now); ok && orig.Is4() {
+			target = orig
+		}
+	}
+	if !target.IsValid() && fusionDest {
+		target = FusionIPv4
+	}
+	if !target.IsValid() || target == selfV4 {
 		return false
 	}
 
 	var oldOuterDst [4]byte
 	copy(oldOuterDst[:], p[16:20])
-	newDst4 := origSrc.As4()
+	newDst4 := target.As4()
 	copy(p[16:20], newDst4[:])
 	outerIPSum := binary.BigEndian.Uint16(p[10:12])
 	binary.BigEndian.PutUint16(p[10:12], csumUpdate(outerIPSum, oldOuterDst[:], newDst4[:], false))
 
-	var oldInnerHdr [6]byte // old innerHdrSum (2 bytes) + old innerSrc (4 bytes)
+	var oldInnerHdr [6]byte
 	copy(oldInnerHdr[0:2], inner[10:12])
 	copy(oldInnerHdr[2:6], inner[12:16])
 
@@ -287,6 +324,7 @@ func (t *natTable) record(fk natFlowKey, hasFlow bool, pk natProtoKey, origSrc n
 		t.flows[fk] = ent
 	}
 	t.byProto[pk] = ent
+	t.hasForeign.Store(true)
 }
 
 func (t *natTable) lookup(fk natFlowKey, hasFlow bool, pk natProtoKey, now time.Time) (netip.Addr, bool) {
@@ -438,66 +476,7 @@ func updateTransportCsum6(payload []byte, proto byte, oldAddr, newAddr []byte) {
 	}
 }
 
-// csumUpdate performs an RFC 1624 incremental one's complement checksum update
-// when even-length slice oldBytes is replaced by newBytes (same length).
-func csumUpdate(oldSum uint16, oldBytes, newBytes []byte, isUDP bool) uint16 {
-	sum := uint32(^oldSum)
-	for i := 0; i+1 < len(oldBytes); i += 2 {
-		sum += uint32(^binary.BigEndian.Uint16(oldBytes[i : i+2]))
-		sum += uint32(binary.BigEndian.Uint16(newBytes[i : i+2]))
-	}
-	for sum>>16 != 0 {
-		sum = (sum & 0xffff) + (sum >> 16)
-	}
-	res := ^uint16(sum)
-	if isUDP && res == 0 {
-		res = 0xffff
-	}
-	return res
-}
-
-func ipv6End(p []byte) int {
-	plen := int(binary.BigEndian.Uint16(p[4:6]))
-	if plen > 0 && 40+plen <= len(p) {
-		return 40 + plen
-	}
-	return len(p)
-}
-
-func ipv6Upper(p []byte) (proto byte, off int, isFrag bool, ok bool) {
-	if len(p) < 40 {
-		return 0, 0, false, false
-	}
-	nxt := p[6]
-	off = 40
-	for {
-		switch nxt {
-		case 0, 43, 60: // Hop-by-Hop, Routing, Destination Options
-			if off+2 > len(p) {
-				return 0, 0, false, false
-			}
-			hdrLen := (int(p[off+1]) + 1) * 8
-			if off+hdrLen > len(p) {
-				return 0, 0, false, false
-			}
-			nxt = p[off]
-			off += hdrLen
-		case 44: // Fragment header
-			if off+8 > len(p) {
-				return 0, 0, false, false
-			}
-			if binary.BigEndian.Uint16(p[off+2:off+4])&0xfff8 != 0 {
-				isFrag = true
-			}
-			nxt = p[off]
-			off += 8
-		default:
-			return nxt, off, isFrag, true
-		}
-	}
-}
-
-// selfAddrs extracts the network's own unmapped IPv4 and IPv6 addresses.
+// selfAddrs extracts a backend's primary IPv4 and IPv6 addresses from prefixes.
 func selfAddrs(addrs []netip.Prefix) (v4, v6 netip.Addr) {
 	for _, a := range addrs {
 		ip := a.Addr().Unmap()

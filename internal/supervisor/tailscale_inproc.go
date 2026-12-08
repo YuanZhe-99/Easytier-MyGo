@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 )
@@ -24,6 +26,12 @@ type TailscaleHost interface {
 	Start(id, stateFile, dataDir string, s tsdoc.Settings) (dial func(context.Context) (net.Conn, error), fd int, err error)
 	// Stop stops the node; its identity stays.
 	Stop(id string)
+}
+
+// LinkTailscaleHost extends TailscaleHost with zero-syscall in-memory
+// PacketLink startup (used by Android tsengine MemTun).
+type LinkTailscaleHost interface {
+	StartLink(id, stateFile, dataDir string, s tsdoc.Settings) (dial func(context.Context) (net.Conn, error), link netmux.PacketLink, err error)
 }
 
 // Tailscale's own ranges: every node's address lies in them.
@@ -70,6 +78,27 @@ func tsRanges(st *ts.Status, acceptRoutes bool) (addrs, routes []netip.Prefix) {
 	return sortPrefixes(addrs), sortPrefixes(routes)
 }
 
+// tsPeers returns all online remote peer Tailscale IPv4/IPv6 addresses for
+// Tier-1 exact host routing across concurrent tailnets in Fusion mode.
+func tsPeers(st *ts.Status) []netip.Addr {
+	if st == nil {
+		return nil
+	}
+	var out []netip.Addr
+	for _, p := range st.Peer {
+		if p == nil || !p.Online {
+			continue
+		}
+		for _, a := range p.TailscaleIPs {
+			if a = a.Unmap(); a.IsValid() {
+				out = append(out, a)
+			}
+		}
+	}
+	slices.SortFunc(out, netip.Addr.Compare)
+	return slices.Compact(out)
+}
+
 // tsRunner runs a network's node in the TailscaleHost.
 type tsRunner struct {
 	e *tailscale
@@ -98,6 +127,18 @@ func (r *tsRunner) Start([]string) error {
 		return errors.New("core already running")
 	}
 	e := r.e
+	if lh, ok := e.host.(LinkTailscaleHost); ok {
+		if lt, ok := e.tun.(LinkTunHost); ok {
+			dial, link, err := lh.StartLink(e.id, e.ident.StateFile(), e.ident.DataDir(), e.next)
+			if err != nil {
+				return err
+			}
+			e.client.SetDial(dial)
+			lt.AttachLink(e.id, link)
+			r.running, r.why, r.startedAt = true, "", time.Now()
+			return nil
+		}
+	}
 	dial, fd, err := e.host.Start(e.id, e.ident.StateFile(), e.ident.DataDir(), e.next)
 	if err != nil {
 		return err

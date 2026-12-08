@@ -1134,6 +1134,8 @@ func exitReason(reason string) string {
 		return L.ExitReasonMini()
 	case "no-tun":
 		return L.ExitReasonNoTun()
+	case "macos-fusion-required":
+		return L.ExitReasonMacOSFusion()
 	}
 	return reason
 }

@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
@@ -78,7 +77,7 @@ type Options struct {
 	ExitBackend exitroute.Backend
 	// DNSSystem overrides how a privileged helper routes system DNS
 	// (tests); nil uses dnsmanager.DefaultSystem(). On Android it is the
-	// VPN's DNS (vpnmux.DNS).
+	// VPN's DNS (netmux.DNS).
 	DNSSystem dnsmanager.System
 	// EasyTierLib runs EasyTier networks inside this process (Android);
 	// nil runs easytier-core.
@@ -170,9 +169,14 @@ type Daemon struct {
 	// same recognizes computers seen on several networks and balances
 	// connections to them (same.go).
 	same sameState
+	// fusion holds the Fusion Mode multiplexer and ingress state (mode_fusion.go).
+	fusion fusionState
 
 	docMu   sync.Mutex
 	docMeta map[string]docSummary
+
+	// targetOS overrides runtime.GOOS in tests ("" uses runtime.GOOS).
+	targetOS string
 }
 
 type docSummary struct {
@@ -256,6 +260,8 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	d.loadExit()
 	d.openDNS()
+	d.initFusion()
+	defer d.stopFusion()
 	d.wg.Add(1)
 	go func() { defer d.wg.Done(); d.dns.Run(ctx) }()
 	for _, p := range store.List() {
@@ -350,12 +356,14 @@ func (d *Daemon) addWorker(id string) {
 	cfg.OnChange = func() {
 		d.notify()
 		d.dnsFeed(id)
+		d.syncFusionBackend(id)
+		d.wakeSame()
 	}
 	if cfg.Project == nil {
 		cfg.Project = func(text string) (string, bool, error) { return d.project(id, text) }
 	}
 	cfg.Privileged = d.opts.Privileged
-	cfg.ExitAutoRoute = !p.ExitAutoRouteOff
+	cfg.ExitAutoRoute = !p.ExitAutoRouteOff && !d.isFusion()
 	if cfg.ExitBackend == nil {
 		cfg.ExitBackend = d.exitBackend
 	}
@@ -550,6 +558,7 @@ func (d *Daemon) reconcile() {
 		}
 	}
 	d.notify()
+	d.wakeSame()
 }
 
 // Sleep puts network id into on-demand standby while preserving its desired
@@ -573,6 +582,7 @@ func (d *Daemon) Sleep(ctx context.Context, id string) error {
 	err := e.w.Sleep(ctx)
 	d.notify()
 	d.dnsFeed(id)
+	d.wakeSame()
 	return err
 }
 
@@ -602,6 +612,7 @@ func (d *Daemon) Wake(ctx context.Context, id string) error {
 		d.mu.Unlock()
 	}
 	d.notify()
+	d.wakeSame()
 	return err
 }
 
@@ -696,29 +707,6 @@ func (d *Daemon) checkMini(id string, w *supervisor.Worker) error {
 // errNeedsHelper refuses a TUN network in a daemon without privileges.
 var errNeedsHelper = errors.New("this network creates a virtual network device, which needs the privileged helper")
 
-func (d *Daemon) checkPrivilege(id string) error {
-	text, _, err := d.store.Config(id)
-	if err != nil {
-		return err
-	}
-	if p, err := d.store.Get(id); err == nil && p.EngineKind() == profiles.EngineTailscale {
-		return d.checkTailscale(id, text)
-	}
-	if d.opts.Host == localapi.HostHelper {
-		if err := checkHelperSafety(text); err != nil {
-			return &supervisor.ConfigError{Detail: err.Error()}
-		}
-	}
-	if d.opts.Privileged || d.opts.Host == localapi.HostAndroid {
-		// Android's networks get their packets from the app's VPN.
-		return nil
-	}
-	if sum, err := configdoc.Parse(text); err == nil && sum.NoTun {
-		return nil
-	}
-	return errNeedsHelper
-}
-
 // notify wakes session pushers (coalesced).
 func (d *Daemon) notify() {
 	select {
@@ -760,30 +748,4 @@ func (d *Daemon) touch() {
 	d.mu.Lock()
 	d.lastUse = time.Now()
 	d.mu.Unlock()
-}
-
-// disconnectSameEngine disconnects, on Android, the running network of
-// the same engine as id: a phone runs at most one EasyTier and one
-// Tailscale network (PLAN.md Phase 5).
-// Side effects: the other network's run intent is turned off.
-func (d *Daemon) disconnectSameEngine(id string) {
-	if d.opts.Host != localapi.HostAndroid {
-		return
-	}
-	p, err := d.store.Get(id)
-	if err != nil {
-		return
-	}
-	for _, o := range d.store.List() {
-		if o.ID == id || !o.Run || o.EngineKind() != p.EngineKind() {
-			continue
-		}
-		if _, err := d.store.SetRun(o.ID, false); err != nil {
-			d.opts.Logf("network %s: disconnect: %v", o.ID, err)
-			continue
-		}
-		if err := d.applyIntent(o.ID); err != nil {
-			d.opts.Logf("network %s: disconnect: %v", o.ID, err)
-		}
-	}
 }

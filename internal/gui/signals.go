@@ -93,8 +93,8 @@ type appUpdSnap struct {
 
 // phoneSheetsSignals holds the per-sheet signals backing mobile.Sheet.
 type phoneSheetsSignals struct {
-	chooser, nav, rail, theme, lang, wifi, apps, power *ui.Signal[bool]
-	wifiName                                           *ui.Signal[string]
+	nav, rail, theme, lang, wifi, apps, power *ui.Signal[bool]
+	wifiName                                  *ui.Signal[string]
 }
 
 // appSignals holds the retained UI's domain signals synced from App on state
@@ -154,13 +154,12 @@ type appSignals struct {
 	updVer   *ui.Signal[uint64]
 	appUpd   *ui.Signal[appUpdSnap]
 
-	phoneTab     *ui.Signal[int]
-	phoneOpen    *ui.Signal[string]
-	phoneAdding  *ui.Signal[bool]
-	phonePage    *ui.Signal[string]
-	phoneChooser *ui.Signal[string]
-	phoneVPNVer  *ui.Signal[uint64]
-	phoneSheets  phoneSheetsSignals
+	phoneTab    *ui.Signal[int]
+	phoneOpen   *ui.Signal[string]
+	phoneAdding *ui.Signal[bool]
+	phonePage   *ui.Signal[string]
+	phoneVPNVer *ui.Signal[uint64]
+	phoneSheets phoneSheetsSignals
 
 	// Cached change-detection snapshots updated by syncSignals so post-mount
 	// mutations via App.update never miss a bump.
@@ -386,7 +385,6 @@ func (a *App) initSignals() *appSignals {
 	pOpen := a.phone.open
 	pAdding := a.phone.adding
 	pPage := a.phone.page
-	pChooser := a.phone.chooser
 	pVPNV := a.phoneVPNVer
 	pSheets := a.phone.sheets
 
@@ -488,14 +486,12 @@ func (a *App) initSignals() *appSignals {
 		updVer:   ui.NewSignal(updV),
 		appUpd:   ui.NewSignal(updSnap),
 
-		phoneTab:     ui.NewSignal(pTab),
-		phoneOpen:    ui.NewSignal(pOpen),
-		phoneAdding:  ui.NewSignal(pAdding),
-		phonePage:    ui.NewSignal(pPage),
-		phoneChooser: ui.NewSignal(pChooser),
-		phoneVPNVer:  ui.NewSignal(pVPNV),
+		phoneTab:    ui.NewSignal(pTab),
+		phoneOpen:   ui.NewSignal(pOpen),
+		phoneAdding: ui.NewSignal(pAdding),
+		phonePage:   ui.NewSignal(pPage),
+		phoneVPNVer: ui.NewSignal(pVPNV),
 		phoneSheets: phoneSheetsSignals{
-			chooser:  ui.NewSignal(pSheets.chooser),
 			nav:      ui.NewSignal(pSheets.nav),
 			rail:     ui.NewSignal(pSheets.rail),
 			theme:    ui.NewSignal(pSheets.theme),
@@ -623,7 +619,6 @@ func (a *App) syncSignals() {
 	pOpen := a.phone.open
 	pAdding := a.phone.adding
 	pPage := a.phone.page
-	pChooser := a.phone.chooser
 	pSheets := a.phone.sheets
 
 	trafficChanged := a.trafficVer != s.trafficVer.Peek() || !reflect.DeepEqual(s.lastTraffic, a.traffic)
@@ -895,9 +890,7 @@ func (a *App) syncSignals() {
 	s.phoneOpen.Set(pOpen)
 	s.phoneAdding.Set(pAdding)
 	s.phonePage.Set(pPage)
-	s.phoneChooser.Set(pChooser)
 
-	s.phoneSheets.chooser.Set(pSheets.chooser)
 	s.phoneSheets.nav.Set(pSheets.nav)
 	s.phoneSheets.rail.Set(pSheets.rail)
 	s.phoneSheets.theme.Set(pSheets.theme)

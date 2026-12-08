@@ -144,7 +144,11 @@ screenshots (`SCREENSHOT_DIR`).
 - **Run mode:** the three run modes as rows, the one in use marked Current and the others with
   Switch, a loading indicator while switching ([run-modes.md](run-modes.md)), then "What is the
   difference between the modes?" with Watch tour ([First run](#first-run)); the privileged
-  helper, installed with its version (Update helper when it is older, Remove helper) or not.
+  helper, installed with its version (Update helper when it is older, Remove helper) or not; and
+  **Network mode** (`fusionSettingsSection`): Independent | Fusion toggle, live Fusion ingress
+  status (single TUN device name or unified SOCKS5/HTTP proxy address), editable Fusion proxy
+  address in No privileges mode, active **Address conflicts** with winner badges, and **Network
+  priority** reordering (Move up / Move down).
 - **EasyTier:** a callout when the daily check found a newer release; the cores
   installed (tested or untested, In use, Use, Remove); Updates — the daily check, the channel
   (Stable | Pre-releases), Install updates automatically, while it is on Install at (Any time or an
@@ -182,7 +186,8 @@ screenshots (`SCREENSHOT_DIR`).
   network: an EasyTier network's exit-node list and its peers, a tailnet's nodes that offer
   themselves, each with its address and how it is known to be an exit node, and Use, Chosen,
   Active, or why it cannot be used (needs a whole-computer network, the virtual device, not on
-  EasyTier mini). The page reads the daemon's state every 5 seconds.
+  EasyTier mini, or on macOS in Independent mode that switching to Fusion mode is required for a
+  Tailscale exit node). The page reads the daemon's state every 5 seconds.
 - **Certificates** (`certsPage`, [certificates.md](certificates.md)): the certificate authority —
   Create or Import… while there is none, else its name and end date with Replace…; Export with
   Certificate… and With private key… (after a warning: one PEM file that Import accepts for both
@@ -218,12 +223,12 @@ screenshots (`SCREENSHOT_DIR`).
   and its servers; Remove); Look up — a name and Look up, showing its addresses and what answered.
   The page reads the daemon's state every 5 seconds.
 - **Same computer (Beta)** (`computersPage`, [same-computer.md](same-computer.md)): a callout when
-  connections are not spread (needs the privileged helper, not available on this system, could not
-  start with the reason); Spreading connections — the switch for every computer; then each computer
+  connections are not spread (needs Fusion mode, needs the privileged helper, not available on this
+  system, could not start with the reason); Spreading connections — the switch for every computer; then each computer
   seen on two or more networks, titled by its name with Spreading while its connections are spread:
   each path as a row (its network; address, working with the round trip or not responding, direct
   or relayed, connections) and the switch for that computer. With none, a row says the other
-  computer needs EasyTier MyGo and both networks running here with a network adapter. The page
+  computer needs EasyTier MyGo and both networks running here. The page
   reads the daemon's list every 5 seconds.
 - **About & updates:** the version with Source code, the license with EasyTier's source code,
   the design credit with EasyTier-iOS; the app's updates — a new version with Install and
@@ -354,7 +359,8 @@ screenshots (`SCREENSHOT_DIR`).
 The Android client's screens (`phone.go`, `phone_theme.go`, `phone_vpn.go`, `phone_pages.go`; the app itself is in
 [android.md](android.md)). They follow Material Design 3 Expressive as the My Apps family does
 ([MyApps UI](https://github.com/YuanZhe-99/MyApps-UI); Kyokai's Android client is the model
-for MyGo). A phone runs one EasyTier network and one Tailscale network at a time.
+for MyGo). A phone runs in Fusion mode by default, allowing arbitrary concurrent EasyTier and
+Tailscale networks under one VPN.
 
 - **Colour and shape** (`m3Scheme`, `m3Theme`): a Material 3 scheme from the seed `#0061A4`,
   replaced by Android 12's dynamic colours once the VPN module reports them. MyGo's theme takes
@@ -375,14 +381,16 @@ for MyGo). A phone runs one EasyTier network and one Tailscale network at a time
   `mobile.Sheet` and `mobile.ActionSheet` preserve dismissal and animation state across updates.
 - **Networks** (`App.phoneHome`): the VPN card, tinted by its state (primary container when
   connected, surface high when all active networks are on standby, error container when a network
-  needs attention), with a switch that turns every slot's network on concurrently or every
-  running one off (`App.phoneConnectAll`), then one card per engine (`App.phoneSlot`): avatar,
-  name, a status chip (`StateStandby` shows standby text and a Wake button without stale stats)
-  and the switch; while connected, a tile with the address, nodes online and a sparkline with the
-  download rate. With none saved a dashed card offers Add; with several saved and none running,
-  Change opens a sheet (`Prefs.PhoneSlots` remembers the choice). Turning a network on stops the
-  other network of its engine first (`App.phoneConnect`). The first connection asks for Android's
-  VPN consent; refused, a toast says the networks cannot connect.
+  needs attention), with a switch that turns every saved network on concurrently or every
+  running one off (`App.phoneConnectAll`), an **Address conflicts** banner (`App.phoneConflictBanner`)
+  linking to Network priority whenever two running networks share a peer IP or LAN CIDR, and a
+  dynamic list of all saved EasyTier and Tailscale networks (`App.phoneNetworkList` /
+  `App.phoneNetworkCard`, identity-keyed `ui.For`): avatar, name, engine label, status chip
+  (`StateStandby` shows standby text and a Wake button without stale stats) and switch; while
+  connected, a tile with the address, nodes online and a sparkline with the download rate. With none
+  saved a dashed card offers Add. Turning a network on connects it alongside any other running
+  networks (`App.phoneConnect`). The first connection asks for Android's VPN consent; refused, a
+  toast says the networks cannot connect.
 - **A network** (`App.phoneNetworkScreen`): Back, its name and Edit; state and switch, the
   desktop's notes, the traffic chart (its hint says to touch), four tiles, Edit configuration,
   Sleep/Wake (when connected or on standby), Exit node, Wi-Fi only (`App.phoneWiFiOnlyRow`),
@@ -390,8 +398,9 @@ for MyGo). A phone runs one EasyTier network and one Tailscale network at a time
   layout.
 - **Devices** (`App.phoneDevices`): the nodes of every running (non-standby) network, network by network.
 - **Settings** (`App.phoneSettings`): VPN (Always-on VPN, Power saving, trusted Wi-Fi, apps that use the VPN),
-  Networks (DNS, Exit node), App (connection notifications, `Prefs.Notify`; appearance,
-  navigation, language, About). DNS and Exit node
+  Networks (Network priority, DNS, Exit node), App (connection notifications, `Prefs.Notify`; appearance,
+  navigation, language, About). Network priority (`App.phonePriorityPage`) opens full screen to
+  display active conflicts and reorder networks with compact M3 chevron icon buttons; DNS and Exit node
   open the desktop's Settings pages full screen (`App.phonePage`), the DNS page's dialogs
   narrowed to the window; appearance, navigation and language open a sheet of choices; About is
   the versions, the source code, the license of what the app includes and the design's credit
@@ -421,8 +430,10 @@ for MyGo). A phone runs one EasyTier network and one Tailscale network at a time
   chosen network.
 - `TestPhoneRender` draws every screen at 412 × 915, and the wide layout at 904 × 1060 with the
   bottom bar and both rails, in the four languages and in dark; with `SCREENSHOT_DIR` set it
-  writes them for review. `TestPhoneRowsOpen` taps every row of Settings and Add network and a
-  slot's Change, and checks that each opens and that a sheet comes to rest.
+  writes them for review. `TestPhoneRowsOpen` taps every row of Settings and Add network (including
+  Network priority) and checks that each opens and that a sheet comes to rest;
+  `TestPhoneMultiNetworkFusionList` and `TestDesktopFusionModeView` verify multi-network Fusion UI
+  rendering and zero reactive violations.
 
 ## Languages
 

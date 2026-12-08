@@ -36,11 +36,13 @@ The protocol is one JSON line each way (`mygo-same/1`), 3 seconds at most:
   know: for EasyTier, derived from `network_name` and `network_secret` of the running revision
   (read from its frozen copy, never stored); for Tailscale, from the tailnet's name. An answer
   for another network with the same address fails.
-- **Who asks.** Only the privileged helper asks (`Daemon.discovers`), since only a network with
-  a virtual device can reach its peers from the daemon. It asks each online peer of each running
-  TUN network, except public servers: new peers at once, verified ones again every 60 s, the rest
-  every 5 minutes, at most 8 at a time. The connection leaves from this computer's address on
-  that network and is bound to its interface (`balancer.BoundDialer`).
+- **Who asks.** Same computer (Beta) runs exclusively inside **Fusion mode** ([run-modes.md](run-modes.md)),
+  where every participating EasyTier and Tailscale engine has a userspace bridge registered in
+  `internal/netmux`. In Fusion mode, both the privileged helper (single TUN) and the unprivileged
+  user daemon (single SOCKS5/HTTP proxy) ask online peers of every running Fusion backend, except
+  public servers: new peers at once, verified ones again every 60 s, the rest every 5 minutes, at
+  most 8 at a time, dialing through `netmux.DialBackend` (`Daemon.fusionDial`). In Independent mode,
+  the discovery ticker is disarmed and the page reports `needs-fusion`.
 - Peers without MyGo do not answer and stay as they are. A peer answering with this computer's
   own key (a loop through another network) is ignored.
 - On Windows the helper adds the inbound firewall rule "EasyTier MyGo - same computer" (TCP 25880,
@@ -67,49 +69,44 @@ is listed (`computers`, Settings › Same computer).
 
 ## Spreading connections
 
-The privileged helper spreads this computer's own new connections to a computer that has two or
-more paths with at least one up (`balancer.Routable`). Nothing is forwarded between networks, no
-route, ACL or other computer changes; the other computer must already accept this one on each
-network.
+In **Fusion mode**, `internal/netmux` spreads this computer's own new connections to any recognized
+computer that has two or more paths with at least one up (`Mux.SetComputers`). Nothing is forwarded
+between networks, no route, ACL or other computer changes; the other computer must already accept
+this one on each network.
 
-- **Adapter.** The helper creates its own network adapter (`balancer`: Linux `mygobal0`, Windows
-  `MyGo Balance` through WinTun, macOS `utun`) with the address `169.254.83.1` and routes each of
-  the computer's addresses to it. A user-space TCP/IP stack (gVisor) takes the connection, and the
-  helper opens a new one to the chosen path's address, from this computer's address on that network
-  and bound to its interface (Linux `SO_BINDTODEVICE`, Windows `IP_UNICAST_IF`, macOS
-  `IP_BOUND_IF` with `-ifscope` host routes), then copies data both ways. Applications keep using
-  address X or Y as before.
-- **Per connection.** Each new TCP connection picks an up path by weight; a refused or failed dial
-  tries the next path. A connection stays on its path for its life and is never split. UDP uses
-  its own address's path while that path is up, else the best other one. A ping is answered by a
-  real ping over a path.
-- **Only outgoing.** Linux routes only new connections from this computer (rules at priority 5200
-  for an unset source and the adapter's address, table 5280), so replies to connections the other
-  computer opened keep their own network. Windows does the same by its strong host model. On macOS,
-  interface-scoped routes (`-ifscope`) are installed before the global host routes and removed after
-  them; new outgoing connections take `169.254.83.1` into gVisor, while packets entering the
-  balancer adapter from one of this computer's own network addresses (inbound replies or
-  source-bound sockets) bypass gVisor and are injected out that network's interface via
-  `SOCK_RAW` + `IP_HDRINCL` + `IP_BOUND_IF` (`Balancer.passthrough`, `prepareRawIPv4`).
-- **IPv4 only.** IPv6 addresses are not routed to the adapter.
-- **Lifetime.** The adapter is created when the first computer is balanced and closed when none is
-  and no connection is open. Rules, routes and the adapter are removed on stop, and anything a
-  crashed helper left is removed at its next start.
+- **Unified Fusion data plane (no separate sidecar TUN).** Connection spreading is built directly
+  into `internal/netmux` (retiring the separate `internal/balancer` `mygobal0` sidecar TUN). In
+  privileged Fusion mode, new outgoing connections arriving on MyGo's single Fusion TUN (`etmygo0` /
+  `utun` / `EasyTier MyGo`) pass through `netmux.TUNBridge` and dial the selected path's backend; in
+  No privileges Fusion mode, new connections arriving on MyGo's single Fusion SOCKS5/HTTP proxy
+  (`netmux.Proxy`) spread over the exact same weighted paths. Applications keep using address X or Y
+  as before.
+- **Per connection.** Each new TCP connection picks an up path by weight (`ComputerPaths.Pick()`); a
+  refused or failed dial tries the next path in priority order. A connection stays on its path for
+  its life and is never split. UDP prefers its own address's path while that path is up, else the
+  highest-weight working path.
+- **Only outgoing.** Only this computer's own new outgoing connections entering MyGo's Fusion TUN or
+  Fusion proxy are spread; inbound connections opened by remote peers stay on their originating
+  backend.
+- **Lifetime & cleanup.** The Fusion TUN and its routes are owned by `internal/netmux` (which also
+  cleans up any leftover legacy table 5280 rules on Linux startup). The discovery loop disarms its
+  timer (`sameNextTick == 0`) whenever Same computer is off, fewer than two networks run, or
+  Independent mode is active, waking on config or network changes (`Daemon.wakeSame`).
 - **Settings.** Off by default while Beta (`Settings.NoBalance` starts `true` when unset; an
   explicit `false` persists in `settings.json`). Settings › Same computer turns it on or off for
   every computer, or excludes single computers (`Settings.NoBalance`, `Settings.NoBalanceComputers`;
   `easytier-mygo-ctl computers balance on|off`, `exclude|include <id>`). The page says why it does
-  not run: needs the privileged helper, not available on this system, or could not start with the
-  reason.
-- **Not spread:** networks without a virtual device (No privileges, `no_tun`, Tailscale userspace)
-  are answered and recognized by others, but this computer does not ask over them or spread to
-  them.
+  not run: needs Fusion mode (`needs-fusion`), needs the privileged helper, not available on this
+  system, or could not start with the reason.
+- **Independent mode:** networks in Independent mode still answer on port 25880 so Fusion peers can
+  recognize this computer, but this computer does not ask or spread connections until Fusion mode is
+  enabled.
 
 ## Local API
 
 | Request or field | Meaning |
 |---|---|
-| `computers` → `Response.Computers` | this computer's ID, the balancing state (`on`, `off`, `needs-helper`, `unsupported`, `error` with `Error`), open connections, and each computer with its name, whether it is balanced or excluded, and its paths (network, address, up, round trip, relayed, connections) |
+| `computers` → `Response.Computers` | this computer's ID, the balancing state (`on`, `off`, `needs-fusion`, `needs-helper`, `unsupported`, `error` with `Error`), open connections, and each computer with its name, whether it is balanced or excluded, and its paths (network, address, up, round trip, relayed, connections) |
 | `PeerInfo.Computer` | on a peer that is a recognized computer: its ID and the other networks it is on, and whether connections to it are spread |
 | `Settings.NoBalance`, `Settings.NoBalanceComputers` | the switches above |
 

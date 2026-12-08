@@ -352,6 +352,7 @@ func settingsHits() []settingsHit {
 		{setRunMode, L.ModeUserTitle(), L.ModeUserBody()},
 		{setRunMode, L.ModeFollowTitle(), L.ModeFollowBody()},
 		{setRunMode, L.ModeBackgroundTitle(), L.ModeBackgroundBody()},
+		{setRunMode, L.NetworkModeLabel(), join(L.SectionNetworkMode(), L.NetworkModeAbout(), L.NetworkModeIndependent(), L.NetworkModeFusion(), L.FusionPrioritySection(), L.FusionProxyLabel())},
 		{setRunMode, L.TourRewatchTitle(), join(L.TourRewatchAbout(), L.TourRewatch())},
 		{setRunMode, L.SectionHelper(), join(L.ActionUpdateHelper(), L.ActionUninstallHelper())},
 		{setCore, L.SectionInstalled(), join(L.SettingsCores(), L.CoreBundled(), L.ActionUseCore())},
@@ -786,8 +787,157 @@ func (a *App) runModePage() {
 					})
 				})
 			})
+			a.fusionSettingsSection(&subR, stSet, cn, sig.networks.Get(), sig.busy.Get()["fusion"] || busy)
 		})
 	})
+}
+
+// fusionSettingsSection renders Desktop's Independent vs Fusion mode selector,
+// live Fusion ingress status, No-Privileges proxy address, priority order, and
+// any active address conflicts inside Settings › Run mode.
+func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSnap, nets []localapi.NetworkStatus, busy bool) {
+	k := tok()
+	fusionOn := stSet.NetworkMode == localapi.ModeFusion
+	fusionSt := cn.info.Fusion
+	r.section("network-mode", L.SectionNetworkMode(), nil, func(r *rows) {
+		r.row("net-mode", iconSplit, L.NetworkModeLabel(), L.NetworkModeAbout(), func() {
+			idx := 0
+			if fusionOn {
+				idx = 1
+			}
+			sel := ui.NewSignal(idx)
+			ui.Segmented(sel, L.NetworkModeIndependent(), L.NetworkModeFusion()).Key("net-mode-seg").Disabled(busy || !cn.connected).OnChange(func() {
+				want := localapi.ModeIndependent
+				if sel.Peek() == 1 {
+					want = localapi.ModeFusion
+				}
+				a.setFusionSettings(func(s *localapi.Settings) { s.NetworkMode = want })
+			})
+		})
+		if fusionOn && fusionSt != nil {
+			switch {
+			case fusionSt.Error != "":
+				r.row("fusion-err", iconAlert, L.NetworkModeFusion(), fusionSt.Error, nil)
+			case fusionSt.Ingress == "tun" && fusionSt.Device != "":
+				r.row("fusion-ing", iconNetwork, L.FusionIngressTun(fusionSt.Device), "", nil)
+			case fusionSt.Ingress == "proxy" && fusionSt.ProxyAddr != "":
+				r.row("fusion-ing", iconGlobe, L.FusionIngressProxy(fusionSt.ProxyAddr), "", nil)
+			}
+		}
+		if fusionOn && !cn.info.Privileged {
+			proxyVal := stSet.FusionProxy
+			if proxyVal == "" {
+				proxyVal = "127.0.0.1:10808"
+			}
+			proxySig := ui.NewSignal(proxyVal)
+			r.row("fusion-proxy", iconGlobe, L.FusionProxyLabel(), L.FusionProxyAbout(), func() {
+				ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+					ui.TextInput(proxySig).Placeholder("127.0.0.1:10808").Key("fusion-proxy-in").Style(mygostyle.Width(160))
+					ui.Button(L.ActionSave()).Key("fusion-proxy-save").Disabled(busy || !cn.connected).OnClick(func() {
+						v := strings.TrimSpace(proxySig.Peek())
+						a.setFusionSettings(func(s *localapi.Settings) { s.FusionProxy = v })
+					})
+				})
+			})
+		}
+	})
+	if !fusionOn {
+		return
+	}
+	if fusionSt != nil && len(fusionSt.Conflicts) > 0 {
+		r.section("fusion-conflicts", L.FusionConflictsSection(), nil, func(r *rows) {
+			for _, cf := range fusionSt.Conflicts {
+				winner := cf.WinnerName
+				if winner == "" {
+					winner = cf.Winner
+				}
+				shadowed := strings.Join(cf.ShadowedNames, ", ")
+				if shadowed == "" {
+					shadowed = strings.Join(cf.Shadowed, ", ")
+				}
+				r.row("conflict-"+cf.Target, iconAlert, cf.Target, L.FusionConflictDetail(winner, shadowed), func() {
+					pill(winner, k.warn)
+				})
+			}
+		})
+	}
+	if len(nets) >= 2 {
+		ordered := orderedPriorityNetworks(nets, stSet.NetworkPriority)
+		r.section("fusion-priority", L.FusionPrioritySection(), nil, func(r *rows) {
+			for i, n := range ordered {
+				i, n := i, n
+				sub := "EasyTier"
+				if isTailscale(n) {
+					sub = "Tailscale"
+				}
+				if ip := shortIP(n.VirtualIPv4); ip != "" {
+					sub += " · " + ip
+				} else if extra := networkSub(n); extra != "" {
+					sub += " · " + extra
+				}
+				r.row("prio-"+n.ID, engineIcon(engineOf(n)), strconv.Itoa(i+1)+". "+n.Name, sub, func() {
+					ui.Row().Style(mygostyle.Gap(6)).Children(func() {
+						ui.Button(L.FusionPriorityMoveUp()).Key("prio-up-" + n.ID).Disabled(busy || i == 0).OnClick(func() {
+							next := swapPriorityOrder(ordered, i, i-1)
+							a.setFusionSettings(func(s *localapi.Settings) { s.NetworkPriority = next })
+						})
+						ui.Button(L.FusionPriorityMoveDown()).Key("prio-dn-" + n.ID).Disabled(busy || i == len(ordered)-1).OnClick(func() {
+							next := swapPriorityOrder(ordered, i, i+1)
+							a.setFusionSettings(func(s *localapi.Settings) { s.NetworkPriority = next })
+						})
+					})
+				})
+			}
+		})
+		ui.Text(L.FusionPriorityAbout()).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Margin(8, 4, 0, 4))
+	}
+}
+
+// setFusionSettings updates Fusion settings on the daemon and refreshes state.
+func (a *App) setFusionSettings(change func(*localapi.Settings)) {
+	s := a.settingsCopy()
+	change(&s)
+	a.do("fusion", localapi.Request{Type: localapi.RequestSettingsSet, Settings: &s}, "", func(r *localapi.Response) {
+		if r.Settings != nil {
+			a.settings = *r.Settings
+		}
+		a.compView.loadedAt = time.Time{}
+	})
+}
+
+// orderedPriorityNetworks returns nets sorted according to prio (unlisted
+// networks follow in their existing order).
+func orderedPriorityNetworks(nets []localapi.NetworkStatus, prio []string) []localapi.NetworkStatus {
+	byID := make(map[string]localapi.NetworkStatus, len(nets))
+	for _, n := range nets {
+		byID[n.ID] = n
+	}
+	seen := make(map[string]bool, len(nets))
+	out := make([]localapi.NetworkStatus, 0, len(nets))
+	for _, id := range prio {
+		if n, ok := byID[id]; ok && !seen[id] {
+			out = append(out, n)
+			seen[id] = true
+		}
+	}
+	for _, n := range nets {
+		if !seen[n.ID] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// swapPriorityOrder returns the ordered ID list after swapping indices i and j.
+func swapPriorityOrder(ordered []localapi.NetworkStatus, i, j int) []string {
+	ids := make([]string, len(ordered))
+	for idx, n := range ordered {
+		ids[idx] = n.ID
+	}
+	if i >= 0 && j >= 0 && i < len(ids) && j < len(ids) {
+		ids[i], ids[j] = ids[j], ids[i]
+	}
+	return ids
 }
 
 // pill is a small rounded label in a color's tint.

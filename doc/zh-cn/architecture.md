@@ -28,7 +28,7 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/tsbuild` | 在隔离的临时环境中用 Tailscale 打了标签的源码编译 tailscaled 与命令行（macOS 内核：发布 CI 与“在本机构建”）（[tailscale-upstream.md](tailscale-upstream.md)）。 |
 | `internal/profiles` | 网络存储：原文文档、元数据（含引擎与 Tailscale 版本固定）、运行意图、冻结的已应用 revision。 |
 | `internal/supervisor` | 每个网络一个 worker：引擎进程、检查、有限恢复、带回滚的应用、流量。引擎相关部分位于 `supervisor.Engine` 之后：EasyTier（完整版与 mini）和 Tailscale；引擎作为子进程运行，在 Android 上则作为进程内的库运行（`runner`）。 |
-| `internal/daemon` | 宿主：worker、运行方式判断、会话、API 处理。 |
+| `internal/daemon` | 宿主：worker、运行方式判断、清晰分离的独立模式与融合模式（`mode_independent.go`、`mode_fusion.go`）、会话、API 处理。 |
 | `internal/helper` | 安装、卸载与检查特权助手（Linux：systemd）。 |
 | `internal/bundlesig` | 签名并校验助手用来自更新的应用包（Linux、Windows；macOS 校验代码签名）；校验过的文件以字节返回，绝不重新读取。 |
 | `internal/sdnotify` | systemd 通知与 socket 激活。 |
@@ -37,12 +37,11 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/routemap` | 运行中的 TUN 网络路由进本机、且与本地网络或彼此重叠的网段；只报告，从不更改（[configuration.md](configuration.md)）。 |
 | `internal/dnsmanager` | MyGo DNS：所有运行中网络的名称、tailnet 自己的名称与分流 DNS、解析器与转发器（普通 DNS 与 DNS-over-HTTPS），以及把本机 DNS 路由给它（systemd-resolved、NRPT、resolver 文件）（[dns.md](dns.md)）。 |
 | `internal/samehost` | 本机的电脑 ID、证明某个地址属于哪台电脑的 25880 端口应答、向节点询问与探测（[same-computer.md](same-computer.md)）。 |
-| `internal/phonehost` | Android：应用进程中的 daemon、它构建的 VPN、手机自己的设置（受信任的 Wi-Fi、仅限 Wi-Fi、不经过 VPN 的应用）（[android.md](android.md)）。 |
+| `internal/netmux` | 融合多网络分发器：基于 `atomic.Pointer` 的无锁 `RouteTable`（一级对端主机路由、二级按 `NetworkPriority` 排序的最长前缀 CIDR 路由与冲突追踪、三级出口回落）、无状态 `FusionIPv4`/`FusionIPv6` NAT、泛化 N 网络 Android 按需待机与唤醒、桌面单 TUN 的 gVisor 桥接（`etmygo0` / `utun` / `EasyTier MyGo`）、自动识别 SOCKS5（TCP+UDP）+ HTTP CONNECT 且带 DNS 网络提示消歧的单端口代理，以及内置的同一台电脑连接分摊。 |
+| `internal/phonehost` | Android：应用进程中的 daemon、通过 `netmux` 构建的 VPN、手机自己的设置（受信任的 Wi-Fi、仅限 Wi-Fi、不经过 VPN 的应用）（[android.md](android.md)）。 |
 | `internal/androidvpn` | Android 的 `VpnService`、通知和快捷设置磁贴，作为 Kotlin 写的 MyGo 原生模块。 |
-| `internal/vpnmux` | 持有 Android VPN 描述符的分发器，按目标地址把数据包发给各网络，并转发 MyGo DNS 地址的查询。 |
 | `internal/etffi` | 在 Android 上打开的 EasyTier C 库（`libeasytier_ffi.so`）。 |
-| `internal/tsengine` | 进程内的 Tailscale 引擎（tsnet），仅 Android。 |
-| `internal/balancer` | 特权助手的网卡和用户态 TCP/IP 协议栈，把本机发往某台电脑的新连接分摊到它可用的路径上；以及它的路由与规则（[same-computer.md](same-computer.md)）。 |
+| `internal/tsengine` | 进程内的 Tailscale 引擎（tsnet），仅 Android，经零系统调用 `MemTun` 桥接到 `netmux`。 |
 | `internal/fsutil` | 原子文件写入与 JSON 文档。 |
 | `internal/gui` | GUI：连接 daemon、会话、视图、托盘。 |
 | `internal/version` | 唯一的产品版本。 |
@@ -51,7 +50,7 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 
 网络在用户希望连接**并且**运行方式允许时才运行：有 GUI 会话连接，或助手处于后台方式。每个运行中的网络有自己的内核，管理端口从 25888 起显式分配。应用已保存的文档时先运行内核的 `--check-config`，再用冻结副本重启内核；如果新 revision 在确认窗口（30 s）内失败，worker 会回到之前运行的 revision。
 
-会话正在显示该网络（或其内核尚不健康）时每秒检查一次，否则每 10 s 一次；一次 `node` 与一次 `-v peer` 查询同时供健康判定与流量使用。
+会话正在显示该网络（或其内核尚不健康）时每秒检查一次，窗口可见但显示其他网络时每 10 s 一次，所有桌面会话都隐藏到托盘时降至每 30 s 一次（`IdleInterval`、`Worker.SetIdle`；Android 后台为 60 s）；一次 `node` 与一次 `-v peer` 查询同时供健康判定与流量使用，桌面 Tailscale 引擎同时订阅 `WatchIPNBus`，使状态、对端、出口与登录变化可立即触发刷新。
 
 ## 性能
 
@@ -72,7 +71,7 @@ Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不
 ## 本地 API
 
 - 传输：Unix 域 socket（Windows 命名管道在计划中）；按行 JSON，带 `version` 字段。每个连接一个请求，会话（`session.attach`）除外：它保持连接并接收推送（网络状态、新的流量点、新事件），最多每 500 ms 一次。错误带代码（`not-found`、`conflict`、`invalid-config`、`needs-helper` 等）。
-- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine` 与 `CorePin`、`PeerInfo.Offline` 与 `OS`、`Request.Engine`（Tailscale 网络与内核）与 `Request.Identity`，`network.core` 和 `network.identity` 请求，以及 `tailscale.login`（`Request.Login`、`Response.Login`）、`tailscale.logout` 与 `NetworkStatus.Tailscale`，`PeerInfo.NodeName`、`NetworkDetail.Tailnet` 以及 DNS 设置 `tailnet_upstream`，`exit.list` 与 `exit.set` 请求（`Request.Exit`、`Response.Exit`），`PeerInfo.NodeID` 与 `ExitOption` 以及 `TailnetDNS.ExitDNS`，更新策略 `Settings.EasyTierUpdates` 与 `TailscaleUpdates`（含 `Daily` 和 `Hour`）以及 `cores.updates` 请求（`Response.Updates`，含 `Running` 和 `Next`），`NetworkStatus.Overlaps`，0.4.0 之后新增了 `Request.Build`（在本机构建 Tailscale 版本）、用于 Tailscale 的 `cores.add`（Homebrew 的）以及 Tailscale 内核来源 `mygo-build`、`built-here` 与 `homebrew`，之后又新增 `Settings.KeepTailscaleBuild`、`CoreUpdatePolicy.Build` 与 `Response.BuildTools`，0.4.2 新增 `computers` 请求（`Response.Computers`）、`PeerInfo.Computer`、`Settings.NoBalance` 与 `NoBalanceComputers`（[same-computer.md](same-computer.md)），随后新增 `network.sleep`、`network.wake`、`StateStandby`（`standby`）与 `Request.Hidden` 以支持 Android 按需待机和后台抑制推送；旧 daemon 会以 “unknown request” 回应新请求）。
+- 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine` 与 `CorePin`、`PeerInfo.Offline` 与 `OS`、`Request.Engine`（Tailscale 网络与内核）与 `Request.Identity`，`network.core` 和 `network.identity` 请求，以及 `tailscale.login`（`Request.Login`、`Response.Login`）、`tailscale.logout` 与 `NetworkStatus.Tailscale`，`PeerInfo.NodeName`、`NetworkDetail.Tailnet` 以及 DNS 设置 `tailnet_upstream`，`exit.list` 与 `exit.set` 请求（`Request.Exit`、`Response.Exit`），`PeerInfo.NodeID` 与 `ExitOption` 以及 `TailnetDNS.ExitDNS`，更新策略 `Settings.EasyTierUpdates` 与 `TailscaleUpdates`（含 `Daily` 和 `Hour`）以及 `cores.updates` 请求（`Response.Updates`，含 `Running` 和 `Next`），`NetworkStatus.Overlaps`，0.4.0 之后新增了 `Request.Build`（在本机构建 Tailscale 版本）、用于 Tailscale 的 `cores.add`（Homebrew 的）以及 Tailscale 内核来源 `mygo-build`、`built-here` 与 `homebrew`，之后又新增 `Settings.KeepTailscaleBuild`、`CoreUpdatePolicy.Build` 与 `Response.BuildTools`，0.4.2 新增 `computers` 请求（`Response.Computers`）、`PeerInfo.Computer`、`Settings.NoBalance` 与 `NoBalanceComputers`（[same-computer.md](same-computer.md)），随后新增 `network.sleep`、`network.wake`、`StateStandby`（`standby`）与 `Request.Hidden` 以支持 Android 按需待机和后台抑制推送，0.6.0 新增 `NetworkMode`（`independent` / `fusion`）、`Settings.NetworkMode`、`Settings.NetworkPriority`、`Settings.FusionProxy`、`Info.Fusion`、`Push.Fusion`（`FusionStatus`、`RouteConflict`）与 `BalanceNeedsFusion`；旧 daemon 会以 “unknown request” 回应新请求）。
 - 授权来自操作系统提供的对端凭据，绝不来自请求内容。只读与写入两级保护的是本应用的控制入口。
 - 内核自己的 `--rpc-portal`（回环 TCP）是另一个入口，本机用户都能访问；本应用不声称将其关闭。
 

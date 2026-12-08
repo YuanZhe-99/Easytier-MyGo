@@ -44,6 +44,13 @@ type TailscaleConfig struct {
 	// Helper reports a privileged daemon, the only one that may run the
 	// TUN mode.
 	Helper bool
+	// Fusion runs this Tailscale instance in userspace behind EasyTier-MyGo's
+	// Fusion network multiplexer, where ExitNodeID is served via tailscaled's
+	// userspace proxy without touching OS routes.
+	Fusion bool
+	// FusionSOCKS5 is the loopback address tailscaled's --socks5-server listens
+	// on in Desktop Fusion mode.
+	FusionSOCKS5 netip.AddrPort
 	// ExitNode is the computer's exit node when it belongs to this network
 	// (a stable node ID; "": none); ExitAllowLAN keeps the local network
 	// reachable while it is used.
@@ -61,15 +68,18 @@ type TailscaleConfig struct {
 // observed through its LocalAPI, with the document's preferences enforced
 // and its identity protected (PLAN.md D2, D3).
 type tailscale struct {
-	id     string
-	daemon string
-	cli    string
-	client *ts.Client
-	socket string
-	ident  tsstate.Identity
-	helper bool
-	logf   func(string, ...any)
-	now    func() time.Time
+	id           string
+	daemon       string
+	cli          string
+	client       *ts.Client
+	socket       string
+	ident        tsstate.Identity
+	helper       bool
+	fusion       bool
+	fusionSOCKS5 netip.AddrPort
+	goos         string
+	logf         func(string, ...any)
+	now          func() time.Time
 
 	// next is the revision Prepare read for Args; settings the running one.
 	next, settings tsdoc.Settings
@@ -96,6 +106,12 @@ type tailscale struct {
 	// host and tun run the node in this process (Android).
 	host TailscaleHost
 	tun  TunHost
+
+	// watchMu guards the push-based WatchIPNBus goroutine that calls onNotify
+	// (Worker.Refresh) immediately on Tailscale state/pref/health changes.
+	watchMu     sync.Mutex
+	onNotify    func()
+	watchCancel context.CancelFunc
 }
 
 // dnsRecheck is how often a running node's DNS config is read again.
@@ -115,7 +131,7 @@ func NewTailscale(c TailscaleConfig) Engine {
 	return &tailscale{
 		id: c.ID, daemon: c.Daemon, cli: c.CLI, socket: c.Socket,
 		client: &ts.Client{Socket: c.Socket},
-		ident:  c.Identity, helper: c.Helper, logf: c.Logf, now: c.Now,
+		ident:  c.Identity, helper: c.Helper, fusion: c.Fusion, fusionSOCKS5: c.FusionSOCKS5, goos: runtime.GOOS, logf: c.Logf, now: c.Now,
 		exitNode: c.ExitNode, exitLAN: c.ExitAllowLAN,
 		host: c.Host, tun: c.Tun,
 	}
@@ -139,11 +155,21 @@ func (e *tailscale) SetExitNode(node string, allowLAN bool) {
 	e.prefsDue = true
 }
 
-// wantExit is the exit node tailscaled should use: the chosen one in TUN
-// mode; never in userspace mode, where it would carry the proxy's traffic
-// only (one exit node for the whole computer, PLAN.md D7).
+// wantExit returns the exit node ID tailscaled should configure.
+// Returns: the chosen exit node ID in Fusion mode, Android in-process mode,
+// or non-macOS Independent TUN mode; "" otherwise.
+// Notes: on macOS in Independent TUN mode, standalone tailscaled uses
+// userspaceBSDRouter (/sbin/route without -ifscope), whose route teardown
+// deletes en0's global default and LAN routes; macOS Tailscale exit nodes
+// therefore require Fusion mode.
 func (e *tailscale) wantExit() string {
-	if e.settings.Mode != tsdoc.ModeTUN && e.host == nil {
+	if e.fusion || e.host != nil {
+		return e.exitNode
+	}
+	if e.settings.Mode != tsdoc.ModeTUN {
+		return ""
+	}
+	if e.goos == "darwin" {
 		return ""
 	}
 	return e.exitNode
@@ -237,7 +263,7 @@ func (e *tailscale) check(ctx context.Context, s tsdoc.Settings) error {
 		// Android: the node runs in this process, under the app's VPN.
 		return nil
 	}
-	if s.Mode == tsdoc.ModeTUN && !e.helper {
+	if s.Mode == tsdoc.ModeTUN && !e.helper && !e.fusion {
 		return &ConfigError{Detail: `mode "tun" needs the privileged helper; use "userspace"`}
 	}
 	if e.daemon == "" {
@@ -250,7 +276,7 @@ func (e *tailscale) check(ctx context.Context, s tsdoc.Settings) error {
 	if err != nil {
 		return fmt.Errorf("tailscaled: %w", err)
 	}
-	if s.SOCKS5.IsValid() && !f.socks5 || s.HTTPProxy.IsValid() && !f.httpProxy {
+	if (s.SOCKS5.IsValid() || (e.fusion && e.fusionSOCKS5.IsValid())) && !f.socks5 || s.HTTPProxy.IsValid() && !f.httpProxy {
 		return &ConfigError{Detail: "this tailscaled was built without the proxies"}
 	}
 	e.flags = f
@@ -331,15 +357,17 @@ func (e *tailscale) Args(string) []string {
 		"--socket=" + e.socket,
 		"--port=" + strconv.Itoa(int(s.Port)),
 	}
-	if s.Mode == tsdoc.ModeTUN {
+	if !e.fusion && s.Mode == tsdoc.ModeTUN {
 		args = append(args, "--tun="+tunName())
 	} else {
 		args = append(args, "--tun=userspace-networking")
 	}
-	if s.SOCKS5.IsValid() {
+	if e.fusion && e.fusionSOCKS5.IsValid() {
+		args = append(args, "--socks5-server="+e.fusionSOCKS5.String())
+	} else if s.SOCKS5.IsValid() {
 		args = append(args, "--socks5-server="+s.SOCKS5.String())
 	}
-	if s.HTTPProxy.IsValid() {
+	if !e.fusion && s.HTTPProxy.IsValid() {
 		args = append(args, "--outbound-http-proxy-listen="+s.HTTPProxy.String())
 	}
 	if e.flags.encrypt {
@@ -370,17 +398,98 @@ func tunName() string {
 // env keeps tailscaled's own log buffers in the identity's data directory.
 func (e *tailscale) env() []string { return []string{"TS_LOGS_DIR=" + e.ident.DataDir()} }
 
+// SetNotify registers a non-blocking wake callback (Worker.Refresh) invoked
+// whenever Tailscale's WatchIPNBus pushes a state, prefs, login, or health change.
+func (e *tailscale) SetNotify(fn func()) {
+	e.watchMu.Lock()
+	e.onNotify = fn
+	e.watchMu.Unlock()
+}
+
+// startWatch begins a background WatchIPNBus subscription to push Tailscale
+// state changes immediately without waiting for the polling interval.
+func (e *tailscale) startWatch() {
+	e.watchMu.Lock()
+	if e.watchCancel != nil {
+		e.watchCancel()
+		e.watchCancel = nil
+	}
+	fn := e.onNotify
+	if fn == nil || e.client == nil {
+		e.watchMu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	e.watchCancel = cancel
+	e.watchMu.Unlock()
+
+	go e.watchIPNLoop(ctx, fn)
+}
+
+func (e *tailscale) stopWatch() {
+	e.watchMu.Lock()
+	cancel := e.watchCancel
+	e.watchCancel = nil
+	e.watchMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (e *tailscale) watchIPNLoop(ctx context.Context, notify func()) {
+	backoff := 500 * time.Millisecond
+	var lastPush time.Time
+	for ctx.Err() == nil {
+		w, err := e.client.WatchIPNBus(ctx, ts.WatchInitialState)
+		if err != nil {
+			// If endpoint is unsupported (e.g. test stub 404), exit quietly;
+			// normal worker polling stays active as fallback.
+			if ts.KindOf(err) == ts.ErrRejected {
+				return
+			}
+			t := time.NewTimer(backoff)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-t.C:
+			}
+			backoff = min(backoff*2, 15*time.Second)
+			continue
+		}
+		backoff = 500 * time.Millisecond
+		for {
+			n, err := w.Next()
+			if err != nil {
+				_ = w.Close()
+				break
+			}
+			if n == nil {
+				continue
+			}
+			if n.State != nil || n.Prefs != nil || n.Health != nil || (n.BrowseToURL != nil && *n.BrowseToURL != "") {
+				if time.Since(lastPush) >= 250*time.Millisecond {
+					lastPush = time.Now()
+					notify()
+				}
+			}
+		}
+	}
+}
+
 // Started records the running revision; the next answered round enforces
-// its preferences.
+// its preferences and starts push-based WatchIPNBus observation.
 func (e *tailscale) Started(string) {
 	e.settings = e.next
 	e.prefsDue, e.prefsAt = true, time.Time{}
 	e.dnsCfg, e.dnsAt = nil, time.Time{}
+	e.startWatch()
 }
 
 // Stopped forgets the revision and withdraws any TUN attachment.
 // tailscaled removes its own routes when it exits; the identity stays.
 func (e *tailscale) Stopped() {
+	e.stopWatch()
 	e.settings, e.prefsDue = tsdoc.Settings{}, false
 	if e.host != nil && e.tun != nil {
 		e.tun.Detach(e.id)
@@ -422,7 +531,11 @@ func (e *tailscale) Observe(ctx context.Context, starting bool) Round {
 	observeTSInstance(&r.Instance, st, e.now())
 	if e.host != nil && e.tun != nil {
 		addrs, routes := tsRanges(st, e.settings.AcceptRoutes)
-		e.tun.SetRanges(e.id, addrs, routes)
+		if pt, ok := e.tun.(PeerRangesTunHost); ok {
+			pt.SetRangesWithPeers(e.id, addrs, routes, tsPeers(st))
+		} else {
+			e.tun.SetRanges(e.id, addrs, routes)
+		}
 	}
 	r.Answered, r.Counted = true, true
 	for key, p := range st.Peer {
@@ -505,7 +618,13 @@ func (e *tailscale) enforce(ctx context.Context, st *ts.Status, core *health.Obs
 		return
 	}
 	e.control = have.ControlURL
-	want := tsdoc.Prefs(e.settings)
+	eff := e.settings
+	if e.fusion {
+		// Desktop Fusion runs tailscaled in userspace; CorpDNS=true keeps
+		// LocalAPI dns-query active without modifying OS DNS.
+		eff.Mode = tsdoc.ModeUserspace
+	}
+	want := tsdoc.Prefs(eff)
 	if stopped && !have.LoggedOut {
 		want.WantRunning, want.WantRunningSet = true, true
 	}

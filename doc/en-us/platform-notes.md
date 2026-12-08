@@ -65,6 +65,22 @@ Verified on the development machine (2026-10-16, EasyTier v2.6.4, isolated ports
   child, and is stopped through `RequestShutdown` on mode switches; cores run in a kill-on-close
   job object. A self-update renames the running executable aside and exits so the service manager
   restarts it.
+- **Fusion mode (No privileges, Windows 11 ARM64, 2026-12-08):** Verified live against four real
+  `easytier-core.exe` v2.6.4 remote peers sharing the exact same subnet `10.126.126.0/24` (`Alpha`
+  with `10.126.126.2` and `10.126.126.5`; `Beta` with `10.126.126.3` and colliding `10.126.126.5`)
+  behind an isolated `easytier-mygo-svc` user daemon in Fusion mode (`127.0.0.1:29808`):
+  SOCKS5 → `10.126.126.2:29201` reached `Alpha` (`ALPHA-2`, also confirming `easytier-core --no-tun
+  --use-smoltcp` natively forwards inbound virtual TCP to `127.0.0.1:<port>`); HTTP CONNECT on the
+  same port → `10.126.126.3:29203` reached `Beta` (`BETA-3`) with zero false conflict on the shared
+  `10.126.126.0/24` subnet; priority `[Alpha, Beta]` routed colliding `10.126.126.5` through Alpha
+  (`+74624 B` vs `0 B`), flipping to `[Beta, Alpha]` switched immediately to Beta (`0 B` vs
+  `+74624 B`), and dialing `alpha-collide.alpha.mygo.internal` reached shadowed Alpha (`+74712 B` vs
+  `0 B`) via DNS-network-hint disambiguation; saved TOML documents kept `no_tun = false` untouched;
+  and the gated live `coreadapter` test passed against `127.0.0.1:29501`. Benchmark of `netmux`'s
+  lock-free `RouteTable` dispatch measured `50.56 ns/op, 0 B/op, 0 allocs/op`. Desktop Privileged
+  Fusion TUN (`etmygo0` / `utun` / `EasyTier MyGo`) and macOS Fusion exit routing are unit-tested
+  and cross-compiled for linux/darwin/windows/android, not yet run elevated on a live Mac, Linux,
+  Windows helper, or physical Android phone.
 - **Tailscale networks:** verified on Windows 11 arm64 (2026-12-02, user daemon, beside a running
   Tailscale service it left untouched): the MSI of 1.104.7 unpacked without administrator rights,
   a userspace network's tailscaled in dev mode on its own pipe, preferences enforced (they hold
@@ -238,12 +254,12 @@ Emulator quirks, not Android behavior:
 - The privileged helper runs cores as root/SYSTEM; its API is limited to the operator and the
   `easytier-mygo` group, and path-valued config options are refused.
 - Same computer ([same-computer.md](same-computer.md)): off by default while Beta (`Settings.NoBalance`
-  defaults to `true`). Spreading connections is built for Linux, Windows and macOS: verified in
-  Linux network namespaces and on macOS 27.2.1 arm64 (`TestDarwinLiveBalancer` with simulated
-  `utun` peers; a real two-computer macOS helper run is not yet run), while Windows (WinTun
-  adapter, `IP_UNICAST_IF`, the firewall rule) is unit-tested only. A network without a virtual
-  device is answered on `127.0.0.1`; whether EasyTier `no_tun` and Tailscale userspace pass a
-  peer's connection to it is not verified.
+  defaults to `true`) and runs exclusively in **Fusion mode** via `internal/netmux` (retiring
+  `internal/balancer`'s separate `mygobal0` sidecar TUN). Weighted multi-path selection, failover,
+  and discovery dialing through `netmux.DialBackend` are unit-tested; EasyTier `no_tun` +
+  `use_smoltcp` inbound TCP forwarding to `127.0.0.1` is verified live on Windows 11 ARM64
+  (2026-12-08, v2.6.4); whether Tailscale userspace hands a peer's connection to `127.0.0.1:25880`
+  and a live two-computer Fusion spreading run are not yet run.
 - Windows has passed `no_tun` networks only; WinTun is untested. macOS TUN (utun) is verified
   through the helper.
 - EasyTier mini runs one network at a time (its management port is fixed at 15888, which another
