@@ -5,7 +5,7 @@ go 1.27.4
 tool github.com/egoist/mygo/cmd/mygo
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.7
+	github.com/egoist/mygo v1.0.0-beta.8
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/tailscale/wireguard-go v0.0.0-20261204003109-5d2f71d36889
 	golang.org/x/crypto v0.60.0

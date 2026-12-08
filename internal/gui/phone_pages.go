@@ -94,7 +94,7 @@ func (a *App) phonePriorityPage(mc m3Colors) {
 					i, n := i, n
 					ui.Row().Key("phone-prio-"+n.ID).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 						m3Avatar(engineIcon(engineOf(n)), 36, mc.OnSurfaceVariant, mc.SurfaceHigh)
-						ui.Text(fmt.Sprintf("%d. %s", i+1, n.Name)).Style(s.Grow(1), s.MinWidth(0), s.FontSize(15), s.FontWeight(500), s.TextColor(mc.OnSurface), s.SingleLine(true), s.Ellipsis("…"))
+						ui.Textf("%d. %s", i+1, n.Name).Style(s.Grow(1), s.MinWidth(0), s.FontSize(15), s.FontWeight(500), s.TextColor(mc.OnSurface), s.SingleLine(true), s.Ellipsis("…"))
 						upDisabled := busy || i == 0
 						dnDisabled := busy || i == len(ordered)-1
 						prioBtn := func(key string, icon *ui.SVG, label string, disabled bool, onClick func()) {
