@@ -203,7 +203,8 @@ func (a *App) phoneView() {
 
 // phoneNavInset computes how much space phoneScroll reserves at its bottom for
 // the floating navigation island when it is shown.
-func (a *App) phoneNavInset(c *ui.Context) float32 {
+func (a *App) phoneNavInset() float32 {
+	c := ui.Current()
 	sig := a.sig
 	wide := c.Size().Get().Width >= m3WideW
 	prefs := sig.prefs.Get()
@@ -446,11 +447,10 @@ func (a *App) phoneTab(mc m3Colors, wideFn func() bool) {
 // and at most a readable width on a wide screen; its end clears the
 // floating navigation bar.
 func (a *App) phoneScroll(key string, body func()) {
-	c := ui.Current()
 	ui.ScrollView().Key(key).Style(
 		style.Grow(1), style.Width(style.Fill),
 		style.PaddingTop(4), style.PaddingLeft(m3Pad), style.PaddingRight(m3Pad),
-		style.PaddingBottom(func() float32 { return 24 + a.phoneNavInset(c) }),
+		style.PaddingBottom(func() float32 { return 24 + a.phoneNavInset() }),
 		style.Align(style.Center),
 	).Children(func() {
 		ui.Column().Key(key+"-col").Style(style.Width(style.Fill), style.MaxWidth(640), style.Gap(12)).Children(body)

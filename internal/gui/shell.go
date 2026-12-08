@@ -18,7 +18,7 @@ import (
 // create-network dialog goes over everything.
 func (a *App) view() {
 	c := ui.Current()
-	sig := a.initSignals(c)
+	sig := a.initSignals()
 	c.Root().Style(s.Background(func() s.Color {
 		if c.Vibrancy().Get() {
 			return s.Transparent

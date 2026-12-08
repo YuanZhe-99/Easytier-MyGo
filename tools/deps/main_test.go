@@ -27,3 +27,20 @@ func TestNewerTag(t *testing.T) {
 		}
 	}
 }
+
+func TestMyGoUpdateTarget(t *testing.T) {
+	tests := []struct {
+		cur, latest, want string
+	}{
+		{"v1.0.0-beta.4", "v1.0.0-beta.7", "v1.0.0-beta.7"},
+		{"v1.0.0-beta.7", "v1.0.0-beta.7", "v1.0.0-beta.7"},
+		{"v1.0.0-beta.7", "v0.11.1", "v1.0.0-beta.7"},
+		{"v1.0.0-beta.7", "v1.0.0", "v1.0.0"},
+		{"", "", "latest"},
+	}
+	for _, tc := range tests {
+		if got := mygoUpdateTarget(tc.cur, tc.latest); got != tc.want {
+			t.Errorf("mygoUpdateTarget(%q, %q) = %q, want %q", tc.cur, tc.latest, got, tc.want)
+		}
+	}
+}

@@ -205,7 +205,12 @@ func update(args []string) error {
 	}
 
 	if !*skipMyGo {
-		for _, cmd := range [][]string{{"go", "get", mygoModule + "@latest"}, {"go", "mod", "tidy"}} {
+		cur, latest, err := mygoVersions()
+		if err != nil {
+			return err
+		}
+		target := mygoUpdateTarget(cur, latest)
+		for _, cmd := range [][]string{{"go", "get", mygoModule + "@" + target}, {"go", "mod", "tidy"}} {
 			c := exec.Command(cmd[0], cmd[1:]...)
 			c.Stdout, c.Stderr = os.Stdout, os.Stderr
 			if err := c.Run(); err != nil {
@@ -331,6 +336,22 @@ func fetch(args []string) error {
 	}
 	fmt.Printf("EasyTier %s for %s → %s\n", m.Bundled, *platform, dest)
 	return nil
+}
+
+// mygoUpdateTarget picks the MyGo version argument for `go get` so that a
+// pre-release pin (such as v1.0.0-beta.4) advances to a newer pre-release or
+// final release reported by `go list -m -u` instead of being downgraded by
+// `@latest` to an older stable tag.
+// Inputs: cur is the currently pinned version; latest is the update candidate.
+// Returns: the tag to pass to `go get` (or "latest" if neither is set).
+func mygoUpdateTarget(cur, latest string) string {
+	if latest != "" && newerTag(latest, cur) {
+		return latest
+	}
+	if cur != "" {
+		return cur
+	}
+	return "latest"
 }
 
 // mygoVersions returns the pinned and the latest MyGo versions.

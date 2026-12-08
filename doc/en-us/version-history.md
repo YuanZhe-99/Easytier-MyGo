@@ -3,6 +3,11 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## Unreleased
+
+- Upgraded MyGo from `v1.0.0-beta.4` to `v1.0.0-beta.7`, applied `mygo migrate-ui` (`phoneNavInset` and `initSignals` reading `ui.Current()`), and updated `tools/deps update` (`mygoUpdateTarget`) to track pre-release MyGo pins instead of downgrading to older stable tags.
+- MyGo v1.0.0-beta.7 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-08; EasyTier and Tailscale unchanged).
+
 ## 0.5.2 (2026-12-07)
 
 - Upgraded MyGo from `v0.11.1` to `v1.0.0-beta.4` ([gui.md](gui.md)): migrated `internal/gui` to

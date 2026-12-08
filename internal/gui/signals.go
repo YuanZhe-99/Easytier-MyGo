@@ -309,11 +309,11 @@ func clonePhoneVPN(v phoneVPN) phoneVPN {
 
 // initSignals creates the signal tree for the current reactive root and wires
 // cleanup when that root unmounts.
-// Inputs: c is the mount's current UI context.
-// Returns: the initialized appSignals bound to c's reactive owner.
+// Returns: the initialized appSignals bound to the current UI context's reactive owner.
 // Side effects: stores sig and uiCtx on App and registers ui.OnCleanup.
 // Notes: performs no signal writes during view mount so OwnedWrites stays zero.
-func (a *App) initSignals(c *ui.Context) *appSignals {
+func (a *App) initSignals() *appSignals {
+	c := ui.Current()
 	a.mu.Lock()
 	if a.page == pageWelcome && a.tour == nil {
 		a.tour = &tour{}

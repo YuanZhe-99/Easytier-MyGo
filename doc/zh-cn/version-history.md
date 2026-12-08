@@ -2,6 +2,11 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 未发布
+
+- 将 MyGo 从 `v1.0.0-beta.4` 升级到 `v1.0.0-beta.7`，应用 `mygo migrate-ui`（`phoneNavInset` 与 `initSignals` 改用 `ui.Current()`），并修正 `tools/deps update`（`mygoUpdateTarget`）使其沿预发布序列更新 MyGo 而非回退到旧的稳定标签。
+- MyGo v1.0.0-beta.7 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-08 检查；EasyTier 与 Tailscale 未变）。
+
 ## 0.5.2（2026-12-07）
 
 - 将 MyGo 从 `v0.11.1` 升级到 `v1.0.0-beta.4`（[gui.md](gui.md)）：把 `internal/gui` 迁移到基于信号的保留式视图（`appSignals`、`App.initSignals`、`App.syncSignals`、`ui.Show` / `ui.For` / `ui.Dynamic` / `ui.DynamicOn`、`style.Palette` / `style.LightDark`、`dialogOverlay` / `phoneSheetOverlay` / `phoneActionSheetOverlay`），并重新生成 `locales/catalog_gen.go`（`i18n.Say`）以支持实时切换界面语言。
