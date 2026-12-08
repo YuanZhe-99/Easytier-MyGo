@@ -416,6 +416,7 @@ func TestViewsRender(t *testing.T) {
 		},
 		"settings-computers": func(a *App) {
 			demoTailscale(a)
+			a.settings.NetworkMode = localapi.ModeFusion
 			a.settings.NoBalance = false
 			a.settingsOpen, a.settingsAt = true, setComputers
 			a.compView = computersState{loaded: true, loadedAt: time.Now(), view: &localapi.Computers{Self: "1a2b3c4d5e6f7081", Balance: localapi.BalanceOn, Open: 3,
@@ -1029,4 +1030,62 @@ func TestDesktopFusionModeView(t *testing.T) {
 	if got := balanceMessage(&localapi.Computers{Balance: localapi.BalanceNeedsFusion}); got != L.BalanceNeedsFusion() {
 		t.Errorf("balanceMessage(BalanceNeedsFusion) = %q, want %q", got, L.BalanceNeedsFusion())
 	}
+}
+
+// TestSameComputerRequiresFusionInUI verifies that Settings › Same computer
+// always shows the Fusion-required callout and disables balancing switches in
+// Independent Mode (even when NoBalance is already true), offers a shortcut to
+// Settings › Run mode, and enables controls once Fusion Mode is active.
+func TestSameComputerRequiresFusionInUI(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "en" })
+	defer i18n.SetLocaleFunc(nil)
+
+	a := demoApp(t)
+	a.settingsOpen, a.settingsAt = true, setComputers
+	a.settings.NetworkMode = localapi.ModeIndependent
+	a.settings.NoBalance = true
+	a.compView = computersState{
+		loaded:   true,
+		loadedAt: time.Now(),
+		view:     &localapi.Computers{Self: "1a2b3c4d5e6f7081", Balance: localapi.BalanceOff},
+	}
+
+	tt := ui.NewTester(a.view, 1100, 720)
+	tt.Frame()
+	if !tt.HasText(L.BalanceNeedsFusion()) {
+		t.Fatalf("Independent Mode Same computer view missing %q", L.BalanceNeedsFusion())
+	}
+	sw, ok := tt.AccessByRole(ui.RoleSwitch, L.BalanceSwitch())
+	if !ok {
+		t.Fatalf("switch %q not found", L.BalanceSwitch())
+	}
+	if !sw.Disabled {
+		t.Fatal("comp-balance-sw must be disabled in Independent Mode")
+	}
+	if sw.Checked {
+		t.Fatal("comp-balance-sw must be unchecked in Independent Mode")
+	}
+	if err := tt.Click(L.ActionOpenRunMode()); err != nil {
+		t.Fatalf("clicking %q failed: %v", L.ActionOpenRunMode(), err)
+	}
+	tt.Frame()
+	if a.settingsAt != setRunMode {
+		t.Fatalf("clicking %q moved settingsAt to %v, want setRunMode", L.ActionOpenRunMode(), a.settingsAt)
+	}
+	assertCleanUI(t, tt)
+
+	// Switch to Fusion Mode and return to Same computer: switch must be enabled.
+	a.update(func() {
+		a.settings.NetworkMode = localapi.ModeFusion
+		a.settingsAt = setComputers
+	})
+	tt.Frame()
+	if tt.HasText(L.BalanceNeedsFusion()) {
+		t.Fatal("Fusion Mode should not show Fusion-required callout")
+	}
+	sw, ok = tt.AccessByRole(ui.RoleSwitch, L.BalanceSwitch())
+	if !ok || sw.Disabled {
+		t.Fatalf("comp-balance-sw in Fusion Mode: ok=%v disabled=%v, want enabled", ok, sw.Disabled)
+	}
+	assertCleanUI(t, tt)
 }

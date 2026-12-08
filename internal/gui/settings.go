@@ -902,6 +902,8 @@ func (a *App) setFusionSettings(change func(*localapi.Settings)) {
 			a.settings = *r.Settings
 		}
 		a.compView.loadedAt = time.Time{}
+		a.exitView.loadedAt = time.Time{}
+		a.dnsView.loadedAt = time.Time{}
 	})
 }
 

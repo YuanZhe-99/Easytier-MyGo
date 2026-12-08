@@ -294,3 +294,68 @@ func TestExitBypassesOtherNetworks(t *testing.T) {
 		t.Fatalf("bypass routes %v, want %v", hosts, want)
 	}
 }
+
+// TestEvaluateExitNodeFusion verifies that Desktop Fusion Mode never reports
+// ExitNodeNoTUN when easytier-core runs with projected no_tun=true, and
+// instead reflects Fusion's exit-route state (Privileged TUN) or active proxy
+// mode (No-Privileges).
+func TestEvaluateExitNodeFusion(t *testing.T) {
+	node := &coreadapter.NodeInfo{PeerID: 1, IPv4Addr: "10.144.144.2/24", Hostname: "mac"}
+	pairs := []coreadapter.PeerRoutePair{{
+		Route: coreadapter.PeerRoute{
+			PeerID: 2, Hostname: "exit-gw",
+			IPv4Addr: &coreadapter.IPCIDR{
+				Address:       coreadapter.IPAddr{Addr: 10<<24 | 144<<16 | 144<<8 | 1},
+				NetworkLength: 24,
+			},
+		},
+		Peer: coreadapter.PeerConnInfo{Conns: []coreadapter.PeerConn{
+			{Tunnel: coreadapter.TunnelInfo{
+				RemoteAddr:         &coreadapter.URLBox{URL: "udp://exit.example:11010"},
+				ResolvedRemoteAddr: &coreadapter.URLBox{URL: "udp://203.0.113.9:11010"},
+			}},
+		}},
+	}}
+	// Projected Fusion TOML always has NoTun=true.
+	projected := configdoc.Summary{ExitNodes: []string{"10.144.144.1"}, NoTun: true}
+
+	// 1. No-Privileges Fusion Proxy: active with SystemRouted=false, never ExitNodeNoTUN.
+	wProxy := New(Config{ID: "net1", Dir: t.TempDir(), Privileged: false, Fusion: true})
+	wProxy.eng.(*easyTier).applied = projected
+	st, ip := wProxy.eng.(*easyTier).evaluateExitNode(node, pairs, true)
+	if st == nil || st.State != localapi.ExitNodeActive || st.SystemRouted || ip != "10.144.144.1" {
+		t.Fatalf("unprivileged fusion exit = (%+v, %q), want active SystemRouted=false", st, ip)
+	}
+
+	// 2. Privileged Fusion TUN: reflects FusionExitState (active, route-failed, pending).
+	routed, v6b, errMsg := true, true, ""
+	wTun := New(Config{
+		ID:         "net1",
+		Dir:        t.TempDir(),
+		Privileged: true,
+		Fusion:     true,
+		FusionExitState: func() (bool, bool, string) {
+			return routed, v6b, errMsg
+		},
+	})
+	wTun.eng.(*easyTier).applied = projected
+	st, _ = wTun.eng.(*easyTier).evaluateExitNode(node, pairs, true)
+	if st.State != localapi.ExitNodeActive || !st.SystemRouted || !st.IPv6Bypassed {
+		t.Fatalf("privileged fusion active = %+v", st)
+	}
+	routed, v6b, errMsg = false, false, "route add failed"
+	st, _ = wTun.eng.(*easyTier).evaluateExitNode(node, pairs, true)
+	if st.State != localapi.ExitNodeRouteFailed || st.Error != "route add failed" {
+		t.Fatalf("privileged fusion route-failed = %+v", st)
+	}
+	routed, v6b, errMsg = false, false, ""
+	st, _ = wTun.eng.(*easyTier).evaluateExitNode(node, pairs, true)
+	if st.State != localapi.ExitNodeNoRoute {
+		t.Fatalf("privileged fusion pending = %+v, want no-route", st)
+	}
+	// detailOf should prefer ResolvedRemoteAddr over unresolved domain RemoteAddr.
+	det := detailOf(node, pairs, "10.144.144.1")
+	if len(det.Peers) < 2 || len(det.Peers[1].Conns) != 1 || det.Peers[1].Conns[0].Remote != "udp://203.0.113.9:11010" {
+		t.Fatalf("detailOf did not prefer ResolvedRemoteAddr: %+v", det.Peers)
+	}
+}

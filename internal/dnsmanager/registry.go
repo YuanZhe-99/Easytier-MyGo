@@ -134,9 +134,11 @@ type Table struct {
 	tsRoutes []tsRoute
 	tsGlobal map[string]tsRoute
 	// exitDNS is the exit node's DNS proxy, while one carries this
-	// computer's traffic; exitNet its network.
+	// computer's traffic; exitNet its network; exitVia marks a userspace
+	// tailnet whose own tailscaled answers exit DNS through dns-query.
 	exitDNS []string
 	exitNet string
+	exitVia bool
 	// Prefixes are every running network's virtual address ranges.
 	Prefixes  []netip.Prefix
 	Records   []Record
@@ -349,7 +351,7 @@ func addTailnet(t *Table, id string, tn *Tailnet, claims map[string][]claim, rou
 		routes[s] = append(routes[s], tsRoute{SplitRoute: SplitRoute{Suffix: s, Servers: r.Servers}, network: id, via: tn.ViaInstance})
 	}
 	if len(tn.ExitDNS) > 0 && t.exitNet == "" {
-		t.exitDNS, t.exitNet = tn.ExitDNS, id
+		t.exitDNS, t.exitNet, t.exitVia = tn.ExitDNS, id, tn.ViaInstance
 	}
 	if len(tn.Resolvers) > 0 {
 		t.tsGlobal[id] = tsRoute{SplitRoute: SplitRoute{Suffix: ".", Servers: tn.Resolvers}, network: id, via: tn.ViaInstance}

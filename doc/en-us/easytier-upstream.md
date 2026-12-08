@@ -121,15 +121,23 @@ A compact client built from the same source, released apart in `EasyTier/easytie
   - `PeerFeatureFlag` does not advertise `[flags] enable_exit_node`, so CLI peer queries show
     whether an exit peer is online and reachable, while end-to-end forwarding requires an explicit
     user-triggered probe (`network.exit-test`).
+  - **IPv6 exit forwarding is not supported by EasyTier's built-in NAT (v2.6.4 source & live test,
+    2026-12-08; upstream issue #2464):** although `peers/peer_manager.rs` contains an IPv6
+    `exit_nodes` lookup path, EasyTier's built-in `gateway/{tcp,udp,icmp}_proxy.rs` and
+    `gateway/socks5.rs` drop every non-IPv4 packet (`TcpSocket::new_v4()` / `ipv4.get_version() != 4`).
+    Consequently `internal/exitroute` installs IPv4 split defaults (`0.0.0.0/1` and `128.0.0.0/1`)
+    only and reports `IPv6Bypassed` when the computer has an IPv6 default route.
 
 - Fusion userspace projection (verified live on Windows 11 ARM64 with `easytier-core.exe` v2.6.4,
   2026-12-08):
   - Setting `flags.no_tun = true`, `flags.use_smoltcp = true`, `flags.accept_dns = false`, and
     `socks5_proxy = "socks5://127.0.0.1:<port>"` in the runtime-projected TOML passes
-    `--check-config` and lets `netmux` dial arbitrary virtual peers over TCP through EasyTier's
-    internal SOCKS5 server (saved documents stay untouched). Note that EasyTier's built-in SOCKS5
-    server supports TCP CONNECT only (UDP ASSOCIATE is not implemented upstream), and EasyTier mini
-    does not support `socks5_proxy` (remaining receive-only in Fusion mode).
+    `--check-config` and lets `netmux` dial arbitrary virtual peers and `exit_nodes` internet
+    destinations over TCP through EasyTier's internal SOCKS5 server (saved documents stay untouched).
+    Note that EasyTier's built-in SOCKS5 server supports TCP CONNECT only (UDP ASSOCIATE is not
+    implemented upstream; `netmux.TUNBridge` transparently bridges UDP port-53 DNS queries over
+    RFC 1035 TCP port-53 for TCP-only exit backends), and EasyTier mini does not support
+    `socks5_proxy` (remaining receive-only in Fusion mode).
   - Under `--no-tun` + `--use-smoltcp`, `easytier-core` v2.6.4 natively forwards inbound TCP
     connections arriving on its virtual IP to `127.0.0.1:<port>` without any `port_forward` rule
     (verified live via `10.126.126.2:29201` → `127.0.0.1:29201`), so `samehost.Server` on

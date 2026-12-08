@@ -55,9 +55,10 @@
   - `exit_nodes` 只在数据包已经进入 TUN 设备（或 VPN 入口 / SOCKS5）后转发非本地流量；EasyTier 本身从不为 `exit_nodes` 安装操作系统默认路由。
   - 仅靠设置 `routes = ["0.0.0.0/0"]` 在桌面系统上仍会失效，因为 EasyTier 在 Windows 上硬编码 metric `9000`、在 Linux 上硬编码优先级 `65535`、在 macOS 上会与现有 `default` 路由冲突，并且还会禁用对端广播的 `proxy_cidrs`。在特权 TUN 模式下，本应用改为托管双半段默认路由（`0.0.0.0/1` 与 `128.0.0.0/1`）并搭配底层对端 `/32` 物理网关绕行路由（`internal/exitroute`）。
   - `PeerFeatureFlag` 协议不会广播 `[flags] enable_exit_node`，因此 CLI 节点查询只能判断出口节点是否在线可达，而端到端转发需要用户主动触发探测（`network.exit-test`）。
+  - **EasyTier 内置出口 NAT 不支持 IPv6 出口转发（v2.6.4 源码与实测，2026-12-08；上游 issue #2464）：** 尽管 `peers/peer_manager.rs` 中存在 IPv6 `exit_nodes` 查找路径，但 EasyTier 内置的 `gateway/{tcp,udp,icmp}_proxy.rs` 与 `gateway/socks5.rs` 均仅处理 IPv4（`TcpSocket::new_v4()` / `ipv4.get_version() != 4`），直接丢弃非 IPv4 报文。因此 `internal/exitroute` 仅安装 IPv4 双半段默认路由（`0.0.0.0/1` 与 `128.0.0.0/1`），并在本机存在 IPv6 默认路由时报告 `IPv6Bypassed`。
 
 - 融合模式用户态投影（2026-12-08 在 Windows 11 ARM64 上以 `easytier-core.exe` v2.6.4 实测验证）：
-  - 在运行时投影的 TOML 中写入 `flags.no_tun = true`、`flags.use_smoltcp = true`、`flags.accept_dns = false` 以及 `socks5_proxy = "socks5://127.0.0.1:<port>"` 可通过 `--check-config`，使 `netmux` 通过 EasyTier 内置 SOCKS5 服务器经 TCP 访问任意虚拟节点（保存的原文档保持不变）。需注意 EasyTier 内置 SOCKS5 服务器上游仅支持 TCP CONNECT（不支持 UDP ASSOCIATE），且 EasyTier mini 不支持 `socks5_proxy`（在融合模式下保持仅接收）。
+  - 在运行时投影的 TOML 中写入 `flags.no_tun = true`、`flags.use_smoltcp = true`、`flags.accept_dns = false` 以及 `socks5_proxy = "socks5://127.0.0.1:<port>"` 可通过 `--check-config`，使 `netmux` 通过 EasyTier 内置 SOCKS5 服务器经 TCP 访问任意虚拟节点与 `exit_nodes` 互联网目标（保存的原文档保持不变）。需注意 EasyTier 内置 SOCKS5 服务器上游仅支持 TCP CONNECT（不支持 UDP ASSOCIATE；对仅支持 TCP 的出口后端，`netmux.TUNBridge` 会将 UDP 53 端口 DNS 查询透明回退到 RFC 1035 TCP 53 端口转发），且 EasyTier mini 不支持 `socks5_proxy`（在融合模式下保持仅接收）。
   - 在 `--no-tun` + `--use-smoltcp` 下，`easytier-core` v2.6.4 无需任何 `port_forward` 规则即可将到达其虚拟 IP 的入站 TCP 连接自动转发到 `127.0.0.1:<port>`（实测 `10.126.126.2:29201` → `127.0.0.1:29201`），因此监听在 `127.0.0.1:25880` 上的 `samehost.Server` 对 `no_tun` EasyTier 节点上的对端可直接访问。
 
 ## Android 库（v2.6.4）

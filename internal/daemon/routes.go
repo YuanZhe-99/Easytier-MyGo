@@ -101,7 +101,11 @@ func (d *Daemon) routeNetwork(p profiles.Profile, st localapi.NetworkStatus, det
 		}
 	}
 	doc := d.routeDocOf(p, st.Applied)
-	if !doc.tun {
+	routed := doc.tun
+	if d.isFusion() {
+		routed = d.opts.Privileged && !p.Mini
+	}
+	if !routed {
 		return n, own, false
 	}
 	n = routemap.Network{ID: p.ID, Name: p.Name}
@@ -161,6 +165,10 @@ func (d *Daemon) decorateOverlaps(statuses []localapi.NetworkStatus) {
 	if d.opts.Host == localapi.HostAndroid {
 		return
 	}
+	fusion := d.isFusion()
+	if fusion && !d.opts.Privileged {
+		return
+	}
 	var nets []routemap.Network
 	var own []netip.Addr
 	for _, st := range statuses {
@@ -185,6 +193,11 @@ func (d *Daemon) decorateOverlaps(statuses []localapi.NetworkStatus) {
 	}
 	byID := map[string][]localapi.RouteOverlap{}
 	for _, o := range routemap.Find(d.localNetworks(own), nets) {
+		if fusion && o.Kind == routemap.KindNetwork {
+			// Fusion Mode merges same-subnet networks cleanly and reports
+			// exact address/CIDR priority conflicts via FusionStatus.Conflicts.
+			continue
+		}
 		byID[o.Network] = append(byID[o.Network], localapi.RouteOverlap{
 			Range: o.Claim.Prefix.String(), Node: o.Claim.Node, Kind: string(o.Kind), With: o.With.String(), Other: o.Other,
 		})

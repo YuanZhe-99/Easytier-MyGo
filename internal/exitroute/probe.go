@@ -33,17 +33,30 @@ type ProbeResult struct {
 // Notes: never called automatically in the background; only on explicit user
 // request.
 func ProbeInternet(ctx context.Context) ProbeResult {
-	return probeWithURLs(ctx, defaultProbeURLs)
+	return probeWithURLs(ctx, defaultProbeURLs, nil)
 }
 
-func probeWithURLs(ctx context.Context, urls []string) ProbeResult {
+// ProbeInternetWithDial performs a one-shot IPv4 HTTPS request using a custom
+// dialer (such as a No-Privileges Fusion userspace backend) to verify internet
+// reachability through that exit path and return the observed public IPv4.
+func ProbeInternetWithDial(ctx context.Context, dial func(ctx context.Context, network, addr string) (net.Conn, error)) ProbeResult {
+	return probeWithURLs(ctx, defaultProbeURLs, dial)
+}
+
+func probeWithURLs(ctx context.Context, urls []string, customDial func(ctx context.Context, network, addr string) (net.Conn, error)) ProbeResult {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 
 	dialer := &net.Dialer{Timeout: 4 * time.Second}
+	dialFn := customDial
+	if dialFn == nil {
+		dialFn = func(dctx context.Context, _, addr string) (net.Conn, error) {
+			return dialer.DialContext(dctx, "tcp4", addr)
+		}
+	}
 	tr := &http.Transport{
 		DialContext: func(dctx context.Context, _, addr string) (net.Conn, error) {
-			return dialer.DialContext(dctx, "tcp4", addr)
+			return dialFn(dctx, "tcp4", addr)
 		},
 		DisableKeepAlives: true,
 	}

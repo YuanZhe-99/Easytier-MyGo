@@ -7,10 +7,13 @@ import (
 )
 
 // parseDarwinNetstatIPv4 parses `netstat -rn -f inet` output into OSRoute
-// entries, resolving interface names via ifIndexes.
+// entries, resolving interface names via ifIndexes. Interface-scoped (I),
+// blackhole (B), and reject (R) default routes are excluded so global physical
+// gateway selection never picks a scoped link#N entry over en0.
 func parseDarwinNetstatIPv4(output string, ifIndexes map[string]int) []OSRoute {
 	var out []OSRoute
 	netifCol := -1
+	flagsCol := -1
 	inTable := false
 	for _, rawLine := range strings.Split(output, "\n") {
 		line := strings.TrimSpace(rawLine)
@@ -20,10 +23,13 @@ func parseDarwinNetstatIPv4(output string, ifIndexes map[string]int) []OSRoute {
 		fields := strings.Fields(line)
 		if len(fields) >= 4 && fields[0] == "Destination" && fields[1] == "Gateway" {
 			netifCol = -1
+			flagsCol = -1
 			for i, f := range fields {
-				if f == "Netif" {
+				switch f {
+				case "Netif":
 					netifCol = i
-					break
+				case "Flags":
+					flagsCol = i
 				}
 			}
 			inTable = netifCol >= 0
@@ -32,8 +38,20 @@ func parseDarwinNetstatIPv4(output string, ifIndexes map[string]int) []OSRoute {
 		if !inTable || len(fields) <= netifCol {
 			continue
 		}
+		flags := ""
+		if flagsCol >= 0 && flagsCol < len(fields) {
+			flags = fields[flagsCol]
+		}
+		if strings.ContainsAny(flags, "BR") {
+			continue
+		}
 		pfx, ok := parseDarwinIPv4Prefix(fields[0])
 		if !ok {
+			continue
+		}
+		if pfx.Bits() == 0 && strings.ContainsRune(flags, 'I') {
+			// Skip interface-scoped default routes (RTF_IFSCOPE); they are not
+			// the global physical default gateway.
 			continue
 		}
 		ifName := fields[netifCol]
@@ -44,11 +62,17 @@ func parseDarwinNetstatIPv4(output string, ifIndexes map[string]int) []OSRoute {
 		if !gw.Is4() {
 			gw = netip.Addr{}
 		}
+		var metric uint32
+		if pfx.Bits() == 0 && !gw.IsValid() {
+			// Prefer global default routes with a real IPv4 gateway over link#N entries.
+			metric = 100
+		}
 		out = append(out, OSRoute{
 			Prefix:  pfx,
 			Gateway: gw,
 			IfIndex: ifIndexes[ifName],
 			IfName:  ifName,
+			Metric:  metric,
 		})
 	}
 	return out

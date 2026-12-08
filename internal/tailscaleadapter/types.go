@@ -273,3 +273,28 @@ type DNSQueryResponse struct {
 	Bytes     []byte
 	Resolvers []*Resolver
 }
+
+// DERPMap is tailcfg.DERPMap: the tailnet's DERP relay regions and nodes.
+type DERPMap struct {
+	Regions map[int64]*DERPRegion
+}
+
+// DERPRegion is tailcfg.DERPRegion: one geographic DERP region.
+type DERPRegion struct {
+	RegionID        int64
+	RegionCode      string
+	RegionName      string
+	Avoid           bool `json:",omitempty"`
+	NoMeasureNoHome bool `json:",omitempty"`
+	Nodes           []*DERPNode
+}
+
+// DERPNode is tailcfg.DERPNode: one DERP relay server inside a region.
+type DERPNode struct {
+	Name     string
+	RegionID int64
+	HostName string
+	IPv4     string `json:",omitempty"`
+	IPv6     string `json:",omitempty"`
+	STUNOnly bool   `json:",omitempty"`
+}

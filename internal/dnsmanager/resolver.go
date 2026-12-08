@@ -146,17 +146,32 @@ func (r *Resolver) upstream(ctx context.Context, q dnsmessage.Message, t *Table,
 		g.Suffix = zone
 		return r.forwardTailnet(ctx, q, t, g, true)
 	}
-	if doh, ok := r.Exchange.(DoHExchanger); ok && len(t.exitDNS) > 0 {
-		res := Result{Rule: RuleExit, Suffix: zone, Network: t.exitNet}
-		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		defer cancel()
-		m, from, err := doh.ExchangeDoH(ctx, t.exitDNS, q)
-		if err != nil {
-			res.Msg, res.Upstream = reply(q, dnsmessage.RCodeServerFailure), err.Error()
+	if len(t.exitDNS) > 0 {
+		if t.exitVia && r.Instance != nil {
+			res := Result{Rule: RuleExit, Suffix: zone, Network: t.exitNet, Upstream: "tailscaled"}
+			ex := r.Instance(t.exitNet)
+			ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			defer cancel()
+			m, _, err := ex.Exchange(ctx, nil, q)
+			if err != nil {
+				res.Msg, res.Upstream = reply(q, dnsmessage.RCodeServerFailure), err.Error()
+				return res
+			}
+			res.Msg = finish(m, q, t, true)
 			return res
 		}
-		res.Upstream, res.Msg = from, finish(m, q, t, true)
-		return res
+		if doh, ok := r.Exchange.(DoHExchanger); ok {
+			res := Result{Rule: RuleExit, Suffix: zone, Network: t.exitNet}
+			ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			defer cancel()
+			m, from, err := doh.ExchangeDoH(ctx, t.exitDNS, q)
+			if err != nil {
+				res.Msg, res.Upstream = reply(q, dnsmessage.RCodeServerFailure), err.Error()
+				return res
+			}
+			res.Upstream, res.Msg = from, finish(m, q, t, true)
+			return res
+		}
 	}
 	return r.forward(ctx, q, t, zone, RuleUpstream, r.upstreams(), true)
 }

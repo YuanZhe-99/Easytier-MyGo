@@ -403,6 +403,22 @@ default                                 fe80::1%en0                     UGcg    
 	if !parseDarwinIPv6HasDefault(v6Sample, "utun4") {
 		t.Fatal("expected IPv6 default detected on en0")
 	}
+
+	// Interface-scoped (I) and blackhole (B) default routes appearing before
+	// en0 must never shadow the real global physical default gateway.
+	scopedSample := `Routing tables
+
+Internet:
+Destination        Gateway            Flags               Netif Expire
+default            link#14            UCSIg                 en1
+default            10.0.0.1           UGScB                 en2
+default            192.168.1.1        UGScg                 en0
+`
+	scopedRoutes := parseDarwinNetstatIPv4(scopedSample, map[string]int{"en0": 6, "en1": 14, "en2": 15, "utun4": 17})
+	scopedEv := Evaluate(scopedRoutes, 17)
+	if !scopedEv.HasPhysDefault || scopedEv.PhysIfName != "en0" || scopedEv.PhysGateway != netip.MustParseAddr("192.168.1.1") {
+		t.Fatalf("scoped default routes polluted PhysGateway: %+v (routes=%+v)", scopedEv, scopedRoutes)
+	}
 }
 
 func TestProbeWithURLs(t *testing.T) {
@@ -415,7 +431,7 @@ func TestProbeWithURLs(t *testing.T) {
 	}))
 	defer good.Close()
 
-	res := probeWithURLs(context.Background(), []string{bad.URL, good.URL})
+	res := probeWithURLs(context.Background(), []string{bad.URL, good.URL}, nil)
 	if !res.OK || res.PublicIP != "203.0.113.77" {
 		t.Fatalf("unexpected probe result: %+v", res)
 	}

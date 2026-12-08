@@ -26,9 +26,12 @@ type easyTier struct {
 	mini      bool
 	extraArgs []string
 	// privileged reports whether OS exit routes may be managed;
-	// autoRoute is the network's automatic exit-route setting.
+	// autoRoute is the network's automatic exit-route setting;
+	// fusion reports Desktop Fusion Mode where netmux + daemon own exit routes.
 	privileged bool
 	autoRoute  bool
+	fusion     bool
+	fusionExit func() (routed, ipv6Bypassed bool, errMsg string)
 	exitMgr    *exitroute.Manager
 	// underlay is Config.Underlay: other networks' addresses to bypass.
 	underlay func() (peerURIs, remoteAddrs []string)
@@ -54,6 +57,8 @@ func newEasyTier(cfg Config) *easyTier {
 		extraArgs:  cfg.ExtraArgs,
 		privileged: cfg.Privileged,
 		autoRoute:  cfg.ExitAutoRoute,
+		fusion:     cfg.Fusion,
+		fusionExit: cfg.FusionExitState,
 		underlay:   cfg.Underlay,
 		exitMgr: exitroute.NewManager(exitroute.ManagerConfig{
 			NetworkID: cfg.ID,
@@ -285,48 +290,62 @@ func (e *easyTier) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadap
 		}
 	}
 
-	var remoteAddrs []string
-	for _, p := range pairs {
-		for _, c := range p.Peer.Conns {
-			if c.IsClosed {
-				continue
-			}
-			if c.Tunnel.ResolvedRemoteAddr != nil && c.Tunnel.ResolvedRemoteAddr.URL != "" {
-				remoteAddrs = append(remoteAddrs, c.Tunnel.ResolvedRemoteAddr.URL)
-			} else if c.Tunnel.RemoteAddr != nil && c.Tunnel.RemoteAddr.URL != "" {
-				remoteAddrs = append(remoteAddrs, c.Tunnel.RemoteAddr.URL)
+	var syncOut exitroute.SyncOutput
+	if e.fusion {
+		// In Desktop Fusion Mode, EasyTier runs in userspace (no_tun) behind
+		// EasyTier-MyGo's Fusion TUN / proxy; the daemon manages split defaults.
+		_ = e.exitMgr.Clear()
+		if e.privileged && e.fusionExit != nil {
+			syncOut.SystemRouted, syncOut.IPv6Bypassed, syncOut.Error = e.fusionExit()
+		}
+	} else {
+		var remoteAddrs []string
+		for _, p := range pairs {
+			for _, c := range p.Peer.Conns {
+				if c.IsClosed {
+					continue
+				}
+				if c.Tunnel.ResolvedRemoteAddr != nil && c.Tunnel.ResolvedRemoteAddr.URL != "" {
+					remoteAddrs = append(remoteAddrs, c.Tunnel.ResolvedRemoteAddr.URL)
+				} else if c.Tunnel.RemoteAddr != nil && c.Tunnel.RemoteAddr.URL != "" {
+					remoteAddrs = append(remoteAddrs, c.Tunnel.RemoteAddr.URL)
+				}
 			}
 		}
-	}
 
-	peerURIs := e.applied.PeerURIs
-	if e.underlay != nil && len(cfgExits) > 0 && e.autoRoute && e.privileged {
-		uris, addrs := e.underlay()
-		peerURIs = append(slices.Clone(peerURIs), uris...)
-		remoteAddrs = append(remoteAddrs, addrs...)
-	}
+		peerURIs := e.applied.PeerURIs
+		if e.underlay != nil && len(cfgExits) > 0 && e.autoRoute && e.privileged {
+			uris, addrs := e.underlay()
+			peerURIs = append(slices.Clone(peerURIs), uris...)
+			remoteAddrs = append(remoteAddrs, addrs...)
+		}
 
-	tunPfx, _ := netip.ParsePrefix(node.IPv4Addr)
-	syncOut := e.exitMgr.Sync(exitroute.SyncInput{
-		Active:          run && !e.mini && !noTUN && len(cfgExits) > 0,
-		Mini:            e.mini,
-		NoTUN:           noTUN,
-		Privileged:      e.privileged,
-		AutoRoute:       e.autoRoute,
-		TUNPrefix:       tunPfx,
-		ConfiguredExits: cfgExits,
-		ExitPeerOnline:  activePeer != nil,
-		PeerURIs:        peerURIs,
-		RemoteAddrs:     remoteAddrs,
-	})
+		tunPfx, _ := netip.ParsePrefix(node.IPv4Addr)
+		syncOut = e.exitMgr.Sync(exitroute.SyncInput{
+			Active:          run && !e.mini && !noTUN && len(cfgExits) > 0,
+			Mini:            e.mini,
+			NoTUN:           noTUN,
+			Privileged:      e.privileged,
+			AutoRoute:       e.autoRoute,
+			TUNPrefix:       tunPfx,
+			ConfiguredExits: cfgExits,
+			ExitPeerOnline:  activePeer != nil,
+			PeerURIs:        peerURIs,
+			RemoteAddrs:     remoteAddrs,
+		})
+	}
 
 	if len(cfgExits) == 0 && !acting {
 		return nil, ""
 	}
+	autoRoute := e.autoRoute
+	if e.fusion {
+		autoRoute = e.privileged
+	}
 	st := &localapi.ExitNodeStatus{
 		Configured:   slices.Clone(cfgExits),
 		ActingAsExit: acting,
-		AutoRoute:    e.autoRoute,
+		AutoRoute:    autoRoute,
 		SystemRouted: syncOut.SystemRouted,
 		IPv6Bypassed: syncOut.IPv6Bypassed,
 		Error:        ScrubDetail(syncOut.Error),
@@ -349,10 +368,14 @@ func (e *easyTier) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadap
 		st.State = localapi.ExitNodeNone
 	case e.mini:
 		st.State = localapi.ExitNodeMini
-	case noTUN:
+	case !e.fusion && noTUN:
 		st.State = localapi.ExitNodeNoTUN
 	case activePeer == nil:
 		st.State = localapi.ExitNodePeerOffline
+	case e.fusion && !e.privileged:
+		// Desktop No-Privileges Fusion Mode routes exit traffic through the
+		// Fusion SOCKS5/HTTP proxy rather than OS split routes.
+		st.State = localapi.ExitNodeActive
 	case syncOut.SystemRouted:
 		st.State = localapi.ExitNodeActive
 	case syncOut.Conflict:
@@ -423,7 +446,9 @@ func detailOf(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, act
 			if c.Tunnel.LocalAddr != nil {
 				ci.Local = c.Tunnel.LocalAddr.URL
 			}
-			if c.Tunnel.RemoteAddr != nil {
+			if c.Tunnel.ResolvedRemoteAddr != nil && c.Tunnel.ResolvedRemoteAddr.URL != "" {
+				ci.Remote = c.Tunnel.ResolvedRemoteAddr.URL
+			} else if c.Tunnel.RemoteAddr != nil {
 				ci.Remote = c.Tunnel.RemoteAddr.URL
 			}
 			pi.Conns = append(pi.Conns, ci)

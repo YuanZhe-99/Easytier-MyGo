@@ -216,7 +216,11 @@ func (d *Daemon) dnsFeed(id string) {
 		return
 	}
 	doc := d.runningDoc(id, st.Applied)
-	src := dnsmanager.Source{Network: id, Title: p.Name, Label: labels[id], LabelAuto: auto[id], NoTUN: doc.noTUN}
+	noTUN := doc.noTUN
+	if d.isFusion() {
+		noTUN = (!d.opts.Privileged && d.opts.Host != localapi.HostAndroid) || (p.Mini && d.opts.Host != localapi.HostAndroid)
+	}
+	src := dnsmanager.Source{Network: id, Title: p.Name, Label: labels[id], LabelAuto: auto[id], NoTUN: noTUN}
 	if d.dns.Replaces() {
 		src.LegacyZone = doc.legacyZone
 	}

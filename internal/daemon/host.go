@@ -363,6 +363,10 @@ func (d *Daemon) addWorker(id string) {
 		cfg.Project = func(text string) (string, bool, error) { return d.project(id, text) }
 	}
 	cfg.Privileged = d.opts.Privileged
+	cfg.Fusion = d.isFusion() && d.opts.Host != localapi.HostAndroid
+	if cfg.Fusion {
+		cfg.FusionExitState = func() (bool, bool, string) { return d.fusionExitState(id) }
+	}
 	cfg.ExitAutoRoute = !p.ExitAutoRouteOff && !d.isFusion()
 	if cfg.ExitBackend == nil {
 		cfg.ExitBackend = d.exitBackend

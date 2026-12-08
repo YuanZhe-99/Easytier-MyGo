@@ -80,6 +80,7 @@ this account owns it and its access list admits no one else.
 | `POST login-interactive` | ask for a sign-in URL (arrives as `BrowseToURL`) | `LoginInteractive` |
 | `POST logout` | sign out (the identity becomes invalid) | `Logout` |
 | `GET dns-config` | the tailnet's raw DNS settings | `DNSConfig` |
+| `GET derpmap` | the tailnet's DERP relay map (Fusion underlay bypasses) | `DERPMap` |
 | `GET dns-query?name=&type=` | resolve through the instance; raw DNS answer | `DNSQuery` |
 | `GET watch-ipn-bus?mask=N` | state, prefs, health and status changes | `WatchIPNBus` |
 | `GET cert/<domain>?type=pair&min_validity=D` | the node's Let's Encrypt certificate (3 min) | `CertPair` |
@@ -174,7 +175,11 @@ Facts the engine relies on (1.104.7 source, unchanged in 1.106.3 and 1.106.4):
   is forced into `--tun=userspace-networking` + `--socks5-server=127.0.0.1:<port>` with
   `CorpDNS=true` and `ExitNodeID` enabled, while `internal/exitroute` manages split defaults
   (`0.0.0.0/1` + `128.0.0.0/1`) + `/32` underlay bypasses safely without touching `en0`'s default
-  route.
+  route. Because `--tun=userspace-networking` disables `netns` inside `tailscaled`, the Tailscale
+  worker collects control-plane hosts, `log.tailscale.io`, active `DERPMap` IPv4 nodes, `CurAddr`,
+  `PeerRelay`, and active/exit peer `Addrs` via `Worker.Underlay()` so every encrypted underlay
+  path stays on the physical gateway, and `dnsmanager` forwards `ExitDNS` through `tailscaled`'s
+  LocalAPI `/localapi/v0/dns-query` (`ViaInstance`) instead of dialing peer PeerAPI over OS TCP.
 - Desktop Tailscale engines subscribe to `WatchIPNBus` (`tailscale.watchIPNBus`, `SetNotify` →
   `Worker.Refresh`) so backend state, health, login URL, and peer/exit changes refresh immediately
   even while idle polling slows down when the window is hidden in the tray.

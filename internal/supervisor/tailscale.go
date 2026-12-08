@@ -51,6 +51,9 @@ type TailscaleConfig struct {
 	// FusionSOCKS5 is the loopback address tailscaled's --socks5-server listens
 	// on in Desktop Fusion mode.
 	FusionSOCKS5 netip.AddrPort
+	// FusionExitState reports Desktop Privileged Fusion Mode's exit-route state
+	// for this network (routed, ipv6Bypassed, errMsg).
+	FusionExitState func() (routed, ipv6Bypassed bool, errMsg string)
 	// ExitNode is the computer's exit node when it belongs to this network
 	// (a stable node ID; "": none); ExitAllowLAN keeps the local network
 	// reachable while it is used.
@@ -77,6 +80,7 @@ type tailscale struct {
 	helper       bool
 	fusion       bool
 	fusionSOCKS5 netip.AddrPort
+	fusionExit   func() (routed, ipv6Bypassed bool, errMsg string)
 	goos         string
 	logf         func(string, ...any)
 	now          func() time.Time
@@ -99,6 +103,15 @@ type tailscale struct {
 	// node runs (nil otherwise); dnsAt is when.
 	dnsCfg *ts.DNSConfig
 	dnsAt  time.Time
+	// derpMap is the tailnet's DERP relay map, cached so Fusion exit routing
+	// bypasses every active DERP server on the physical gateway.
+	derpMap *ts.DERPMap
+	derpAt  time.Time
+	// underlayMu guards the latest underlay URIs and literal IPv4 endpoints
+	// computed from Status + DERPMap for exit-route bypass planning.
+	underlayMu    sync.Mutex
+	underlayURIs  []string
+	underlayAddrs []string
 	// exitNode and exitLAN are the computer's exit node when it is this
 	// network's (PLAN.md D7).
 	exitNode string
@@ -117,6 +130,9 @@ type tailscale struct {
 // dnsRecheck is how often a running node's DNS config is read again.
 const dnsRecheck = 30 * time.Second
 
+// derpRecheck is how often a running node's DERP map is read again.
+const derpRecheck = 5 * time.Minute
+
 // tsRound is one round's status, kept for Finish.
 type tsRound struct{ st *ts.Status }
 
@@ -131,7 +147,7 @@ func NewTailscale(c TailscaleConfig) Engine {
 	return &tailscale{
 		id: c.ID, daemon: c.Daemon, cli: c.CLI, socket: c.Socket,
 		client: &ts.Client{Socket: c.Socket},
-		ident:  c.Identity, helper: c.Helper, fusion: c.Fusion, fusionSOCKS5: c.FusionSOCKS5, goos: runtime.GOOS, logf: c.Logf, now: c.Now,
+		ident:  c.Identity, helper: c.Helper, fusion: c.Fusion, fusionSOCKS5: c.FusionSOCKS5, fusionExit: c.FusionExitState, goos: runtime.GOOS, logf: c.Logf, now: c.Now,
 		exitNode: c.ExitNode, exitLAN: c.ExitAllowLAN,
 		host: c.Host, tun: c.Tun,
 	}
@@ -483,6 +499,8 @@ func (e *tailscale) Started(string) {
 	e.settings = e.next
 	e.prefsDue, e.prefsAt = true, time.Time{}
 	e.dnsCfg, e.dnsAt = nil, time.Time{}
+	e.derpMap, e.derpAt = nil, time.Time{}
+	e.clearUnderlay()
 	e.startWatch()
 }
 
@@ -491,6 +509,8 @@ func (e *tailscale) Started(string) {
 func (e *tailscale) Stopped() {
 	e.stopWatch()
 	e.settings, e.prefsDue = tsdoc.Settings{}, false
+	e.derpMap, e.derpAt = nil, time.Time{}
+	e.clearUnderlay()
 	if e.host != nil && e.tun != nil {
 		e.tun.Detach(e.id)
 	}
@@ -528,6 +548,8 @@ func (e *tailscale) Observe(ctx context.Context, starting bool) Round {
 	e.enforce(qctx, st, &r.Core)
 	e.backupIfNew(st)
 	e.readDNS(qctx, st)
+	e.readDERPMap(qctx, st)
+	e.updateUnderlay(st)
 	observeTSInstance(&r.Instance, st, e.now())
 	if e.host != nil && e.tun != nil {
 		addrs, routes := tsRanges(st, e.settings.AcceptRoutes)
@@ -681,6 +703,181 @@ func (e *tailscale) readDNS(ctx context.Context, st *ts.Status) {
 	e.dnsCfg, e.dnsAt = cfg, now
 }
 
+// readDERPMap caches tailscaled's DERP relay map while running so Desktop
+// Fusion exit routing can bypass every active DERP server on the physical
+// gateway (tailscaled --tun=userspace-networking disables netns).
+func (e *tailscale) readDERPMap(ctx context.Context, st *ts.Status) {
+	if st.BackendState != ts.StateRunning || st.Self == nil || st.Self.Expired {
+		e.derpMap, e.derpAt = nil, time.Time{}
+		return
+	}
+	now := e.now()
+	missingCode := false
+	if e.derpMap != nil {
+		have := map[string]bool{}
+		for _, reg := range e.derpMap.Regions {
+			if reg != nil && reg.RegionCode != "" {
+				have[strings.ToLower(reg.RegionCode)] = true
+			}
+		}
+		if code := strings.ToLower(st.Self.Relay); code != "" && !have[code] {
+			missingCode = true
+		}
+		for _, p := range st.Peer {
+			if p != nil && p.Online {
+				if code := strings.ToLower(p.Relay); code != "" && !have[code] {
+					missingCode = true
+					break
+				}
+			}
+		}
+	}
+	if e.derpMap != nil && !missingCode && now.Sub(e.derpAt) < derpRecheck {
+		return
+	}
+	dm, err := e.client.DERPMap(ctx)
+	if err != nil {
+		// Silently ignore unsupported/404 in minimal test stubs.
+		if k := ts.KindOf(err); k != ts.ErrNoNetmap && k != ts.ErrNotFound && k != ts.ErrRejected {
+			e.logf("network %s: read DERP map: %v", e.id, err)
+		}
+		return
+	}
+	e.derpMap, e.derpAt = dm, now
+}
+
+// Underlay returns the latest control-plane URIs, active DERP server IPv4s,
+// peer relays, and direct peer endpoints so Fusion exit routing keeps all of
+// tailscaled's encrypted transport off the Fusion TUN.
+func (e *tailscale) Underlay() (uris, addrs []string) {
+	e.underlayMu.Lock()
+	defer e.underlayMu.Unlock()
+	return slices.Clone(e.underlayURIs), slices.Clone(e.underlayAddrs)
+}
+
+func (e *tailscale) clearUnderlay() {
+	e.underlayMu.Lock()
+	e.underlayURIs, e.underlayAddrs = nil, nil
+	e.underlayMu.Unlock()
+}
+
+func (e *tailscale) updateUnderlay(st *ts.Status) {
+	if st == nil || st.BackendState != ts.StateRunning {
+		e.clearUnderlay()
+		return
+	}
+	var uris, addrs []string
+	if host := tsdoc.ControlHost(e.control); host != "" {
+		uris = append(uris, "https://"+host)
+	} else {
+		uris = append(uris, "https://controlplane.tailscale.com")
+	}
+	uris = append(uris, "https://log.tailscale.io")
+
+	activeCodes := map[string]bool{}
+	if st.Self != nil && st.Self.Relay != "" {
+		activeCodes[strings.ToLower(st.Self.Relay)] = true
+	}
+	exitID := e.wantExit()
+	for _, p := range st.Peer {
+		if p == nil || !p.Online {
+			continue
+		}
+		if p.Relay != "" {
+			activeCodes[strings.ToLower(p.Relay)] = true
+		}
+		if p.CurAddr != "" {
+			addrs = append(addrs, p.CurAddr)
+		}
+		if ip := peerRelayIP(p.PeerRelay); ip != "" {
+			addrs = append(addrs, ip)
+		}
+		if (exitID != "" && p.ID == exitID) || p.Active {
+			for _, a := range p.Addrs {
+				if a != "" {
+					addrs = append(addrs, a)
+				}
+			}
+		}
+	}
+
+	if e.derpMap != nil && len(e.derpMap.Regions) > 0 {
+		addRegion := func(reg *ts.DERPRegion) {
+			if reg == nil {
+				return
+			}
+			for _, n := range reg.Nodes {
+				if n == nil {
+					continue
+				}
+				if ip, err := netip.ParseAddr(strings.TrimSpace(n.IPv4)); err == nil && ip.Is4() {
+					addrs = append(addrs, ip.String())
+				} else if n.HostName != "" {
+					uris = append(uris, "https://"+n.HostName)
+				}
+			}
+		}
+		if len(e.derpMap.Regions) <= 8 {
+			for _, reg := range e.derpMap.Regions {
+				addRegion(reg)
+			}
+		} else {
+			matched := false
+			for _, reg := range e.derpMap.Regions {
+				if reg != nil && activeCodes[strings.ToLower(reg.RegionCode)] {
+					addRegion(reg)
+					matched = true
+				}
+			}
+			if !matched {
+				ids := slices.Sorted(maps.Keys(e.derpMap.Regions))
+				added := 0
+				for _, rid := range ids {
+					reg := e.derpMap.Regions[rid]
+					if reg == nil || reg.Avoid || reg.NoMeasureNoHome {
+						continue
+					}
+					addRegion(reg)
+					added++
+					if added >= 3 {
+						break
+					}
+				}
+			}
+		}
+	}
+
+	slices.Sort(uris)
+	uris = slices.Compact(uris)
+	slices.Sort(addrs)
+	addrs = slices.Compact(addrs)
+	e.underlayMu.Lock()
+	e.underlayURIs, e.underlayAddrs = uris, addrs
+	e.underlayMu.Unlock()
+}
+
+// peerRelayIP extracts the IP address from Tailscale's PeerRelay string
+// ("203.0.113.5:40000:123" or "[2001:db8::1]:40000:123").
+func peerRelayIP(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if strings.HasPrefix(raw, "[") {
+		if end := strings.IndexByte(raw, ']'); end > 1 {
+			if ip, err := netip.ParseAddr(raw[1:end]); err == nil {
+				return ip.Unmap().String()
+			}
+		}
+		return ""
+	}
+	host, _, _ := strings.Cut(raw, ":")
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.Unmap().String()
+	}
+	return ""
+}
+
 // tailnetDNS is the detail's view of the DNS config (nil while there is
 // none). Resolvers meant only for use with an exit node wait for the exit
 // node page (PLAN.md M2.7).
@@ -821,7 +1018,6 @@ func (e *tailscale) exitStatus(st *ts.Status) (*localapi.ExitNodeStatus, []strin
 		if !p.Online || st.ExitNodeStatus == nil || !st.ExitNodeStatus.Online {
 			return s, nil
 		}
-		s.State, s.SystemRouted = localapi.ExitNodeActive, true
 		var dns []string
 		for _, u := range p.PeerAPIURL {
 			pu, err := url.Parse(u)
@@ -832,6 +1028,30 @@ func (e *tailscale) exitStatus(st *ts.Status) (*localapi.ExitNodeStatus, []strin
 				dns = append(dns, strings.TrimRight(u, "/")+"/dns-query")
 			}
 		}
+		if e.fusion {
+			if !e.helper {
+				// Desktop No-Privileges Fusion Mode routes exit traffic through
+				// the Fusion SOCKS5/HTTP proxy rather than OS split routes.
+				s.State, s.SystemRouted = localapi.ExitNodeActive, false
+				return s, dns
+			}
+			if e.fusionExit != nil {
+				routed, ipv6Bypassed, errMsg := e.fusionExit()
+				s.SystemRouted = routed
+				s.IPv6Bypassed = ipv6Bypassed
+				s.Error = ScrubDetail(errMsg)
+				switch {
+				case routed:
+					s.State = localapi.ExitNodeActive
+				case errMsg != "":
+					s.State = localapi.ExitNodeRouteFailed
+				default:
+					s.State = localapi.ExitNodeNoRoute
+				}
+				return s, dns
+			}
+		}
+		s.State, s.SystemRouted = localapi.ExitNodeActive, true
 		return s, dns
 	}
 	return s, nil

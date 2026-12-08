@@ -73,15 +73,18 @@ func (d *Daemon) tailscaleEngine(p profiles.Profile) supervisor.Engine {
 	exit, lan := d.tailscaleExit(p.ID)
 	desktopFusion := d.isFusion() && d.opts.Host != localapi.HostAndroid
 	var fusionSOCKS5 netip.AddrPort
+	var fusionExit func() (bool, bool, string)
 	if desktopFusion {
 		if port := d.allocFusionBridgePort(p.ID); port > 0 {
 			fusionSOCKS5 = netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), uint16(port))
 		}
+		id := p.ID
+		fusionExit = func() (bool, bool, string) { return d.fusionExitState(id) }
 	}
 	return supervisor.NewTailscale(supervisor.TailscaleConfig{
 		ID: p.ID, Daemon: daemon, CLI: cli, Socket: d.tsSocket(p.ID), Identity: d.identity(p.ID),
 		Helper: d.opts.Host == localapi.HostHelper && d.opts.Privileged,
-		Fusion: desktopFusion, FusionSOCKS5: fusionSOCKS5,
+		Fusion: desktopFusion, FusionSOCKS5: fusionSOCKS5, FusionExitState: fusionExit,
 		Logf: d.opts.Logf, ExitNode: exit, ExitAllowLAN: lan,
 		Host: d.opts.TailscaleHost, Tun: d.opts.Tun,
 	})
@@ -96,6 +99,20 @@ var (
 	// errLongSocket refuses a state directory too deep for a Unix socket.
 	errLongSocket = errors.New("the state directory's path is too long for tailscaled's socket")
 )
+
+// checkTailscaleFusion validates a Tailscale document for Fusion Mode: the
+// document parses and the LocalAPI socket path fits; TUN privilege,
+// single-TUN cap, and system-Tailscale checks do not apply because Fusion
+// runs every tailscaled in userspace.
+func (d *Daemon) checkTailscaleFusion(id, text string) error {
+	if _, err := tsdoc.Parse(text); err != nil {
+		return &supervisor.ConfigError{Detail: supervisor.ScrubDetail(err.Error())}
+	}
+	if sock := d.tsSocket(id); runtime.GOOS != "windows" && d.opts.TailscaleHost == nil && len(sock) > maxSocketPath {
+		return errLongSocket
+	}
+	return nil
+}
 
 // checkTailscale lets a Tailscale network start: its document parses, the
 // TUN mode runs only in the privileged helper, once per computer and not

@@ -219,6 +219,15 @@ func (c *Client) DNSConfig(ctx context.Context) (*DNSConfig, error) {
 	return &d, nil
 }
 
+// DERPMap returns the tailnet's DERP relay map (regions and server IPv4s).
+func (c *Client) DERPMap(ctx context.Context) (*DERPMap, error) {
+	var m DERPMap
+	if err := c.do(ctx, "derpmap", http.MethodGet, "derpmap", nil, &m); err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
 // DNSQuery resolves a name through the instance's own resolver.
 // Inputs: qtype is "A", "AAAA", "PTR", … ("" means A).
 // Returns: the raw DNS answer and the resolvers tailscaled chose.

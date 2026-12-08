@@ -37,7 +37,11 @@ func (d *Daemon) tailnetSource(e *workerEntry, st localapi.NetworkStatus, p prof
 		return dnsmanager.Source{}, false
 	}
 	userspace := d.isFusion() || d.tsMode(p.ID, st.Applied) != tsdoc.ModeTUN
-	src := dnsmanager.Source{Network: p.ID, Title: p.Name, Label: label, LabelAuto: auto, NoTUN: userspace}
+	noTUN := userspace
+	if d.isFusion() {
+		noTUN = !d.opts.Privileged && d.opts.Host != localapi.HostAndroid
+	}
+	src := dnsmanager.Source{Network: p.ID, Title: p.Name, Label: label, LabelAuto: auto, NoTUN: noTUN}
 	tn := &dnsmanager.Tailnet{Names: map[string][]netip.Addr{}, ViaInstance: userspace}
 	detail := e.w.Detail()
 	for _, peer := range detail.Peers {

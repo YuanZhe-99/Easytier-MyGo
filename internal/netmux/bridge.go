@@ -4,11 +4,14 @@ package netmux
 
 import (
 	"context"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net/netip"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.zx2c4.com/wireguard/tun"
@@ -52,6 +55,7 @@ type TUNBridge struct {
 	mu      sync.Mutex
 	routed  map[netip.Prefix]bool
 	closing bool
+	lastLog atomic.Int64
 }
 
 // StartTUNBridge creates the Desktop Fusion TUN device, assigns FusionIPv4 and
@@ -296,6 +300,7 @@ func (b *TUNBridge) handleTCP(r *tcp.ForwarderRequest) {
 	upstream, err := DialBackend(ctx, backend, "tcp", dialIP.String(), id.LocalPort)
 	cancel()
 	if err != nil {
+		b.logDialErr("fusion TUN tcp %s:%d via %s: %v", dialIP, id.LocalPort, backend.ID, err)
 		r.Complete(true)
 		return
 	}
@@ -303,6 +308,7 @@ func (b *TUNBridge) handleTCP(r *tcp.ForwarderRequest) {
 	var wq waiter.Queue
 	ep, tcperr := r.CreateEndpoint(&wq)
 	if tcperr != nil {
+		b.logDialErr("fusion TUN tcp endpoint %s:%d: %v", dialIP, id.LocalPort, tcperr)
 		_ = upstream.Close()
 		r.Complete(true)
 		return
@@ -341,55 +347,125 @@ func (b *TUNBridge) handleUDP(r *udp.ForwarderRequest) bool {
 	if !routed || backend == nil {
 		return false
 	}
-
-	ctx, cancel := context.WithTimeout(b.ctx, bridgeDialTimeout)
-	upstream, err := DialBackend(ctx, backend, "udp", dialIP.String(), id.LocalPort)
-	cancel()
-	if err != nil {
-		return false
-	}
-
+	// gVisor's udp.Forwarder invokes handleUDP synchronously inside readTUN.
+	// Create the endpoint synchronously and return immediately so upstream
+	// dialing never blocks packet reads from the TUN device.
 	var wq waiter.Queue
 	ep, tcperr := r.CreateEndpoint(&wq)
 	if tcperr != nil {
-		_ = upstream.Close()
+		b.logDialErr("fusion TUN udp endpoint %s:%d: %v", dialIP, id.LocalPort, tcperr)
 		return false
 	}
 	client := gonet.NewUDPConn(&wq, ep)
+	go b.serveUDP(backend, dialIP, id.LocalPort, client)
+	return true
+}
 
+func (b *TUNBridge) serveUDP(backend *BackendRef, dialIP netip.Addr, dstPort uint16, client *gonet.UDPConn) {
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(b.ctx, bridgeDialTimeout)
+	upstream, err := DialBackend(ctx, backend, "udp", dialIP.String(), dstPort)
+	cancel()
+	if err != nil {
+		if errors.Is(err, ErrUDPNotSupported) && dstPort == 53 {
+			b.serveUDPDNSOverTCP(backend, dialIP, client)
+			return
+		}
+		b.logDialErr("fusion TUN udp %s:%d via %s: %v", dialIP, dstPort, backend.ID, err)
+		return
+	}
+	defer upstream.Close()
+
+	done := make(chan struct{})
 	go func() {
-		defer client.Close()
-		defer upstream.Close()
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			buf := make([]byte, 65535)
-			for {
-				_ = upstream.SetReadDeadline(time.Now().Add(bridgeUDPIdle))
-				n, err := upstream.Read(buf)
-				if err != nil {
-					return
-				}
-				if _, err := client.Write(buf[:n]); err != nil {
-					return
-				}
-			}
-		}()
+		defer close(done)
 		buf := make([]byte, 65535)
 		for {
-			_ = client.SetReadDeadline(time.Now().Add(bridgeUDPIdle))
-			n, err := client.Read(buf)
+			_ = upstream.SetReadDeadline(time.Now().Add(bridgeUDPIdle))
+			n, err := upstream.Read(buf)
 			if err != nil {
-				break
+				return
 			}
-			if _, err := upstream.Write(buf[:n]); err != nil {
-				break
+			if _, err := client.Write(buf[:n]); err != nil {
+				return
 			}
 		}
-		_ = upstream.Close()
-		<-done
 	}()
-	return true
+	buf := make([]byte, 65535)
+	for {
+		_ = client.SetReadDeadline(time.Now().Add(bridgeUDPIdle))
+		n, err := client.Read(buf)
+		if err != nil {
+			break
+		}
+		if _, err := upstream.Write(buf[:n]); err != nil {
+			break
+		}
+	}
+	_ = upstream.Close()
+	<-done
+}
+
+// serveUDPDNSOverTCP transparently bridges UDP port-53 DNS queries over RFC
+// 1035 TCP DNS (2-byte length prefix) when the chosen backend's SOCKS5 bridge
+// only supports TCP CONNECT (such as EasyTier exit nodes).
+func (b *TUNBridge) serveUDPDNSOverTCP(backend *BackendRef, dialIP netip.Addr, client *gonet.UDPConn) {
+	buf := make([]byte, 4096)
+	for {
+		_ = client.SetReadDeadline(time.Now().Add(bridgeUDPIdle))
+		n, err := client.Read(buf)
+		if err != nil {
+			return
+		}
+		if n < 12 || n > 65535 {
+			continue
+		}
+		query := slices.Clone(buf[:n])
+		ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
+		upstream, err := DialBackend(ctx, backend, "tcp", dialIP.String(), 53)
+		cancel()
+		if err != nil {
+			b.logDialErr("fusion TUN dns-over-tcp %s:53 via %s: %v", dialIP, backend.ID, err)
+			continue
+		}
+		_ = upstream.SetDeadline(time.Now().Add(5 * time.Second))
+		frame := make([]byte, 2+len(query))
+		binary.BigEndian.PutUint16(frame[:2], uint16(len(query)))
+		copy(frame[2:], query)
+		if _, err := upstream.Write(frame); err != nil {
+			_ = upstream.Close()
+			continue
+		}
+		var lenBuf [2]byte
+		if _, err := io.ReadFull(upstream, lenBuf[:]); err != nil {
+			_ = upstream.Close()
+			continue
+		}
+		respLen := int(binary.BigEndian.Uint16(lenBuf[:]))
+		if respLen == 0 || respLen > 65535 {
+			_ = upstream.Close()
+			continue
+		}
+		resp := make([]byte, respLen)
+		if _, err := io.ReadFull(upstream, resp); err != nil {
+			_ = upstream.Close()
+			continue
+		}
+		_ = upstream.Close()
+		_, _ = client.Write(resp)
+	}
+}
+
+func (b *TUNBridge) logDialErr(format string, args ...any) {
+	now := time.Now().UnixNano()
+	prev := b.lastLog.Load()
+	if now-prev < int64(2*time.Second) {
+		return
+	}
+	if b.lastLog.CompareAndSwap(prev, now) {
+		b.logf(format, args...)
+	}
 }
 
 func tcpipAddrToNetip(a tcpip.Address) (netip.Addr, bool) {

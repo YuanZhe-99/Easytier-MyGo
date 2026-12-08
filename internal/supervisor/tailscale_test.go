@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsstate"
@@ -567,5 +568,113 @@ func TestCertDomain(t *testing.T) {
 		if got := certDomain(c.node, c.domains); got != c.want {
 			t.Errorf("certDomain(%q, %q) = %q, want %q", c.node, c.domains, got, c.want)
 		}
+	}
+}
+
+// TestTailscaleFusionUnderlayAndExitState verifies that a Fusion Tailscale
+// worker collects controlplane, active DERP server IPv4s, PeerRelay IPs,
+// CurAddr, and exit-peer candidate Addrs for underlay bypasses, and reflects
+// FusionExitState accurately in Privileged Fusion Mode.
+func TestTailscaleFusionUnderlayAndExitState(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/localapi/v0/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{
+			"BackendState":"Running",
+			"Self":{"ID":"self","HostName":"mac","Online":true,"Relay":"hkg","TailscaleIPs":["100.64.0.1"]},
+			"ExitNodeStatus":{"ID":"nExit","Online":true},
+			"Peer":{
+				"nodekey:exit":{
+					"ID":"nExit","HostName":"exit-jp","Online":true,"Active":true,"ExitNodeOption":true,"ExitNode":true,
+					"TailscaleIPs":["100.64.0.9"],"Relay":"tok","PeerRelay":"203.0.113.44:40000:7",
+					"Addrs":["198.51.100.77:41641","192.168.1.9:41641"],
+					"PeerAPIURL":["http://100.64.0.9:55555"]
+				},
+				"nodekey:dir":{
+					"ID":"nDir","HostName":"nas","Online":true,
+					"TailscaleIPs":["100.64.0.2"],"CurAddr":"203.0.113.88:41641"
+				}
+			}
+		}`))
+	})
+	mux.HandleFunc("/localapi/v0/prefs", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"WantRunning":true,"CorpDNS":true,"ExitNodeID":"nExit","AutoUpdate":{"Check":false,"Apply":false}}`))
+	})
+	mux.HandleFunc("/localapi/v0/derpmap", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"Regions":{
+			"1":{"RegionID":1,"RegionCode":"nyc","Nodes":[{"Name":"1a","HostName":"derp1a.tailscale.com","IPv4":"192.0.2.1"}]},
+			"2":{"RegionID":2,"RegionCode":"hkg","Nodes":[{"Name":"2a","HostName":"derp2a.tailscale.com","IPv4":"192.0.2.20"}]},
+			"3":{"RegionID":3,"RegionCode":"tok","Nodes":[{"Name":"3a","HostName":"derp3a.tailscale.com","IPv4":"192.0.2.30"}]},
+			"4":{"RegionID":4,"RegionCode":"sin","Nodes":[{"Name":"4a","IPv4":"192.0.2.40"}]},
+			"5":{"RegionID":5,"RegionCode":"fra","Nodes":[{"Name":"5a","IPv4":"192.0.2.50"}]},
+			"6":{"RegionID":6,"RegionCode":"lon","Nodes":[{"Name":"6a","IPv4":"192.0.2.60"}]},
+			"7":{"RegionID":7,"RegionCode":"sfo","Nodes":[{"Name":"7a","IPv4":"192.0.2.70"}]},
+			"8":{"RegionID":8,"RegionCode":"ord","Nodes":[{"Name":"8a","IPv4":"192.0.2.80"}]},
+			"9":{"RegionID":9,"RegionCode":"dfw","Nodes":[{"Name":"9a","IPv4":"192.0.2.90"}]}
+		}}`))
+	})
+	mux.HandleFunc("/localapi/v0/dns-config", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(ln)
+	defer srv.Close()
+
+	routed, v6b, errMsg := false, false, ""
+	e := NewTailscale(TailscaleConfig{
+		ID:       "ts1",
+		Identity: tsstate.Identity{Root: t.TempDir()},
+		Helper:   true,
+		Fusion:   true,
+		ExitNode: "nExit",
+		FusionExitState: func() (bool, bool, string) {
+			return routed, v6b, errMsg
+		},
+		Logf: t.Logf,
+	}).(*tailscale)
+	e.client.SetDial(func(ctx context.Context) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", ln.Addr().String())
+	})
+
+	r := e.Observe(context.Background(), false)
+	e.Finish(&r, true, true)
+
+	// Underlay must contain active DERP regions (hkg + tok), PeerRelay IP, CurAddr, exit Addrs, and controlplane.
+	uris, addrs := e.Underlay()
+	for _, wantURI := range []string{"https://controlplane.tailscale.com", "https://log.tailscale.io"} {
+		if !slices.Contains(uris, wantURI) {
+			t.Errorf("Underlay URIs %v missing %q", uris, wantURI)
+		}
+	}
+	for _, wantAddr := range []string{"192.0.2.20", "192.0.2.30", "203.0.113.44", "203.0.113.88:41641", "198.51.100.77:41641"} {
+		if !slices.Contains(addrs, wantAddr) {
+			t.Errorf("Underlay addrs %v missing %q", addrs, wantAddr)
+		}
+	}
+	// Unused DERP region (nyc) should not bloat bypass list when >8 regions exist.
+	if slices.Contains(addrs, "192.0.2.1") {
+		t.Errorf("Underlay addrs unexpectedly included inactive DERP region nyc: %v", addrs)
+	}
+
+	// Before Fusion split route is installed: ExitNodeNoRoute (not fake green ExitNodeActive).
+	if r.Facts.Exit == nil || r.Facts.Exit.State != localapi.ExitNodeNoRoute {
+		t.Fatalf("pending fusion exit = %+v, want no-route", r.Facts.Exit)
+	}
+	// Once Fusion split route succeeds: ExitNodeActive with IPv6Bypassed.
+	routed, v6b = true, true
+	e.Finish(&r, true, true)
+	if r.Facts.Exit.State != localapi.ExitNodeActive || !r.Facts.Exit.SystemRouted || !r.Facts.Exit.IPv6Bypassed {
+		t.Fatalf("active fusion exit = %+v", r.Facts.Exit)
+	}
+	// On route failure: ExitNodeRouteFailed with exact error.
+	routed, v6b, errMsg = false, false, "route add 0.0.0.0/1 failed"
+	e.Finish(&r, true, true)
+	if r.Facts.Exit.State != localapi.ExitNodeRouteFailed || r.Facts.Exit.Error != "route add 0.0.0.0/1 failed" {
+		t.Fatalf("failed fusion exit = %+v", r.Facts.Exit)
 	}
 }

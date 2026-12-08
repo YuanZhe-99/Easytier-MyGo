@@ -62,16 +62,24 @@ func (a *App) computersPage() {
 			a.mu.Unlock()
 
 			v := cv.view
-			if v != nil {
+			fusionOn := settings.NetworkMode == localapi.ModeFusion
+			if !fusionOn {
+				ui.Box().Style(style.Height(14))
+				callout("comp-state", style.Palette.Accent, iconInfo, L.BalanceNeedsFusion(), func() {
+					ui.Button(L.ActionOpenRunMode()).Key("comp-runmode").OnClick(func() {
+						a.openSettings(setRunMode)
+					})
+				})
+			} else if v != nil {
 				if msg := balanceMessage(v); msg != "" {
 					ui.Box().Style(style.Height(14))
 					callout("comp-state", style.Palette.Accent, iconInfo, msg, nil)
 				}
 			}
-			on := ui.NewSignal(!settings.NoBalance)
+			on := ui.NewSignal(fusionOn && !settings.NoBalance)
 			r.section("comp-balance", L.SectionBalancing(), nil, func(r *rows) {
 				r.row("comp-balance-row", iconSplit, L.BalanceSwitch(), L.BalanceSwitchAbout(), func() {
-					ui.Switch(on, "").Key("comp-balance-sw").Label(L.BalanceSwitch()).Disabled(busy).OnChange(func() {
+					ui.Switch(on, "").Key("comp-balance-sw").Label(L.BalanceSwitch()).Disabled(busy || !fusionOn).OnChange(func() {
 						v := on.Peek()
 						a.setBalance(func(s *localapi.Settings) { s.NoBalance = !v })
 					})
@@ -109,7 +117,7 @@ func (a *App) computersPage() {
 					}
 					include := ui.NewSignal(!pc.Excluded)
 					r.row("comp-"+pc.ID+"-sw-row", iconSplit, L.ComputerBalance(), "", func() {
-						ui.Switch(include, "").Key("comp-" + pc.ID + "-sw").Label(L.ComputerBalance()).Disabled(busy || settings.NoBalance).OnChange(func() {
+						ui.Switch(include, "").Key("comp-" + pc.ID + "-sw").Label(L.ComputerBalance()).Disabled(busy || !fusionOn || settings.NoBalance).OnChange(func() {
 							id := pc.ID
 							inc := include.Peek()
 							a.setBalance(func(s *localapi.Settings) {

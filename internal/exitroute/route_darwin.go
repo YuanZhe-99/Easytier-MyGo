@@ -47,14 +47,36 @@ func (darwinBackend) HasNonTUNIPv6Default(tunIfIndex int) bool {
 	return parseDarwinIPv6HasDefault(string(out), tunIfName)
 }
 
+// darwinRouteError checks both exit status and routing-socket error text
+// because macOS /sbin/route can exit 0 on File exists / not in table /
+// unreachable routing-socket failures.
+func darwinRouteError(out []byte, err error) (string, bool) {
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		return text, true
+	}
+	lower := strings.ToLower(text)
+	if strings.Contains(lower, "writing to routing socket:") ||
+		strings.Contains(lower, "file exists") ||
+		strings.Contains(lower, "not in table") ||
+		strings.Contains(lower, "network is unreachable") {
+		return text, true
+	}
+	return text, false
+}
+
 func (darwinBackend) AddSplitDefault(_ int, tunIfName string, _ netip.Addr) error {
 	if tunIfName == "" {
 		return fmt.Errorf("missing TUN interface name")
 	}
 	for _, netCIDR := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
 		_ = exec.Command("/sbin/route", "-n", "delete", "-net", netCIDR).Run()
-		if out, err := exec.Command("/sbin/route", "-n", "add", "-net", netCIDR, "-interface", tunIfName).CombinedOutput(); err != nil {
-			return fmt.Errorf("route add %s: %w: %s", netCIDR, err, strings.TrimSpace(string(out)))
+		out, err := exec.Command("/sbin/route", "-n", "add", "-net", netCIDR, "-interface", tunIfName).CombinedOutput()
+		if text, failed := darwinRouteError(out, err); failed {
+			if err != nil {
+				return fmt.Errorf("route add %s: %w: %s", netCIDR, err, text)
+			}
+			return fmt.Errorf("route add %s: %s", netCIDR, text)
 		}
 	}
 	return nil
@@ -63,7 +85,8 @@ func (darwinBackend) AddSplitDefault(_ int, tunIfName string, _ netip.Addr) erro
 func (darwinBackend) DelSplitDefault(_ int, tunIfName string, _ netip.Addr) error {
 	for _, netCIDR := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
 		if tunIfName != "" {
-			if err := exec.Command("/sbin/route", "-n", "delete", "-net", netCIDR, "-interface", tunIfName).Run(); err == nil {
+			out, err := exec.Command("/sbin/route", "-n", "delete", "-net", netCIDR, "-interface", tunIfName).CombinedOutput()
+			if _, failed := darwinRouteError(out, err); !failed {
 				continue
 			}
 		}
@@ -83,8 +106,12 @@ func (darwinBackend) AddBypassHost(dst, gw netip.Addr, _ int, physIfName string)
 	} else {
 		return fmt.Errorf("no physical gateway or interface for bypass %s", ip)
 	}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("route add host %s: %w: %s", ip, err, strings.TrimSpace(string(out)))
+	out, err := cmd.CombinedOutput()
+	if text, failed := darwinRouteError(out, err); failed {
+		if err != nil {
+			return fmt.Errorf("route add host %s: %w: %s", ip, err, text)
+		}
+		return fmt.Errorf("route add host %s: %s", ip, text)
 	}
 	return nil
 }

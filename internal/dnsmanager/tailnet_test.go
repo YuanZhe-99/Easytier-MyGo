@@ -204,6 +204,29 @@ func TestExitNodeDNS(t *testing.T) {
 	if res := r.Resolve(context.Background(), query("example.com", dnsmessage.TypeA)); res.Rule != RuleSplit || res.Network != "other" {
 		t.Fatalf("picked tailnet: %s %s", res.Rule, res.Network)
 	}
+
+	// Userspace / Fusion Mode tailnet (ViaInstance=true) must route exit DNS
+	// through tailscaled's LocalAPI dns-query rather than dialing PeerAPI over
+	// plain OS TCP (which fails in No-Privileges Proxy mode and can loop in TUN).
+	var askedVia []string
+	regVia := NewRegistry("", nil)
+	regVia.Set(Source{Network: "ts-fusion", Label: "ts", Tailnet: &Tailnet{
+		ViaInstance: true,
+		ExitDNS:     []string{"http://100.64.0.9:56789/dns-query"},
+	}})
+	rVia := &Resolver{
+		Table: regVia.Table,
+		Instance: func(id string) Exchanger {
+			return recorder{name: "tailscaled-" + id, asked: &askedVia, addr: a("203.0.113.42")}
+		},
+	}
+	resVia := rVia.Resolve(context.Background(), query("example.org", dnsmessage.TypeA))
+	if resVia.Rule != RuleExit || resVia.Network != "ts-fusion" || resVia.Upstream != "tailscaled" || !slices.Equal(addrs(resVia.Msg), []string{"203.0.113.42"}) {
+		t.Fatalf("via-instance exit DNS: %+v addrs=%v", resVia, addrs(resVia.Msg))
+	}
+	if len(askedVia) != 1 || askedVia[0] != "tailscaled-ts-fusion example.org." {
+		t.Fatalf("via-instance asked = %v", askedVia)
+	}
 }
 
 // dohHandler answers every DNS-over-HTTPS query with 10.5.5.5.

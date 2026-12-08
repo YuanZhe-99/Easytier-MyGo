@@ -21,16 +21,34 @@ import (
 // In Independent Mode mux stays nil so Independent Mode carries zero Fusion
 // overhead.
 type fusionState struct {
-	mu          sync.Mutex
-	mux         *netmux.Mux
-	proxy       *netmux.Proxy
-	tun         *fusionTUN
-	externalMux bool // true on Android where phonehost owns the netmux.Mux
-	ingress     string
-	device      string
-	proxyAddr   string
-	err         string
-	bridgePorts map[string]int
+	mu               sync.Mutex
+	mux              *netmux.Mux
+	proxy            *netmux.Proxy
+	tun              *fusionTUN
+	externalMux      bool // true on Android where phonehost owns the netmux.Mux
+	ingress          string
+	device           string
+	proxyAddr        string
+	err              string
+	exitNet          string
+	exitRouted       bool
+	exitIPv6Bypassed bool
+	exitErr          string
+	bridgePorts      map[string]int
+}
+
+// fusionExitState reports Desktop Privileged Fusion Mode's current exit-route
+// state for network id.
+func (d *Daemon) fusionExitState(id string) (routed, ipv6Bypassed bool, errMsg string) {
+	d.fusion.mu.Lock()
+	defer d.fusion.mu.Unlock()
+	if d.fusion.err != "" {
+		return false, false, d.fusion.err
+	}
+	if d.fusion.exitNet == id {
+		return d.fusion.exitRouted, d.fusion.exitIPv6Bypassed, d.fusion.exitErr
+	}
+	return false, false, ""
 }
 
 // initFusion initializes the Fusion multiplexer if this daemon runs in Fusion
@@ -279,6 +297,10 @@ func (d *Daemon) stopFusion() {
 	d.fusion.device = ""
 	d.fusion.proxyAddr = ""
 	d.fusion.err = ""
+	d.fusion.exitNet = ""
+	d.fusion.exitRouted = false
+	d.fusion.exitIPv6Bypassed = false
+	d.fusion.exitErr = ""
 	d.fusion.mu.Unlock()
 	if proxy != nil {
 		_ = proxy.Close()
@@ -324,7 +346,7 @@ func (d *Daemon) rebuildAllWorkers(ctx context.Context) {
 func (d *Daemon) fusionCheckPrivilege(id, text string) error {
 	if p, err := d.store.Get(id); err == nil && p.EngineKind() == profiles.EngineTailscale {
 		// Fusion runs Tailscale in userspace; no TUN/system-Tailscale clash.
-		return nil
+		return d.checkTailscaleFusion(id, text)
 	}
 	if d.opts.Host == localapi.HostHelper {
 		if err := checkHelperSafety(text); err != nil {
@@ -430,6 +452,7 @@ func (d *Daemon) syncFusionBackend(id string) {
 	p, err := d.store.Get(id)
 	if err != nil {
 		mux.RemoveBackend(id)
+		d.syncFusionExit()
 		return
 	}
 	d.mu.Lock()
@@ -437,6 +460,7 @@ func (d *Daemon) syncFusionBackend(id string) {
 	d.mu.Unlock()
 	if e == nil {
 		mux.RemoveBackend(id)
+		d.syncFusionExit()
 		return
 	}
 	st := e.w.Status()
@@ -446,6 +470,7 @@ func (d *Daemon) syncFusionBackend(id string) {
 		if st.State == localapi.StateStopped {
 			mux.RemoveBackend(id)
 		}
+		d.syncFusionExit()
 		return
 	}
 	detail := e.w.Detail()
@@ -463,6 +488,7 @@ func (d *Daemon) removeFusionBackend(id string) {
 	if mux != nil {
 		mux.RemoveBackend(id)
 	}
+	d.syncFusionExit()
 }
 
 // backendSpecFromDetail constructs a netmux.BackendSpec from a running

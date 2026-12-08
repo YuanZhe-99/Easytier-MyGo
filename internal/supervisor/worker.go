@@ -70,6 +70,12 @@ type Config struct {
 
 	// Privileged reports whether OS exit routes may be managed.
 	Privileged bool
+	// Fusion runs this worker behind EasyTier-MyGo's Desktop Fusion multiplexer,
+	// where the daemon owns OS exit routing rather than the per-network engine.
+	Fusion bool
+	// FusionExitState reports whether Desktop Privileged Fusion Mode currently
+	// routes system traffic through this network's exit node (routed, ipv6Bypassed, errMsg).
+	FusionExitState func() (routed, ipv6Bypassed bool, errMsg string)
 	// ExitAutoRoute is the initial setting for automatic OS exit-route
 	// management when exit_nodes are configured.
 	ExitAutoRoute bool
@@ -458,6 +464,16 @@ func (w *Worker) Detail() localapi.NetworkDetail {
 	d := w.snapshot.detail
 	d.Status = w.snapshot.status
 	return d
+}
+
+// Underlay returns underlay URIs and literal remote addresses reported by the
+// worker's engine (such as Tailscale control servers, DERP relays, peer relays,
+// and direct endpoints) so exit routing keeps them on the physical path.
+func (w *Worker) Underlay() (uris, addrs []string) {
+	if u, ok := w.eng.(interface{ Underlay() ([]string, []string) }); ok {
+		return u.Underlay()
+	}
+	return nil, nil
 }
 
 // Traffic returns the curve's points after seq.

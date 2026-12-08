@@ -44,6 +44,7 @@ Tailscale 的 macOS 应用把后端运行在带 Tailscale 团队签名的系统�
 | `POST login-interactive` | 请求登录 URL（以 `BrowseToURL` 送达） | `LoginInteractive` |
 | `POST logout` | 登出（身份随之失效） | `Logout` |
 | `GET dns-config` | tailnet 的原始 DNS 设置 | `DNSConfig` |
+| `GET derpmap` | tailnet 的 DERP 中继映射表（融合模式底层绕行路由） | `DERPMap` |
 | `GET dns-query?name=&type=` | 经该实例解析；原始 DNS 应答 | `DNSQuery` |
 | `GET watch-ipn-bus?mask=N` | 状态、偏好、健康状态与 status 的变化 | `WatchIPNBus` |
 | `GET cert/<domain>?type=pair&min_validity=D` | 本节点的 Let's Encrypt 证书（3 分钟） | `CertPair` |
@@ -88,7 +89,7 @@ Tailscale 引擎（`supervisor.NewTailscale`）以如下参数启动每个网络
 - 在 Windows 上，没有 LocalAPI 客户端连接时，tailscaled 会切换到“后台配置文件”：没有无人值守模式（`ForceDaemon`）时它会断开连接，并丢弃尚未保存的配置文件的首选项。daemon 的每个请求各用一个连接，所以每个受管实例都打开 `ForceDaemon`（在其他系统上没有作用）。
 - 在 Windows 上，Tailscale 的系统策略（`HKLM\SOFTWARE\Policies\Tailscale`）作用于电脑上的每个 tailscaled，包括受管实例。
 - 在 Windows 上，状态中 `_profiles` 的每个配置文件都写明所有者（`LocalUserID`：账户的 SID，LocalSystem 为空）；账户的当前配置文件是 `_current/<SID>`，LocalSystem 的是 `_current-profile`，`server-mode-start-key` 指明无人值守启动使用的配置文件。某个账户连接时，属于其他账户的配置文件会被隐藏：tailscaled 切换到一个新的空配置文件并删除 `server-mode-start-key`。因此在用户 daemon 与助手之间迁移的状态看起来像已退出登录，直到改换所有者（0.3.9 中切换运行方式时观察到，2026-12-03）；引擎在每次启动前改换所有者（[run-modes.md](run-modes.md)）。
-- 在 macOS 上，独立 `tailscaled` 的 TUN 模式使用 `userspaceBSDRouter`（不带 `-ifscope` 的 `/sbin/route add/delete`）。在该路由器上设置或清除 `ExitNodeID` 会删除物理网卡的全局 `default` 与局域网路由，导致必须重启 Wi-Fi。因此在独立模式下，本应用在 macOS 上阻止选择 Tailscale TUN 出口节点（`macos-fusion-required`，在 `daemon/exit.go` 与 `supervisor/tailscale.go` 双重强制）；在**融合模式**下，`tailscaled` 强制以 `--tun=userspace-networking` + `--socks5-server=127.0.0.1:<port>`、`CorpDNS=true` 与允许 `ExitNodeID` 运行，同时由 `internal/exitroute` 安全管理双半段默认路由（`0.0.0.0/1` + `128.0.0.0/1`）与 `/32` 底层绕行路由，绝不触碰 `en0` 的默认路由。
+- 在 macOS 上，独立 `tailscaled` 的 TUN 模式使用 `userspaceBSDRouter`（不带 `-ifscope` 的 `/sbin/route add/delete`）。在该路由器上设置或清除 `ExitNodeID` 会删除物理网卡的全局 `default` 与局域网路由，导致必须重启 Wi-Fi。因此在独立模式下，本应用在 macOS 上阻止选择 Tailscale TUN 出口节点（`macos-fusion-required`，在 `daemon/exit.go` 与 `supervisor/tailscale.go` 双重强制）；在**融合模式**下，`tailscaled` 强制以 `--tun=userspace-networking` + `--socks5-server=127.0.0.1:<port>`、`CorpDNS=true` 与允许 `ExitNodeID` 运行，同时由 `internal/exitroute` 安全管理双半段默认路由（`0.0.0.0/1` + `128.0.0.0/1`）与 `/32` 底层绕行路由，绝不触碰 `en0` 的默认路由。由于 `--tun=userspace-networking` 在 `tailscaled` 内部关闭了 `netns`，Tailscale worker 会通过 `Worker.Underlay()` 收集控制面主机、`log.tailscale.io`、活跃 `DERPMap` 节点 IPv4、`CurAddr`、`PeerRelay` 及活跃/出口对端 `Addrs`，使所有加密底层流量保持走物理网关，同时 `dnsmanager` 通过 `tailscaled` 的 LocalAPI `/localapi/v0/dns-query`（`ViaInstance`）转发 `ExitDNS`，而非经系统 TCP 直拨对端 PeerAPI。
 - 桌面 Tailscale 引擎订阅 `WatchIPNBus`（`tailscale.watchIPNBus`，`SetNotify` → `Worker.Refresh`），即使窗口隐藏到托盘后轮询放慢，后端状态、健康告警、登录 URL 与节点/出口变化也能立即刷新。
 
 ## 已验证的行为

@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,6 +16,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
@@ -160,7 +162,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		d.notify()
 		return localapi.Response{OK: true, Networks: d.statuses()}
 	case localapi.RequestExitNodeTest:
-		e, _, fail := d.lookup(req.Network)
+		e, p, fail := d.lookup(req.Network)
 		if fail != nil {
 			return *fail
 		}
@@ -168,7 +170,33 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if !st.Run || st.State == localapi.StateStopped {
 			return localapi.Fail("", "network is not connected")
 		}
-		res := exitroute.ProbeInternet(ctx)
+		var res exitroute.ProbeResult
+		if d.isFusion() && !d.opts.Privileged && d.opts.Host != localapi.HostAndroid {
+			res = exitroute.ProbeInternetWithDial(ctx, func(dctx context.Context, network, addr string) (net.Conn, error) {
+				d.fusion.mu.Lock()
+				mux := d.fusion.mux
+				d.fusion.mu.Unlock()
+				if mux == nil {
+					return nil, netmux.ErrNoRoute
+				}
+				c, err := mux.DialBackend(dctx, req.Network, network, addr)
+				if err == nil || p.EngineKind() != profiles.EngineEasyTier {
+					return c, err
+				}
+				// EasyTier's socks5_proxy can require literal IPv4 targets; resolve and retry.
+				host, port, splitErr := net.SplitHostPort(addr)
+				if splitErr != nil || net.ParseIP(host) != nil {
+					return nil, err
+				}
+				ips, dnsErr := net.DefaultResolver.LookupIP(dctx, "ip4", host)
+				if dnsErr != nil || len(ips) == 0 {
+					return nil, err
+				}
+				return mux.DialBackend(dctx, req.Network, network, net.JoinHostPort(ips[0].String(), port))
+			})
+		} else {
+			res = exitroute.ProbeInternet(ctx)
+		}
 		return localapi.Response{
 			OK: true,
 			ExitTest: &localapi.ExitTestResult{
@@ -456,7 +484,11 @@ func (d *Daemon) apply(ctx context.Context, id string) error {
 	}
 	tailscale := p.EngineKind() == profiles.EngineTailscale
 	if tailscale {
-		if err := d.checkTailscale(id, text); err != nil {
+		if d.isFusion() {
+			if err := d.checkTailscaleFusion(id, text); err != nil {
+				return err
+			}
+		} else if err := d.checkTailscale(id, text); err != nil {
 			return err
 		}
 	} else {
@@ -577,6 +609,12 @@ func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 			s.RelayDisabled = (sum.disableRelayData != nil && *sum.disableRelayData) ||
 				(d.opts.Host == localapi.HostAndroid && sum.disableRelayData == nil)
 		}
+	}
+	if d.isFusion() {
+		// In Fusion Mode, reachability is determined by Fusion's single managed
+		// ingress (Privileged TUN / Android VPN vs Desktop No-Privileges proxy),
+		// not the per-network document's no_tun / mode flag.
+		s.NoTUN = (!d.opts.Privileged && d.opts.Host != localapi.HostAndroid) || (p.Mini && d.opts.Host != localapi.HostAndroid)
 	}
 	if p.Run && s.State == localapi.StateStopped && s.Error == "" {
 		d.mu.Lock()

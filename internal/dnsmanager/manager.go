@@ -244,7 +244,7 @@ func (m *Manager) ResolveHost(ctx context.Context, host string) (addrs []netip.A
 		}
 		ans := res.Resolve(ctx, q)
 		switch ans.Rule {
-		case RuleNetwork, RuleLegacy, RulePrivate, RuleAlias, RuleTailnet, RuleSplit, RuleForward, RuleExit:
+		case RuleNetwork, RuleLegacy, RulePrivate, RuleAlias, RuleTailnet, RuleSplit, RuleForward:
 			handled = true
 		}
 		if ans.Network != "" && networkID == "" {

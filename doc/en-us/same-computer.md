@@ -100,7 +100,8 @@ this one on each network.
   system, or could not start with the reason.
 - **Independent mode:** networks in Independent mode still answer on port 25880 so Fusion peers can
   recognize this computer, but this computer does not ask or spread connections until Fusion mode is
-  enabled.
+  enabled. Settings › Same computer shows a Fusion-required notice with a shortcut to Run mode and
+  disables the balancing switches while Independent mode is active.
 
 ## Local API
 

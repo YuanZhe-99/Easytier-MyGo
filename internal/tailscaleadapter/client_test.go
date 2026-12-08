@@ -290,3 +290,20 @@ func TestDNSQueryRawAnswer(t *testing.T) {
 		t.Fatalf("question %+v, %v", q, err)
 	}
 }
+
+func TestDERPMap(t *testing.T) {
+	c := fakeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/localapi/v0/derpmap" || r.Method != http.MethodGet {
+			http.Error(w, "bad path", http.StatusNotFound)
+			return
+		}
+		w.Write([]byte(`{"Regions":{"1":{"RegionID":1,"RegionCode":"nyc","RegionName":"New York","Nodes":[{"Name":"1a","RegionID":1,"HostName":"derp1a.tailscale.com","IPv4":"192.0.2.10"}]},"2":{"RegionID":2,"RegionCode":"tok","Nodes":[{"Name":"2a","RegionID":2,"HostName":"derp2a.tailscale.com","IPv4":"198.51.100.20"}]}}}`))
+	})
+	m, err := c.DERPMap(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Regions) != 2 || m.Regions[1] == nil || m.Regions[1].RegionCode != "nyc" || len(m.Regions[1].Nodes) != 1 || m.Regions[1].Nodes[0].IPv4 != "192.0.2.10" {
+		t.Fatalf("DERPMap: %+v", m)
+	}
+}
