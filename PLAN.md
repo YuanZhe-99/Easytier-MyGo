@@ -24,7 +24,7 @@ Decided by the maintainer on 2026-11-30:
 | v0.5.0 | Phase 5, Android Beta | released 2026-12-06 |
 | v0.5.1 | Tray/menu bar icon styles (#5), Same computer default off, and macOS Same computer support | released 2026-12-06 |
 | v0.5.2 | MyGo v1.0.0-beta.4 retained signal UI migration and dependency refresh | released 2026-12-07 |
-| v0.6.0 (tentative) | Phase 6: Fusion multi-network mode (Android default, Desktop opt-in alongside Independent mode), Same computer folded into Fusion, macOS Tailscale exit-node crash fix, power efficiency | in progress |
+| v0.6.0 | Phase 6: Fusion multi-network mode (Beta; Android default, Desktop opt-in alongside Independent mode), Exit node (Beta), Same computer (Beta) folded into Fusion, macOS exit-node fixes, power efficiency | released 2026-12-08 |
 
 ## Ground rules
 
