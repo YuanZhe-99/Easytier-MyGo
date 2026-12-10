@@ -14,14 +14,14 @@ and [android.md](android.md)).
 | Document | Covers |
 |---|---|
 | [architecture.md](architecture.md) | Processes, packages, the local API, cross-cutting rules |
-| [run-modes.md](run-modes.md) | The three run modes, the privileged helper, authorization |
+| [run-modes.md](run-modes.md) | The three run modes, Independent vs. Fusion mode, the privileged helper, authorization |
 | [health-monitoring.md](health-monitoring.md) | Health vocabulary, policy, bounded recovery |
 | [configuration.md](configuration.md) | Raw config documents, form projection, save vs. apply |
 | [certificates.md](certificates.md) | Private CA, TLS certificates for MagicDNS names, renewal, hooks, trust store |
-| [dns.md](dns.md) | MyGo DNS: names of every network, forwarding, system DNS routing, cleanup |
+| [dns.md](dns.md) | MyGo DNS: names of every network, ordered upstreams & Secure DNS (DoH/DoT), direct vs. exit routing, query strategies, system DNS routing, cleanup |
 | [same-computer.md](same-computer.md) | One computer on several networks: its ID, recognition, paths, spreading connections |
-| [android.md](android.md) | The Android app: one process, both engines under one VPN, DNS, lifecycle, the phone's own settings, build |
-| [gui.md](gui.md) | Window, sidebar, network pane, editing, Settings, first run, peer rows, wording, charts, tray, languages |
+| [android.md](android.md) | The Android app: one process, Fusion mode under one VPN, DNS, lifecycle, the phone's own settings, build |
+| [gui.md](gui.md) | Window, sidebar, top tabs, network pane, editing, Settings, first run, peer rows, wording, charts, tray, languages |
 | [easytier-upstream.md](easytier-upstream.md) | The EasyTier CLI contract, release assets and verified quirks |
 | [tailscale-upstream.md](tailscale-upstream.md) | The Tailscale LocalAPI contract, licensing and verified behavior |
 | [platform-notes.md](platform-notes.md) | What is implemented and verified on each platform |

@@ -7,14 +7,14 @@ EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier)、EasyTier mi
 | 文档 | 内容 |
 |---|---|
 | [architecture.md](architecture.md) | 进程、包、本地 API、跨模块规则 |
-| [run-modes.md](run-modes.md) | 三种运行方式、特权助手、授权 |
+| [run-modes.md](run-modes.md) | 三种运行方式、独立模式与融合模式、特权助手、授权 |
 | [health-monitoring.md](health-monitoring.md) | 健康状态术语、策略、有限恢复 |
 | [configuration.md](configuration.md) | 原文配置、表单投影、保存与应用 |
 | [certificates.md](certificates.md) | 私有 CA、为 MagicDNS 名称签发 TLS 证书、续期、Hook、信任库 |
-| [dns.md](dns.md) | MyGo DNS：所有网络的名称、转发、系统 DNS 路由、清理 |
+| [dns.md](dns.md) | MyGo DNS：所有网络的名称、有序上游与安全 DNS（DoH/DoT）、直连与出口路由、查询策略、系统 DNS 路由、清理 |
 | [same-computer.md](same-computer.md) | 多个网络上的同一台电脑：电脑 ID、识别、路径、分摊连接 |
-| [android.md](android.md) | Android 应用：一个进程、两个引擎共用一个 VPN、DNS、生命周期、手机自己的设置、构建 |
-| [gui.md](gui.md) | 窗口、侧边栏、网络小窗、编辑、设置、首次运行、节点行、文案、图表、托盘、语言 |
+| [android.md](android.md) | Android 应用：一个进程、融合模式共用一个 VPN、DNS、生命周期、手机自己的设置、构建 |
+| [gui.md](gui.md) | 窗口、侧边栏、顶部选项卡、网络小窗、编辑、设置、首次运行、节点行、文案、图表、托盘、语言 |
 | [easytier-upstream.md](easytier-upstream.md) | EasyTier CLI 契约、发布资产与已验证的怪癖 |
 | [tailscale-upstream.md](tailscale-upstream.md) | Tailscale LocalAPI 契约、许可与已验证的行为 |
 | [platform-notes.md](platform-notes.md) | 各平台的实现与验证情况 |

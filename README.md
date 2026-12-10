@@ -5,29 +5,44 @@ A native client for [EasyTier](https://github.com/EasyTier/EasyTier), EasyTier m
 [MyGo](https://github.com/egoist/mygo). A daemon runs the network engines, watches their health,
 and recovers local faults without ever overriding what you asked for.
 
-> **Status:** 0.5.0. Linux is the primary, fully tested platform; Windows (x64, ARM64) and macOS
+> **Status:** 0.6.2. Linux is the primary, fully tested platform; Windows (x64, ARM64) and macOS
 > pass CI smoke tests and are partly verified on real machines; **Android (arm64, Beta)** supports
-> Android 10 and later (one EasyTier network and one Tailscale network under one VPN, verified on
-> emulator and real phones; see [doc/en-us/android.md](doc/en-us/android.md) and
-> [doc/en-us/platform-notes.md](doc/en-us/platform-notes.md)). Tailscale and Same computer are also
-> labelled Beta.
+> Android 10 and later (any number of EasyTier and Tailscale networks under one VPN in Fusion mode,
+> verified on emulator and real phones; see [doc/en-us/android.md](doc/en-us/android.md) and
+> [doc/en-us/platform-notes.md](doc/en-us/platform-notes.md)). Tailscale, Fusion mode, Exit node,
+> and Same computer are also labelled Beta.
 
 ## Highlights
 
 - Multiple EasyTier networks, optional EasyTier mini, and **Tailscale (Beta)** networks (multiple
   tailnets and custom control servers such as Headscale) side by side, each with live traffic, nodes
   and shared subnets.
+- **Fusion mode (Beta)**: alongside desktop **Independent mode**, merge any number of EasyTier and
+  Tailscale networks (including overlapping subnets) under one unified virtual network — a single
+  TUN in privileged desktop modes and on Android, or a single loopback SOCKS5 + HTTP CONNECT proxy in
+  No privileges mode — with per-peer host routing, user-ordered network priority, conflict notices
+  and DNS disambiguation.
 - **MyGo DNS**: one local resolver across all running networks (`<host>.<network>.mygo.internal`,
   EasyTier `*.et.net`, Tailscale `*.ts.net`, split DNS, aliases, forwarding rules, and clean OS DNS
-  routing via `systemd-resolved`, Windows NRPT, macOS `/etc/resolver`, or the Android VPN).
-- **Exit nodes**: one cross-engine exit node selection for the whole computer or phone, with OS
-  split-default routing and underlay bypass.
-- **Same computer (Beta)**: automatic peer recognition across networks without pairing and
-  connection spreading over working paths.
-- **Android (Beta)**: single-process arm64 APK for Android 10+, running up to one EasyTier network
-  and one Tailscale network under one Android VPN, Material Design 3 phone and tablet UI, MyGo DNS
-  (`100.100.100.53`), Always-on VPN, Quick Settings tile, Trusted Wi-Fi, per-network Wi-Fi only,
-  per-app VPN routing, EasyTier default no-relay toggle, and on-demand standby for low battery use.
+  routing via `systemd-resolved`, Windows NRPT, macOS `/etc/resolver`, or the Android VPN). Optional
+  **Handle all DNS** includes pre-route and post-route reachability and loop detection (safely
+  stepping back beside other VPNs or TUN proxies), an ordered upstream list keeping dynamic
+  **System default DNS** alongside custom plain UDP/TCP, **DoT** (`tls://`) and **DoH** (`https://`)
+  servers with loop-free bootstrap, per-server **Direct** vs. independent **Exit node** routing
+  (with automatic direct fallback), and four query strategies (**Ordered**, **Strict order**,
+  **Parallel**, **Fastest**).
+- **Exit nodes (Beta)**: cross-engine exit node selection for the whole computer or phone, with OS
+  split-default routing, underlay bypass, and independent per-DNS-server exit routing.
+- **Same computer (Beta)**: automatic peer recognition across networks without pairing and weighted
+  connection spreading over working paths (in Fusion mode).
+- **Android (Beta)**: single-process arm64 APK for Android 10+, running any number of EasyTier and
+  Tailscale networks under one Android VPN (Fusion mode with `MemTun`), Material Design 3 phone and
+  tablet UI, MyGo DNS (`100.100.100.53`), Always-on VPN, Quick Settings tile, Trusted Wi-Fi,
+  per-network Wi-Fi only, per-app VPN routing, EasyTier default no-relay toggle, and on-demand
+  standby for low battery use.
+- **Desktop navigation & appearance**: choose between **Sidebar** and **Top tabs** navigation,
+  drag to reorder networks (shared across sidebar, rail and tabs), native macOS title-bar alignment,
+  and colored, monochrome, white or custom tray / menu-bar icons.
 - A peer list that reads like a device list: friendly names (`macbook-pro` → MacBook Pro), vendor
   logos matched from the hostname, and one-click copy of a peer's IP address or MagicDNS name.
 - Three desktop run modes: **No privileges** (`no_tun` networks and userspace Tailscale), **Follow
@@ -136,7 +151,8 @@ EasyTier cores and signed app updates, `pkgs.tailscale.com` when downloading Tai
 `go.dev` / `proxy.golang.org` when building Tailscale from source on macOS), and Let's Encrypt
 when issuing certificates. The daily update checks can be turned off in Settings. Vendor logos are
 bundled, never fetched. Networks you configure connect wherever their EasyTier or Tailscale
-(or custom control server) configuration says.
+(or custom control server) configuration says, and MyGo DNS forwards other names only to this
+computer's own DNS servers or the custom upstream servers (plain, DoT, or DoH) you configure.
 
 ## Documentation
 
