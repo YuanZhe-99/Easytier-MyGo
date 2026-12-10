@@ -40,6 +40,7 @@ func (d *Daemon) openDNS() {
 		d.opts.Logf("dns: %v", err)
 	}
 	var sys dnsmanager.System
+	var sysUpstreams func() []netip.AddrPort
 	switch {
 	case d.opts.Host == localapi.HostHelper && d.opts.Privileged:
 		sys = d.opts.DNSSystem
@@ -49,10 +50,28 @@ func (d *Daemon) openDNS() {
 	case d.opts.Host == localapi.HostAndroid:
 		// The app's VPN carries the phone's DNS while a network runs.
 		sys = d.opts.DNSSystem
+	default:
+		// No privileges mode never changes OS DNS, but still reads this
+		// computer's live DNS servers read-only for Fusion proxy and Look up.
+		if d.opts.DNSSystem != nil {
+			sysUpstreams = d.opts.DNSSystem.Upstreams
+		} else {
+			sysUpstreams = dnsmanager.DefaultUpstreams
+		}
 	}
 	d.migrateDNSLabels()
 	d.dnsDocs.docs = map[string]dnsDoc{}
-	d.dns = dnsmanager.New(dnsmanager.Options{Dir: dir, System: sys, Logf: d.opts.Logf, Instance: d.tsResolver})
+	d.dns = dnsmanager.New(dnsmanager.Options{
+		Dir:             dir,
+		System:          sys,
+		SystemUpstreams: sysUpstreams,
+		DirectDial:      d.dnsDirectDial,
+		ExitDial:        daemonDNSExitDialer{d: d},
+		ExitCandidates:  d.dnsExitCandidates,
+		UpstreamState:   d.dnsUpstreamState,
+		Logf:            d.opts.Logf,
+		Instance:        d.tsResolver,
+	})
 	if sz, ok := d.opts.Tun.(standbyDNS); ok {
 		sz.SetDNSOff(d.dns.Status().Settings.Off)
 	}
@@ -204,6 +223,9 @@ func (d *Daemon) dnsFeed(id string) {
 	if p.EngineKind() == profiles.EngineTailscale {
 		if src, ok := d.tailnetSource(e, st, p, labels[id], auto[id]); ok {
 			reg.Set(src)
+			if st.State == localapi.StateConnected {
+				d.dns.NotifyNetworkChange()
+			}
 			if sz, ok := d.opts.Tun.(standbyDNS); ok {
 				sz.SetZones(id, sourceZones(src))
 				if st.State == localapi.StateConnected {
@@ -245,6 +267,9 @@ func (d *Daemon) dnsFeed(id string) {
 		}
 	}
 	reg.Set(src)
+	if st.State == localapi.StateConnected {
+		d.dns.NotifyNetworkChange()
+	}
 	if sz, ok := d.opts.Tun.(standbyDNS); ok {
 		sz.SetZones(id, sourceZones(src))
 		if st.State == localapi.StateConnected && hasRemoteHost(src.Hosts) {
@@ -396,6 +421,10 @@ func (d *Daemon) handleDNS(ctx context.Context, req localapi.Request) localapi.R
 				return localapi.Fail(localapi.CodeInvalidConfig, "only a Tailscale network can answer all other names")
 			}
 		}
+		if err := d.checkDNSExitConflicts(d.exitChoice(), *args.Settings); err != nil {
+			return localapi.Fail(localapi.CodeConflict, "%s", err)
+		}
+		oldSettings := d.dns.Settings()
 		before := d.dns.Replaces()
 		if err := d.dns.SetSettings(*args.Settings); err != nil {
 			return localapi.Fail(localapi.CodeInvalidConfig, "%s", err)
@@ -403,6 +432,7 @@ func (d *Daemon) handleDNS(ctx context.Context, req localapi.Request) localapi.R
 		if sz, ok := d.opts.Tun.(standbyDNS); ok {
 			sz.SetDNSOff(args.Settings.Off)
 		}
+		d.applyDNSExits(ctx, oldSettings, d.dns.Settings())
 		if d.dns.Replaces() != before {
 			d.restartForDNS(ctx)
 		}

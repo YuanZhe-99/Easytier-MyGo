@@ -7909,6 +7909,594 @@ func (msgs Messages) DNSAllAbout() string {
 	return Catalog.Format(msgs.locale, "DNSAllAbout", nil)
 }
 
+// DNSAllPaused says "Handle all DNS is paused"
+// in the language the app shows.
+func DNSAllPaused() string {
+	return i18n.Say(func(l string) string { return In(l).DNSAllPaused() })
+}
+
+// DNSAllPaused says "Handle all DNS is paused"
+// in the language of msgs.
+func (msgs Messages) DNSAllPaused() string {
+	return Catalog.Format(msgs.locale, "DNSAllPaused", nil)
+}
+
+// DNSAllPausedNoAnswer says "The servers for other names did not answer, so this computer looks those names up as it would without EasyTier MyGo. …"
+// in the language the app shows.
+func DNSAllPausedNoAnswer() string {
+	return i18n.Say(func(l string) string { return In(l).DNSAllPausedNoAnswer() })
+}
+
+// DNSAllPausedNoAnswer says "The servers for other names did not answer, so this computer looks those names up as it would without EasyTier MyGo. …"
+// in the language of msgs.
+func (msgs Messages) DNSAllPausedNoAnswer() string {
+	return Catalog.Format(msgs.locale, "DNSAllPausedNoAnswer", nil)
+}
+
+// DNSAllPausedUnreachable says "This computer's lookups did not reach EasyTier MyGo (another VPN or a firewall may be handling DNS), so other names a…"
+// in the language the app shows.
+func DNSAllPausedUnreachable() string {
+	return i18n.Say(func(l string) string { return In(l).DNSAllPausedUnreachable() })
+}
+
+// DNSAllPausedUnreachable says "This computer's lookups did not reach EasyTier MyGo (another VPN or a firewall may be handling DNS), so other names a…"
+// in the language of msgs.
+func (msgs Messages) DNSAllPausedUnreachable() string {
+	return Catalog.Format(msgs.locale, "DNSAllPausedUnreachable", nil)
+}
+
+// DNSAllPausedLoop says "Forwarding looped back into EasyTier MyGo (another VPN or DNS proxy may be forwarding through system DNS), so other n…"
+// in the language the app shows.
+func DNSAllPausedLoop() string {
+	return i18n.Say(func(l string) string { return In(l).DNSAllPausedLoop() })
+}
+
+// DNSAllPausedLoop says "Forwarding looped back into EasyTier MyGo (another VPN or DNS proxy may be forwarding through system DNS), so other n…"
+// in the language of msgs.
+func (msgs Messages) DNSAllPausedLoop() string {
+	return Catalog.Format(msgs.locale, "DNSAllPausedLoop", nil)
+}
+
+// DNSAllAboutNoPrivFusion says "In No privileges mode this computer's DNS is not changed. On: the Fusion proxy and Look up resolve other names throug…"
+// in the language the app shows.
+func DNSAllAboutNoPrivFusion() string {
+	return i18n.Say(func(l string) string { return In(l).DNSAllAboutNoPrivFusion() })
+}
+
+// DNSAllAboutNoPrivFusion says "In No privileges mode this computer's DNS is not changed. On: the Fusion proxy and Look up resolve other names throug…"
+// in the language of msgs.
+func (msgs Messages) DNSAllAboutNoPrivFusion() string {
+	return Catalog.Format(msgs.locale, "DNSAllAboutNoPrivFusion", nil)
+}
+
+// DNSAllAboutNoPriv says "Needs Follow GUI or Background service to route this computer's DNS, or Fusion mode for the unified proxy."
+// in the language the app shows.
+func DNSAllAboutNoPriv() string {
+	return i18n.Say(func(l string) string { return In(l).DNSAllAboutNoPriv() })
+}
+
+// DNSAllAboutNoPriv says "Needs Follow GUI or Background service to route this computer's DNS, or Fusion mode for the unified proxy."
+// in the language of msgs.
+func (msgs Messages) DNSAllAboutNoPriv() string {
+	return Catalog.Format(msgs.locale, "DNSAllAboutNoPriv", nil)
+}
+
+// DNSServersHintOff says "Turn on Handle all DNS above to use these servers for all other names (currently used only for legacy-zone fallback a…"
+// in the language the app shows.
+func DNSServersHintOff() string {
+	return i18n.Say(func(l string) string { return In(l).DNSServersHintOff() })
+}
+
+// DNSServersHintOff says "Turn on Handle all DNS above to use these servers for all other names (currently used only for legacy-zone fallback a…"
+// in the language of msgs.
+func (msgs Messages) DNSServersHintOff() string {
+	return Catalog.Format(msgs.locale, "DNSServersHintOff", nil)
+}
+
+// DNSServersHintNoPrivFusion says "Used by the Fusion proxy and Look up while Handle all DNS is on (system DNS stays unchanged in No privileges mode)."
+// in the language the app shows.
+func DNSServersHintNoPrivFusion() string {
+	return i18n.Say(func(l string) string { return In(l).DNSServersHintNoPrivFusion() })
+}
+
+// DNSServersHintNoPrivFusion says "Used by the Fusion proxy and Look up while Handle all DNS is on (system DNS stays unchanged in No privileges mode)."
+// in the language of msgs.
+func (msgs Messages) DNSServersHintNoPrivFusion() string {
+	return Catalog.Format(msgs.locale, "DNSServersHintNoPrivFusion", nil)
+}
+
+// DNSServersHintNoPriv says "Used by Look up now; switch to Follow GUI or Background service to apply to this computer's DNS."
+// in the language the app shows.
+func DNSServersHintNoPriv() string {
+	return i18n.Say(func(l string) string { return In(l).DNSServersHintNoPriv() })
+}
+
+// DNSServersHintNoPriv says "Used by Look up now; switch to Follow GUI or Background service to apply to this computer's DNS."
+// in the language of msgs.
+func (msgs Messages) DNSServersHintNoPriv() string {
+	return Catalog.Format(msgs.locale, "DNSServersHintNoPriv", nil)
+}
+
+// DNSStrategyTitle says "Query strategy"
+// in the language the app shows.
+func DNSStrategyTitle() string {
+	return i18n.Say(func(l string) string { return In(l).DNSStrategyTitle() })
+}
+
+// DNSStrategyTitle says "Query strategy"
+// in the language of msgs.
+func (msgs Messages) DNSStrategyTitle() string {
+	return Catalog.Format(msgs.locale, "DNSStrategyTitle", nil)
+}
+
+// DNSStrategyFallback says "Ordered"
+// in the language the app shows.
+func DNSStrategyFallback() string {
+	return i18n.Say(func(l string) string { return In(l).DNSStrategyFallback() })
+}
+
+// DNSStrategyFallback says "Ordered"
+// in the language of msgs.
+func (msgs Messages) DNSStrategyFallback() string {
+	return Catalog.Format(msgs.locale, "DNSStrategyFallback", nil)
+}
+
+// DNSStrategyStrict says "Strict order"
+// in the language the app shows.
+func DNSStrategyStrict() string {
+	return i18n.Say(func(l string) string { return In(l).DNSStrategyStrict() })
+}
+
+// DNSStrategyStrict says "Strict order"
+// in the language of msgs.
+func (msgs Messages) DNSStrategyStrict() string {
+	return Catalog.Format(msgs.locale, "DNSStrategyStrict", nil)
+}
+
+// DNSStrategyParallel says "Parallel"
+// in the language the app shows.
+func DNSStrategyParallel() string {
+	return i18n.Say(func(l string) string { return In(l).DNSStrategyParallel() })
+}
+
+// DNSStrategyParallel says "Parallel"
+// in the language of msgs.
+func (msgs Messages) DNSStrategyParallel() string {
+	return Catalog.Format(msgs.locale, "DNSStrategyParallel", nil)
+}
+
+// DNSStrategyFastest says "Fastest"
+// in the language the app shows.
+func DNSStrategyFastest() string {
+	return i18n.Say(func(l string) string { return In(l).DNSStrategyFastest() })
+}
+
+// DNSStrategyFastest says "Fastest"
+// in the language of msgs.
+func (msgs Messages) DNSStrategyFastest() string {
+	return Catalog.Format(msgs.locale, "DNSStrategyFastest", nil)
+}
+
+// DNSStrategyFallbackAbout says "Ask in order; try the next server if no reply arrives within 300 ms or on failure."
+// in the language the app shows.
+func DNSStrategyFallbackAbout() string {
+	return i18n.Say(func(l string) string { return In(l).DNSStrategyFallbackAbout() })
+}
+
+// DNSStrategyFallbackAbout says "Ask in order; try the next server if no reply arrives within 300 ms or on failure."
+// in the language of msgs.
+func (msgs Messages) DNSStrategyFallbackAbout() string {
+	return Catalog.Format(msgs.locale, "DNSStrategyFallbackAbout", nil)
+}
+
+// DNSStrategyStrictAbout says "Wait for each server to fail or time out before trying the next one."
+// in the language the app shows.
+func DNSStrategyStrictAbout() string {
+	return i18n.Say(func(l string) string { return In(l).DNSStrategyStrictAbout() })
+}
+
+// DNSStrategyStrictAbout says "Wait for each server to fail or time out before trying the next one."
+// in the language of msgs.
+func (msgs Messages) DNSStrategyStrictAbout() string {
+	return Catalog.Format(msgs.locale, "DNSStrategyStrictAbout", nil)
+}
+
+// DNSStrategyParallelAbout says "Ask all servers at once and use the fastest valid reply."
+// in the language the app shows.
+func DNSStrategyParallelAbout() string {
+	return i18n.Say(func(l string) string { return In(l).DNSStrategyParallelAbout() })
+}
+
+// DNSStrategyParallelAbout says "Ask all servers at once and use the fastest valid reply."
+// in the language of msgs.
+func (msgs Messages) DNSStrategyParallelAbout() string {
+	return Catalog.Format(msgs.locale, "DNSStrategyParallelAbout", nil)
+}
+
+// DNSStrategyParallelMixedHint says "Parallel sends each query to every server in the list — both direct and exit-node servers will see it."
+// in the language the app shows.
+func DNSStrategyParallelMixedHint() string {
+	return i18n.Say(func(l string) string { return In(l).DNSStrategyParallelMixedHint() })
+}
+
+// DNSStrategyParallelMixedHint says "Parallel sends each query to every server in the list — both direct and exit-node servers will see it."
+// in the language of msgs.
+func (msgs Messages) DNSStrategyParallelMixedHint() string {
+	return Catalog.Format(msgs.locale, "DNSStrategyParallelMixedHint", nil)
+}
+
+// DNSStrategyFastestAbout says "Measure response times and automatically prefer the fastest healthy server."
+// in the language the app shows.
+func DNSStrategyFastestAbout() string {
+	return i18n.Say(func(l string) string { return In(l).DNSStrategyFastestAbout() })
+}
+
+// DNSStrategyFastestAbout says "Measure response times and automatically prefer the fastest healthy server."
+// in the language of msgs.
+func (msgs Messages) DNSStrategyFastestAbout() string {
+	return Catalog.Format(msgs.locale, "DNSStrategyFastestAbout", nil)
+}
+
+// ActionAddDNS says "Add DNS"
+// in the language the app shows.
+func ActionAddDNS() string {
+	return i18n.Say(func(l string) string { return In(l).ActionAddDNS() })
+}
+
+// ActionAddDNS says "Add DNS"
+// in the language of msgs.
+func (msgs Messages) ActionAddDNS() string {
+	return Catalog.Format(msgs.locale, "ActionAddDNS", nil)
+}
+
+// ActionRestoreSystemDNS says "Add system DNS"
+// in the language the app shows.
+func ActionRestoreSystemDNS() string {
+	return i18n.Say(func(l string) string { return In(l).ActionRestoreSystemDNS() })
+}
+
+// ActionRestoreSystemDNS says "Add system DNS"
+// in the language of msgs.
+func (msgs Messages) ActionRestoreSystemDNS() string {
+	return Catalog.Format(msgs.locale, "ActionRestoreSystemDNS", nil)
+}
+
+// DNSSystemDefault says "System default DNS"
+// in the language the app shows.
+func DNSSystemDefault() string {
+	return i18n.Say(func(l string) string { return In(l).DNSSystemDefault() })
+}
+
+// DNSSystemDefault says "System default DNS"
+// in the language of msgs.
+func (msgs Messages) DNSSystemDefault() string {
+	return Catalog.Format(msgs.locale, "DNSSystemDefault", nil)
+}
+
+// DNSSystemDefaultAbout says "Follows this computer's network automatically · {servers}"
+// in the language the app shows.
+func DNSSystemDefaultAbout(servers string) string {
+	return i18n.Say(func(l string) string { return In(l).DNSSystemDefaultAbout(servers) })
+}
+
+// DNSSystemDefaultAbout says "Follows this computer's network automatically · {servers}"
+// in the language of msgs.
+func (msgs Messages) DNSSystemDefaultAbout(servers string) string {
+	return Catalog.Format(msgs.locale, "DNSSystemDefaultAbout", map[string]any{"servers": servers})
+}
+
+// DNSSystemDefaultNone says "Follows this computer's network automatically · none detected right now"
+// in the language the app shows.
+func DNSSystemDefaultNone() string {
+	return i18n.Say(func(l string) string { return In(l).DNSSystemDefaultNone() })
+}
+
+// DNSSystemDefaultNone says "Follows this computer's network automatically · none detected right now"
+// in the language of msgs.
+func (msgs Messages) DNSSystemDefaultNone() string {
+	return Catalog.Format(msgs.locale, "DNSSystemDefaultNone", nil)
+}
+
+// DNSRouteDirect says "Direct"
+// in the language the app shows.
+func DNSRouteDirect() string {
+	return i18n.Say(func(l string) string { return In(l).DNSRouteDirect() })
+}
+
+// DNSRouteDirect says "Direct"
+// in the language of msgs.
+func (msgs Messages) DNSRouteDirect() string {
+	return Catalog.Format(msgs.locale, "DNSRouteDirect", nil)
+}
+
+// DNSRouteExit says "Exit node"
+// in the language the app shows.
+func DNSRouteExit() string {
+	return i18n.Say(func(l string) string { return In(l).DNSRouteExit() })
+}
+
+// DNSRouteExit says "Exit node"
+// in the language of msgs.
+func (msgs Messages) DNSRouteExit() string {
+	return Catalog.Format(msgs.locale, "DNSRouteExit", nil)
+}
+
+// DNSRouteExitGlobal says "Follow global exit node"
+// in the language the app shows.
+func DNSRouteExitGlobal() string {
+	return i18n.Say(func(l string) string { return In(l).DNSRouteExitGlobal() })
+}
+
+// DNSRouteExitGlobal says "Follow global exit node"
+// in the language of msgs.
+func (msgs Messages) DNSRouteExitGlobal() string {
+	return Catalog.Format(msgs.locale, "DNSRouteExitGlobal", nil)
+}
+
+// DNSRouteExitVia says "Via exit node · {target}"
+// in the language the app shows.
+func DNSRouteExitVia(target string) string {
+	return i18n.Say(func(l string) string { return In(l).DNSRouteExitVia(target) })
+}
+
+// DNSRouteExitVia says "Via exit node · {target}"
+// in the language of msgs.
+func (msgs Messages) DNSRouteExitVia(target string) string {
+	return Catalog.Format(msgs.locale, "DNSRouteExitVia", map[string]any{"target": target})
+}
+
+// DNSRouteFallbackAbout says "Using direct connection ({reason})"
+// in the language the app shows.
+func DNSRouteFallbackAbout(reason string) string {
+	return i18n.Say(func(l string) string { return In(l).DNSRouteFallbackAbout(reason) })
+}
+
+// DNSRouteFallbackAbout says "Using direct connection ({reason})"
+// in the language of msgs.
+func (msgs Messages) DNSRouteFallbackAbout(reason string) string {
+	return Catalog.Format(msgs.locale, "DNSRouteFallbackAbout", map[string]any{"reason": reason})
+}
+
+// DNSFallbackNoGlobal says "no global exit node active"
+// in the language the app shows.
+func DNSFallbackNoGlobal() string {
+	return i18n.Say(func(l string) string { return In(l).DNSFallbackNoGlobal() })
+}
+
+// DNSFallbackNoGlobal says "no global exit node active"
+// in the language of msgs.
+func (msgs Messages) DNSFallbackNoGlobal() string {
+	return Catalog.Format(msgs.locale, "DNSFallbackNoGlobal", nil)
+}
+
+// DNSFallbackStopped says "network not connected"
+// in the language the app shows.
+func DNSFallbackStopped() string {
+	return i18n.Say(func(l string) string { return In(l).DNSFallbackStopped() })
+}
+
+// DNSFallbackStopped says "network not connected"
+// in the language of msgs.
+func (msgs Messages) DNSFallbackStopped() string {
+	return Catalog.Format(msgs.locale, "DNSFallbackStopped", nil)
+}
+
+// DNSFallbackMissing says "network removed"
+// in the language the app shows.
+func DNSFallbackMissing() string {
+	return i18n.Say(func(l string) string { return In(l).DNSFallbackMissing() })
+}
+
+// DNSFallbackMissing says "network removed"
+// in the language of msgs.
+func (msgs Messages) DNSFallbackMissing() string {
+	return Catalog.Format(msgs.locale, "DNSFallbackMissing", nil)
+}
+
+// DNSFallbackOffline says "exit node offline"
+// in the language the app shows.
+func DNSFallbackOffline() string {
+	return i18n.Say(func(l string) string { return In(l).DNSFallbackOffline() })
+}
+
+// DNSFallbackOffline says "exit node offline"
+// in the language of msgs.
+func (msgs Messages) DNSFallbackOffline() string {
+	return Catalog.Format(msgs.locale, "DNSFallbackOffline", nil)
+}
+
+// DNSFallbackNeedsFusion says "needs Fusion mode"
+// in the language the app shows.
+func DNSFallbackNeedsFusion() string {
+	return i18n.Say(func(l string) string { return In(l).DNSFallbackNeedsFusion() })
+}
+
+// DNSFallbackNeedsFusion says "needs Fusion mode"
+// in the language of msgs.
+func (msgs Messages) DNSFallbackNeedsFusion() string {
+	return Catalog.Format(msgs.locale, "DNSFallbackNeedsFusion", nil)
+}
+
+// DNSFallbackConflict says "conflicts with global exit"
+// in the language the app shows.
+func DNSFallbackConflict() string {
+	return i18n.Say(func(l string) string { return In(l).DNSFallbackConflict() })
+}
+
+// DNSFallbackConflict says "conflicts with global exit"
+// in the language of msgs.
+func (msgs Messages) DNSFallbackConflict() string {
+	return Catalog.Format(msgs.locale, "DNSFallbackConflict", nil)
+}
+
+// DNSFallbackAndroidGlobal says "only the active global exit works on EasyTier here"
+// in the language the app shows.
+func DNSFallbackAndroidGlobal() string {
+	return i18n.Say(func(l string) string { return In(l).DNSFallbackAndroidGlobal() })
+}
+
+// DNSFallbackAndroidGlobal says "only the active global exit works on EasyTier here"
+// in the language of msgs.
+func (msgs Messages) DNSFallbackAndroidGlobal() string {
+	return Catalog.Format(msgs.locale, "DNSFallbackAndroidGlobal", nil)
+}
+
+// DNSUpstreamAddTitle says "Add DNS server"
+// in the language the app shows.
+func DNSUpstreamAddTitle() string {
+	return i18n.Say(func(l string) string { return In(l).DNSUpstreamAddTitle() })
+}
+
+// DNSUpstreamAddTitle says "Add DNS server"
+// in the language of msgs.
+func (msgs Messages) DNSUpstreamAddTitle() string {
+	return Catalog.Format(msgs.locale, "DNSUpstreamAddTitle", nil)
+}
+
+// DNSUpstreamEditTitle says "Edit DNS server"
+// in the language the app shows.
+func DNSUpstreamEditTitle() string {
+	return i18n.Say(func(l string) string { return In(l).DNSUpstreamEditTitle() })
+}
+
+// DNSUpstreamEditTitle says "Edit DNS server"
+// in the language of msgs.
+func (msgs Messages) DNSUpstreamEditTitle() string {
+	return Catalog.Format(msgs.locale, "DNSUpstreamEditTitle", nil)
+}
+
+// FieldDNSAddress says "Server address"
+// in the language the app shows.
+func FieldDNSAddress() string {
+	return i18n.Say(func(l string) string { return In(l).FieldDNSAddress() })
+}
+
+// FieldDNSAddress says "Server address"
+// in the language of msgs.
+func (msgs Messages) FieldDNSAddress() string {
+	return Catalog.Format(msgs.locale, "FieldDNSAddress", nil)
+}
+
+// DNSAddressAbout says "IP or IP:port (1.1.1.1, 8.8.8.8), tcp://, tls:// (DoT), or https:// (DoH)."
+// in the language the app shows.
+func DNSAddressAbout() string {
+	return i18n.Say(func(l string) string { return In(l).DNSAddressAbout() })
+}
+
+// DNSAddressAbout says "IP or IP:port (1.1.1.1, 8.8.8.8), tcp://, tls:// (DoT), or https:// (DoH)."
+// in the language of msgs.
+func (msgs Messages) DNSAddressAbout() string {
+	return Catalog.Format(msgs.locale, "DNSAddressAbout", nil)
+}
+
+// FieldDNSBootstrap says "Bootstrap IP (optional)"
+// in the language the app shows.
+func FieldDNSBootstrap() string {
+	return i18n.Say(func(l string) string { return In(l).FieldDNSBootstrap() })
+}
+
+// FieldDNSBootstrap says "Bootstrap IP (optional)"
+// in the language of msgs.
+func (msgs Messages) FieldDNSBootstrap() string {
+	return Catalog.Format(msgs.locale, "FieldDNSBootstrap", nil)
+}
+
+// DNSBootstrapAbout says "Optional IP to reach a hostname-based DoH/DoT server without local DNS (e.g. 8.8.8.8 for dns.google)."
+// in the language the app shows.
+func DNSBootstrapAbout() string {
+	return i18n.Say(func(l string) string { return In(l).DNSBootstrapAbout() })
+}
+
+// DNSBootstrapAbout says "Optional IP to reach a hostname-based DoH/DoT server without local DNS (e.g. 8.8.8.8 for dns.google)."
+// in the language of msgs.
+func (msgs Messages) DNSBootstrapAbout() string {
+	return Catalog.Format(msgs.locale, "DNSBootstrapAbout", nil)
+}
+
+// FieldDNSRoute says "Connection"
+// in the language the app shows.
+func FieldDNSRoute() string {
+	return i18n.Say(func(l string) string { return In(l).FieldDNSRoute() })
+}
+
+// FieldDNSRoute says "Connection"
+// in the language of msgs.
+func (msgs Messages) FieldDNSRoute() string {
+	return Catalog.Format(msgs.locale, "FieldDNSRoute", nil)
+}
+
+// DNSRouteAbout says "Direct uses this computer's network even when a global exit node is on. Exit node routes only this DNS server through…"
+// in the language the app shows.
+func DNSRouteAbout() string {
+	return i18n.Say(func(l string) string { return In(l).DNSRouteAbout() })
+}
+
+// DNSRouteAbout says "Direct uses this computer's network even when a global exit node is on. Exit node routes only this DNS server through…"
+// in the language of msgs.
+func (msgs Messages) DNSRouteAbout() string {
+	return Catalog.Format(msgs.locale, "DNSRouteAbout", nil)
+}
+
+// FieldDNSExitNode says "Exit node"
+// in the language the app shows.
+func FieldDNSExitNode() string {
+	return i18n.Say(func(l string) string { return In(l).FieldDNSExitNode() })
+}
+
+// FieldDNSExitNode says "Exit node"
+// in the language of msgs.
+func (msgs Messages) FieldDNSExitNode() string {
+	return Catalog.Format(msgs.locale, "FieldDNSExitNode", nil)
+}
+
+// DNSExitNodeAbout says "Choose which exit node carries queries for this DNS server (separate from the global exit node)."
+// in the language the app shows.
+func DNSExitNodeAbout() string {
+	return i18n.Say(func(l string) string { return In(l).DNSExitNodeAbout() })
+}
+
+// DNSExitNodeAbout says "Choose which exit node carries queries for this DNS server (separate from the global exit node)."
+// in the language of msgs.
+func (msgs Messages) DNSExitNodeAbout() string {
+	return Catalog.Format(msgs.locale, "DNSExitNodeAbout", nil)
+}
+
+// DNSExitNeedsFusionHint says "Switch to Fusion mode in Settings › Run mode to use an exit node independently from the global exit."
+// in the language the app shows.
+func DNSExitNeedsFusionHint() string {
+	return i18n.Say(func(l string) string { return In(l).DNSExitNeedsFusionHint() })
+}
+
+// DNSExitNeedsFusionHint says "Switch to Fusion mode in Settings › Run mode to use an exit node independently from the global exit."
+// in the language of msgs.
+func (msgs Messages) DNSExitNeedsFusionHint() string {
+	return Catalog.Format(msgs.locale, "DNSExitNeedsFusionHint", nil)
+}
+
+// DNSAnsweredUpstreamExit says "Answered by {server} via {network}"
+// in the language the app shows.
+func DNSAnsweredUpstreamExit(server string, network string) string {
+	return i18n.Say(func(l string) string { return In(l).DNSAnsweredUpstreamExit(server, network) })
+}
+
+// DNSAnsweredUpstreamExit says "Answered by {server} via {network}"
+// in the language of msgs.
+func (msgs Messages) DNSAnsweredUpstreamExit(server string, network string) string {
+	return Catalog.Format(msgs.locale, "DNSAnsweredUpstreamExit", map[string]any{"server": server, "network": network})
+}
+
+// DNSAnsweredUpstreamFallback says "Answered by {server} (direct fallback)"
+// in the language the app shows.
+func DNSAnsweredUpstreamFallback(server string) string {
+	return i18n.Say(func(l string) string { return In(l).DNSAnsweredUpstreamFallback(server) })
+}
+
+// DNSAnsweredUpstreamFallback says "Answered by {server} (direct fallback)"
+// in the language of msgs.
+func (msgs Messages) DNSAnsweredUpstreamFallback(server string) string {
+	return Catalog.Format(msgs.locale, "DNSAnsweredUpstreamFallback", map[string]any{"server": server})
+}
+
 // SectionDNSNetworks says "Networks"
 // in the language the app shows.
 func SectionDNSNetworks() string {

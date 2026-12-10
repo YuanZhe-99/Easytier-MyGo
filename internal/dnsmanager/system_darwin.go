@@ -29,6 +29,12 @@ type resolverFiles struct {
 // DefaultSystem is the platform's adapter (resolver files on macOS).
 func DefaultSystem() System { return &resolverFiles{run: execRun, dir: resolverDir} }
 
+// DefaultUpstreams reads this computer's DNS servers from /etc/resolv.conf
+// without requiring administrator rights.
+func DefaultUpstreams() []netip.AddrPort {
+	return (&resolverFiles{run: execRun, dir: resolverDir}).Upstreams()
+}
+
 func (m *resolverFiles) Name() string { return "resolver files" }
 
 func (m *resolverFiles) Supported() error { return nil }

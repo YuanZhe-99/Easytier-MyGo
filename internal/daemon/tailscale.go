@@ -85,7 +85,8 @@ func (d *Daemon) tailscaleEngine(p profiles.Profile) supervisor.Engine {
 		ID: p.ID, Daemon: daemon, CLI: cli, Socket: d.tsSocket(p.ID), Identity: d.identity(p.ID),
 		Helper: d.opts.Host == localapi.HostHelper && d.opts.Privileged,
 		Fusion: desktopFusion, FusionSOCKS5: fusionSOCKS5, FusionExitState: fusionExit,
-		Logf: d.opts.Logf, ExitNode: exit, ExitAllowLAN: lan,
+		IsGlobalExit: func() bool { return d.exitChoice().Network == p.ID },
+		Logf:         d.opts.Logf, ExitNode: exit, ExitAllowLAN: lan,
 		Host: d.opts.TailscaleHost, Tun: d.opts.Tun,
 	})
 }

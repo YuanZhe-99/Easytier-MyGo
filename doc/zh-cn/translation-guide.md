@@ -138,6 +138,12 @@
 | menu bar / tray icon | 菜单栏 / 托盘图标 |
 | template icon (tinted by bar appearance) | 模板图标（按状态栏着色） |
 | interface-scoped route (`-ifscope`) | 接口作用域路由（`-ifscope`） |
+| System default DNS | 系统默认 DNS |
+| query strategy (Ordered / Strict order / Parallel / Fastest) | 查询策略（顺序优先 / 严格顺序 / 并发 / 自动择优） |
+| DNS-over-HTTPS (DoH) / DNS-over-TLS (DoT) | DNS-over-HTTPS（DoH）/ DNS-over-TLS（DoT） |
+| bootstrap IP | 引导 IP |
+| direct fallback | 直连兜底 |
+| forwarding loop (DNS) | 转发环路（DNS） |
 
 ## 6. 审阅清单
 

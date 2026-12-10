@@ -121,8 +121,13 @@ func demoDNS(now time.Time) *dnsmanager.Status {
 		Settings: dnsmanager.Settings{Rules: []dnsmanager.ForwardRule{{Suffix: "corp.example", Servers: []string{"10.8.0.53"}}},
 			Aliases: map[string]string{"files.mygo.internal": "nas.home.mygo.internal"}},
 		State: dnsmanager.StateActive, System: "systemd-resolved", Listen: "169.254.53.53:53",
-		Zones:     []string{"mygo.internal", "et.net", "144.144.10.in-addr.arpa"},
-		Upstreams: []string{"192.168.1.1:53"},
+		Zones:           []string{"mygo.internal", "et.net", "144.144.10.in-addr.arpa"},
+		Upstreams:       []string{"192.168.1.1:53"},
+		SystemUpstreams: []string{"192.168.1.1:53"},
+		UpstreamStates:  []dnsmanager.UpstreamState{{Kind: dnsmanager.UpstreamSystem}},
+		ExitCandidates: []dnsmanager.DNSExitCandidate{
+			{Network: "n1", NetworkName: "Home", Engine: "easytier", Node: "10.144.144.1", Hostname: "nas", Addr: "10.144.144.1", Online: true, Selectable: true},
+		},
 		Networks:  []dnsmanager.NetworkInfo{{ID: "n1", Title: "Home", Zone: "home.mygo.internal", LegacyZone: "et.net", Records: 8}},
 		Records:   []dnsmanager.Record{{Name: "nas.home.mygo.internal", Addrs: []string{"10.144.144.1"}, Network: "n1", Host: "nas"}},
 		Conflicts: []dnsmanager.Conflict{{Name: "pc.et.net", Networks: []string{"n1", "n1"}, Hosts: []string{"pc", "PC"}, Legacy: true}},
@@ -310,9 +315,42 @@ func TestViewsRender(t *testing.T) {
 			a.settingsOpen, a.settingsAt = true, setDNS
 			a.dnsView.result = &dnsmanager.QueryLog{Name: "www.et.net", Answers: []string{"203.0.113.9"}, Rule: dnsmanager.RuleUpstream, Upstream: "192.168.1.1:53", RCode: "ok"}
 		},
+		"settings-dns-all-paused": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setDNS
+			st := demoDNS(time.Now())
+			st.Settings.All, st.AllPaused = true, dnsmanager.PauseUnreachable
+			a.dnsView.setStatus(st)
+		},
+		"settings-dns-custom": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setDNS
+			a.settingsFocus = settingsFocus{title: L.SectionDNSForwarding(), until: time.Now().Add(time.Minute)}
+			st := demoDNS(time.Now())
+			st.Conflicts = nil
+			st.Settings.All = true
+			st.Settings.UpstreamStrategy = dnsmanager.StrategyParallel
+			st.Settings.UpstreamList = []dnsmanager.UpstreamEntry{
+				{Kind: dnsmanager.UpstreamSystem},
+				{Kind: dnsmanager.UpstreamCustom, Address: "https://1.1.1.1/dns-query", Route: dnsmanager.RouteDirect},
+				{Kind: dnsmanager.UpstreamCustom, Address: "tls://dns.google", Bootstrap: "8.8.8.8", Route: dnsmanager.RouteExit, ExitNetwork: "n1", ExitNode: "10.144.144.1", ExitName: "Home · nas"},
+				{Kind: dnsmanager.UpstreamCustom, Address: "8.8.8.8", Route: dnsmanager.RouteExit},
+			}
+			st.UpstreamStates = []dnsmanager.UpstreamState{
+				{Kind: dnsmanager.UpstreamSystem},
+				{Kind: dnsmanager.UpstreamCustom, Address: "https://1.1.1.1/dns-query", Proto: dnsmanager.ProtoDoH, Route: dnsmanager.RouteDirect},
+				{Kind: dnsmanager.UpstreamCustom, Address: "tls://dns.google", Proto: dnsmanager.ProtoDoT, Route: dnsmanager.RouteExit},
+				{Kind: dnsmanager.UpstreamCustom, Address: "8.8.8.8", Proto: dnsmanager.ProtoUDP, Route: dnsmanager.RouteExit, DirectFallback: true, Reason: "no-global-exit"},
+			}
+			a.dnsView.setStatus(st)
+		},
+		"settings-dns-all-loop": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setDNS
+			st := demoDNS(time.Now())
+			st.Settings.All, st.AllPaused = true, dnsmanager.PauseLoop
+			a.dnsView.setStatus(st)
+		},
 		"settings-dns-user": func(a *App) {
 			a.settingsOpen, a.settingsAt = true, setDNS
-			a.dnsView.status = &dnsmanager.Status{State: dnsmanager.StateUnavailable}
+			a.dnsView.status = &dnsmanager.Status{State: dnsmanager.StateUnavailable, SystemUpstreams: []string{"192.168.1.1:53"}}
 		},
 		"settings-dns-unsupported": func(a *App) {
 			a.settingsOpen, a.settingsAt = true, setDNS
@@ -322,6 +360,15 @@ func TestViewsRender(t *testing.T) {
 		"dns-label": func(a *App) {
 			a.settingsOpen, a.settingsAt = true, setDNS
 			a.dnsDlg = &dnsDialog{network: "n1", title: "Home", auto: "home"}
+		},
+		"dns-upstream": func(a *App) {
+			a.settingsOpen, a.settingsAt = true, setDNS
+			st := demoDNS(time.Now())
+			opts, _ := buildDNSExitOptions(st, "n1", "10.144.144.1", "Home · nas")
+			a.dnsDlg = &dnsDialog{
+				upstream: true, editIdx: -1, address: "https://dns.google/dns-query",
+				bootstrap: "8.8.8.8", routeIdx: 1, exitLabel: opts[1].label, exitOptions: opts,
+			}
 		},
 		"dns-rule":   func(a *App) { a.settingsOpen, a.settingsAt = true, setDNS; a.dnsDlg = &dnsDialog{} },
 		"dns-alias":  func(a *App) { a.settingsOpen, a.settingsAt = true, setDNS; a.dnsDlg = &dnsDialog{alias: true} },
@@ -1080,4 +1127,74 @@ func TestSameComputerRequiresFusionInUI(t *testing.T) {
 		t.Fatalf("comp-balance-sw in Fusion Mode: ok=%v disabled=%v, want enabled", ok, sw.Disabled)
 	}
 	assertCleanUI(t, tt)
+}
+
+// TestDesktopDNSCustomUpstreamsView verifies the upgraded Settings › DNS page
+// (query strategy, dynamic system DNS placeholder, custom DoH/DoT/UDP entries
+// with direct vs. exit-node routing and direct-fallback warning, plus the
+// Add DNS dialog with conditional Bootstrap IP and exit-node picker) with zero
+// reactive violations.
+func TestDesktopDNSCustomUpstreamsView(t *testing.T) {
+	for _, loc := range []string{"en", "zh-Hans"} {
+		t.Run(loc, func(t *testing.T) {
+			i18n.SetLocaleFunc(func() string { return loc })
+			defer i18n.SetLocaleFunc(nil)
+
+			a := demoApp(t)
+			a.settingsOpen, a.settingsAt = true, setDNS
+			st := demoDNS(time.Now())
+			st.Conflicts = nil
+			st.Settings.All = true
+			st.Settings.UpstreamStrategy = dnsmanager.StrategyParallel
+			st.Settings.UpstreamList = []dnsmanager.UpstreamEntry{
+				{Kind: dnsmanager.UpstreamSystem},
+				{Kind: dnsmanager.UpstreamCustom, Address: "https://1.1.1.1/dns-query", Route: dnsmanager.RouteDirect},
+				{Kind: dnsmanager.UpstreamCustom, Address: "tls://dns.google", Bootstrap: "8.8.8.8", Route: dnsmanager.RouteExit, ExitNetwork: "n1", ExitNode: "10.144.144.1", ExitName: "Home · nas"},
+				{Kind: dnsmanager.UpstreamCustom, Address: "8.8.8.8", Route: dnsmanager.RouteExit},
+			}
+			st.UpstreamStates = []dnsmanager.UpstreamState{
+				{Kind: dnsmanager.UpstreamSystem},
+				{Kind: dnsmanager.UpstreamCustom, Address: "https://1.1.1.1/dns-query", Proto: dnsmanager.ProtoDoH, Route: dnsmanager.RouteDirect},
+				{Kind: dnsmanager.UpstreamCustom, Address: "tls://dns.google", Proto: dnsmanager.ProtoDoT, Route: dnsmanager.RouteExit},
+				{Kind: dnsmanager.UpstreamCustom, Address: "8.8.8.8", Proto: dnsmanager.ProtoUDP, Route: dnsmanager.RouteExit, DirectFallback: true, Reason: "no-global-exit"},
+			}
+			a.dnsView.setStatus(st)
+
+			tt := ui.NewTester(a.view, 1100, 1500)
+			tt.Frame()
+			for _, want := range []string{
+				L.DNSStrategyTitle(),
+				L.ActionAddDNS(),
+				"1. " + L.DNSSystemDefault(),
+				"2. https://1.1.1.1/dns-query · DoH",
+				"3. tls://dns.google · DoT",
+				"4. 8.8.8.8",
+				L.DNSStrategyParallelMixedHint(),
+			} {
+				if !tt.HasText(want) {
+					t.Errorf("Settings › DNS (%s) missing %q", loc, want)
+				}
+			}
+			assertCleanUI(t, tt)
+			if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if f, err := os.Create(filepath.Join(dir, loc+"-dns-custom-full.png")); err == nil {
+					_ = png.Encode(f, tt.Image())
+					f.Close()
+				}
+			}
+
+			// Clicking "Add DNS" opens the custom DNS dialog with Direct selected by default.
+			if err := tt.Click(L.ActionAddDNS()); err != nil {
+				t.Fatalf("clicking %q failed: %v", L.ActionAddDNS(), err)
+			}
+			tt.Frame()
+			if !tt.HasText(L.DNSUpstreamAddTitle()) || !tt.HasText(L.FieldDNSRoute()) {
+				t.Fatalf("Add DNS dialog did not open cleanly")
+			}
+			assertCleanUI(t, tt)
+		})
+	}
 }

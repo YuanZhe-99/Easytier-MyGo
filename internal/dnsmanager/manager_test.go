@@ -23,6 +23,7 @@ type fakeSystem struct {
 	checks   int
 	upstream netip.AddrPort
 	failWith error
+	addr     string // where Route last pointed
 }
 
 func (f *fakeSystem) Name() string { return "fake" }
@@ -39,7 +40,7 @@ func (f *fakeSystem) Route(addr string, zones []string, all bool) error {
 	if f.failWith != nil {
 		return f.failWith
 	}
-	f.zones, f.all = slices.Clone(zones), all
+	f.zones, f.all, f.addr = slices.Clone(zones), all, addr
 	f.routed++
 	return nil
 }
@@ -50,7 +51,25 @@ func (f *fakeSystem) Clear() error {
 	f.cleared++
 	return nil
 }
-func (f *fakeSystem) Upstreams() []netip.AddrPort { return []netip.AddrPort{f.upstream} }
+func (f *fakeSystem) Upstreams() []netip.AddrPort {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return []netip.AddrPort{f.upstream}
+}
+
+// setUpstream replaces this computer's server.
+func (f *fakeSystem) setUpstream(ap netip.AddrPort) {
+	f.mu.Lock()
+	f.upstream = ap
+	f.mu.Unlock()
+}
+
+// routedAll reports whether every name is routed, and where.
+func (f *fakeSystem) routedAll() (bool, string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.all && f.zones != nil, f.addr
+}
 
 func (f *fakeSystem) state() ([]string, int) {
 	f.mu.Lock()

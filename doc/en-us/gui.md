@@ -266,15 +266,25 @@ screenshots (`SCREENSHOT_DIR`).
 - **DNS** (`dnsPage`, [dns.md](dns.md)): Names — the Network names switch (MyGo DNS on or off),
   a row saying what it does now (working, waiting for a network, off, needs the privileged helper
   in No privileges with a Run mode button, not supported on this computer or not working with the
-  reason), and the Handle all DNS switch; Networks — each running network with the end of its
-  names (and its older `et.net` names when it has them; without a virtual device, that apps here
-  cannot reach the addresses) and Rename (a dialog for the name in its addresses; left empty, it
-  follows the network's name, shown as the placeholder); Same names —
-  names not answered, with Use <network> when several networks claim an older name; Aliases —
-  names of the user's own with Add alias (an alias and the name it points at) and Remove; Other names —
-  the DNS servers (empty: this computer's, listed) and the forwarding rules (Add rule: a domain
-  and its servers; Remove); Look up — a name and Look up, showing its addresses and what answered.
-  The page reads the daemon's state every 5 seconds.
+  reason), and the Handle all DNS switch (in No privileges Fusion mode, enables upstream resolution
+  inside the unified proxy without changing OS DNS; disabled in No privileges Independent mode),
+  with a warning row while it is paused (`unreachable`, `no-answer`, or `loop`,
+  [dns.md](dns.md#system-dns)); Networks — each running network with the end of its names (and its
+  older `et.net` names when it has them; without a virtual device, that apps here cannot reach the
+  addresses) and Rename (a dialog for the name in its addresses; left empty, it follows the
+  network's name, shown as the placeholder); Same names — names not answered, with Use <network>
+  when several networks claim an older name; Aliases — names of the user's own with Add alias (an
+  alias and the name it points at) and Remove; Other names — always visible with a context hint
+  when Handle all DNS is off or in No privileges mode: Query strategy (`Ordered`, `Strict order`,
+  `Parallel` with mixed-route privacy note, `Fastest`), the ordered upstream DNS list starting with
+  the dynamic **System default DNS** entry (showing live detected servers) plus custom UDP/TCP/DoT/DoH
+  servers with Move up / Move down / Edit / Remove / Add DNS (dialog with server address,
+  conditional optional Bootstrap IP for hostname DoH/DoT, Direct | Exit node segmented control
+  defaulting to Direct, and independent exit-node picker; exit entries falling back to direct show a
+  warning subtitle) and Add system DNS when removed, followed by forwarding rules (Add rule: a
+  domain and its servers; Remove); Look up — a name and Look up, showing its addresses and what
+  answered (including exit network or direct fallback). The page reads the daemon's state every 5
+  seconds.
 - **Same computer (Beta)** (`computersPage`, [same-computer.md](same-computer.md)): a callout when
   connections are not spread (needs Fusion mode, needs the privileged helper, not available on this
   system, could not start with the reason); Spreading connections — the switch for every computer; then each computer

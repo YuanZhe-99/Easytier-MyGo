@@ -163,6 +163,18 @@ func (h *Host) Stop(id string) {
 	}
 }
 
+// Dial opens a TCP or UDP connection through network id's running tsnet node
+// (used by MyGo DNS for independent per-DNS Tailscale exit routing on Android).
+func (h *Host) Dial(ctx context.Context, id, network, addr string) (net.Conn, error) {
+	h.mu.Lock()
+	n, found := h.nodes[id]
+	h.mu.Unlock()
+	if !found || n.srv == nil {
+		return nil, fmt.Errorf("tailscale network %s is not running", id)
+	}
+	return n.srv.Dial(ctx, network, addr)
+}
+
 // NetworkChanged notifies every running node's NetMon so Tailscale probes
 // reachability immediately after Android switches connectivity (Wi-Fi/cellular).
 func (h *Host) NetworkChanged() {

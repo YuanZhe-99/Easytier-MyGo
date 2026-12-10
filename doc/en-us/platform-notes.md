@@ -111,6 +111,38 @@ Verified on the development machine (2026-10-16, EasyTier v2.6.4, isolated ports
   unconfirmed. Not opened as a native window on Windows or Linux either: the maintainer's
   installed app holds the single-instance lock, so a development GUI could not start beside it;
   Linux's own window buttons are unverified on a real desktop.
+- **Handle all DNS checks (issue #6, Windows 11 ARM64, 2026-12-10, signed local build
+  installed over 0.6.0):** the helper updated itself from the signed bundle, with an EasyTier and
+  a Tailscale network running in it. With this computer's own servers, turning Handle all DNS on
+  added the `.` NRPT rule and public names still resolved in 11–154 ms through the DNS Client
+  (1–59 ms before). Setting the servers for other names to a TEST-NET address paused it
+  (`dns status`: "paused: the servers for other names do not answer"): the `.` rule was removed,
+  public names resolved in 2–62 ms, a network's own name still resolved through MyGo DNS, and
+  Settings › DNS showed the paused row; asked directly, the resolver answered SERVFAIL after 2 s,
+  which every name on the computer got before this fix. Setting the servers back added the `.`
+  rule again. Earlier, without administrator rights, the adapter's `Probe` (`DnsQuery`) reached
+  the helper's resolver (every probe name in its recent queries) and, with a test resolver the
+  rule does not point at, the check paused as `unreachable`. Not run: a link-local IPv6 DNS server
+  (this computer has none; covered by `TestDNSServerAddr`), and the reporter's setup with another
+  VPN holding DNS.
+- **Ordered custom DNS, Secure DNS, independent exit routing and strategies (Windows 11 ARM64,
+  2026-12-10, signed local build running with privileged helper in Fusion TUN mode):** verified live
+  with an EasyTier network and a Tailscale network connected and global exit set to `none`:
+  `selectWindowsUpstreams` prioritized physical default-gateway adapters (`Ethernet 2` metric 25,
+  then `Wi-Fi` metric 45) while excluding `EasyTier MyGo` and virtual/WSL `fec0:...` servers;
+  `dns all off`/`on` removed and restored only `.` in NRPT cleanly; plain UDP/TCP, hostname DoT
+  (`tls://one.one.one.one`, `tls://dns.google`, `tls://dns.quad9.net`), and pooled HTTP/2 DoH
+  (`https://cloudflare-dns.com/dns-query`, `https://dns.google/dns-query`,
+  `https://dns.quad9.net/dns-query`) answered with loop-free bootstrap and zero `PauseNoAnswer`;
+  independent DNS exits routed UDP, DoT, and pooled HTTP/2 DoH through both a Tailscale exit peer
+  and an EasyTier exit peer (UDP auto-upgraded to RFC 1035 TCP, with `o-o.myaddr.l.google.com TXT`
+  confirming egress via the exit peer's public subnet rather than the host's local subnet) while
+  global exit stayed `none`; unavailable exits fell back to direct (`no-global-exit`,
+  `network-missing`); same-network exit conflicts and IPv6 literals on EasyTier exits were
+  rejected; all four strategies (`fallback`, `strict`, `parallel`, `fastest`) behaved as specified
+  (dead primary penalized in `fastest` from ~325 ms down to 27–51 ms); live GUI screenshots
+  verified Settings › DNS and the Add DNS server dialog. Not verified live on Linux, macOS, or
+  Android devices (cross-compiled and unit-tested).
 
 Until verified on real machines, these are designs that compile and pass vet, not results.
 Verified so far on Windows 11 ARM64 (Go 1.27.2 / 1.27.3, no C compiler): the local gate passes, and

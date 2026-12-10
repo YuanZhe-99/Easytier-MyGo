@@ -171,6 +171,8 @@ type Daemon struct {
 	same sameState
 	// fusion holds the Fusion Mode multiplexer and ingress state (mode_fusion.go).
 	fusion fusionState
+	// physIf caches the best non-TUN IPv4 default-route interface for direct DNS dialing.
+	physIf physIfCache
 
 	docMu   sync.Mutex
 	docMeta map[string]docSummary
@@ -371,6 +373,7 @@ func (d *Daemon) addWorker(id string) {
 	if cfg.Fusion {
 		cfg.FusionExitState = func() (bool, bool, string) { return d.fusionExitState(id) }
 	}
+	cfg.IsGlobalExit = func() bool { return d.exitChoice().Network == id }
 	cfg.ExitAutoRoute = !p.ExitAutoRouteOff && !d.isFusion()
 	if cfg.ExitBackend == nil {
 		cfg.ExitBackend = d.exitBackend

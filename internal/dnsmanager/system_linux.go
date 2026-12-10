@@ -25,6 +25,17 @@ type resolved struct {
 // DefaultSystem is the platform's adapter (systemd-resolved on Linux).
 func DefaultSystem() System { return &resolved{run: execRun} }
 
+// DefaultUpstreams reads this computer's DNS servers without requiring
+// administrator rights (systemd-resolved's upstream resolv.conf, falling back
+// to /etc/resolv.conf).
+func DefaultUpstreams() []netip.AddrPort {
+	r := &resolved{run: execRun}
+	if list := r.Upstreams(); len(list) > 0 {
+		return list
+	}
+	return withoutSelf(resolvConfServers("/etc/resolv.conf"), linuxAddr+":53")
+}
+
 func (r *resolved) Name() string { return "systemd-resolved" }
 
 func (r *resolved) path(p string) string { return r.root + p }

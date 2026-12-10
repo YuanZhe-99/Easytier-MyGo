@@ -54,6 +54,11 @@ type TailscaleConfig struct {
 	// FusionExitState reports Desktop Privileged Fusion Mode's exit-route state
 	// for this network (routed, ipv6Bypassed, errMsg).
 	FusionExitState func() (routed, ipv6Bypassed bool, errMsg string)
+	// IsGlobalExit reports whether this network is the computer's chosen global
+	// exit node (nil defaults to true). When false, ExitNodeID configured
+	// solely for custom DNS queries does not publish global exit status,
+	// ExitDNS, or Android 0.0.0.0/0 VPN routes.
+	IsGlobalExit func() bool
 	// ExitNode is the computer's exit node when it belongs to this network
 	// (a stable node ID; "": none); ExitAllowLAN keeps the local network
 	// reachable while it is used.
@@ -81,6 +86,7 @@ type tailscale struct {
 	fusion       bool
 	fusionSOCKS5 netip.AddrPort
 	fusionExit   func() (routed, ipv6Bypassed bool, errMsg string)
+	isGlobalExit func() bool
 	goos         string
 	logf         func(string, ...any)
 	now          func() time.Time
@@ -147,7 +153,7 @@ func NewTailscale(c TailscaleConfig) Engine {
 	return &tailscale{
 		id: c.ID, daemon: c.Daemon, cli: c.CLI, socket: c.Socket,
 		client: &ts.Client{Socket: c.Socket},
-		ident:  c.Identity, helper: c.Helper, fusion: c.Fusion, fusionSOCKS5: c.FusionSOCKS5, fusionExit: c.FusionExitState, goos: runtime.GOOS, logf: c.Logf, now: c.Now,
+		ident:  c.Identity, helper: c.Helper, fusion: c.Fusion, fusionSOCKS5: c.FusionSOCKS5, fusionExit: c.FusionExitState, isGlobalExit: c.IsGlobalExit, goos: runtime.GOOS, logf: c.Logf, now: c.Now,
 		exitNode: c.ExitNode, exitLAN: c.ExitAllowLAN,
 		host: c.Host, tun: c.Tun,
 	}
@@ -183,12 +189,22 @@ func (e *tailscale) wantExit() string {
 		return e.exitNode
 	}
 	if e.settings.Mode != tsdoc.ModeTUN {
+		// In Independent mode, a userspace Tailscale network with its own
+		// SOCKS5 proxy can carry DNS-only exit queries without touching OS
+		// routes.
+		if e.settings.SOCKS5.IsValid() && e.isGlobalExit != nil && !e.isGlobalExit() {
+			return e.exitNode
+		}
 		return ""
 	}
 	if e.goos == "darwin" {
 		return ""
 	}
 	return e.exitNode
+}
+
+func (e *tailscale) globalExitActive() bool {
+	return e.isGlobalExit == nil || e.isGlobalExit()
 }
 
 // Kind names the engine.
@@ -552,7 +568,7 @@ func (e *tailscale) Observe(ctx context.Context, starting bool) Round {
 	e.updateUnderlay(st)
 	observeTSInstance(&r.Instance, st, e.now())
 	if e.host != nil && e.tun != nil {
-		addrs, routes := tsRanges(st, e.settings.AcceptRoutes)
+		addrs, routes := tsRangesFor(st, e.settings.AcceptRoutes, e.globalExitActive())
 		if pt, ok := e.tun.(PeerRangesTunHost); ok {
 			pt.SetRangesWithPeers(e.id, addrs, routes, tsPeers(st))
 		} else {
@@ -1027,6 +1043,9 @@ var tailnetIP = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.Mus
 // the computer's traffic, its DNS proxy URLs.
 func (e *tailscale) exitStatus(st *ts.Status) (*localapi.ExitNodeStatus, []string) {
 	exit := e.wantExit()
+	if !e.globalExitActive() {
+		exit = ""
+	}
 	if exit == "" && !e.settings.AdvertiseExitNode {
 		return nil, nil
 	}

@@ -209,6 +209,9 @@ func (d *Daemon) recordFusionExit(netID, nodeID string, routed, ipv6Bypassed boo
 	if prevNet != "" && prevNet != netID {
 		d.refreshWorker(prevNet)
 	}
+	if d.dns != nil {
+		d.dns.NotifyNetworkChange()
+	}
 	d.notify()
 }
 

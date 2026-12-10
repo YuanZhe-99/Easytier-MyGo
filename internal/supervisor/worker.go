@@ -76,6 +76,10 @@ type Config struct {
 	// FusionExitState reports whether Desktop Privileged Fusion Mode currently
 	// routes system traffic through this network's exit node (routed, ipv6Bypassed, errMsg).
 	FusionExitState func() (routed, ipv6Bypassed bool, errMsg string)
+	// IsGlobalExit reports whether this network is the computer's chosen global
+	// exit node (nil defaults to true). When false, exit_nodes projected solely
+	// for custom DNS queries do not trigger global OS exit routes or exit badges.
+	IsGlobalExit func() bool
 	// ExitAutoRoute is the initial setting for automatic OS exit-route
 	// management when exit_nodes are configured.
 	ExitAutoRoute bool

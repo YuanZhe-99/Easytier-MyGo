@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -27,6 +28,10 @@ type nrpt struct{ run runner }
 
 // DefaultSystem is the platform's adapter (NRPT on Windows).
 func DefaultSystem() System { return &nrpt{run: execRun} }
+
+// DefaultUpstreams reads this computer's DNS servers without requiring
+// administrator rights (used in No privileges mode and for system DNS display).
+func DefaultUpstreams() []netip.AddrPort { return (&nrpt{run: execRun}).Upstreams() }
 
 func (n *nrpt) Name() string { return "NRPT" }
 
@@ -135,13 +140,42 @@ var procRefreshPolicyEx = windows.NewLazySystemDLL("userenv.dll").NewProc("Refre
 
 const rpForce = 1
 
-// Upstreams are the DNS servers of the network adapters that are up.
+const gaaFlagIncludeGateways = 0x0080
+
+// defaultGatewayMetrics returns a map from interface index to the lowest
+// IPv4/IPv6 default-route metric for adapters that currently own a default
+// gateway.
+func defaultGatewayMetrics() map[uint32]uint32 {
+	out := map[uint32]uint32{}
+	for _, family := range []uint16{windows.AF_INET, windows.AF_INET6} {
+		var table *windows.MibIpForwardTable2
+		if err := windows.GetIpForwardTable2(family, &table); err != nil {
+			continue
+		}
+		for _, r := range table.Rows() {
+			if r.Loopback != 0 || r.DestinationPrefix.PrefixLength != 0 {
+				continue
+			}
+			idx := r.InterfaceIndex
+			if prev, ok := out[idx]; !ok || r.Metric < prev {
+				out[idx] = r.Metric
+			}
+		}
+		windows.FreeMibTable(unsafe.Pointer(table))
+	}
+	return out
+}
+
+// Upstreams are the DNS servers of the network adapters that are up,
+// preferring physical adapters with a default gateway over virtual or TUN
+// adapters (issue #6).
 func (n *nrpt) Upstreams() []netip.AddrPort {
 	var size uint32 = 15000
 	var buf []byte
+	flags := uint32(windows.GAA_FLAG_SKIP_ANYCAST | windows.GAA_FLAG_SKIP_MULTICAST | gaaFlagIncludeGateways)
 	for range 3 {
 		buf = make([]byte, size)
-		err := windows.GetAdaptersAddresses(windows.AF_UNSPEC, windows.GAA_FLAG_SKIP_ANYCAST|windows.GAA_FLAG_SKIP_MULTICAST,
+		err := windows.GetAdaptersAddresses(windows.AF_UNSPEC, flags,
 			0, (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0])), &size)
 		if err == windows.ERROR_BUFFER_OVERFLOW {
 			continue
@@ -151,37 +185,92 @@ func (n *nrpt) Upstreams() []netip.AddrPort {
 		}
 		break
 	}
-	var out []netip.AddrPort
-	seen := map[netip.Addr]bool{}
+	gwMetrics := defaultGatewayMetrics()
+	var adapters []winAdapterInfo
 	for aa := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0])); aa != nil; aa = aa.Next {
 		if aa.OperStatus != windows.IfOperStatusUp || aa.IfType == windows.IF_TYPE_SOFTWARE_LOOPBACK {
 			continue
 		}
+		var servers []netip.AddrPort
+		seen := map[netip.Addr]bool{}
 		for d := aa.FirstDnsServerAddress; d != nil; d = d.Next {
 			sa, err := d.Address.Sockaddr.Sockaddr()
 			if err != nil {
 				continue
 			}
-			var ad netip.Addr
-			switch s := sa.(type) {
-			case *syscall.SockaddrInet4:
-				ad = netip.AddrFrom4(s.Addr)
-			case *syscall.SockaddrInet6:
-				ad = netip.AddrFrom16(s.Addr)
-			default:
-				continue
-			}
-			// fec0:0:0:ffff::1-3 are the obsolete site-local placeholders.
-			if ad.Is6() && strings.HasPrefix(ad.String(), "fec0:0:0:ffff::") {
-				continue
-			}
-			if !seen[ad] {
+			ad, ok := dnsServerAddr(sa)
+			if ok && !seen[ad] {
 				seen[ad] = true
-				out = append(out, netip.AddrPortFrom(ad, 53))
+				servers = append(servers, netip.AddrPortFrom(ad, 53))
 			}
 		}
+		servers = withoutSelf(servers, winAddr+":53")
+		if len(servers) == 0 {
+			continue
+		}
+		routeMetric, hasRouteGW := gwMetrics[aa.IfIndex]
+		hasGW := hasRouteGW || aa.FirstGatewayAddress != nil
+		metric := aa.Ipv4Metric
+		if hasRouteGW {
+			metric += routeMetric
+		}
+		adapters = append(adapters, winAdapterInfo{
+			Name:         windows.UTF16PtrToString(aa.FriendlyName),
+			Desc:         windows.UTF16PtrToString(aa.Description),
+			IfType:       aa.IfType,
+			HasDefaultGW: hasGW,
+			Metric:       metric,
+			Servers:      servers,
+		})
 	}
-	return withoutSelf(out, winAddr+":53")
+	return selectWindowsUpstreams(adapters)
+}
+
+// dnsServerAddr is an adapter's DNS server address as the forwarder dials
+// it: a link-local IPv6 server (a router's fe80::1, announced by
+// router advertisements) keeps its interface as the zone, without which it
+// cannot be reached.
+// Returns: false for the obsolete site-local placeholders
+// (fec0:0:0:ffff::1-3) and for other address families.
+func dnsServerAddr(sa syscall.Sockaddr) (netip.Addr, bool) {
+	switch s := sa.(type) {
+	case *syscall.SockaddrInet4:
+		return netip.AddrFrom4(s.Addr), true
+	case *syscall.SockaddrInet6:
+		ad := netip.AddrFrom16(s.Addr)
+		if strings.HasPrefix(ad.String(), "fec0:0:0:ffff::") {
+			return netip.Addr{}, false
+		}
+		if s.ZoneId != 0 && (ad.IsLinkLocalUnicast() || ad.IsLinkLocalMulticast()) {
+			ad = ad.WithZone(strconv.FormatUint(uint64(s.ZoneId), 10))
+		}
+		return ad, true
+	}
+	return netip.Addr{}, false
+}
+
+// DnsQuery options of the system check: ask the servers (not the cache,
+// the hosts file, NetBIOS or multicast), as the DNS Client routes it.
+const (
+	dnsQueryBypassCache  = 0x00000008
+	dnsQueryNoHostsFile  = 0x00000040
+	dnsQueryNoNetBT      = 0x00000080
+	dnsQueryNoMulticast  = 0x00000800
+	dnsFreeRecordList    = 1
+	dnsProbeQueryOptions = dnsQueryBypassCache | dnsQueryNoHostsFile | dnsQueryNoNetBT | dnsQueryNoMulticast
+)
+
+// Probe asks the DNS Client, as programs do, for name: with the NRPT rules
+// in effect the query goes to the resolver, which is how the manager
+// knows they work. DnsQuery blocks until an answer or the client's own
+// timeout, so the ctx only bounds how long the caller waits.
+func (n *nrpt) Probe(_ context.Context, name string) {
+	var rec *windows.DNSRecord
+	_ = windows.DnsQuery(name, windows.DNS_TYPE_A, dnsProbeQueryOptions, nil, &rec, nil)
+	if rec != nil {
+		// A "no such name" answer can carry the zone's SOA record.
+		windows.DnsRecordListFree(rec, dnsFreeRecordList)
+	}
 }
 
 func firstErr(errs ...error) error {

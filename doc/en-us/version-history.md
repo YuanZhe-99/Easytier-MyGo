@@ -3,6 +3,44 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.6.2 (2026-12-10)
+
+- **Windows DNS no longer fails for the whole computer** ([issue #6](https://github.com/YuanZhe-99/Easytier-MyGo/issues/6), [dns.md](dns.md#system-dns)):
+  with Handle all DNS on, every other name is routed to the resolver only after pre-route and
+  post-route checks pass (`Manager.checkAllPre`, `Manager.checkAllPost`) — the DNS Client's own
+  lookups reach it (`Prober`, through `DnsQuery`), the servers for other names answer, and an
+  immediate post-route nonce query confirms no forwarding loop with another VPN or DNS proxy
+  (`PauseLoop`, without 1-minute flapping) — and only while it keeps passing; otherwise only MyGo
+  DNS's own zones are routed, other names go to this computer's servers as without MyGo DNS, and
+  Settings › DNS and `dns status` say why (`Status.AllPaused`). Forwarded names failing three times
+  in a row check again; connecting a network or exit node wakes paused checks promptly
+  (`Manager.NotifyNetworkChange`).
+- Windows: adapter upstream selection (`selectWindowsUpstreams`) excludes EasyTier MyGo's own TUNs
+  and prefers physical default-gateway adapters by metric over virtual/TUN adapters (such as
+  third-party proxy TUNs); link-local IPv6 DNS servers (a router's `fe80::1`) keep their interface
+  (`dnsServerAddr`).
+- **Ordered custom DNS, Secure DNS (DoH & DoT), independent exit routing and query strategies**
+  ([dns.md](dns.md#upstream-servers-secure-dns-and-strategies), [gui.md](gui.md)):
+  - Ordered upstream list (`Settings.UpstreamList`) keeping **System default DNS** (`kind: "system"`)
+    first by default as a dynamic placeholder that follows network switches automatically, with
+    reordering, removal/restoration, and backward compatibility with legacy `Settings.Upstreams`.
+  - Custom servers support plain UDP/TCP, **DNS-over-TLS** (`tls://`, RFC 7858) and
+    **DNS-over-HTTPS** (`https://`, RFC 8484 over pooled HTTP/2) with loop-free bootstrap and
+    optional manual Bootstrap IP.
+  - Per-server connection route: **Direct** (default, socket-bound to the physical default-route
+    interface via `BindDirectDial` so it bypasses active global exit nodes without touching OS
+    routes) or **Exit node** (choose any available exit node independently of the global exit in
+    Fusion mode, Android Tailscale, or userspace Tailscale with SOCKS5, or follow the active global
+    exit; automatically falls back to direct when unavailable with visible warning status).
+  - Four query strategies (`Settings.UpstreamStrategy`): `fallback` (Ordered, default, also failing
+    over past `SERVFAIL`/`REFUSED`), `strict` (Strict order), `parallel` (Parallel race), and
+    `fastest` (EWMA RTT).
+  - Run modes: read-only system DNS discovery (`DefaultUpstreams`) now works in **No privileges**
+    mode too without modifying OS DNS; in No privileges Fusion mode, enabling Handle all DNS applies
+    the upstream list, Secure DNS, strategies and independent exit routing inside the unified Fusion
+    proxy (`ResolveHost`).
+- MyGo v1.0.0-beta.10 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-10; unchanged).
+
 ## 0.6.1 (2026-12-10)
 
 - **macOS traffic lights** ([gui.md](gui.md)): the window uses `TitleBarHiddenInset` with no

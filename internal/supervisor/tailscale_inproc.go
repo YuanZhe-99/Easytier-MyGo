@@ -46,6 +46,10 @@ var (
 // serve when the document accepts routes, and the default route while an
 // exit node is used.
 func tsRanges(st *ts.Status, acceptRoutes bool) (addrs, routes []netip.Prefix) {
+	return tsRangesFor(st, acceptRoutes, true)
+}
+
+func tsRangesFor(st *ts.Status, acceptRoutes, globalExit bool) (addrs, routes []netip.Prefix) {
 	if st == nil || st.Self == nil {
 		return nil, nil
 	}
@@ -72,7 +76,7 @@ func tsRanges(st *ts.Status, acceptRoutes bool) (addrs, routes []netip.Prefix) {
 			}
 		}
 	}
-	if st.ExitNodeStatus != nil && st.ExitNodeStatus.Online {
+	if globalExit && st.ExitNodeStatus != nil && st.ExitNodeStatus.Online {
 		routes = append(routes, netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0"))
 	}
 	return sortPrefixes(addrs), sortPrefixes(routes)

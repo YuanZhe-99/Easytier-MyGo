@@ -55,9 +55,22 @@ type Resolver struct {
 	Rules []ForwardRule
 	// Aliases map canonical names under mygo.internal to their targets.
 	Aliases map[string]string
-	// Upstreams returns this computer's DNS servers.
+	// Upstreams returns plain DNS servers when UpstreamGroups is nil (tests).
 	Upstreams func() []netip.AddrPort
-	Exchange  Exchanger
+	// UpstreamGroups returns the ordered upstream groups (dynamic system DNS
+	// and custom UDP/TCP/DoT/DoH servers with direct/exit routes).
+	UpstreamGroups func() []ResolvedGroup
+	// UpstreamStrategy chooses how UpstreamGroups are queried.
+	UpstreamStrategy UpstreamStrategy
+	// HasCustomUpstreams reports whether the user configured custom servers
+	// (when true, explicit per-entry routes take precedence over Tailscale's
+	// automatic global exit DNS proxy).
+	HasCustomUpstreams bool
+	// SkipUpstream causes external names not owned by any local, legacy,
+	// forwarding, or tailnet rule to return RuleUpstream/SERVFAIL without
+	// querying upstream servers (used by ResolveHost when Handle all DNS is off).
+	SkipUpstream bool
+	Exchange     Exchanger
 	// Instance is a Tailscale network's own resolver (its tailscaled's
 	// dns-query), for tailnets in userspace mode (nil: none).
 	Instance func(network string) Exchanger
@@ -73,11 +86,12 @@ type DoHExchanger interface {
 
 // Result is one answered query, with what answered it.
 type Result struct {
-	Msg      dnsmessage.Message
-	Rule     Rule
-	Suffix   string // the forwarding rule or the zone
-	Upstream string // the server that answered a forwarded query
-	Network  string // the network a local answer came from
+	Msg            dnsmessage.Message
+	Rule           Rule
+	Suffix         string // the forwarding rule or the zone
+	Upstream       string // the server that answered a forwarded query
+	Network        string // the network a local or exit-routed answer came from
+	DirectFallback bool   // true when an exit-routed upstream fell back to direct
 }
 
 var errNoUpstream = errors.New("no DNS server to forward to")
@@ -138,15 +152,19 @@ func (r *Resolver) Resolve(ctx context.Context, q dnsmessage.Message) Result {
 
 // upstream forwards a name that is not ours: through the tailnet the user
 // picked for all other names while it runs, else through the DNS proxy of
-// the tailnet exit node carrying this computer's traffic, else to this
-// computer's servers; answers pointing into a running network are
-// dropped.
+// the tailnet exit node carrying this computer's traffic (unless the user
+// configured explicit custom upstreams with their own direct/exit routes),
+// else through UpstreamGroups (or plain Upstreams); answers pointing into a
+// running network are dropped.
 func (r *Resolver) upstream(ctx context.Context, q dnsmessage.Message, t *Table, zone string) Result {
+	if r.SkipUpstream {
+		return Result{Msg: reply(q, dnsmessage.RCodeServerFailure), Rule: RuleUpstream, Suffix: zone}
+	}
 	if g, ok := t.tsGlobal[r.TailnetUpstream]; ok && r.TailnetUpstream != "" {
 		g.Suffix = zone
 		return r.forwardTailnet(ctx, q, t, g, true)
 	}
-	if len(t.exitDNS) > 0 {
+	if len(t.exitDNS) > 0 && !r.HasCustomUpstreams {
 		if t.exitVia && r.Instance != nil {
 			res := Result{Rule: RuleExit, Suffix: zone, Network: t.exitNet, Upstream: "tailscaled"}
 			ex := r.Instance(t.exitNet)
@@ -173,7 +191,42 @@ func (r *Resolver) upstream(ctx context.Context, q dnsmessage.Message, t *Table,
 			return res
 		}
 	}
+	if r.UpstreamGroups != nil {
+		if gx, ok := r.Exchange.(GroupExchanger); ok {
+			return r.forwardGroups(ctx, q, t, zone, gx, r.UpstreamGroups())
+		}
+	}
 	return r.forward(ctx, q, t, zone, RuleUpstream, r.upstreams(), true)
+}
+
+// forwardGroups forwards a query across resolved upstream groups using
+// r.UpstreamStrategy, applying DNS rebinding protection.
+func (r *Resolver) forwardGroups(ctx context.Context, q dnsmessage.Message, t *Table, suffix string, gx GroupExchanger, groups []ResolvedGroup) Result {
+	res := Result{Rule: RuleUpstream, Suffix: suffix}
+	if len(groups) == 0 {
+		res.Msg = reply(q, dnsmessage.RCodeServerFailure)
+		res.Upstream = errNoUpstream.Error()
+		return res
+	}
+	// Strict sequential order across multiple servers may need more than 4 s
+	// when the first server times out before falling over to the next.
+	limit := 5 * time.Second
+	if EffectiveStrategy(r.UpstreamStrategy) == StrategyStrict && len(groups) > 1 {
+		limit = min(time.Duration(len(groups))*3*time.Second, 10*time.Second)
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	er, err := gx.ExchangeGroups(ctx, groups, r.UpstreamStrategy, q)
+	if err != nil {
+		res.Msg = reply(q, dnsmessage.RCodeServerFailure)
+		res.Upstream = err.Error()
+		return res
+	}
+	res.Upstream = er.Upstream
+	res.Network = er.Network
+	res.DirectFallback = er.DirectFallback
+	res.Msg = finish(er.Msg, q, t, true)
+	return res
 }
 
 // forwardTailnet forwards to a tailnet: through its own tailscaled

@@ -749,8 +749,6 @@ func (a *App) syncSignals() {
 		s.lastDNS.loaded != a.dnsView.loaded ||
 		!s.lastDNS.loadedAt.Equal(a.dnsView.loadedAt) ||
 		s.lastDNS.err != a.dnsView.err ||
-		s.lastDNS.upstreams != a.dnsView.upstreams ||
-		s.lastDNS.edited != a.dnsView.edited ||
 		s.lastDNS.lookup != a.dnsView.lookup ||
 		!reflect.DeepEqual(s.lastDNS.status, a.dnsView.status) ||
 		!reflect.DeepEqual(s.lastDNS.result, a.dnsView.result)

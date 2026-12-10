@@ -2,6 +2,18 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.6.2（2026-12-10）
+
+- **Windows DNS 不再让整台电脑无法解析**（[issue #6](https://github.com/YuanZhe-99/Easytier-MyGo/issues/6)、[dns.md](dns.md#系统-dns)）：开启“接管全部 DNS”时，只有路由前与路由后检查均通过后（`Manager.checkAllPre`、`Manager.checkAllPost`）——DNS 客户端自己的查询能到达解析器（`Prober`，通过 `DnsQuery`）、应答其他名称的服务器有应答，且写入 `.` 后的即时随机数探测确认未与其他 VPN 或 DNS 代理形成转发环路（`PauseLoop`，不再每分钟反复闪断）——其他所有名称才会路由到解析器，并且只在检查持续通过期间如此；否则只路由 MyGo DNS 自己的区域，其他名称按未使用 MyGo DNS 时的方式交给本机的服务器，“设置 › DNS”和 `dns status` 会说明原因（`Status.AllPaused`）。转发的名称连续失败三次时会重新检查；网络连接或出口节点上线后会立即唤醒暂停检查（`Manager.NotifyNetworkChange`）。
+- Windows：网卡上游选择（`selectWindowsUpstreams`）排除 EasyTier MyGo 自身 TUN 并按 metric 优先选择带默认网关的物理网卡（排在第三方代理 TUN 等虚拟网卡之前）；链路本地 IPv6 DNS 服务器（例如路由器的 `fe80::1`）保留其接口（`dnsServerAddr`）。
+- **有序自定义 DNS、安全 DNS（DoH 与 DoT）、独立出口节点路由与多查询策略**（[dns.md](dns.md#上游服务器安全-dns-与查询策略)、[gui.md](gui.md)）：
+  - 有序上游列表（`Settings.UpstreamList`），默认第 1 条保留动态占位项**系统默认 DNS**（`kind: "system"`，切换网络自动跟随），支持调整顺序、移除与恢复，并向后兼容旧版 `Settings.Upstreams`。
+  - 自定义服务器支持普通 UDP/TCP、**DNS-over-TLS**（`tls://`，RFC 7858）与 **DNS-over-HTTPS**（`https://`，RFC 8484，复用 HTTP/2 连接池），域名型地址内置无环自举解析并支持可选手动引导 IP。
+  - 按条目选择连接方式：**直连**（默认，经 `BindDirectDial` 套接字绑定物理默认网卡，绕过活跃全局出口且不改系统路由表）或**出口节点**（在融合模式、Android Tailscale 或带 SOCKS5 的用户态 Tailscale 网络下可独立于全局出口任选可用出口节点，或跟随当前全局出口；不可用时自动直连兜底并在界面清晰警示）。
+  - 四种查询策略（`Settings.UpstreamStrategy`）：`fallback`（顺序优先，默认，遇到 `SERVFAIL`/`REFUSED` 也会回退）、`strict`（严格顺序）、`parallel`（并发）与 `fastest`（自动择优，EWMA 延迟）。
+  - 全运行方式支持：只读系统 DNS 探测（`DefaultUpstreams`）在**免授权**方式下同样可用且不修改系统 DNS；免授权融合模式下开启“接管全部 DNS”后，统一融合代理（`ResolveHost`）直接使用配置好的上游列表、安全 DNS、策略与独立出口。
+- MyGo v1.0.0-beta.10 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-10 检查；均未变）。
+
 ## 0.6.1（2026-12-10）
 
 - **macOS 红绿灯按钮**（[gui.md](gui.md)）：窗口改用 `TitleBarHiddenInset`，不再写死 `TrafficLightPosition`，由 AppKit 把红绿灯按钮放在系统标准的内缩位置，窗口圆角随之一致。侧边栏顶部一行、图标栏、顶部选项卡栏、首次运行的窄条和小窗标题栏都按报告的标题栏对齐（`titleBarMetrics`）：以红绿灯中心线（`Bottom` − 7）为竖直中心，高度从 `Bottom` 推导，而不是 macOS 26 和 27 报告的约 67 点的 `Height`，图标栏宽 `Left` + 4；全屏时不再为它们留位置。

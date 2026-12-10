@@ -115,8 +115,12 @@ network, `exit.set` changes it, and `easytier-mygo-ctl exit list | use NETWORK N
 - **From 0.3.x.** The first start creates `exit.json` from the documents: exactly one EasyTier
   network with `exit_nodes` and automatic routing becomes the choice; when several have them,
   none is chosen and a notice (`ExitPage.Notice`) names them until the user chooses.
-- **DNS.** While a tailnet exit node carries this computer's traffic, other names go through
-  that node's DNS proxy ([dns.md](dns.md)).
+- **DNS.** While a tailnet global exit node carries this computer's traffic and no custom upstreams
+  override it, other names go through that node's DNS proxy ([dns.md](dns.md)). Custom DNS entries
+  can also choose `direct` (bypassing any global exit node) or an independent per-DNS `exit` node
+  (in Fusion mode, on Android Tailscale, or on userspace Tailscale networks with SOCKS5) without
+  installing global OS exit routes; one network cannot use two different exit nodes for global
+  traffic and custom DNS at the same time.
 
 ## Route overlaps
 

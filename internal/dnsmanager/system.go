@@ -33,6 +33,15 @@ type System interface {
 	Upstreams() []netip.AddrPort
 }
 
+// Prober is a System that can ask this computer's resolver for a name the
+// way programs do (the DNS Client on Windows), so the manager can tell
+// whether routed names actually reach MyGo's resolver.
+type Prober interface {
+	// Probe asks for name (an A query) and returns when the system answered
+	// or gave up; the answer does not matter. It may outlive ctx.
+	Probe(ctx context.Context, name string)
+}
+
 // ErrUnsupported reports a computer whose DNS setup the app cannot route.
 var ErrUnsupported = errors.New("this computer's DNS setup is not supported")
 

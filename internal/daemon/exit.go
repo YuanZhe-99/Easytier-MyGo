@@ -148,10 +148,10 @@ func (d *Daemon) projectRelay(id, text string) (string, bool, error) {
 	return out, changed, nil
 }
 
-// projectExit gives an EasyTier network's started copy the computer's exit
-// node: the chosen network keeps its document's exit_nodes (or gets the
-// chosen peer), every other network runs without exit_nodes. The document
-// is never changed.
+// projectExit gives an EasyTier network's started copy the computer's global
+// exit node or, in Fusion mode, a DNS-only exit node: the chosen network
+// keeps its document's exit_nodes (or gets the chosen peer), every other
+// network runs without exit_nodes. The document is never changed.
 func (d *Daemon) projectExit(id, text string) (string, bool, error) {
 	p, err := d.store.Get(id)
 	if err != nil || p.Mini || p.EngineKind() != profiles.EngineEasyTier {
@@ -162,11 +162,11 @@ func (d *Daemon) projectExit(id, text string) (string, bool, error) {
 		return text, false, nil
 	}
 	var want []string
-	if ch := d.exitChoice(); ch.Network == id {
-		if ch.Node == "" {
+	if node, _, active := d.engineExitFor(id); active {
+		if node == "" {
 			want = sum.ExitNodes
 		} else {
-			want = []string{ch.Node}
+			want = []string{node}
 		}
 	}
 	if slices.Equal(want, sum.ExitNodes) {
@@ -261,6 +261,11 @@ func (d *Daemon) setExit(ctx context.Context, ch localapi.ExitChoice) (*localapi
 	} else {
 		ch = localapi.ExitChoice{}
 	}
+	if d.dns != nil {
+		if err := d.checkDNSExitConflicts(ch, d.dns.Settings()); err != nil {
+			return nil, err
+		}
+	}
 	d.exit.mu.Lock()
 	old := d.exit.choice
 	d.exit.choice, d.exit.notice = ch, ""
@@ -287,11 +292,8 @@ func (d *Daemon) applyExit(ctx context.Context, old, ch localapi.ExitChoice) {
 	for _, it := range items {
 		switch {
 		case it.e.engine == profiles.EngineTailscale:
-			node := ""
-			if ch.Network == it.id {
-				node = ch.Node
-			}
-			if err := it.e.w.SetExitNode(ctx, node, ch.AllowLAN); err != nil {
+			node, allowLAN, _ := d.engineExitFor(it.id)
+			if err := it.e.w.SetExitNode(ctx, node, allowLAN); err != nil {
 				d.opts.Logf("network %s: exit node: %v", it.id, err)
 			}
 			it.e.w.Refresh()
@@ -309,18 +311,21 @@ func (d *Daemon) applyExit(ctx context.Context, old, ch localapi.ExitChoice) {
 		mux.SetExit(ch.Network)
 	}
 	d.syncFusionExit()
+	if d.dns != nil {
+		d.dns.NotifyNetworkChange()
+	}
 	d.notify()
 }
 
-// tailscaleExit is a Tailscale network's part of the choice at start.
-// Notes: on macOS in Independent mode, never pass an exit node to standalone
-// tailscaled TUN because its userspaceBSDRouter breaks en0's default/LAN routes.
+// tailscaleExit is a Tailscale network's exit node at start (global exit or,
+// in Fusion / Android / userspace-SOCKS5 mode, a DNS-only exit node).
+// Notes: on macOS in Independent TUN mode, never pass an exit node to
+// standalone tailscaled TUN because its userspaceBSDRouter breaks en0's
+// default/LAN routes.
 func (d *Daemon) tailscaleExit(id string) (node string, allowLAN bool) {
-	if !d.isFusion() && d.goos() == "darwin" {
+	if !d.isFusion() && d.goos() == "darwin" && !d.canCarryDNSOnlyExit(id) {
 		return "", false
 	}
-	if ch := d.exitChoice(); ch.Network == id {
-		return ch.Node, ch.AllowLAN
-	}
-	return "", false
+	node, allowLAN, _ = d.engineExitFor(id)
+	return node, allowLAN
 }

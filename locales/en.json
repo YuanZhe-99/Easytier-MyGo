@@ -1099,6 +1099,93 @@
   "DNSNamesAbout": "Computers on your networks get names like nas.home.mygo.internal. Off: each network uses EasyTier's own MagicDNS, as its settings say.",
   "DNSAllTitle": "Handle all DNS",
   "DNSAllAbout": "Also answer every other name, through the servers below. Off: only your networks' names come here.",
+  "DNSAllPaused": "Handle all DNS is paused",
+  "DNSAllPausedNoAnswer": "The servers for other names did not answer, so this computer looks those names up as it would without EasyTier MyGo. Checked again every minute.",
+  "DNSAllPausedUnreachable": "This computer's lookups did not reach EasyTier MyGo (another VPN or a firewall may be handling DNS), so other names are looked up as they would be without it. Checked again every minute.",
+  "DNSAllPausedLoop": "Forwarding looped back into EasyTier MyGo (another VPN or DNS proxy may be forwarding through system DNS), so other names stay with this computer's servers until settings or the network change.",
+  "DNSAllAboutNoPrivFusion": "In No privileges mode this computer's DNS is not changed. On: the Fusion proxy and Look up resolve other names through the servers below.",
+  "DNSAllAboutNoPriv": "Needs Follow GUI or Background service to route this computer's DNS, or Fusion mode for the unified proxy.",
+  "DNSServersHintOff": "Turn on Handle all DNS above to use these servers for all other names (currently used only for legacy-zone fallback and Look up).",
+  "DNSServersHintNoPrivFusion": "Used by the Fusion proxy and Look up while Handle all DNS is on (system DNS stays unchanged in No privileges mode).",
+  "DNSServersHintNoPriv": "Used by Look up now; switch to Follow GUI or Background service to apply to this computer's DNS.",
+  "DNSStrategyTitle": "Query strategy",
+  "DNSStrategyFallback": "Ordered",
+  "DNSStrategyStrict": "Strict order",
+  "DNSStrategyParallel": "Parallel",
+  "DNSStrategyFastest": "Fastest",
+  "DNSStrategyFallbackAbout": "Ask in order; try the next server if no reply arrives within 300 ms or on failure.",
+  "DNSStrategyStrictAbout": "Wait for each server to fail or time out before trying the next one.",
+  "DNSStrategyParallelAbout": "Ask all servers at once and use the fastest valid reply.",
+  "DNSStrategyParallelMixedHint": "Parallel sends each query to every server in the list — both direct and exit-node servers will see it.",
+  "DNSStrategyFastestAbout": "Measure response times and automatically prefer the fastest healthy server.",
+  "ActionAddDNS": "Add DNS",
+  "ActionRestoreSystemDNS": "Add system DNS",
+  "DNSSystemDefault": "System default DNS",
+  "DNSSystemDefaultAbout": "Follows this computer's network automatically · {servers}",
+  "@DNSSystemDefaultAbout": {
+    "placeholders": {
+      "servers": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSSystemDefaultNone": "Follows this computer's network automatically · none detected right now",
+  "DNSRouteDirect": "Direct",
+  "DNSRouteExit": "Exit node",
+  "DNSRouteExitGlobal": "Follow global exit node",
+  "DNSRouteExitVia": "Via exit node · {target}",
+  "@DNSRouteExitVia": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSRouteFallbackAbout": "Using direct connection ({reason})",
+  "@DNSRouteFallbackAbout": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSFallbackNoGlobal": "no global exit node active",
+  "DNSFallbackStopped": "network not connected",
+  "DNSFallbackMissing": "network removed",
+  "DNSFallbackOffline": "exit node offline",
+  "DNSFallbackNeedsFusion": "needs Fusion mode",
+  "DNSFallbackConflict": "conflicts with global exit",
+  "DNSFallbackAndroidGlobal": "only the active global exit works on EasyTier here",
+  "DNSUpstreamAddTitle": "Add DNS server",
+  "DNSUpstreamEditTitle": "Edit DNS server",
+  "FieldDNSAddress": "Server address",
+  "DNSAddressAbout": "IP or IP:port (1.1.1.1, 8.8.8.8), tcp://, tls:// (DoT), or https:// (DoH).",
+  "FieldDNSBootstrap": "Bootstrap IP (optional)",
+  "DNSBootstrapAbout": "Optional IP to reach a hostname-based DoH/DoT server without local DNS (e.g. 8.8.8.8 for dns.google).",
+  "FieldDNSRoute": "Connection",
+  "DNSRouteAbout": "Direct uses this computer's network even when a global exit node is on. Exit node routes only this DNS server through a chosen exit node, falling back to direct if unavailable.",
+  "FieldDNSExitNode": "Exit node",
+  "DNSExitNodeAbout": "Choose which exit node carries queries for this DNS server (separate from the global exit node).",
+  "DNSExitNeedsFusionHint": "Switch to Fusion mode in Settings › Run mode to use an exit node independently from the global exit.",
+  "DNSAnsweredUpstreamExit": "Answered by {server} via {network}",
+  "@DNSAnsweredUpstreamExit": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      },
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "DNSAnsweredUpstreamFallback": "Answered by {server} (direct fallback)",
+  "@DNSAnsweredUpstreamFallback": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
   "SectionDNSNetworks": "Networks",
   "DNSNoNetworks": "No network connected",
   "DNSNoNetworksAbout": "A network's names appear here while it is connected.",

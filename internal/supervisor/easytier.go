@@ -28,11 +28,12 @@ type easyTier struct {
 	// privileged reports whether OS exit routes may be managed;
 	// autoRoute is the network's automatic exit-route setting;
 	// fusion reports Desktop Fusion Mode where netmux + daemon own exit routes.
-	privileged bool
-	autoRoute  bool
-	fusion     bool
-	fusionExit func() (routed, ipv6Bypassed bool, errMsg string)
-	exitMgr    *exitroute.Manager
+	privileged   bool
+	autoRoute    bool
+	fusion       bool
+	fusionExit   func() (routed, ipv6Bypassed bool, errMsg string)
+	isGlobalExit func() bool
+	exitMgr      *exitroute.Manager
 	// underlay is Config.Underlay: other networks' addresses to bypass.
 	underlay func() (peerURIs, remoteAddrs []string)
 	logf     func(string, ...any)
@@ -50,16 +51,17 @@ type etRound struct {
 // newEasyTier builds the EasyTier engine from a worker's configuration.
 func newEasyTier(cfg Config) *easyTier {
 	return &easyTier{
-		id:         cfg.ID,
-		core:       cfg.CoreBin,
-		cli:        coreadapter.CLI{Bin: cfg.CLIBin, RPC: cfg.RPC},
-		mini:       cfg.Mini,
-		extraArgs:  cfg.ExtraArgs,
-		privileged: cfg.Privileged,
-		autoRoute:  cfg.ExitAutoRoute,
-		fusion:     cfg.Fusion,
-		fusionExit: cfg.FusionExitState,
-		underlay:   cfg.Underlay,
+		id:           cfg.ID,
+		core:         cfg.CoreBin,
+		cli:          coreadapter.CLI{Bin: cfg.CLIBin, RPC: cfg.RPC},
+		mini:         cfg.Mini,
+		extraArgs:    cfg.ExtraArgs,
+		privileged:   cfg.Privileged,
+		autoRoute:    cfg.ExitAutoRoute,
+		fusion:       cfg.Fusion,
+		fusionExit:   cfg.FusionExitState,
+		isGlobalExit: cfg.IsGlobalExit,
+		underlay:     cfg.Underlay,
 		exitMgr: exitroute.NewManager(exitroute.ManagerConfig{
 			NetworkID: cfg.ID,
 			Dir:       cfg.Dir,
@@ -267,6 +269,11 @@ func firstLine(s string) string {
 // the resulting ExitNodeStatus and active exit peer IPv4.
 func (e *easyTier) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, run bool) (*localapi.ExitNodeStatus, string) {
 	cfgExits := e.applied.ExitNodes
+	if e.isGlobalExit != nil && !e.isGlobalExit() {
+		// Exit nodes projected solely for custom DNS must never install global
+		// OS exit routes or display global exit badges.
+		cfgExits = nil
+	}
 	acting := e.applied.EnableExitNode && !e.mini
 	noTUN := e.applied.NoTun
 

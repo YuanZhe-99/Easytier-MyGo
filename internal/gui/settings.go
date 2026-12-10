@@ -363,7 +363,7 @@ func settingsHits() []settingsHit {
 		{setCerts, L.SectionCerts(), join(L.ActionAddCert(), L.ActionRenewCert(), L.FieldCertHook(), "HTTPS MagicDNS")},
 		{setDNS, L.DNSNamesTitle(), join(L.SettingsDNSAbout(), L.DNSNamesAbout(), "MagicDNS mygo.internal")},
 		{setDNS, L.DNSAllTitle(), L.DNSAllAbout()},
-		{setDNS, L.SectionDNSForwarding(), join(L.FieldDNSServers(), L.ActionAddRule(), L.DNSServersAbout())},
+		{setDNS, L.SectionDNSForwarding(), join(L.FieldDNSServers(), L.ActionAddDNS(), L.ActionAddRule(), L.DNSStrategyTitle(), L.DNSSystemDefault(), "DoH DoT Secure DNS parallel")},
 		{setDNS, L.SectionDNSLookup(), join(L.DNSLookupTitle(), L.DNSLookupAbout())},
 		{setDNS, L.SectionDNSAliases(), join(L.ActionAddAlias(), L.DNSAliasesNoneAbout())},
 		{setAbout, L.AboutLicenseTitle(), join(L.AboutLicense(), L.AboutSource())},
