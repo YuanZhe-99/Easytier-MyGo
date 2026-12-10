@@ -1,7 +1,6 @@
 package gui
 
 import (
-	"runtime"
 	"strconv"
 	"time"
 
@@ -12,10 +11,10 @@ import (
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
 
-// view is the whole window (doc/en-us/gui.md, "Window"): the sidebar on
-// the window's material and beside it one pane, whose header is the
-// window's title bar; on the first run the welcome pane alone. The
-// create-network dialog goes over everything.
+// view is the whole window (doc/en-us/gui.md, "Window"): the navigation on
+// the window's material — the sidebar beside one pane, whose header is the
+// window's title bar, or the top tabs over it — and on the first run the
+// welcome pane alone. The create-network dialog goes over everything.
 func (a *App) view() {
 	c := ui.Current()
 	sig := a.initSignals()
@@ -32,19 +31,20 @@ func (a *App) view() {
 	ui.Show(func() bool { return sig.page.Get() == pageWelcome },
 		a.welcomeShell,
 		func() {
-			ui.Row().Key("shell").Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
-				a.sidebar()
-				ui.Column().Key("main").Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(paneMargin, paneMargin, paneMargin, 0)).Children(func() {
-					ui.DynamicOn(sig.page.Get, func(pg page) {
-						switch pg {
-						case pageLogs:
-							a.logsView()
-						case pageEdit:
-							a.editView()
-						default:
-							a.networkView()
-						}
+			ui.DynamicOn(a.navLayout, func(layout string) {
+				if layout == navTop {
+					ui.Column().Key("shell-top").Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+						a.topTabsView()
+						ui.Column().Key("main").Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(0, paneMargin, paneMargin, paneMargin)).Children(a.pageView)
 					})
+					return
+				}
+				ui.Row().Key("shell").Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+					a.sidebar()
+					ui.Column().Key("main").Style(
+						s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(paneMargin, paneMargin, paneMargin, 0),
+						s.PaddingTop(func() float32 { return paneTop(a.titleRoom()) }),
+					).Children(a.pageView)
 				})
 			})
 			a.settingsSheet()
@@ -58,17 +58,35 @@ func (a *App) view() {
 	)
 }
 
+// pageView is the page the pane shows: the network, Activity or the
+// configuration's editor.
+func (a *App) pageView() {
+	ui.DynamicOn(a.sig.page.Get, func(pg page) {
+		switch pg {
+		case pageLogs:
+			a.logsView()
+		case pageEdit:
+			a.editView()
+		default:
+			a.networkView()
+		}
+	})
+}
+
 // welcomeShell is the first run: one pane, no sidebar. On macOS a strip
-// of the window's material as wide as the rail keeps the traffic lights,
-// which MyGo places only as the window opens, off the pane.
+// of the window's material as wide as the rail keeps the traffic lights off
+// the pane, whose header shares their row (paneTop).
 func (a *App) welcomeShell() {
 	ui.Row().Key("welcome-shell").Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
 		ui.Show(func() bool { return a.titleRoom().Left > 0 }, func() {
-			ui.Box().Key("welcome-lights").Style(s.Width(railWidth()), s.NoShrink(true), s.Height(s.Fill)).DragWindow()
+			ui.Box().Key("welcome-lights").Style(
+				s.Width(func() float32 { return railMacWidth(a.titleRoom()) }), s.NoShrink(true), s.Height(s.Fill),
+			).DragWindow()
 		})
 		ui.Column().Key("welcome-main").Style(
 			s.Grow(1), s.MinWidth(0),
 			s.Padding(paneMargin, paneMargin, paneMargin, paneMargin),
+			s.PaddingTop(func() float32 { return paneTop(a.titleRoom()) }),
 			s.PaddingLeft(func() float32 {
 				if a.titleRoom().Left > 0 {
 					return 0
@@ -108,17 +126,28 @@ func (a *App) pane(h paneHead, body func()) {
 }
 
 // paneHeader is the pane's header, 44 points: its icon, title and line
-// drag the window, as does the empty room after them (a double click
-// maximizes it); then the actions and, on Windows, the window buttons.
-// Notes: on Linux the desktop's buttons sit over its right end
-// (titleRoom), which it keeps clear.
+// drag the window, as does the empty room around them (a double click
+// maximizes it); then the actions and, while the header is the window's
+// title bar on Windows and Linux, the window buttons.
+// Notes: beside the sidebar and on the first run its controls share the
+// macOS traffic lights' centre line (paneHeadMetrics); under the top tabs
+// they are centred in it.
 func (a *App) paneHeader(h paneHead) {
+	room := func() ui.TitleBar {
+		if !a.paneIsTitleBar() {
+			return ui.TitleBar{}
+		}
+		return a.titleRoom()
+	}
 	ui.Row().Key("pane-head").Style(
-		s.Height(paneHeaderH), s.NoShrink(true), s.Width(s.Fill),
-		s.Padding(0, 8, 0, 14),
-		s.PaddingRight(func() float32 { return max(8, a.titleRoom().Right-paneMargin) }),
+		s.Height(func() float32 { hh, _, _ := paneHeadMetrics(room()); return hh }),
+		s.NoShrink(true), s.Width(s.Fill),
+		s.Padding(func() s.Edges {
+			_, top, bottom := paneHeadMetrics(room())
+			return s.Edges{Top: top, Right: 8, Bottom: bottom, Left: 14}
+		}),
 		s.Gap(8), s.Align(s.Center),
-	).Children(func() {
+	).DragWindow().Children(func() {
 		ui.Row().Key("pane-title").Style(s.Gap(8), s.MinWidth(0), s.Align(s.Center)).DragWindow().Children(func() {
 			if h.icon != nil {
 				ui.Icon(h.icon).Style(s.Width(navIconSize), s.Height(navIconSize), s.TextColor(s.Palette.TextMuted))
@@ -137,7 +166,7 @@ func (a *App) paneHeader(h paneHead) {
 		if h.actions != nil {
 			ui.Row().Key("pane-actions").Style(s.Gap(6), s.Align(s.Center)).Children(h.actions)
 		}
-		a.windowButtons("win", false)
+		ui.Show(a.paneIsTitleBar, func() { a.windowButtons("win", false) })
 	})
 }
 
@@ -164,32 +193,41 @@ func iconButton(key string, icon *ui.SVG, label string, active func() bool, onCl
 	})
 }
 
-// railWidth is the width of the sidebar folded to its icons: on macOS the
-// traffic lights' with their inset on either side, so that they and the
-// icons share one centre line.
-func railWidth() float32 {
-	if runtime.GOOS == "darwin" {
-		return railMacW
-	}
-	return railW
-}
-
 // sidebar switches between the full sidebar and the compact icon rail.
 func (a *App) sidebar() {
 	ui.Show(func() bool { return a.sig.prefs.Get().SidebarRail }, a.railView, a.sidebarFull)
 }
 
 // sidebarFull lists the networks (doc/en-us/gui.md, "Sidebar"): hide the
-// sidebar and + at the top, after the traffic lights on macOS; Networks
-// and how many; a row per network; and at the foot Activity, the
-// appearance, Settings and the run mode.
+// sidebar and + at the top, after the traffic lights on macOS and on their
+// centre line (titleBarMetrics); Networks and how many; a row per network,
+// in the user's order; and at the foot Activity, the appearance, Settings
+// and the run mode. A network dropped on the list's empty room goes last.
 func (a *App) sidebarFull() {
 	sig := a.sig
-	ui.Column().Key("sidebar").Style(s.Width(sidebarW), s.NoShrink(true), s.Height(s.Fill), s.Padding(10, 10, 10, 12), s.Gap(2)).Children(func() {
+	ui.Column().Key("sidebar").Style(
+		s.Width(sidebarW), s.NoShrink(true), s.Height(s.Fill), s.Padding(10, 10, 10, 12),
+		s.PaddingTop(func() float32 {
+			if a.titleRoom().Bottom > 0 {
+				return 0
+			}
+			return 10
+		}),
+		s.Gap(2),
+	).Children(func() {
 		ui.Row().Key("sb-top").Style(
-			s.Height(sbTopH), s.NoShrink(true), s.Gap(2), s.Align(s.Center),
-			s.PaddingLeft(func() float32 { return max(a.titleRoom().Left-12, 0) }),
-		).Children(func() {
+			s.Height(func() float32 { h, _, _ := titleBarMetrics(a.titleRoom(), sbTopH, paneButton); return h }),
+			s.NoShrink(true), s.Gap(2), s.Align(s.Center),
+			s.Padding(func() s.Edges {
+				tb := a.titleRoom()
+				_, top, bottom := titleBarMetrics(tb, sbTopH, paneButton)
+				left := float32(0)
+				if tb.Left > 0 {
+					left = max(tb.Left+8-12, 0)
+				}
+				return s.Edges{Top: top, Bottom: bottom, Left: left}
+			}),
+		).DragWindow().Children(func() {
 			iconButton("sb-hide", iconSidebar, L.SidebarHide(), nil, func() { a.setRail(true) })
 			iconButton("sb-add", iconPlus, L.ActionAddNetwork(), nil, a.openCreate)
 			ui.Box().Key("sb-drag").Style(s.Grow(1), s.Height(s.Fill)).DragWindow()
@@ -198,13 +236,13 @@ func (a *App) sidebarFull() {
 			ui.Text(L.SidebarNetworks()).Style(s.FontSize(sizeSmall), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			ui.Text(func() string { return strconv.Itoa(len(sig.networks.Get())) }).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted))
 		})
-		ui.ScrollView().Key("sb-list").Style(s.Grow(1), s.Width(s.Fill), s.Gap(2)).Children(func() {
+		list := ui.ScrollView().Key("sb-list").Style(s.Grow(1), s.Width(s.Fill), s.Gap(2))
+		list.OnDrop(func(d netDrag, _ ui.Point) { a.moveNetwork(d.id, "", true) })
+		list.Children(func() {
 			ui.Show(func() bool { return len(sig.networks.Get()) == 0 }, func() {
 				ui.Text(L.SidebarEmpty()).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.Padding(2, 10))
 			})
-			ui.For(sig.networks, func(n localapi.NetworkStatus) string { return n.ID }, func(n localapi.NetworkStatus) {
-				a.sidebarNetwork(n)
-			})
+			ui.For(a.navNetworks, func(n localapi.NetworkStatus) string { return n.ID }, a.sidebarNetwork)
 		})
 		ui.Row().Key("sb-foot").Style(s.NoShrink(true), s.Gap(2), s.Align(s.Center), s.Padding(8, 0, 0, 0)).Children(func() {
 			iconButton("sb-activity", iconActivity, L.PageLogs(), func() bool { return sig.page.Get() == pageLogs }, func() {
@@ -215,20 +253,18 @@ func (a *App) sidebarFull() {
 				a.openSettings(setGeneral)
 			})
 			ui.Box().Style(s.Grow(1))
-			a.runChip()
+			a.runChip("sb-run", true)
 		})
 	})
 }
 
 // sidebarNetwork is one network's row: its tile with the state's dot on
 // the corner, its name, and its virtual address while connected, else its
-// state in words. The network shown stands out.
+// state in words. The network shown stands out. A drag moves the row up or
+// down the list (wireNetDrop), an insertion bar marking where it would go.
 func (a *App) sidebarNetwork(n localapi.NetworkStatus) {
 	sig := a.sig
-	isSelected := func() bool {
-		pg := sig.page.Get()
-		return (pg == pageNetwork || pg == pageEdit) && sig.selected.Get() == n.ID
-	}
+	isSelected := func() bool { return a.isShown(n.ID) }
 	shown := func() localapi.NetworkStatus {
 		return shownStatus(n, sig.conn.Get().stale)
 	}
@@ -250,7 +286,10 @@ func (a *App) sidebarNetwork(n localapi.NetworkStatus) {
 	).Label(n.Name).OnClick(func() {
 		a.selectNetwork(n.ID)
 	})
+	side := ui.NewSignal(0)
+	a.wireNetDrop(row, side, n.ID, false)
 	row.Children(func() {
+		insertBars("net-"+n.ID, side, false)
 		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
 			a.networkTile(n, isSelected)
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
@@ -315,29 +354,38 @@ func (a *App) networkTile(n localapi.NetworkStatus, isSelected func() bool) {
 }
 
 // railView is the sidebar folded to its icons: show the sidebar and +, a
-// tile per network (its name and state in the tooltip), then Activity, the
-// appearance, Settings and the run mode's dot.
+// tile per network (its name and state in the tooltip) in the user's order,
+// then Activity, the appearance, Settings and the run mode's dot. On macOS
+// it is as wide as the traffic lights' room and 4 points more, and its first
+// control starts just under them (railMacWidth, railTopSpacerH). Its empty
+// room moves the window; a tile drags its network up or down.
 func (a *App) railView() {
 	sig := a.sig
 	ui.Column().Key("rail").Style(
-		s.Width(func() float32 { return max(railWidth(), a.titleRoom().Left) }),
-		s.NoShrink(true), s.Height(s.Fill), s.Padding(10, 0), s.Gap(4), s.Align(s.Center),
-	).Children(func() {
-		ui.Show(func() bool { return a.titleRoom().Left > 0 }, func() {
+		s.Width(func() float32 { return railMacWidth(a.titleRoom()) }),
+		s.NoShrink(true), s.Height(s.Fill), s.Padding(10, 0),
+		s.PaddingTop(func() float32 {
+			if a.titleRoom().Bottom > 0 {
+				return 0
+			}
+			return 10
+		}),
+		s.Gap(4), s.Align(s.Center),
+	).DragWindow().Children(func() {
+		ui.Show(func() bool { return a.titleRoom().Bottom > 0 }, func() {
 			ui.Box().Key("rail-lights").Style(
-				s.Height(func() float32 { return max(sbTopH, a.titleRoom().Height-10) }),
+				s.Height(func() float32 { return railTopSpacerH(a.titleRoom()) }),
 				s.NoShrink(true), s.Width(s.Fill),
 			).DragWindow()
 		})
 		iconButton("rail-show", iconSidebar, L.SidebarShow(), nil, func() { a.setRail(false) })
 		iconButton("rail-add", iconPlus, L.ActionAddNetwork(), nil, a.openCreate)
 		ui.Box().Style(s.Width(24), s.Height(1), s.NoShrink(true), s.Margin(6, 0), s.Background(s.Palette.Border))
-		ui.ScrollView().Key("rail-list").Style(s.Grow(1), s.Gap(4), s.Align(s.Center)).Children(func() {
-			ui.For(sig.networks, func(n localapi.NetworkStatus) string { return n.ID }, func(n localapi.NetworkStatus) {
-				isSelected := func() bool {
-					pg := sig.page.Get()
-					return (pg == pageNetwork || pg == pageEdit) && sig.selected.Get() == n.ID
-				}
+		list := ui.ScrollView().Key("rail-list").Style(s.Grow(1), s.Gap(4), s.Align(s.Center))
+		list.OnDrop(func(d netDrag, _ ui.Point) { a.moveNetwork(d.id, "", true) })
+		list.Children(func() {
+			ui.For(a.navNetworks, func(n localapi.NetworkStatus) string { return n.ID }, func(n localapi.NetworkStatus) {
+				isSelected := func() bool { return a.isShown(n.ID) }
 				label := func() string {
 					return n.Name + " — " + stateLabel(shownStatus(n, sig.conn.Get().stale))
 				}
@@ -349,7 +397,12 @@ func (a *App) railView() {
 				).Label(label).Tooltip(label).OnClick(func() {
 					a.selectNetwork(n.ID)
 				})
-				b.Children(func() { a.networkTile(n, isSelected) })
+				side := ui.NewSignal(0)
+				a.wireNetDrop(b, side, n.ID, false)
+				b.Children(func() {
+					insertBars("rail-net-"+n.ID, side, false)
+					a.networkTile(n, isSelected)
+				})
 			})
 		})
 		iconButton("rail-activity", iconActivity, L.PageLogs(), func() bool { return sig.page.Get() == pageLogs }, func() {
@@ -427,12 +480,19 @@ func (a *App) runState() (word func() string, col func() s.Color) {
 	return func() string { w, _ := eval(); return w }, func() s.Color { _, c := eval(); return c }
 }
 
-// runChip is the run mode at the sidebar's foot: a dot and a word, which
-// open Settings at the run mode.
-func (a *App) runChip() {
+// runChip is the run mode at the sidebar's foot or the top tab bar's end: a
+// dot and a word, which open Settings at the run mode.
+// Inputs: shrink lets the chip narrow to an ellipsis, as at the sidebar's
+// foot; in the top bar the tabs' strip narrows instead and the word stays
+// whole.
+func (a *App) runChip(key string, shrink bool) {
 	word, col := a.runState()
-	ui.ButtonBase().Key("sb-run").Style(
-		s.Height(paneButton), s.Padding(0, 10), s.Radius(7), s.Shrink(1), s.MinWidth(0),
+	factor := float32(0)
+	if shrink {
+		factor = 1
+	}
+	ui.ButtonBase().Key(key).Style(
+		s.Height(paneButton), s.Padding(0, 10), s.Radius(7), s.Shrink(factor), s.MinWidth(0),
 		s.Hover(s.Background(s.Palette.SurfaceHover)),
 	).Label(word).Tooltip(L.ActionOpenRunMode()).OnClick(func() {
 		a.openSettings(setRunMode)

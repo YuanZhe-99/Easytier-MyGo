@@ -28,6 +28,12 @@ const (
 	TrayIconCustom     = "custom"
 )
 
+// Navigation layouts stored in Prefs.NavLayout.
+const (
+	navSidebar = "sidebar"
+	navTop     = "top"
+)
+
 // Prefs are the GUI's own settings, kept per user.
 type Prefs struct {
 	Mode Mode `json:"mode"`
@@ -81,6 +87,14 @@ type Prefs struct {
 	ShowPrereleases bool `json:"show_prereleases,omitempty"`
 	// SidebarRail keeps the sidebar folded to its icons.
 	SidebarRail bool `json:"sidebar_rail,omitempty"`
+	// NavLayout is the desktop window's navigation: "" or navSidebar for
+	// the sidebar, navTop for a bar of top tabs (doc/en-us/gui.md, "Top
+	// tabs").
+	NavLayout string `json:"nav_layout,omitempty"`
+	// NetworkOrder is the order the user dragged the networks into, by ID:
+	// the sidebar, the rail and the top tabs show them in it, the networks
+	// it does not name after them (orderNetworks).
+	NetworkOrder []string `json:"network_order,omitempty"`
 	// PeerSort orders the node list ("" by name, "status", "address",
 	// "latency"); HideOffline leaves offline nodes out of it.
 	PeerSort    string `json:"peer_sort,omitempty"`

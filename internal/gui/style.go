@@ -30,8 +30,7 @@ const (
 	navIconSize float32 = 16 // the sidebar's and the pane header's icons
 
 	sidebarW     float32 = 248 // the sidebar beside the pane
-	railW        float32 = 56  // the sidebar folded to its icons (railWidth)
-	railMacW     float32 = 72  // on macOS: the traffic lights and 9 on either side
+	railW        float32 = 56  // the sidebar folded to its icons (railMacWidth widens it on macOS)
 	sbTopH       float32 = 40  // the sidebar's top row: hide the sidebar and +
 	sbRowH       float32 = 46  // a network's row in the sidebar
 	netTileSize  float32 = 28  // the tile a network's row starts with
@@ -42,7 +41,7 @@ const (
 	paneHeaderH  float32 = 44  // the pane's header, which is the window's title bar
 	paneButton   float32 = 28  // an icon button in the header or the sidebar
 	paneTitleMax float32 = 240 // the header's title, at most
-	winButtonW   float32 = 40  // a window button the view draws on Windows
+	winButtonW   float32 = 40  // a window button the view draws on Windows and Linux
 	winButtonH   float32 = 30
 	winGlyph     float32 = 10 // its glyph
 	noticePadX   float32 = 16 // a notice card above the pane, from its sides
@@ -55,13 +54,24 @@ const (
 	traySelectW     float32 = 200 // language / tray icon style dropdown width
 )
 
-// Where the macOS traffic lights sit: the close button's top-left corner at
-// the system's own inset from the window's edge, the 14-point buttons
-// centred on the pane's header.
+// The top tab bar (topTabsView) and its pills (topTabPill).
 const (
-	trafficX = 9
-	trafficY = int(paneMargin + (paneHeaderH-14)/2)
+	topBarH      float32 = 40  // the bar, at least (titleBarMetrics may make it taller on macOS)
+	topBarPadX   float32 = 10  // its left padding where no traffic lights are
+	topBarEnd    float32 = 8   // its right padding
+	tabPillPadX  float32 = 10  // a pill's padding on either side
+	tabPillMaxW  float32 = 180 // a pill's name, at most
+	tabTextSize  float32 = 13  // a pill's name
+	tabIconSize  float32 = 14  // a pill's network icon
+	tabDot       float32 = 7   // the state's dot on its corner
+	tabDragMinW  float32 = 24  // the empty room after the pills that moves the window, at least
+	insertBarW   float32 = 2   // the accent bar showing where a dragged network would go
+	insertBarPad float32 = 5   // its inset from a pill's or row's ends
 )
+
+// The macOS traffic lights are 14 points across: their centre line is 7
+// points above the bottom of the title bar's room (ui.TitleBar.Bottom).
+const trafficLightDia float32 = 14
 
 // paneShadow is the pane's shadow over the window's base.
 var paneShadow = style.RGBA(16, 24, 40, 0.07)

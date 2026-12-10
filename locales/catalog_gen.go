@@ -3445,6 +3445,54 @@ func (msgs Messages) SidebarShow() string {
 	return Catalog.Format(msgs.locale, "SidebarShow", nil)
 }
 
+// SettingsNavLayout says "Navigation"
+// in the language the app shows.
+func SettingsNavLayout() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNavLayout() })
+}
+
+// SettingsNavLayout says "Navigation"
+// in the language of msgs.
+func (msgs Messages) SettingsNavLayout() string {
+	return Catalog.Format(msgs.locale, "SettingsNavLayout", nil)
+}
+
+// SettingsNavLayoutAbout says "List the networks in a sidebar, or as tabs along the top of the window."
+// in the language the app shows.
+func SettingsNavLayoutAbout() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsNavLayoutAbout() })
+}
+
+// SettingsNavLayoutAbout says "List the networks in a sidebar, or as tabs along the top of the window."
+// in the language of msgs.
+func (msgs Messages) SettingsNavLayoutAbout() string {
+	return Catalog.Format(msgs.locale, "SettingsNavLayoutAbout", nil)
+}
+
+// NavSidebar says "Sidebar"
+// in the language the app shows.
+func NavSidebar() string {
+	return i18n.Say(func(l string) string { return In(l).NavSidebar() })
+}
+
+// NavSidebar says "Sidebar"
+// in the language of msgs.
+func (msgs Messages) NavSidebar() string {
+	return Catalog.Format(msgs.locale, "NavSidebar", nil)
+}
+
+// NavTopTabs says "Top tabs"
+// in the language the app shows.
+func NavTopTabs() string {
+	return i18n.Say(func(l string) string { return In(l).NavTopTabs() })
+}
+
+// NavTopTabs says "Top tabs"
+// in the language of msgs.
+func (msgs Messages) NavTopTabs() string {
+	return Catalog.Format(msgs.locale, "NavTopTabs", nil)
+}
+
 // AppearanceSystem says "Appearance: follow the system"
 // in the language the app shows.
 func AppearanceSystem() string {
@@ -4009,13 +4057,13 @@ func (msgs Messages) SettingsLanguageAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsLanguageAbout", nil)
 }
 
-// SettingsThemeAbout says "The sidebar's button switches it too."
+// SettingsThemeAbout says "The button beside Settings switches it too."
 // in the language the app shows.
 func SettingsThemeAbout() string {
 	return i18n.Say(func(l string) string { return In(l).SettingsThemeAbout() })
 }
 
-// SettingsThemeAbout says "The sidebar's button switches it too."
+// SettingsThemeAbout says "The button beside Settings switches it too."
 // in the language of msgs.
 func (msgs Messages) SettingsThemeAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsThemeAbout", nil)

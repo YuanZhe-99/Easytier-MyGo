@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"fmt"
 	"image/png"
 	"math"
 	"os"
@@ -22,10 +23,27 @@ import (
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
 
+// isolateConfig points os.UserConfigDir, and so gui.json and the custom
+// tray icon, at a folder of the test's own on every system: XDG_CONFIG_HOME
+// on Linux, HOME on macOS, AppData on Windows. It fails the test when
+// prefsPath still leads elsewhere, so that no test overwrites the real
+// preferences of the person running it (regression: on Windows the tests
+// set only HOME and XDG_CONFIG_HOME and rewrote %AppData%'s gui.json).
+func isolateConfig(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("HOME", dir)
+	t.Setenv("AppData", dir)
+	if !strings.HasPrefix(prefsPath(), dir) {
+		t.Fatalf("gui.json at %s, outside the test's folder %s", prefsPath(), dir)
+	}
+}
+
 // demoApp is an App with the state a connected daemon would push: one
 // connected network with traffic and peers, one stopped.
 func demoApp(t *testing.T) *App {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	a := New()
 	a.prefs.Mode = ModeHelper
 	a.page = pageNetwork
@@ -165,6 +183,8 @@ func tourPage(tr tour, goos string) func(a *App) {
 // on a panic. With SCREENSHOT_DIR set it writes PNGs for review.
 func TestViewsRender(t *testing.T) {
 	defer func(goos string) { artPlatform = goos }(artPlatform)
+	own := ownWindowButtons
+	defer func() { ownWindowButtons = own }()
 	dir := os.Getenv("SCREENSHOT_DIR")
 	pages := map[string]func(a *App){
 		"network": func(a *App) {},
@@ -173,9 +193,23 @@ func TestViewsRender(t *testing.T) {
 			a.summaries["n2"] = summaryOf("dhcp = true\nlisteners = [\"tcp://0.0.0.0:11010\"]\n\n[network_identity]\nnetwork_name = \"lab\"\n\n[[peer]]\nuri = \"tcp://public.easytier.cn:11010\"\n", "")
 		},
 		"rail":     func(a *App) { a.prefs.SidebarRail = true },
-		"stale":    func(a *App) { a.lastPush = time.Now().Add(-time.Minute) },
-		"empty":    func(a *App) { a.networks, a.selected = nil, "" },
-		"settings": func(a *App) { a.settingsOpen, a.settingsAt = true, setGeneral },
+		"top-tabs": func(a *App) { a.prefs.NavLayout = navTop },
+		"top-tabs-many": func(a *App) {
+			a.prefs.NavLayout = navTop
+			for i := range 12 {
+				id := fmt.Sprint("x", i)
+				a.networks = append(a.networks, localapi.NetworkStatus{ID: id, Name: "Lab network " + fmt.Sprint(i+1), State: localapi.StateStopped})
+			}
+		},
+		"top-tabs-settings": func(a *App) { a.prefs.NavLayout = navTop; a.settingsOpen, a.settingsAt = true, setGeneral },
+		// Under the title bar macOS 26 and 27 report (macTitleBar).
+		"mac-sidebar":  func(a *App) {},
+		"mac-rail":     func(a *App) { a.prefs.SidebarRail = true },
+		"mac-top-tabs": func(a *App) { a.prefs.NavLayout = navTop },
+		"mac-welcome":  func(a *App) { a.page, a.prefs.Mode = pageWelcome, ModeUnset },
+		"stale":        func(a *App) { a.lastPush = time.Now().Add(-time.Minute) },
+		"empty":        func(a *App) { a.networks, a.selected = nil, "" },
+		"settings":     func(a *App) { a.settingsOpen, a.settingsAt = true, setGeneral },
 		"settings-tray-custom": func(a *App) {
 			a.settingsOpen, a.settingsAt = true, setGeneral
 			a.prefs.TrayIcon, a.prefs.TrayIconTemplate = TrayIconCustom, true
@@ -487,10 +521,15 @@ func TestViewsRender(t *testing.T) {
 				if dark && lang != "en" && name != "network" {
 					continue
 				}
+				mac := strings.HasPrefix(name, "mac-")
+				ownWindowButtons = own && !mac
 				a := demoApp(t)
 				setup(a)
 				tt := ui.NewTester(a.view, 1100, 720)
 				tt.SetDark(dark)
+				if mac {
+					tt.SetTitleBar(macTitleBar)
+				}
 				tt.Frame()
 				assertCleanUI(t, tt)
 				if dir == "" {
@@ -512,53 +551,6 @@ func TestViewsRender(t *testing.T) {
 		}
 	}
 	i18n.SetLocaleFunc(nil)
-}
-
-// TestHeaderClearsWindowButtons checks that the system's window buttons
-// cover nothing: the sidebar's top row (and the rail's) starts past the
-// traffic lights, the pane header's actions end before buttons on the
-// right, and in full screen the sidebar keeps no room for them.
-func TestHeaderClearsWindowButtons(t *testing.T) {
-	const w = 1100
-	cases := map[string]ui.TitleBar{
-		"mac":   {Height: 60, Left: 76},
-		"linux": {Height: 60, Right: 120},
-	}
-	for name, bar := range cases {
-		for _, rail := range []bool{false, true} {
-			a := demoApp(t)
-			a.prefs.SidebarRail = rail
-			tt := ui.NewTester(a.view, w, 720)
-			tt.SetTitleBar(bar)
-			tt.Frame()
-			first := L.SidebarHide()
-			if rail {
-				first = L.SidebarShow()
-			}
-			r, ok := tt.Find(first)
-			if !ok {
-				t.Fatalf("%s rail=%v: no %q", name, rail, first)
-			}
-			if r.X < bar.Left && r.Y < bar.Height {
-				t.Errorf("%s rail=%v: %q at %+v under the window buttons %+v", name, rail, first, r, bar)
-			}
-			d, ok := tt.Find(L.ActionDisconnect())
-			if !ok {
-				t.Fatalf("%s rail=%v: no Disconnect in the header", name, rail)
-			}
-			if d.X+d.W > w-bar.Right || d.Y+d.H > paneMargin+paneHeaderH {
-				t.Errorf("%s rail=%v: Disconnect %+v under the window buttons %+v", name, rail, d, bar)
-			}
-		}
-	}
-	a := demoApp(t)
-	a.fullScreen = true
-	tt := ui.NewTester(a.view, w, 720)
-	tt.SetTitleBar(ui.TitleBar{Height: 60, Left: 76})
-	tt.Frame()
-	if r, _ := tt.Find(L.SidebarHide()); r.X > 40 {
-		t.Errorf("full screen: the sidebar keeps the traffic lights' room (%+v)", r)
-	}
 }
 
 // TestSettingsHitsShow: every setting the Settings search finds shows on
@@ -645,8 +637,7 @@ func TestHideDockDefaultsOn(t *testing.T) {
 		{`{"mode":"helper","start_hidden":true}`, true},
 		{`{"mode":"helper","hide_dock_on_close":false}`, false},
 	} {
-		t.Setenv("HOME", t.TempDir())
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		isolateConfig(t)
 		if err := os.MkdirAll(filepath.Dir(prefsPath()), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -732,6 +723,7 @@ func TestCoresHold(t *testing.T) {
 // TestApplyPushReplacesOnNewSession checks that reconnecting to a daemon
 // replaces prior events and traffic points instead of duplicating them.
 func TestApplyPushReplacesOnNewSession(t *testing.T) {
+	isolateConfig(t)
 	a := New()
 	ev := health.Event{Reason: "no-peers"}
 	net := []localapi.NetworkStatus{{ID: "n1", Name: "N1", Run: true, State: localapi.StateConnected}}

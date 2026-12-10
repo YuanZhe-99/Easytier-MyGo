@@ -971,15 +971,7 @@ func (a *App) createDialogView() {
 			})
 		})
 	})
-	if ownWindowButtons {
-		ui.Show(sig.createOpen, func() {
-			ui.Overlay(func() {
-				ui.Row().Key("create-win").Style(style.Position(style.Absolute), style.Top(paneMargin+(paneHeaderH-winButtonH)/2), style.Right(2*paneMargin), style.Gap(8)).Children(func() {
-					a.windowButtons("create-win", true)
-				})
-			})
-		})
-	}
+	a.scrimWindowButtons("create-win", sig.createOpen)
 }
 
 // createEasyTierFields are Add network's rows for an EasyTier network.

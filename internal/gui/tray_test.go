@@ -176,8 +176,7 @@ func TestNormalizeCustomIcon(t *testing.T) {
 }
 
 func TestSaveLoadRemoveCustomTrayIcon(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 
 	srcFile := t.TempDir() + "/icon.png"
 	if err := os.WriteFile(srcFile, makeTestPNG(16, 16, color.NRGBA{0xff, 0xff, 0xff, 0xff}), 0o600); err != nil {

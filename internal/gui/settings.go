@@ -179,15 +179,7 @@ func (a *App) settingsSheet() {
 			})
 		})
 	})
-	if ownWindowButtons {
-		ui.Show(sig.settingsOpen, func() {
-			ui.Overlay(func() {
-				ui.Row().Key("sheet-win").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(paneMargin+(paneHeaderH-winButtonH)/2), mygostyle.Right(2*paneMargin), mygostyle.Gap(8)).Children(func() {
-					a.windowButtons("sheet-win", true)
-				})
-			})
-		})
-	}
+	a.scrimWindowButtons("sheet-win", sig.settingsOpen)
 }
 
 // settingsPageView draws one page of the sheet.
@@ -344,6 +336,7 @@ func settingsHits() []settingsHit {
 	hits := []settingsHit{
 		{setGeneral, L.SettingsLanguage(), L.SettingsLanguageAbout()},
 		{setGeneral, L.SettingsTheme(), join(L.SettingsThemeAbout(), L.ThemeSystem(), L.ThemeLight(), L.ThemeDark())},
+		{setGeneral, L.SettingsNavLayout(), join(L.SettingsNavLayoutAbout(), L.NavSidebar(), L.NavTopTabs())},
 		{setGeneral, trayIconTitle(), join(L.SettingsTrayIconAbout(), L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom(), L.SettingsTrayIconFile(), L.SettingsTrayIconTemplate(), "status bar menu bar tray icon")},
 		{setGeneral, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint()},
 		{setGeneral, L.SettingsStartHidden(), L.SettingsStartHiddenAbout()},
@@ -481,6 +474,14 @@ func (a *App) generalPage() {
 				}, func(idx int) {
 					a.setTheme([]string{"system", "light", "dark"}[idx])
 				}, L.ThemeSystem(), L.ThemeLight(), L.ThemeDark()).Key("theme-seg")
+			})
+			navLayouts := []string{navSidebar, navTop}
+			r.row("nav-layout", iconSidebar, L.SettingsNavLayout(), L.SettingsNavLayoutAbout(), func() {
+				syncSegmented(func() int {
+					return max(slices.Index(navLayouts, a.navLayout()), 0)
+				}, func(idx int) {
+					a.setNavLayout(navLayouts[idx])
+				}, L.NavSidebar(), L.NavTopTabs()).Key("nav-layout-seg")
 			})
 			trayValues := []string{TrayIconColor, TrayIconMonochrome, TrayIconWhite, TrayIconCustom}
 			trayLabels := []string{L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom()}

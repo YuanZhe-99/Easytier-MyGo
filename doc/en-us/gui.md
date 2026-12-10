@@ -6,21 +6,37 @@ screenshots (`SCREENSHOT_DIR`).
 
 ## Window
 
-- The window has no system title bar (`TitleBarOptions`): a sidebar on the window's material —
-  Mica on Windows 11, the sidebar material on macOS, a shade off the pane elsewhere
-  (`windowBase`) — and beside it one pane, a rounded box (14-point corners, a border and a faint
-  shadow) 8 points from the window's edges and the sidebar (`App.pane`). The pane's 44-point
-  header is the window's title bar (`paneHeader`): the page's icon, title and a line beside it,
-  then a status pill or a choice, the page's actions, and on Windows the window's buttons. Its
-  title and empty room drag the window; a double click maximizes it.
-- **Window buttons:** on Windows the system's would sit on the window's corner, half outside the
-  pane, so the window hides them (`HideWindowButtons`) and the header draws minimize, maximize or
-  restore, and close after a separator (`windowButtons`), maximize with Windows 11's snap
-  layouts; over the Settings sheet or a dialog they stay in place, light on the dimming. On
-  macOS the traffic lights sit 9 points from the window's edge, centred on the header, over the
-  sidebar's top row, which starts after them. On Linux the desktop's own buttons are centred in
-  a title bar as tall as the header and its margin; the header keeps their room
-  (`titleRoom`). In full screen no room is kept.
+- The window has no system title bar (`TitleBarOptions`): the navigation — a sidebar, or a bar of
+  top tabs ([Top tabs](#top-tabs)) — on the window's material — Mica on Windows 11, the sidebar
+  material on macOS, a shade off the pane elsewhere (`windowBase`) — and with it one pane, a
+  rounded box (14-point corners, a border and a faint shadow) 8 points from the window's edges
+  and the navigation (`App.pane`). The pane's 44-point header (`paneHeader`) holds the page's
+  icon, title and a line beside it, then a status pill or a choice, the page's actions, and with
+  the sidebar on Windows and Linux the window's buttons. With the sidebar the header is the
+  window's title bar; with top tabs the bar is. The title and empty room drag the window; a
+  double click maximizes it.
+- **Window buttons:** on Windows and Linux the window hides the system's (`HideWindowButtons`):
+  Windows' would sit on the window's corner, half outside the pane, and a Linux desktop's (GTK's
+  header-bar buttons) over the pane's own controls and the top tab bar's. The view draws
+  minimize, maximize or restore, and close after a separator (`windowButtons`) at the end of the
+  pane's header, or of the top tab bar; maximize brings Windows 11's snap layouts. Over the
+  Settings sheet or a dialog they stay in place, light on the dimming. On macOS the window's
+  title bar is `TitleBarHiddenInset`: AppKit puts the traffic lights at the system's standard
+  inset and rounds the window's corners to match, as its own apps with a toolbar; no position is
+  set by the app. In full screen there are no traffic lights and no room is kept for them
+  (`App.titleRoom`).
+- **The traffic lights' row** (`titleBarMetrics`): every control in it — the sidebar's top row,
+  the rail, the top tab bar, the first run's strip and the pane's header beside the sidebar —
+  follows the title bar MyGo reports (`ui.Context.TitleBar`, zero on Windows, on Linux and in
+  full screen). Its vertical centre is the lights' centre line, `Bottom` − 7 (they are 14 points
+  across), and it starts after `Left`. Heights come from `Bottom`, never from `Height`: on
+  macOS 26 and 27 a hidden-inset title bar reports about 67 points, the toolbar's safe area
+  included, which as a height would leave empty room above the controls and over the rail. A bar
+  is as tall as its own height or the room above its controls, the controls and 4 points,
+  whichever is more; the rail's first control starts 6 points under `Bottom` and the rail is
+  `Left` + 4 points wide at least (`railMacWidth`, `railTopSpacerH`); the pane beside the
+  sidebar moves up, to 8 points from the window's top at most, until its header's centre meets
+  the lights' (`paneTop`).
 - **Notices:** what needs the user whatever page shows — the helper older than the app (Update
   helper), the helper not installed or not running (Run mode settings, Start helper), the
   background service not attached, data that stopped arriving — is a card in the warning color
@@ -40,8 +56,45 @@ screenshots (`SCREENSHOT_DIR`).
   Connecting…), which opens Settings at Run mode (`runChip`).
 - Hidden, the sidebar is a rail of icons (`sidebar_rail` in `gui.json`): show the sidebar, +, a
   tile per network named with its state in its tooltip, then the foot's buttons and the run
-  mode's dot. On macOS the rail is 72 points wide so that the traffic lights and its icons share
-  one centre line.
+  mode's dot. On macOS the rail is as wide as the traffic lights' room and 4 points more
+  (`railMacWidth`), so that the lights sit over it and its icons share about their centre line.
+- **Navigation layout** (`Prefs.NavLayout`, `nav_layout` in `gui.json`): Settings › General ›
+  Navigation chooses Sidebar (the default) or Top tabs, which applies at once
+  (`App.setNavLayout`). Folding the sidebar to the rail belongs to the sidebar and is kept while
+  top tabs show.
+- A network's row, and its tile in the rail, can be dragged to another place in the list
+  ([Network order](#network-order)).
+
+## Top tabs
+
+- With Top tabs no sidebar shows: a bar across the window's top (`App.topTabsView`) is its
+  title bar, and the pane fills the room under it. On macOS the bar starts after the traffic
+  lights. In it: + (Add network); a pill per network (`topTabPill`) — its icon with the state's
+  dot on the corner, and its name, its state in the tooltip — the network shown on the pane's
+  background with a border and its name in bold; then Activity, the appearance, Settings and
+  the run mode as at the sidebar's foot, and on Windows and Linux the window's buttons. With
+  many networks the pills scroll sideways in their strip, and the controls after it keep their
+  width.
+- **Moving the window:** the bar itself, the room around the traffic lights and a stretch after
+  the pills (24 points at least, `top-drag`) move the window, and a double click maximizes it
+  (zooms it on macOS), on every system. The pills' strip only shrinks to fit (`Shrink(1)`,
+  `MinWidth(0)`): it never grows over the empty room, so that room always moves the window and a
+  drag on a pill never scrolls the strip. A click on a pill shows its network; a press on a pill
+  or a button never moves the window.
+
+## Network order
+
+- The sidebar, the rail and the top tabs show the networks in one order (`orderNetworks`): the
+  order the user dragged them into (`Prefs.NetworkOrder`, `network_order` in `gui.json`), then
+  networks never moved, in the order they were added. The order belongs to this computer's GUI;
+  Fusion's Network priority (Settings › Run mode) is the daemon's and stays apart.
+- **Dragging:** a pill, a sidebar row or a rail tile drags its network within the window
+  (`netDrag`). Over another network a 2-point accent bar shows on the side the dragged one would
+  go — the left or right half of a pill, the top or bottom half of a row or tile; over itself
+  nothing shows and nothing moves; leaving clears the bar. Dropped, the new order is saved
+  (`App.moveNetwork`); dropped on the bar's or the list's empty room, the network goes last.
+- A drag is no click: it never switches the network shown. Let go outside the window, nothing
+  happens and the network stays where it was; a network never becomes a window of its own.
 
 ## Network pane
 
@@ -125,8 +178,8 @@ screenshots (`SCREENSHOT_DIR`).
 
 ## Settings
 
-- Settings opens from the sidebar's gear, the run mode at its foot and the tray, never in the
-  pane (`settingsSheet`): a sheet over the whole window, sidebar included, 64 points from its
+- Settings opens from the gear and the run mode in the sidebar or the top tab bar, and from the
+  tray, never in the pane (`settingsSheet`): a sheet over the whole window, navigation included, 64 points from its
   sides, 48 from its top and 32 from its bottom, over the window dimmed. Its header says Settings
   with ×; Escape, a click outside or × closes it.
 - On the left a search field and the sections (`settingsGroups`): Preferences › General; This
@@ -138,7 +191,7 @@ screenshots (`SCREENSHOT_DIR`).
 - A page is a title and one sentence, no wider than 720 points, then sections: a muted title,
   with a note or buttons on its right, over a rounded list of rows (`rows`). A row starts with an
   icon in a tile, then its title and one short sentence, and ends with its control.
-- **General:** Language and look (language, appearance, menu bar / tray icon style: Color, Monochrome template, White, or Custom with a 64×64 PNG preview and optional template tinting); Start and close (open at login, start
+- **General:** Language and look (language, appearance, navigation: Sidebar | Top tabs, menu bar / tray icon style: Color, Monochrome template, White, or Custom with a 64×64 PNG preview and optional template tinting); Start and close (open at login, start
   in the tray when opened at login, the close button, on macOS hiding the Dock icon);
   Notifications (connection changes).
 - **Run mode:** the three run modes as rows, the one in use marked Current and the others with
@@ -252,7 +305,8 @@ screenshots (`SCREENSHOT_DIR`).
 ## First run
 
 - The first run is a tour of six steps in one pane, no sidebar (`welcomeShell`, `tourView`); on
-  macOS a strip of the window's material as wide as the rail keeps the traffic lights off it. On
+  macOS a strip of the window's material as wide as the rail keeps the traffic lights off it,
+  and the pane's header shares their row. On
   the left the step's illustration; beside it the steps as dots, the language and Skip, the
   step, then Back and Continue. A step slides in from the side it is moved to.
 - The steps: **Welcome** (what the app does, what the tour covers); **Virtual device** (with and
@@ -321,7 +375,7 @@ screenshots (`SCREENSHOT_DIR`).
 
 - MyGo light/dark themes plus the desktop accent color; status, traffic and layout values are named
   tokens (`style.go`, `rows.go`). Icons are Lucide line icons (ISC, `resources/NOTICE`) gathered in
-  `icons.go`; the window buttons drawn on Windows copy Windows 11's glyphs.
+  `icons.go`; the window buttons drawn on Windows and Linux copy Windows 11's glyphs.
 - Download is blue and upload is orange; rates use 1024-based units.
 - Latency: green below 100 ms, orange below 200 ms, red otherwise. Route tags: `p2p`, `relay N`.
 - Body text 14, titles 20–24, nothing below 12.

@@ -1255,13 +1255,5 @@ func (a *App) dialog(key string, open *ui.Signal[bool], title func() string, onC
 			})
 		})
 	})
-	if ownWindowButtons {
-		ui.Show(open, func() {
-			ui.Overlay(func() {
-				ui.Row().Key(key+"-win").Style(style.Position(style.Absolute), style.Top(paneMargin+(paneHeaderH-winButtonH)/2), style.Right(2*paneMargin), style.Gap(8)).Children(func() {
-					a.windowButtons(key+"-win", true)
-				})
-			})
-		})
-	}
+	a.scrimWindowButtons(key+"-win", open)
 }

@@ -121,15 +121,7 @@ func (a *App) tourSheet() {
 			).
 			Children(func() { a.tourView() })
 	})
-	if ownWindowButtons {
-		ui.Show(sig.tourSheetOpen, func() {
-			ui.Overlay(func() {
-				ui.Row().Key("tour-win").Style(style.Position(style.Absolute), style.Top(paneMargin+(paneHeaderH-winButtonH)/2), style.Right(2*paneMargin), style.Gap(8)).Children(func() {
-					a.windowButtons("tour-win", true)
-				})
-			})
-		})
-	}
+	a.scrimWindowButtons("tour-win", sig.tourSheetOpen)
 }
 
 // tourView is the tour in the space it has (doc/en-us/gui.md, "First

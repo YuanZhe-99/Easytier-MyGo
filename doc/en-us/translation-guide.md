@@ -36,6 +36,8 @@ and Latin words only where it helps readability.
 | peer | 节点 |
 | pane (the floating box beside the sidebar) | 小窗 |
 | sidebar / rail | 侧边栏 / 图标栏 |
+| top tabs / navigation layout | 顶部选项卡 / 导航布局 |
+| insertion bar (where a dragged item would go) | 插入条 |
 | Settings sheet | 设置面板 |
 | notice card | 提示卡片 |
 | virtual device | 虚拟网卡 |

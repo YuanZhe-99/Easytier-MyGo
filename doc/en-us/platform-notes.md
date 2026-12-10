@@ -100,6 +100,17 @@ Verified on the development machine (2026-10-16, EasyTier v2.6.4, isolated ports
   key-expiry advice for a key that does not expire. Not run: TUN mode in the
   helper (this computer runs the maintainer's own 0.3.7 helper and Tailscale's app with its
   device, which a test build would replace or which refuses a second TUN). macOS has no tailscaled yet (PLAN.md D1).
+- **Window chrome and navigation (2026-12-10, view tests only):** on Windows 11 ARM64 the view
+  tests render the window under the title bar macOS 26 and 27 report for a hidden-inset window
+  (`Height` 67, `Left` 80, `Bottom` 33): the sidebar's top row, the rail, the top tab bar and the
+  pane's header sit on the traffic lights' centre line with no empty band above them, the rail
+  starts under the lights, and full screen keeps no room for them; screenshots of every layout,
+  light and dark, were inspected. The same tests cover the drag regions, the double click,
+  dragging networks into a new order and keeping it, and switching between Sidebar and Top tabs.
+  Not run on a Mac: where AppKit draws the lights and the `Bottom` it reports on a real window are
+  unconfirmed. Not opened as a native window on Windows or Linux either: the maintainer's
+  installed app holds the single-instance lock, so a development GUI could not start beside it;
+  Linux's own window buttons are unverified on a real desktop.
 
 Until verified on real machines, these are designs that compile and pass vet, not results.
 Verified so far on Windows 11 ARM64 (Go 1.27.2 / 1.27.3, no C compiler): the local gate passes, and

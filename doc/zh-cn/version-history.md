@@ -2,6 +2,16 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.6.1（2026-12-10）
+
+- **macOS 红绿灯按钮**（[gui.md](gui.md)）：窗口改用 `TitleBarHiddenInset`，不再写死 `TrafficLightPosition`，由 AppKit 把红绿灯按钮放在系统标准的内缩位置，窗口圆角随之一致。侧边栏顶部一行、图标栏、顶部选项卡栏、首次运行的窄条和小窗标题栏都按报告的标题栏对齐（`titleBarMetrics`）：以红绿灯中心线（`Bottom` − 7）为竖直中心，高度从 `Bottom` 推导，而不是 macOS 26 和 27 报告的约 67 点的 `Height`，图标栏宽 `Left` + 4；全屏时不再为它们留位置。
+- **Linux 窗口按钮：** 与 Windows 相同，隐藏桌面自带的按钮，由界面绘制最小化、最大化和关闭，不再压住小窗和选项卡栏的控件。
+- **顶部选项卡**（[gui.md](gui.md)）：“设置 › 常规 › 导航”可选侧边栏或顶部选项卡（`Prefs.NavLayout`）：每个网络一个带状态点的胶囊、“+”添加网络，右侧是活动记录、外观、设置和运行方式；栏上所有空白处都能拖动窗口。
+- **网络顺序：** 拖动胶囊、侧边栏中的行或图标栏中的图标块即可调整网络顺序，将要放入的一侧显示插入条；顺序保存在 `gui.json`（`Prefs.NetworkOrder`），侧边栏、图标栏和选项卡共用。
+- **Windows 上的测试：** 界面测试不再写入用户真实的 `gui.json` 或自定义托盘图标；它们原先使用 `%AppData%`，而设置 `HOME` 和 `XDG_CONFIG_HOME` 并不能改变这个位置。
+- 将 MyGo 从 `v1.0.0-beta.8` 升级到 `v1.0.0-beta.10`；`mygo migrate-ui` 没有改动。
+- MyGo v1.0.0-beta.10 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-10 检查；EasyTier 与 Tailscale 未变）。
+
 ## 0.6.0（2026-12-08）
 
 - **融合多网络模式**（[run-modes.md](run-modes.md)、[android.md](android.md)）：在桌面默认**独立模式**（`independent`）之外新增清晰分离的**融合模式**（`Settings.NetworkMode = "fusion"`），并将**融合模式设为 Android 默认**。EasyTier MyGo 统一管理单个虚拟网络（`internal/netmux`：桌面特权助手为单个 TUN `etmygo0` / `utun` / `EasyTier MyGo`，Android 为 `tun0`，免授权为单个回环自动识别 SOCKS5 TCP+UDP + HTTP CONNECT 代理 `127.0.0.1:10808`），强制参与的 EasyTier 与 Tailscale 引擎在其后以用户态运行，且不修改保存的原文档。任意数量的 EasyTier 与 Tailscale 网络（包括同网段如两个 `10.126.126.0/24` EasyTier 网络或多个 `100.64.0.0/10` tailnet）通过一级 O(1) 精确远端节点 `/32`+`/128` 主机路由（基于 `atomic.Pointer` 的无锁 `RouteTable`，实测 `50.56 ns/op, 0 B/op, 0 allocs/op`）、二级按用户 `Settings.NetworkPriority` 排序的最长前缀 CIDR 路由、可见的 `RouteConflict` 冲突提示以及 DNS 网络提示消歧（`Manager.ResolveHost` + 按优先级解析反向 `PTR`）无缝合并。新增桌面“设置 › 运行方式 › 网络模式 / 融合代理 / 网络优先级 / 地址冲突”、Android 任意 N 网络主页列表（解除 1+1 上限）+ 冲突横幅 +“设置 › 网络优先级”，以及 `easytier-mygo-ctl fusion status|mode|proxy|priority`。

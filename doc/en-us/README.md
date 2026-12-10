@@ -37,6 +37,6 @@ and [android.md](android.md)).
 | Component | Version | Source of truth |
 |---|---|---|
 | Go | 1.27.4 | `go.mod` |
-| MyGo | v1.0.0-beta.8 | `go.mod` |
+| MyGo | v1.0.0-beta.10 | `go.mod` |
 | EasyTier (bundled) | v2.6.4 | `third_party/easytier.json` |
 | Tailscale (pinned) | 1.106.4 | `third_party/tailscale.json` |

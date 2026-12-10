@@ -3,6 +3,27 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.6.1 (2026-12-10)
+
+- **macOS traffic lights** ([gui.md](gui.md)): the window uses `TitleBarHiddenInset` with no
+  hard-coded `TrafficLightPosition`, so AppKit places the traffic lights at the system's inset and
+  rounds the window to match. The sidebar's top row, the rail, the top tab bar, the first run's
+  strip and the pane's header follow the reported title bar (`titleBarMetrics`): centred on the
+  lights' centre line (`Bottom` − 7), heights from `Bottom` rather than the 67-point `Height`
+  macOS 26 and 27 report, the rail `Left` + 4 wide; nothing is kept for them in full screen.
+- **Window buttons on Linux:** as on Windows, the desktop's are hidden and the view draws
+  minimize, maximize and close, which no longer cover the pane's or the tab bar's controls.
+- **Top tabs** ([gui.md](gui.md)): Settings › General › Navigation chooses Sidebar or Top tabs
+  (`Prefs.NavLayout`): a pill per network with its state's dot, + Add network, and Activity, the
+  appearance, Settings and the run mode on the right; every empty part of the bar moves the window.
+- **Network order:** networks are reordered by dragging a pill, a sidebar row or a rail tile, with
+  an insertion bar on the side they would go; the order is saved in `gui.json`
+  (`Prefs.NetworkOrder`) and shared by the sidebar, the rail and the tabs.
+- **Tests on Windows:** the GUI tests no longer write the user's real `gui.json` or custom tray
+  icon; they used `%AppData%`, which setting `HOME` and `XDG_CONFIG_HOME` does not move.
+- Upgraded MyGo from `v1.0.0-beta.8` to `v1.0.0-beta.10`; `mygo migrate-ui` changed nothing.
+- MyGo v1.0.0-beta.10 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-10; EasyTier and Tailscale unchanged).
+
 ## 0.6.0 (2026-12-08)
 
 - **Fusion multi-network mode** ([run-modes.md](run-modes.md), [android.md](android.md)): added a cleanly separated **Fusion mode** (`Settings.NetworkMode = "fusion"`) alongside Desktop's default **Independent mode** (`"independent"`), and made **Fusion mode the default on Android**. EasyTier-MyGo owns one managed virtual network (`internal/netmux`: a single TUN `etmygo0` / `utun` / `EasyTier MyGo` on Desktop helper or `tun0` on Android, or a single loopback auto-detecting SOCKS5 TCP+UDP + HTTP CONNECT proxy on `127.0.0.1:10808` in No privileges) and forces participating EasyTier and Tailscale engines into userspace behind it without mutating saved documents. Arbitrary EasyTier and Tailscale networks — including identical subnets such as two `10.126.126.0/24` EasyTier networks or multiple `100.64.0.0/10` tailnets — merge cleanly via Tier-1 O(1) exact remote peer `/32`+`/128` host routing (`50.56 ns/op, 0 B/op, 0 allocs/op` lock-free `atomic.Pointer` `RouteTable`), Tier-2 longest-prefix CIDR routing with user-ordered `Settings.NetworkPriority`, visible `RouteConflict` reporting, and DNS-network-hint disambiguation (`Manager.ResolveHost` + priority-aware `PTR`). Added Desktop Settings › Run mode › Network mode / Fusion proxy / Network priority / Address conflicts, Android arbitrary N-network Home list (lifting the 1+1 cap) + conflict banner + Settings › Network priority, and `easytier-mygo-ctl fusion status|mode|proxy|priority`.
