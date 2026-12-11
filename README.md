@@ -5,7 +5,7 @@ A native client for [EasyTier](https://github.com/EasyTier/EasyTier), EasyTier m
 [MyGo](https://github.com/egoist/mygo). A daemon runs the network engines, watches their health,
 and recovers local faults without ever overriding what you asked for.
 
-> **Status:** 0.6.2. Linux is the primary, fully tested platform; Windows (x64, ARM64) and macOS
+> **Status:** 0.6.3. Linux is the primary, fully tested platform; Windows (x64, ARM64) and macOS
 > pass CI smoke tests and are partly verified on real machines; **Android (arm64, Beta)** supports
 > Android 10 and later (any number of EasyTier and Tailscale networks under one VPN in Fusion mode,
 > verified on emulator and real phones; see [doc/en-us/android.md](doc/en-us/android.md) and

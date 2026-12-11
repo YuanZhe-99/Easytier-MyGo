@@ -2,6 +2,16 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.6.3（2026-12-11）
+
+- **提示消息浮在设置之上**（[gui.md](gui.md#窗口)）：提示消息原先画在小窗底部，会被请求它的设置面板压暗、挡住。现在每条消息都是窗口底部居中、放在自己叠加层里的卡片，最宽 520 点，带圆角和阴影；卡片周围的点击会穿透下去（`App.toastView`）。
+- **提示文字不再闪烁**（[gui.md](gui.md#顶部选项卡)）：侧边栏的行、图标栏的图标块和顶部选项卡原先以整个网络状态作键，每次速率更新都会重建；节点列表则整体重建。现在各行按身份只创建一次（`navItem`、`App.peerList`），状态、文字、颜色和提示文字随每次更新就地变化。
+- **数字变化不再推动布局**（[gui.md](gui.md#视觉语言)）：速率、节点的延迟和丢包、状态胶囊和运行方式的文字都放在与其最宽取值等宽的位置里，数字使用等宽数字（`textSlot`）；丢包无论是否显示都保留位置。延迟达到一秒起改用秒显示（`formatLatency`）。
+- **节点路径改为“灯 + 短词”**（[gui.md](gui.md#节点行)）：绿色“直连”、橙色“中继”、红色“离线”、灰色“空闲”，下方是延迟，文字保持中性色；跳数、DERP 区域或节点中继、延迟和丢包写在胶囊的提示文字中（`peerPathChip`）。
+- Dependabot：`golang.org/x/sys` 0.51.0（#8）；`actions/setup-java` 与 `actions/cache` v6（#7）。
+- 将 MyGo 从 `v1.0.0-beta.10` 升级到 `v1.0.0-beta.11`；`mygo migrate-ui` 没有改动。
+- MyGo v1.0.0-beta.11 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-11 检查；EasyTier 与 Tailscale 未变）。
+
 ## 0.6.2（2026-12-10）
 
 - **Windows DNS 不再让整台电脑无法解析**（[issue #6](https://github.com/YuanZhe-99/Easytier-MyGo/issues/6)、[dns.md](dns.md#系统-dns)）：开启“接管全部 DNS”时，只有路由前与路由后检查均通过后（`Manager.checkAllPre`、`Manager.checkAllPost`）——DNS 客户端自己的查询能到达解析器（`Prober`，通过 `DnsQuery`）、应答其他名称的服务器有应答，且写入 `.` 后的即时随机数探测确认未与其他 VPN 或 DNS 代理形成转发环路（`PauseLoop`，不再每分钟反复闪断）——其他所有名称才会路由到解析器，并且只在检查持续通过期间如此；否则只路由 MyGo DNS 自己的区域，其他名称按未使用 MyGo DNS 时的方式交给本机的服务器，“设置 › DNS”和 `dns status` 会说明原因（`Status.AllPaused`）。转发的名称连续失败三次时会重新检查；网络连接或出口节点上线后会立即唤醒暂停检查（`Manager.NotifyNetworkChange`）。

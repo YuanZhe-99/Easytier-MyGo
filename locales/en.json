@@ -368,11 +368,32 @@
   "PeerCopyIP": "Copy IP address",
   "PeerDirect": "Direct",
   "PeerPublicServer": "Public server",
-  "PeerRelay": "{hops, plural, one {Relay} other {Relay ×#}}",
-  "@PeerRelay": {
+  "PeerPathRelay": "Relay",
+  "PeerPathIdle": "Idle",
+  "PeerPathDirectHint": "Connected directly, without a relay.",
+  "PeerPathRelayHint": "{hops, plural, one {Relayed through another node.} other {Relayed, # hops away.}}",
+  "@PeerPathRelayHint": {
     "placeholders": {
       "hops": {
         "type": "int"
+      }
+    }
+  },
+  "PeerPathIdleHint": "No path in use now; one is set up when traffic flows.",
+  "PeerPathOfflineHint": "Not connected to the tailnet's control server.",
+  "PeerPathLatency": "Latency {latency}",
+  "@PeerPathLatency": {
+    "placeholders": {
+      "latency": {
+        "type": "String"
+      }
+    }
+  },
+  "PeerPathLoss": "Packet loss {loss}",
+  "@PeerPathLoss": {
+    "placeholders": {
+      "loss": {
+        "type": "String"
       }
     }
   },
@@ -1453,8 +1474,8 @@
   "FieldTSPort": "Port",
   "FieldTSPortAbout": "UDP port for direct connections. Empty picks a free one at each start.",
   "FieldTSProxyAbout": "Programs on this computer reach the tailnet through these addresses, such as 127.0.0.1:1055.",
-  "PeerDERP": "Relay {region}",
-  "@PeerDERP": {
+  "PeerPathDERPHint": "Relayed through the DERP server {region}.",
+  "@PeerPathDERPHint": {
     "placeholders": {
       "region": {
         "type": "String"
@@ -1463,7 +1484,7 @@
   },
   "PeerExitOffered": "Exit node available",
   "PeerOffline": "Offline",
-  "PeerPeerRelay": "Peer relay",
+  "PeerPathPeerRelayHint": "Relayed through another node of the tailnet (peer relay).",
   "SectionExitCandidates": "Exit nodes",
   "SectionExitChoice": "This computer",
   "SectionTSAccounts": "Accounts",

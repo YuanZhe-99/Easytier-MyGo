@@ -104,6 +104,61 @@ func (a *App) navNetworks() []localapi.NetworkStatus {
 	return orderNetworks(a.sig.networks.Get(), a.sig.prefs.Get().NetworkOrder)
 }
 
+// navItem is what a network's sidebar row, rail tile or top tab is made of:
+// its identity, name and engine, which change rarely. Its state is read
+// live (navStatus), so that a new frame of rates leaves the row standing.
+// Regression: the rows were keyed by the whole status, made anew several
+// times a second, and their tooltips blinked.
+type navItem struct {
+	ID, Name, Engine string
+}
+
+// navItems are navNetworks as navItem, in the same order.
+// Notes: reads sig.networks and sig.prefs; call inside a reactive binding.
+func (a *App) navItems() []navItem {
+	nets := a.navNetworks()
+	out := make([]navItem, len(nets))
+	for i, n := range nets {
+		out[i] = navItem{ID: n.ID, Name: n.Name, Engine: n.Engine}
+	}
+	return out
+}
+
+// base is the status the item was made from, without any state: enough for
+// networkIcon.
+func (it navItem) base() localapi.NetworkStatus {
+	return localapi.NetworkStatus{ID: it.ID, Name: it.Name, Engine: it.Engine}
+}
+
+// navStatus is network it's status as the navigation shows it now
+// (shownStatus: Unknown without current data).
+// Notes: reads sig.networks and sig.conn; call inside a reactive binding.
+func (a *App) navStatus(it navItem) localapi.NetworkStatus {
+	n, ok := a.netStatusSig(it.ID)
+	if !ok {
+		n = it.base()
+	}
+	return shownStatus(n, a.sig.conn.Get().stale)
+}
+
+// navDot is the color of the state's dot on a network's tile or tab: grey
+// while the state is unknown (no state, not a warning).
+// Notes: call inside a reactive binding.
+func (a *App) navDot(it navItem) s.Color {
+	ns := a.navStatus(it)
+	if ns.State == localapi.StateUnknown {
+		return s.Palette.TextMuted
+	}
+	return stateColor(tok(), ns.State)
+}
+
+// navTip is a network's name and its state in words, the tooltip of its
+// rail tile and its top tab.
+// Notes: call inside a reactive binding.
+func (a *App) navTip(it navItem) string {
+	return it.Name + " — " + stateLabel(a.navStatus(it))
+}
+
 // moveNetwork puts the network id before or after target in the
 // navigation's order, or last when target is "", and keeps the order in
 // gui.json (Prefs.NetworkOrder) for the sidebar, the rail and the top tabs
@@ -242,7 +297,7 @@ func (a *App) topTabsView() {
 			s.Overflow(s.ScrollX), s.Shrink(1), s.MinWidth(0), s.Height(s.Fill),
 		).Children(func() {
 			ui.Row().Key("top-tabs-list").Style(s.Height(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
-				ui.For(a.navNetworks, func(n localapi.NetworkStatus) string { return n.ID }, a.topTabPill)
+				ui.For(a.navItems, func(it navItem) string { return it.ID }, a.topTabPill)
 			})
 		})
 		ui.Box().Key("top-drag").Style(s.Grow(1), s.MinWidth(tabDragMinW), s.Height(s.Fill)).DragWindow()
@@ -263,12 +318,9 @@ func (a *App) topTabsView() {
 // pane's background with a border and its name in bold. A click shows the
 // network; a drag moves it along the bar (wireNetDrop), an insertion bar
 // marking where it would go.
-func (a *App) topTabPill(n localapi.NetworkStatus) {
-	sig := a.sig
+func (a *App) topTabPill(n navItem) {
 	selected := func() bool { return a.isShown(n.ID) }
-	tip := func() string {
-		return n.Name + " — " + stateLabel(shownStatus(n, sig.conn.Get().stale))
-	}
+	tip := func() string { return a.navTip(n) }
 	side := ui.NewSignal(0)
 	key := "tab-" + n.ID
 	pill := ui.ButtonBase().Key(key).Style(
@@ -297,15 +349,8 @@ func (a *App) topTabPill(n localapi.NetworkStatus) {
 // tabIcon is a pill's network icon (networkIcon) with the state's dot on
 // its corner, ringed in what the pill shows on (grey while the state is
 // unknown, as in the sidebar).
-func (a *App) tabIcon(n localapi.NetworkStatus, selected func() bool) {
-	sig := a.sig
-	dot := func() s.Color {
-		ns := shownStatus(n, sig.conn.Get().stale)
-		if ns.State == localapi.StateUnknown {
-			return s.Palette.TextMuted
-		}
-		return stateColor(tok(), ns.State)
-	}
+func (a *App) tabIcon(n navItem, selected func() bool) {
+	dot := func() s.Color { return a.navDot(n) }
 	ring := func() s.Color {
 		if selected() {
 			return s.Palette.Background
@@ -313,7 +358,7 @@ func (a *App) tabIcon(n localapi.NetworkStatus, selected func() bool) {
 		return windowBase()
 	}
 	ui.Box().Style(s.Width(tabIconSize+2), s.Height(tabIconSize+2), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		ui.Icon(networkIcon(n)).Style(
+		ui.Icon(networkIcon(n.base())).Style(
 			s.Width(tabIconSize), s.Height(tabIconSize), s.TextColor(s.Palette.TextMuted),
 			s.When(selected, s.TextColor(s.Palette.Accent)),
 		)

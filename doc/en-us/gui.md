@@ -40,7 +40,12 @@ screenshots (`SCREENSHOT_DIR`).
 - **Notices:** what needs the user whatever page shows — the helper older than the app (Update
   helper), the helper not installed or not running (Run mode settings, Start helper), the
   background service not attached, data that stopped arriving — is a card in the warning color
-  under the header (`noticesView`). A toast shows at the pane's foot.
+  under the header (`noticesView`).
+- **Toast** (`App.toastView`): a passing message (“Copied …”, an error in the danger color) is a
+  card centred at the window's foot, at most 520 points wide, with rounded corners and a shadow.
+  Each message gets an overlay of its own, made as it comes, so it shows above the Settings sheet
+  or a dialog open then rather than dimmed under it; the row it sits in lets clicks through
+  around the card.
 
 ## Sidebar
 
@@ -53,7 +58,8 @@ screenshots (`SCREENSHOT_DIR`).
 - At the foot: Activity, the appearance — follow the system, light and dark in turn (a sun with a
   moon, a sun, a moon) —, Settings, and the run mode as a dot and its name, or what keeps the
   background service away (Helper not installed, Helper not running, Service not running,
-  Connecting…), which opens Settings at Run mode (`runChip`).
+  Connecting…), which opens Settings at Run mode (`runChip`). The word sits in a slot as wide as
+  the longest it may say, so that the dot stays put as the background service comes and goes.
 - Hidden, the sidebar is a rail of icons (`sidebar_rail` in `gui.json`): show the sidebar, +, a
   tile per network named with its state in its tooltip, then the foot's buttons and the run
   mode's dot. On macOS the rail is as wide as the traffic lights' room and 4 points more
@@ -75,6 +81,10 @@ screenshots (`SCREENSHOT_DIR`).
   the run mode as at the sidebar's foot, and on Windows and Linux the window's buttons. With
   many networks the pills scroll sideways in their strip, and the controls after it keep their
   width.
+- **Live rows:** the sidebar's rows, the rail's tiles and the pills are made once per network
+  (`navItem`: its ID, name and engine) and read its state as it changes, so the dot, the line
+  under the name and the tooltip follow new frames without the row being made again (an open
+  tooltip stays open).
 - **Moving the window:** the bar itself, the room around the traffic lights and a stretch after
   the pills (24 points at least, `top-drag`) move the window, and a double click maximizes it
   (zooms it on macOS), on every system. The pills' strip only shrinks to fit (`Shrink(1)`,
@@ -99,7 +109,8 @@ screenshots (`SCREENSHOT_DIR`).
 ## Network pane
 
 - **Header:** the network's name, its network name, the core version and "No virtual device"
-  when it runs without one, the state as a pill; Edit configuration (the pencil) and Connect
+  when it runs without one, the state as a pill (its name in a slot as wide as the longest state,
+  changed in place); Edit configuration (the pencil) and Connect
   (primary) or Disconnect. A Tailscale network shows its tailnet, "Tailscale <version>" and
   "Proxy only" when it is not the whole-computer network; its pill says Sign-in needed or
   Awaiting approval while the tailnet waits for the user.
@@ -174,7 +185,8 @@ screenshots (`SCREENSHOT_DIR`).
   connections), Routing (use shared subnets, subnets to share, offer as exit node), Advanced (the
   control server) and Delete network. Saving rewrites only the values changed (`tsForm.text`).
 - **Peer rows** of a tailnet show the node's address and operating system, and capsules for an
-  exit node available, offline, direct, peer relay and the DERP relay's region (`tsPeerBadges`).
+  exit node available, and the path chip with the word alone (Direct, Relay, Offline or Idle); the
+  DERP region or peer relay is in its tooltip ([Peer rows](#peer-rows)).
 
 ## Settings
 
@@ -348,6 +360,16 @@ screenshots (`SCREENSHOT_DIR`).
   last); ties go by name. A Tailscale network's Sort menu also offers Hide offline nodes, and a
   line under the list says how many are hidden. Both are remembered for every network
   (`Prefs.PeerSort`, `Prefs.HideOffline`).
+- **Path** (`peerPathChip`, `viewPeerPath`): at a row's end a capsule with a light and a short word
+  over the latency. The color is on the light alone — green direct, orange relayed (EasyTier
+  hops, a DERP server, a peer relay), red offline, grey idle — and the words stay neutral: Direct,
+  Relay, Offline, Idle. The tooltip says how it is relayed (hops, the DERP region, a peer relay),
+  the latency and the loss. A tailnet's node reports no latency, so its chip has the word alone.
+  An EasyTier peer's loss of 2 % or more shows after the chip in a slot kept for it, so the chip
+  never moves as it comes and goes.
+- **Live rows** (`App.peerList`): rows are keyed by the peer's identity and made once; their
+  address line, badges, path, latency, loss and tooltips follow each new frame in place, so an
+  open tooltip stays open. An expanded row's connections are made again only as they come or go.
 - **Name** (`friendlyName`): a machine-style hostname (only ASCII letters, digits, `-` and `_`)
   is shown with spaces and the usual capitalization: `macbook-pro` → MacBook Pro,
   `Intel-NUC8i5BEH` → Intel NUC8i5BEH, `Mac-mini-2024` → Mac mini 2024. Words the user already
@@ -387,7 +409,10 @@ screenshots (`SCREENSHOT_DIR`).
   tokens (`style.go`, `rows.go`). Icons are Lucide line icons (ISC, `resources/NOTICE`) gathered in
   `icons.go`; the window buttons drawn on Windows and Linux copy Windows 11's glyphs.
 - Download is blue and upload is orange; rates use 1024-based units.
-- Latency: green below 100 ms, orange below 200 ms, red otherwise. Route tags: `p2p`, `relay N`.
+- Numbers and states that change in place (rates, latencies, loss, the status pill, the run mode)
+  sit in slots as wide as the widest they may say (`textSlot`), numbers in tabular figures, so
+  nothing beside them moves. Latency reads in milliseconds with one decimal below a second, then
+  in seconds (`formatLatency`).
 - Body text 14, titles 20–24, nothing below 12.
 - Design cues (colors, peer rows, status badge, timeline) follow
   [EasyTier-iOS](https://github.com/EasyTier/EasyTier-iOS); the app icon uses its artwork

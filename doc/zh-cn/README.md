@@ -30,6 +30,6 @@ EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier)、EasyTier mi
 | 组件 | 版本 | 唯一来源 |
 |---|---|---|
 | Go | 1.27.4 | `go.mod` |
-| MyGo | v1.0.0-beta.10 | `go.mod` |
+| MyGo | v1.0.0-beta.11 | `go.mod` |
 | EasyTier（内置） | v2.6.4 | `third_party/easytier.json` |
 | Tailscale（固定） | 1.106.4 | `third_party/tailscale.json` |

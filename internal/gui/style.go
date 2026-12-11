@@ -2,7 +2,6 @@ package gui
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -93,6 +92,26 @@ var (
 	scrimHover    = style.RGBA(255, 255, 255, 0.14)
 	trayPreviewBg = style.RGBA(0x70, 0x78, 0x85, 0.55)
 )
+
+// A peer's path chip (peerPathChip): its capsule with the word over the
+// latency, or the word alone (a tailnet's node); its light; and of each of
+// its two lines, the room above and below the letters that they share.
+const (
+	pathChipH   float32 = 34
+	pathChipH1  float32 = 26
+	pathDot     float32 = 8
+	pathLeading float32 = 3
+)
+
+// The toast (toastView): its card at most toastMaxW wide, toastInset from
+// the window's foot and sides, and its corners and shadow.
+const (
+	toastMaxW   float32 = 520
+	toastInset  float32 = 16
+	toastRadius float32 = 10
+)
+
+var toastShadow = style.RGBA(0, 0, 0, 0.22)
 
 // The Settings sheet's layout.
 const (
@@ -221,14 +240,76 @@ func stateDetail(n localapi.NetworkStatus) string {
 	return ""
 }
 
-// statusBadge is a capsule with a dot and the state's name.
-func statusBadge(n localapi.NetworkStatus) {
-	k := tok()
-	col := stateColor(k, n.State)
-	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 10), style.Radius(999), style.Background(col.Alpha(0.12))).Children(func() {
-		dot(col, 8)
-		ui.Text(stateLabel(n)).Style(style.FontSize(sizeSmall), style.TextColor(col), style.FontWeight(style.Bold), style.NoWrap(true))
+// stateWords are every word stateLabel may say, the room of the status
+// pill's slot.
+func stateWords() []string {
+	return []string{
+		L.StateConnected(), L.StateStandby(), L.StateStarting(), L.StateSignIn(), L.StateApproval(),
+		L.StateWaitingPeers(), L.StateDegraded(), L.StateConnecting(), L.StateFailed(), L.StateUnknown(),
+		L.StateStopped(),
+	}
+}
+
+// statusBadge is a capsule with a dot and the state's name, which follow
+// the network's state n as it changes, the name in a slot as wide as the
+// longest (stateWords) so that the header does not shift.
+// Notes: made once; regression: it was made anew with every frame of rates.
+func statusBadge(n func() localapi.NetworkStatus) {
+	col := func() style.Color { return stateColor(tok(), n().State) }
+	ui.Row().Key("status-badge").Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 10), style.Radius(999), style.NoShrink(true),
+		style.Background(func() style.Color { return col().Alpha(0.12) })).Children(func() {
+		ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(col))
+		textSlot(stateWords(), func() string { return stateLabel(n()) }, slot{},
+			style.FontSize(sizeSmall), style.TextColor(col), style.FontWeight(style.Bold))
 	})
+}
+
+// textSlot is a text that changes (a number, a state) in a slot as wide as
+// the widest of room, so that its changes never move what is beside it:
+// room's texts, invisible and stacked in a column one line high, give the
+// slot its width, and the text shown lies over them, at its start or, with
+// slot.end, at its end (numbers in a column).
+// Inputs: o says where the text sits and whether the slot may narrow; st
+// styles the text and room alike — give them FontFeatures("tnum") for
+// numbers.
+func textSlot(room []string, text func() string, o slot, st ...style.Attr) {
+	box := ui.Box().Style(style.NoShrink(true))
+	if o.shrink {
+		box.Style(style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX))
+	}
+	box.Children(func() {
+		align := style.Start
+		if o.end {
+			align = style.End
+		}
+		shown := ui.Text(text).Style(st...).Style(
+			style.SingleLine(true), style.Ellipsis("…"), style.TextAlign(align),
+			style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(-o.leading/2),
+		).Size()
+		leading := o.leading
+		ui.Column().Style(
+			style.Height(func() float32 { return max(shown.Get().Height-leading, 0) }),
+			style.Overflow(style.Clip), style.Invisible(true),
+		).Children(func() {
+			for _, r := range room {
+				ui.Text(r).Style(st...).Style(style.SingleLine(true))
+			}
+		})
+	})
+}
+
+// slot is how a textSlot sits.
+type slot struct {
+	// end puts the text at the slot's end, as numbers in a column.
+	end bool
+	// shrink lets the slot narrow below its room where its row is short of
+	// room, the text ending in an ellipsis (the run mode at the sidebar's
+	// foot).
+	shrink bool
+	// leading is taken off the slot's height and lifts the text by half of
+	// it, so that two slots stack in one capsule: MyGo's LineHeight does not
+	// shrink a text's box. 0 for a slot alone.
+	leading float32
 }
 
 // dot is a filled circle.
@@ -248,6 +329,12 @@ func formatRate(bps float64) string {
 	return formatBytes(bps) + "/s"
 }
 
+// rateRoom is the widest formatRate may say in each unit (four digits
+// below 1024), and the dash shown without data: the room of a rate's slot.
+func rateRoom() []string {
+	return []string{"0000 B/s", "0000 KB/s", "0000 MB/s", "0000 GB/s", "0000 TB/s", "–"}
+}
+
 // formatBytes renders a byte count in 1024-based units.
 func formatBytes(b float64) string {
 	units := []string{"B", "KB", "MB", "GB", "TB"}
@@ -263,27 +350,6 @@ func formatBytes(b float64) string {
 		return fmt.Sprintf("%.1f %s", b, units[i])
 	}
 	return fmt.Sprintf("%.0f %s", b, units[i])
-}
-
-// formatLatency renders milliseconds with one decimal.
-func formatLatency(ms float64) string {
-	if ms <= 0 || math.IsNaN(ms) {
-		return "–"
-	}
-	return fmt.Sprintf("%.1f ms", ms)
-}
-
-// latencyColor follows EasyTier-iOS: green below 100 ms, orange below 200.
-func latencyColor(k tokens, ms float64) style.Color {
-	switch {
-	case ms <= 0:
-		return k.muted
-	case ms < 100:
-		return k.good
-	case ms < 200:
-		return k.warn
-	}
-	return k.bad
 }
 
 // lossColor: muted below 2 %, orange below 10 %, red above.

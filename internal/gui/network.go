@@ -164,12 +164,12 @@ func (a *App) networkHead(n localapi.NetworkStatus, stale bool) paneHead {
 	return paneHead{
 		icon: networkIcon(n), title: n.Name, sub: joinDot(sub),
 		badge: func() {
-			ui.Dynamic(func() {
+			statusBadge(func() localapi.NetworkStatus {
 				cur, ok := a.netStatusSig(n.ID)
 				if !ok {
 					cur = n
 				}
-				statusBadge(shownStatus(cur, sig.conn.Get().stale))
+				return shownStatus(cur, sig.conn.Get().stale)
 			})
 		},
 		actions: func() {
@@ -788,19 +788,21 @@ func (a *App) trafficCard(id string) {
 	})
 }
 
-// trafficItem is one big rate number.
+// trafficItem is one big rate number, in a slot as wide as the widest rate
+// (rateRoom) with tabular figures, so that the rate beside it stays put as
+// the numbers change.
 func trafficItem(label string, rate func() float64, col style.Color, stale func() bool) {
 	ui.Column().Style(style.Gap(2)).Children(func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			dot(col, 8)
 			ui.Text(label).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
 		})
-		ui.Text(func() string {
+		textSlot(rateRoom(), func() string {
 			if stale() {
 				return "–"
 			}
 			return formatRate(rate())
-		}).Style(style.FontSize(sizeTitle), style.FontWeight(style.Bold), style.NoWrap(true))
+		}, slot{}, style.FontSize(sizeTitle), style.FontWeight(style.Bold), style.FontFeatures("tnum"))
 	})
 }
 
@@ -906,249 +908,5 @@ func (a *App) netEvents(id string) {
 		}
 		a.mu.Unlock()
 		eventTimeline(evs, false)
-	})
-}
-
-// peerList shows the nodes of the network (local node first).
-// Side effects: a row's context menu and copy button write to the clipboard
-// and show a toast; clicking a peer with connections expands it.
-func (a *App) peerList(id string) {
-	c := ui.Current()
-	sig, k := a.sig, tok()
-	ui.Dynamic(func() {
-		n, ok := a.netStatusSig(id)
-		if !ok {
-			return
-		}
-		_ = sig.detailsVer.Get()
-		_ = sig.expandedVer.Get()
-		pref := sig.prefs.Get()
-		a.mu.Lock()
-		d := a.details[id]
-		expanded := make(map[string]bool, len(a.expanded))
-		for ek, ev := range a.expanded {
-			expanded[ek] = ev
-		}
-		a.mu.Unlock()
-
-		ex := n.ExitNode
-		if d == nil || len(d.Peers) == 0 {
-			ui.Text(L.PeersLoading()).Style(style.TextColor(style.Palette.TextMuted))
-			return
-		}
-		peers, hidden := orderPeers(d.Peers, pref.PeerSort, pref.HideOffline, isTailscale(n))
-		defer func() {
-			if hidden > 0 {
-				ui.Text(L.PeersOfflineHidden(hidden)).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.Margin(0, 4, 0, 4))
-			}
-		}()
-		card().Style(style.Padding(4), style.Gap(0)).Children(func() {
-			for i, peer := range peers {
-				p := peer
-				if i > 0 {
-					ui.Divider()
-				}
-				// Keyed by identity, not position, so expansion survives
-				// reordering.
-				key := d.Status.ID + "/" + p.Hostname + "/" + p.IPv4
-				open := expanded[key]
-				name := friendlyName(p.Hostname)
-				ip, dns := shortIP(p.IPv4), peerDNSName(p, n)
-				copyText := func(s string) {
-					c.WriteClipboard(s)
-					a.update(func() { a.setToast(L.Copied(s), false) })
-				}
-				row := ui.ButtonBase().Key("peer-" + key).Group().Style(style.Width(style.Fill)).Label(name)
-				if name != p.Hostname {
-					row.Tooltip(p.Hostname)
-				}
-				if !p.Local && len(p.Conns) > 0 {
-					row.OnClick(func() {
-						a.update(func() {
-							a.expanded[key] = !open
-							a.expandedVer++
-						})
-					})
-				}
-				row.ContextMenu(func(m *ui.Menu) {
-					m.Item(L.PeerCopyIP()).Disabled(ip == "").OnClick(func() {
-						copyText(ip)
-					})
-					if dns != "" {
-						m.Item(L.PeerCopyDNS()).OnClick(func() {
-							copyText(dns)
-						})
-					}
-					m.Item(L.PeerCopyHostname()).OnClick(func() {
-						copyText(p.Hostname)
-					})
-					// A Tailscale peer is chosen by its node ID, and only when it
-					// offers itself as an exit node.
-					node := ip
-					if p.NodeID != "" {
-						node = p.NodeID
-					}
-					if !p.Local && !p.PublicServer && ip != "" && (p.NodeID == "" || p.ExitOption) {
-						m.Separator()
-						isExit := p.ExitNode || (ex != nil && slices.Contains(ex.Configured, ip))
-						if isExit {
-							m.Item(L.PeerClearExitNode()).OnClick(func() {
-								a.setExitNodePeer(n.ID, "", "")
-							})
-						} else {
-							m.Item(L.PeerSetExitNode()).OnClick(func() {
-								a.setExitNodePeer(n.ID, node, name)
-							})
-						}
-					}
-				})
-				row.Children(func() {
-					ui.Row().Style(style.Width(style.Fill), style.Padding(10, 12), style.Gap(12), style.Align(style.Center)).Children(func() {
-						col := k.peer
-						switch {
-						case p.Local:
-							col = k.local
-						case p.PublicServer:
-							col = k.server
-						}
-						ui.Box().Style(style.Width(avatarSize), style.Height(avatarSize), style.Radius(avatarSize/2), style.Background(col.Alpha(0.14)), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-							switch logo := vendorLogo(p.Hostname); {
-							case p.Local:
-								ui.Text("●").Style(style.TextColor(col), style.FontWeight(style.Bold))
-							case logo != nil:
-								w, h := logo.Size()
-								lw := logoSize
-								if h > w {
-									lw = logoSize * w / h
-								}
-								ui.Icon(logo).Style(style.Width(lw), style.TextColor(col))
-							default:
-								ui.Text(avatarInitial(name)).Style(style.TextColor(col), style.FontWeight(style.Bold))
-							}
-						})
-						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-							title := name
-							if p.Local {
-								title = name + "  (" + L.PeerThisDevice() + ")"
-							}
-							ui.Text(title).Style(style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
-							sub := nonEmpty(ip, p.Tunnel, natLabel(p.NATType))
-							if isTailscale(n) {
-								sub = nonEmpty(ip, p.OS)
-							}
-							if p.PublicServer {
-								sub = append([]string{L.PeerPublicServer()}, sub...)
-							}
-							ui.Row().Style(style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-								ui.Text(joinDot(sub)).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
-								if ip == "" {
-									return
-								}
-								b := ui.ButtonBase().Key("copy-"+key).Label(L.PeerCopyIP()).Tooltip(L.PeerCopyIP()).Style(
-									style.Padding(2), style.Radius(4),
-									style.Opacity(0),
-									style.GroupHover(style.Opacity(1)),
-									style.GroupFocusWithin(style.Opacity(1)),
-								).OnClick(func() {
-									copyText(ip)
-								})
-								b.Children(func() {
-									ui.Icon(iconCopy).Style(style.Width(copyIconSz), style.TextColor(style.Palette.TextMuted))
-								})
-							})
-							if len(p.Subnets) > 0 {
-								ui.Text(L.PeerSubnets(strings.Join(p.Subnets, ", "))).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted)).Selectable()
-							}
-							if pc := p.Computer; pc != nil && len(pc.Others) > 0 {
-								others := strings.Join(pc.Others, ", ")
-								text := L.PeerSameComputer(others)
-								if pc.Balanced {
-									text = L.PeerSameComputerSpread(others)
-								}
-								ui.Text(text).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
-							}
-						})
-						if p.Local {
-							if ex != nil && ex.ActingAsExit {
-								capsule(L.PeerActingExitBadge(), k.local)
-							}
-							return
-						}
-						if p.ExitNode || (ex != nil && ex.ActiveIP != "" && ip == ex.ActiveIP) {
-							col := k.warn
-							if ex != nil && ex.State == localapi.ExitNodeActive {
-								col = k.good
-							}
-							capsule(L.PeerExitNodeBadge(), col)
-						}
-						if isTailscale(n) {
-							tsPeerBadges(p)
-							return
-						}
-						if p.Direct {
-							capsule(L.PeerDirect(), k.peer)
-						} else {
-							capsule(L.PeerRelay(p.Cost), k.relay)
-						}
-						if p.LossRate >= 0.02 {
-							capsule(fmt.Sprintf("%.0f%%", p.LossRate*100), lossColor(k, p.LossRate))
-						}
-						ui.Text(formatLatency(p.LatencyMS)).Style(style.TextColor(latencyColor(k, p.LatencyMS)), style.FontWeight(style.Bold), style.NoWrap(true), style.MinWidth(70), style.TextAlign(style.End))
-					})
-				})
-				if open {
-					connDetails(p)
-				}
-			}
-		})
-	})
-}
-
-// tsPeerBadges are a Tailscale node's labels: whether it offers itself as
-// an exit node, and offline or how it is reached (direct, a DERP relay, a
-// peer relay). Tailscale reports no latency or NAT type here, so none is
-// shown.
-func tsPeerBadges(p localapi.PeerInfo) {
-	k := tok()
-	if p.ExitOption && !p.ExitNode {
-		capsule(L.PeerExitOffered(), style.Palette.TextMuted)
-	}
-	switch {
-	case p.Offline:
-		capsule(L.PeerOffline(), style.Palette.TextMuted)
-	case p.Tunnel == "direct":
-		capsule(L.PeerDirect(), k.peer)
-	case p.Tunnel == "peer-relay":
-		capsule(L.PeerPeerRelay(), k.relay)
-	case strings.HasPrefix(p.Tunnel, "derp-"):
-		capsule(L.PeerDERP(strings.TrimPrefix(p.Tunnel, "derp-")), k.relay)
-	}
-}
-
-func nonEmpty(xs ...string) []string {
-	var out []string
-	for _, x := range xs {
-		if x != "" && x != "–" {
-			out = append(out, x)
-		}
-	}
-	return out
-}
-
-// connDetails lists a peer's tunnel connections (shown when its row is
-// expanded).
-func connDetails(p localapi.PeerInfo) {
-	k := tok()
-	ui.Column().Style(style.Padding(4, 60, 4, 60), style.Gap(6), style.Width(style.Fill)).Children(func() {
-		ui.Text(L.PeerConnections(len(p.Conns))).Style(style.FontSize(sizeSmall), style.FontWeight(style.Bold), style.TextColor(style.Palette.TextMuted))
-		for i, cn := range p.Conns {
-			ui.Row().Key(fmt.Sprint("conn-", i)).Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-				capsule(cn.Tunnel, k.peer)
-				ui.Text(cn.Local+"  →  "+cn.Remote).Style(style.FontSize(sizeSmall), style.Grow(1), style.SingleLine(true)).Selectable()
-				ui.Text("↓ "+formatBytes(float64(cn.RxBytes))+"   ↑ "+formatBytes(float64(cn.TxBytes))).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.NoWrap(true))
-				ui.Textf("%.0f%%", cn.LossRate*100).Style(style.FontSize(sizeSmall), style.TextColor(lossColor(k, cn.LossRate)), style.NoWrap(true))
-				ui.Text(formatLatency(cn.LatencyMS)).Style(style.FontSize(sizeSmall), style.TextColor(latencyColor(k, cn.LatencyMS)), style.NoWrap(true), style.MinWidth(64), style.TextAlign(style.End))
-			})
-		}
 	})
 }

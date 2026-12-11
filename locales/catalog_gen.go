@@ -2581,16 +2581,100 @@ func (msgs Messages) PeerPublicServer() string {
 	return Catalog.Format(msgs.locale, "PeerPublicServer", nil)
 }
 
-// PeerRelay says "{hops, plural, one {Relay} other {Relay ×#}}"
+// PeerPathRelay says "Relay"
 // in the language the app shows.
-func PeerRelay(hops int) string {
-	return i18n.Say(func(l string) string { return In(l).PeerRelay(hops) })
+func PeerPathRelay() string {
+	return i18n.Say(func(l string) string { return In(l).PeerPathRelay() })
 }
 
-// PeerRelay says "{hops, plural, one {Relay} other {Relay ×#}}"
+// PeerPathRelay says "Relay"
 // in the language of msgs.
-func (msgs Messages) PeerRelay(hops int) string {
-	return Catalog.Format(msgs.locale, "PeerRelay", map[string]any{"hops": hops})
+func (msgs Messages) PeerPathRelay() string {
+	return Catalog.Format(msgs.locale, "PeerPathRelay", nil)
+}
+
+// PeerPathIdle says "Idle"
+// in the language the app shows.
+func PeerPathIdle() string {
+	return i18n.Say(func(l string) string { return In(l).PeerPathIdle() })
+}
+
+// PeerPathIdle says "Idle"
+// in the language of msgs.
+func (msgs Messages) PeerPathIdle() string {
+	return Catalog.Format(msgs.locale, "PeerPathIdle", nil)
+}
+
+// PeerPathDirectHint says "Connected directly, without a relay."
+// in the language the app shows.
+func PeerPathDirectHint() string {
+	return i18n.Say(func(l string) string { return In(l).PeerPathDirectHint() })
+}
+
+// PeerPathDirectHint says "Connected directly, without a relay."
+// in the language of msgs.
+func (msgs Messages) PeerPathDirectHint() string {
+	return Catalog.Format(msgs.locale, "PeerPathDirectHint", nil)
+}
+
+// PeerPathRelayHint says "{hops, plural, one {Relayed through another node.} other {Relayed, # hops away.}}"
+// in the language the app shows.
+func PeerPathRelayHint(hops int) string {
+	return i18n.Say(func(l string) string { return In(l).PeerPathRelayHint(hops) })
+}
+
+// PeerPathRelayHint says "{hops, plural, one {Relayed through another node.} other {Relayed, # hops away.}}"
+// in the language of msgs.
+func (msgs Messages) PeerPathRelayHint(hops int) string {
+	return Catalog.Format(msgs.locale, "PeerPathRelayHint", map[string]any{"hops": hops})
+}
+
+// PeerPathIdleHint says "No path in use now; one is set up when traffic flows."
+// in the language the app shows.
+func PeerPathIdleHint() string {
+	return i18n.Say(func(l string) string { return In(l).PeerPathIdleHint() })
+}
+
+// PeerPathIdleHint says "No path in use now; one is set up when traffic flows."
+// in the language of msgs.
+func (msgs Messages) PeerPathIdleHint() string {
+	return Catalog.Format(msgs.locale, "PeerPathIdleHint", nil)
+}
+
+// PeerPathOfflineHint says "Not connected to the tailnet's control server."
+// in the language the app shows.
+func PeerPathOfflineHint() string {
+	return i18n.Say(func(l string) string { return In(l).PeerPathOfflineHint() })
+}
+
+// PeerPathOfflineHint says "Not connected to the tailnet's control server."
+// in the language of msgs.
+func (msgs Messages) PeerPathOfflineHint() string {
+	return Catalog.Format(msgs.locale, "PeerPathOfflineHint", nil)
+}
+
+// PeerPathLatency says "Latency {latency}"
+// in the language the app shows.
+func PeerPathLatency(latency string) string {
+	return i18n.Say(func(l string) string { return In(l).PeerPathLatency(latency) })
+}
+
+// PeerPathLatency says "Latency {latency}"
+// in the language of msgs.
+func (msgs Messages) PeerPathLatency(latency string) string {
+	return Catalog.Format(msgs.locale, "PeerPathLatency", map[string]any{"latency": latency})
+}
+
+// PeerPathLoss says "Packet loss {loss}"
+// in the language the app shows.
+func PeerPathLoss(loss string) string {
+	return i18n.Say(func(l string) string { return In(l).PeerPathLoss(loss) })
+}
+
+// PeerPathLoss says "Packet loss {loss}"
+// in the language of msgs.
+func (msgs Messages) PeerPathLoss(loss string) string {
+	return Catalog.Format(msgs.locale, "PeerPathLoss", map[string]any{"loss": loss})
 }
 
 // PeerSubnets says "Shares {subnets}"
@@ -9949,16 +10033,16 @@ func (msgs Messages) FieldTSProxyAbout() string {
 	return Catalog.Format(msgs.locale, "FieldTSProxyAbout", nil)
 }
 
-// PeerDERP says "Relay {region}"
+// PeerPathDERPHint says "Relayed through the DERP server {region}."
 // in the language the app shows.
-func PeerDERP(region string) string {
-	return i18n.Say(func(l string) string { return In(l).PeerDERP(region) })
+func PeerPathDERPHint(region string) string {
+	return i18n.Say(func(l string) string { return In(l).PeerPathDERPHint(region) })
 }
 
-// PeerDERP says "Relay {region}"
+// PeerPathDERPHint says "Relayed through the DERP server {region}."
 // in the language of msgs.
-func (msgs Messages) PeerDERP(region string) string {
-	return Catalog.Format(msgs.locale, "PeerDERP", map[string]any{"region": region})
+func (msgs Messages) PeerPathDERPHint(region string) string {
+	return Catalog.Format(msgs.locale, "PeerPathDERPHint", map[string]any{"region": region})
 }
 
 // PeerExitOffered says "Exit node available"
@@ -9985,16 +10069,16 @@ func (msgs Messages) PeerOffline() string {
 	return Catalog.Format(msgs.locale, "PeerOffline", nil)
 }
 
-// PeerPeerRelay says "Peer relay"
+// PeerPathPeerRelayHint says "Relayed through another node of the tailnet (peer relay)."
 // in the language the app shows.
-func PeerPeerRelay() string {
-	return i18n.Say(func(l string) string { return In(l).PeerPeerRelay() })
+func PeerPathPeerRelayHint() string {
+	return i18n.Say(func(l string) string { return In(l).PeerPathPeerRelayHint() })
 }
 
-// PeerPeerRelay says "Peer relay"
+// PeerPathPeerRelayHint says "Relayed through another node of the tailnet (peer relay)."
 // in the language of msgs.
-func (msgs Messages) PeerPeerRelay() string {
-	return Catalog.Format(msgs.locale, "PeerPeerRelay", nil)
+func (msgs Messages) PeerPathPeerRelayHint() string {
+	return Catalog.Format(msgs.locale, "PeerPathPeerRelayHint", nil)
 }
 
 // SectionExitCandidates says "Exit nodes"

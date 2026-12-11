@@ -56,6 +56,7 @@ func (a *App) view() {
 			a.signInView()
 		},
 	)
+	a.toastView()
 }
 
 // pageView is the page the pane shows: the network, Activity or the
@@ -110,8 +111,8 @@ type paneHead struct {
 }
 
 // pane is the floating rounded box beside the sidebar: its header (the
-// window's title bar), the notices that need the user, the page's body,
-// and the toast at its foot.
+// window's title bar), the notices that need the user and the page's
+// body. The toast belongs to the window (toastView), not to the pane.
 func (a *App) pane(h paneHead, body func()) {
 	ui.Column().Key("pane").Style(
 		s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Radius(paneRadius), s.Overflow(s.Clip),
@@ -121,7 +122,6 @@ func (a *App) pane(h paneHead, body func()) {
 		a.paneHeader(h)
 		a.noticesView()
 		ui.Column().Key("pane-body").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(body)
-		a.toastView()
 	})
 }
 
@@ -242,7 +242,7 @@ func (a *App) sidebarFull() {
 			ui.Show(func() bool { return len(sig.networks.Get()) == 0 }, func() {
 				ui.Text(L.SidebarEmpty()).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.Padding(2, 10))
 			})
-			ui.For(a.navNetworks, func(n localapi.NetworkStatus) string { return n.ID }, a.sidebarNetwork)
+			ui.For(a.navItems, func(it navItem) string { return it.ID }, a.sidebarNetwork)
 		})
 		ui.Row().Key("sb-foot").Style(s.NoShrink(true), s.Gap(2), s.Align(s.Center), s.Padding(8, 0, 0, 0)).Children(func() {
 			iconButton("sb-activity", iconActivity, L.PageLogs(), func() bool { return sig.page.Get() == pageLogs }, func() {
@@ -262,14 +262,10 @@ func (a *App) sidebarFull() {
 // the corner, its name, and its virtual address while connected, else its
 // state in words. The network shown stands out. A drag moves the row up or
 // down the list (wireNetDrop), an insertion bar marking where it would go.
-func (a *App) sidebarNetwork(n localapi.NetworkStatus) {
-	sig := a.sig
+func (a *App) sidebarNetwork(n navItem) {
 	isSelected := func() bool { return a.isShown(n.ID) }
-	shown := func() localapi.NetworkStatus {
-		return shownStatus(n, sig.conn.Get().stale)
-	}
 	sub := func() string {
-		ns := shown()
+		ns := a.navStatus(n)
 		text := stateLabel(ns)
 		if ns.State == localapi.StateConnected && ns.VirtualIPv4 != "" {
 			text = shortIP(ns.VirtualIPv4)
@@ -311,8 +307,7 @@ func (a *App) sidebarNetwork(n localapi.NetworkStatus) {
 // networkTile is a network's tile in the sidebar or the rail: the network
 // icon on a rounded face, in the accent's tint while it shows, and the
 // state's dot on its corner, ringed in what the tile sits on.
-func (a *App) networkTile(n localapi.NetworkStatus, isSelected func() bool) {
-	sig := a.sig
+func (a *App) networkTile(n navItem, isSelected func() bool) {
 	face := func() s.Color {
 		if isSelected() {
 			return s.Palette.Accent.Alpha(0.14)
@@ -332,18 +327,12 @@ func (a *App) networkTile(n localapi.NetworkStatus, isSelected func() bool) {
 		return windowBase()
 	}
 	// An unknown state is no state: its dot is grey, not a warning.
-	badge := func() s.Color {
-		ns := shownStatus(n, sig.conn.Get().stale)
-		if ns.State == localapi.StateUnknown {
-			return s.Palette.TextMuted
-		}
-		return stateColor(tok(), ns.State)
-	}
+	badge := func() s.Color { return a.navDot(n) }
 	ui.Box().Style(
 		s.Width(netTileSize), s.Height(netTileSize), s.NoShrink(true),
 		s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.Background(face),
 	).Children(func() {
-		ui.Icon(networkIcon(n)).Style(s.Width(navIconSize), s.Height(navIconSize), s.TextColor(fg))
+		ui.Icon(networkIcon(n.base())).Style(s.Width(navIconSize), s.Height(navIconSize), s.TextColor(fg))
 		ui.Box().Style(
 			s.Width(netBadgeSize), s.Height(netBadgeSize),
 			s.Position(s.Absolute), s.Right(-2), s.Bottom(-2),
@@ -384,11 +373,9 @@ func (a *App) railView() {
 		list := ui.ScrollView().Key("rail-list").Style(s.Grow(1), s.Gap(4), s.Align(s.Center))
 		list.OnDrop(func(d netDrag, _ ui.Point) { a.moveNetwork(d.id, "", true) })
 		list.Children(func() {
-			ui.For(a.navNetworks, func(n localapi.NetworkStatus) string { return n.ID }, func(n localapi.NetworkStatus) {
+			ui.For(a.navItems, func(it navItem) string { return it.ID }, func(n navItem) {
 				isSelected := func() bool { return a.isShown(n.ID) }
-				label := func() string {
-					return n.Name + " — " + stateLabel(shownStatus(n, sig.conn.Get().stale))
-				}
+				label := func() string { return a.navTip(n) }
 				b := ui.ButtonBase().Key("rail-net-"+n.ID).Style(
 					s.Width(railButton), s.Height(railButton), s.Radius(9),
 					s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
@@ -482,6 +469,9 @@ func (a *App) runState() (word func() string, col func() s.Color) {
 
 // runChip is the run mode at the sidebar's foot or the top tab bar's end: a
 // dot and a word, which open Settings at the run mode.
+// The word sits in a slot as wide as the longest it may say (runWords), so
+// that the dot and what is beside the chip stay put as the background
+// service comes and goes.
 // Inputs: shrink lets the chip narrow to an ellipsis, as at the sidebar's
 // foot; in the top bar the tabs' strip narrows instead and the word stays
 // whole.
@@ -499,9 +489,18 @@ func (a *App) runChip(key string, shrink bool) {
 	}).Children(func() {
 		ui.Row().Style(s.Gap(7), s.Align(s.Center), s.MinWidth(0)).Children(func() {
 			ui.Box().Style(s.Width(runDot), s.Height(runDot), s.Radius(runDot/2), s.Background(col))
-			ui.Text(word).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+			textSlot(runWords(), word, slot{shrink: shrink}, s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted))
 		})
 	})
+}
+
+// runWords are every word runState may say, the room of the run chip's
+// slot.
+func runWords() []string {
+	return []string{
+		L.RunHelperMissing(), L.RunHelperStopped(), L.RunServiceDown(), L.RunConnecting(),
+		L.ModeUserTitle(), L.ModeBackgroundTitle(), L.ModeFollowTitle(),
+	}
 }
 
 // selectNetwork shows a network's page.
@@ -593,7 +592,10 @@ func noticeCard(key, msg string, actions func()) {
 	})
 }
 
-// toastView shows the latest message for a few seconds at the pane's foot.
+// toastView shows the latest message for a few seconds: a card centred at
+// the window's foot, at most toastMaxW wide, in the danger color for an
+// error, over any sheet or dialog open when it came.
+// Side effects: clears the message once its time is up.
 func (a *App) toastView() {
 	c := ui.Current()
 	sig := a.sig
@@ -624,23 +626,28 @@ func (a *App) toastView() {
 		})
 	})
 
-	ui.Show(func() bool {
-		t := sig.toast.Get()
-		return t.text != "" && time.Since(t.at) <= 5*time.Second
-	}, func() {
-		ui.Dynamic(func() {
-			t := sig.toast.Get()
-			if t.text == "" {
-				return
-			}
-			k := tok()
-			col, text := s.Palette.Inverse, s.Palette.InverseText
-			if t.err {
-				col, text = k.bad, k.onBad
-			}
-			ui.Row().Key("toast").Style(s.Position(s.Absolute), s.Bottom(16), s.Left(16), s.Right(16)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Padding(10, 14), s.Radius(10), s.Background(col), s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Text(t.text).Style(s.TextColor(text), s.FontSize(sizeSmall), s.Grow(1))
+	// Each message gets an overlay of its own, made as it comes, so that it
+	// shows above the Settings sheet or a dialog open then (regression: it
+	// sat at the pane's foot, dimmed and covered by the sheet that had asked
+	// for it). The row across the window lets clicks through around the card.
+	ui.DynamicOn(sig.toast.Get, func(t toastSnap) {
+		if t.text == "" || time.Since(t.at) > 5*time.Second {
+			return
+		}
+		k := tok()
+		col, text := s.Palette.Inverse, s.Palette.InverseText
+		if t.err {
+			col, text = k.bad, k.onBad
+		}
+		ui.Overlay(func() {
+			ui.Row().Key("toast").Style(
+				s.Position(s.Absolute), s.Left(toastInset), s.Right(toastInset), s.Bottom(toastInset), s.Justify(s.Center),
+			).PassThrough(true).Children(func() {
+				ui.Row().Key("toast-card").Style(
+					s.MaxWidth(toastMaxW), s.MinWidth(0), s.Padding(10, 14), s.Radius(toastRadius), s.Gap(8), s.Align(s.Center),
+					s.Background(col), s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: 0, Color: toastShadow}),
+				).Children(func() {
+					ui.Text(t.text).Style(s.TextColor(text), s.FontSize(sizeSmall), s.Grow(1), s.MinWidth(0))
 					ui.Button(L.ActionDismiss()).OnClick(func() {
 						a.update(func() { a.toast = "" })
 					})

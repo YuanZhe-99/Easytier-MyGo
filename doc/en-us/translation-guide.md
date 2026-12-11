@@ -109,6 +109,12 @@ and Latin words only where it helps readability.
 | search domain | 搜索域 |
 | whole computer (Tailscale network with a TUN) | 整机 |
 | peer relay (Tailscale) | 节点中继 |
+| Direct (path chip) | 直连 |
+| Relay (path chip) | 中继 |
+| Idle (path chip: no path in use) | 空闲 |
+| latency | 延迟 |
+| packet loss | 丢包 |
+| toast (passing message) | 提示消息 |
 | device approval (tailnet) | 批准（设备） |
 | key expiry | 密钥过期 |
 | offer as exit node | 作为出口节点提供 |

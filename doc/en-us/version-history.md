@@ -3,6 +3,28 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.6.3 (2026-12-11)
+
+- **A passing message floats above Settings** ([gui.md](gui.md#window)): the toast was drawn at
+  the pane's foot, where the Settings sheet that asked for it dimmed and covered it. Now each
+  message is a card in an overlay of its own at the window's foot, centred, at most 520 points
+  wide, with rounded corners and a shadow; clicks pass around it (`App.toastView`).
+- **Tooltips no longer blink** ([gui.md](gui.md#top-tabs)): the sidebar's rows, the rail's tiles
+  and the top tabs were keyed by the whole network status and made again with every frame of
+  rates; the node list was rebuilt wholesale. Rows are now made once by identity (`navItem`,
+  `App.peerList`) and their state, words, colors and tooltips follow each frame in place.
+- **Nothing jumps as numbers change** ([gui.md](gui.md#visual-language)): the rates, a peer's
+  latency and loss, the status pill and the run mode's word sit in slots as wide as the widest
+  they may say, numbers in tabular figures (`textSlot`); loss keeps its slot whether it shows or
+  not. Latency reads in seconds from one second on (`formatLatency`).
+- **A peer's path is a light and a short word** ([gui.md](gui.md#peer-rows)): green Direct,
+  orange Relay, red Offline, grey Idle, over the latency, with the text in neutral colors; the
+  hops, DERP region or peer relay, latency and loss are in the chip's tooltip (`peerPathChip`).
+- Dependabot: `golang.org/x/sys` 0.51.0 (#8); `actions/setup-java` and `actions/cache` v6 (#7).
+- Upgraded MyGo from `v1.0.0-beta.10` to `v1.0.0-beta.11`; `mygo migrate-ui` changed nothing.
+- MyGo v1.0.0-beta.11 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-11; EasyTier and
+  Tailscale unchanged).
+
 ## 0.6.2 (2026-12-10)
 
 - **Windows DNS no longer fails for the whole computer** ([issue #6](https://github.com/YuanZhe-99/Easytier-MyGo/issues/6), [dns.md](dns.md#system-dns)):
