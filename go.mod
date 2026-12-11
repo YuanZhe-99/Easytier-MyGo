@@ -1,6 +1,6 @@
 module github.com/YuanZhe-99/Easytier-MyGo
 
-go 1.27.4
+go 1.27.5
 
 tool github.com/egoist/mygo/cmd/mygo
 
@@ -8,8 +8,8 @@ require (
 	github.com/egoist/mygo v1.0.0-beta.11
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/tailscale/wireguard-go v0.0.0-20261204003109-5d2f71d36889
-	golang.org/x/crypto v0.60.0
-	golang.org/x/net v0.63.0
+	golang.org/x/crypto v0.61.0
+	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
 	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 	gvisor.dev/gvisor v0.0.0-20261117040555-0303b2605d5e
@@ -57,8 +57,8 @@ require (
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
 	golang.zx2c4.com/wireguard/windows v1.0.1 // indirect

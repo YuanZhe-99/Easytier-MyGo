@@ -9,6 +9,7 @@
 - **数字变化不再推动布局**（[gui.md](gui.md#视觉语言)）：速率、节点的延迟和丢包、状态胶囊和运行方式的文字都放在与其最宽取值等宽的位置里，数字使用等宽数字（`textSlot`）；丢包无论是否显示都保留位置。延迟达到一秒起改用秒显示（`formatLatency`）。
 - **节点路径改为“灯 + 短词”**（[gui.md](gui.md#节点行)）：绿色“直连”、橙色“中继”、红色“离线”、灰色“空闲”，下方是延迟，文字保持中性色；跳数、DERP 区域或节点中继、延迟和丢包写在胶囊的提示文字中（`peerPathChip`）。
 - Dependabot：`golang.org/x/sys` 0.51.0（#8）；`actions/setup-java` 与 `actions/cache` v6（#7）。
+- Go 1.27.5 与 `golang.org/x/net` v0.65.0（同时升级 `x/crypto` v0.61.0、`x/term` v0.49.0、`x/text` v0.45.0），消除 Go 安全通告 GO-2026-7038、-7049、-7051 和 -7052。
 - 将 MyGo 从 `v1.0.0-beta.10` 升级到 `v1.0.0-beta.11`；`mygo migrate-ui` 没有改动。
 - MyGo v1.0.0-beta.11 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-11 检查；EasyTier 与 Tailscale 未变）。
 

@@ -66,7 +66,7 @@ and recovers local faults without ever overriding what you asked for.
 
 ## Build
 
-Requirements: Go 1.27.4; on Linux a graphical desktop and `libayatana-appindicator3-1` for the tray.
+Requirements: Go 1.27.5; on Linux a graphical desktop and `libayatana-appindicator3-1` for the tray.
 
 ```bash
 scripts/build.sh               # this platform: core, daemon, control CLI, then `mygo build`

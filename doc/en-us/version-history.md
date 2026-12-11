@@ -21,6 +21,8 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   orange Relay, red Offline, grey Idle, over the latency, with the text in neutral colors; the
   hops, DERP region or peer relay, latency and loss are in the chip's tooltip (`peerPathChip`).
 - Dependabot: `golang.org/x/sys` 0.51.0 (#8); `actions/setup-java` and `actions/cache` v6 (#7).
+- Go 1.27.5 and `golang.org/x/net` v0.65.0 (with `x/crypto` v0.61.0, `x/term` v0.49.0, `x/text`
+  v0.45.0), clearing Go advisories GO-2026-7038, -7049, -7051 and -7052.
 - Upgraded MyGo from `v1.0.0-beta.10` to `v1.0.0-beta.11`; `mygo migrate-ui` changed nothing.
 - MyGo v1.0.0-beta.11 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-11; EasyTier and
   Tailscale unchanged).
