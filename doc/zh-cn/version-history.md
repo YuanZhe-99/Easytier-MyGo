@@ -2,6 +2,17 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.6.4（2026-12-11）
+
+- **特权助手安全加固**（[run-modes.md](run-modes.md#助手的安全规则)、[certificates.md](certificates.md#特权助手)、[dns.md](dns.md#系统-dns)）：
+  - **IPC 权限与对端身份校验：** 本地 API 由黑名单升级为默认拒绝的操作白名单（`localapi.IsKnownRequest`、`Access.Allows`）；在 Windows 上即使共享 operator SID 也拒绝 Low/Untrusted 完整性、受限令牌、AppContainer 沙箱与未提权管理员，并通过 Win32 `SetNamedSecurityInfo` 将助手 socket DACL 原生锁定为 `SYSTEM`、`Administrators` 与 operator SID；在 Linux 上对照 `SO_PEERCRED` 核验 `/proc/<pid>/status` 的真实/有效 UID/GID，防止 PID 复用伪造附属组；特权助手的 `shutdown` 仅限 root/`SYSTEM`/已提权管理员，会话监听更新绑定到所属账户。
+  - **Windows 与 Unix 文件系统加固：** 移除 `icacls` 子进程，改用原生 Win32 `fsutil.LockDownAdminDir`（启用 `SeTakeOwnershipPrivilege` 夺取所有权并递归施加受保护显式 DACL，彻底堵住 `%ProgramData%` 预创建目录保留所有权/权限的提权路径）；通过 Win32 Known Folders 与 `GetSystemDirectory` 解析 `ProgramFiles`/`ProgramData`/`System32`（不再信任 `os.Getenv`）；在助手目录、socket 创建、卸载（`removeWithParent`）与证书写入（`os.OpenRoot`、基于 `GetFinalPathNameByHandleW` 的 `fsutil.ResolveRealPath`）中全面拒绝 NTFS Junction 与符号链接；为 macOS 与 Windows 补齐排他状态锁（`lockState`）；加固压缩包解包（Windows 反斜杠 Zip Slip、符号链接、大小上限）与网络/内核 ID 校验。
+  - **代码执行与 DNS 安全：** 特权助手严格禁用 `PATH` 回退查找配套二进制（`easytier-core`、`easytier-cli`、`upx`）；所有特权 OS 工具改由 `fsutil.SystemBin` 从固定系统目录解析，在 Windows 上调用 `SetDllDirectory("")` 加固 DLL 搜索顺序，并使用 `-buildvcs=false` 与受限 `PATH` 编译 Tailscale；`checkHelperSafety` 改为失败关闭并拦截 `netns`、嵌套危险键、Unix `rpc_portal`、路径穿越 `dev_name` 与非法 `tld_dns_zone`（启动前对冻结修订版再次复检）；通过 `ValidZone` 校验、`os.OpenRoot` 写入与直接标准输入调用 `/usr/sbin/scutil` 关闭 macOS `/etc/resolver` 路径穿越风险；GUI 提权命令优先运行已安装的管理员所有 `helper.SvcPath()`。
+  - **证书 Hook 加固：** `helper approve-cert` 对所有引用的 Hook 可执行文件与脚本固定 SHA-256 摘要（`Approval.Files`），拒绝相对路径、不存在路径与非管理员可写脚本，并让未认领待生效批准在 15 分钟后过期（`PendingApprovalTTL`）；写入证书前与执行 Hook 前复检批准与哈希，降级或删除任务自动撤销批准，并新增 `helper revoke-cert` 显式撤销；特权助手中非管理员对带命令任务执行 `cert.renew -force` 需管理员授权（`helper renew-cert`，GUI 无缝衔接），非管理员触发的 Hook 受冷却间隔（`DefaultHookCooldown`）限速；受限 Hook 使用受限系统 `PATH`/环境且永不以用户可写 `out_dir` 作为工作目录；禁止 `cert_mode`/`key_mode` 设置可执行权限位。
+  - **安装与自更新完整性：** `bundlesig.Files` 纳入 Windows 驱动/DLL（`wintun.dll`、`Packet.dll`、`WinDivert64.sys`）；首次 `helper install` 强制验证签名或 macOS 代码签名（发布构建链接 `bundlesig.RequireSigned()`，未签名开发构建需 `--allow-unsigned`）；自更新要求严格更新 SemVer 版本（`version.Newer`）、串行加锁、校验 ELF/PE/Mach-O 平台架构头（`VerifyExecutablePlatform`）、通过 `os.OpenRoot` 读取，并在 Windows 部分写入失败时事务回滚。
+- 补充覆盖 `fsutil`、`localapi`、`bundlesig`、`certmanager`、`helper`、`daemon`、`dnsmanager`、`cores`、`profiles` 与 `version` 的跨平台安全回归测试（已在 Windows 11 ARM64 与 WSL Linux ARM64 实跑通过，并完成 Linux/macOS/Windows amd64/arm64 交叉编译与 `go vet` 检查）。
+- MyGo v1.0.0-beta.11 / EasyTier v2.6.4 / Tailscale 1.106.4（2026-12-11 检查；均未变）。
+
 ## 0.6.3（2026-12-11）
 
 - **提示消息浮在设置之上**（[gui.md](gui.md#窗口)）：提示消息原先画在小窗底部，会被请求它的设置面板压暗、挡住。现在每条消息都是窗口底部居中、放在自己叠加层里的卡片，最宽 520 点，带圆角和阴影；卡片周围的点击会穿透下去（`App.toastView`）。

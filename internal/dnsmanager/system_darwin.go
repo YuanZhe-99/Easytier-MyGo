@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"strings"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // macOS routes zones through /etc/resolver files (one per zone, marked
@@ -21,18 +22,23 @@ const (
 	macServiceKey = "State:/Network/Service/6D3C8E1A-5B7F-4E2A-9C1D-E7A5EA5E7DE5/DNS"
 )
 
+type stdinRunner func(ctx context.Context, stdin, name string, args ...string) (string, error)
+
 type resolverFiles struct {
-	run runner
-	dir string
+	run      runner
+	runStdin stdinRunner
+	dir      string
 }
 
 // DefaultSystem is the platform's adapter (resolver files on macOS).
-func DefaultSystem() System { return &resolverFiles{run: execRun, dir: resolverDir} }
+func DefaultSystem() System {
+	return &resolverFiles{run: execRun, runStdin: execRunWithStdin, dir: resolverDir}
+}
 
 // DefaultUpstreams reads this computer's DNS servers from /etc/resolv.conf
 // without requiring administrator rights.
 func DefaultUpstreams() []netip.AddrPort {
-	return (&resolverFiles{run: execRun, dir: resolverDir}).Upstreams()
+	return (&resolverFiles{run: execRun, runStdin: execRunWithStdin, dir: resolverDir}).Upstreams()
 }
 
 func (m *resolverFiles) Name() string { return "resolver files" }
@@ -41,20 +47,35 @@ func (m *resolverFiles) Supported() error { return nil }
 
 func (m *resolverFiles) Prepare() (string, error) { return macAddr + ":53", nil }
 
-// Route writes one resolver file per zone and removes stale ones.
+// Route writes one resolver file per zone inside m.dir using os.OpenRoot so
+// path traversal and symlinks can never escape /etc/resolver, and removes stale ones.
 func (m *resolverFiles) Route(addr string, zones []string, all bool) error {
 	ap, err := netip.ParseAddrPort(addr)
 	if err != nil {
 		return err
 	}
+	if rp, err := fsutil.IsReparseOrSymlink(m.dir); err != nil {
+		return err
+	} else if rp {
+		return fmt.Errorf("resolver directory %s: %w", m.dir, fsutil.ErrSymlink)
+	}
 	if err := os.MkdirAll(m.dir, 0o755); err != nil {
 		return err
 	}
+	root, err := os.OpenRoot(m.dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	want := map[string]bool{}
 	for _, z := range zones {
+		z = Canonical(z)
+		if !ValidZone(z) || !fsutil.SafePathComponent(z) {
+			return fmt.Errorf("invalid DNS zone %q", z)
+		}
 		want[z] = true
 		body := fmt.Sprintf("%snameserver %s\nport %d\n", resolverHeader, ap.Addr(), ap.Port())
-		if err := os.WriteFile(filepath.Join(m.dir, z), []byte(body), 0o644); err != nil {
+		if err := fsutil.WriteFileAtomicInRoot(root, z, []byte(body), 0o644); err != nil {
 			return err
 		}
 	}
@@ -68,22 +89,16 @@ func (m *resolverFiles) Route(addr string, zones []string, all bool) error {
 	return m.scutil("remove " + macServiceKey + "\n")
 }
 
+// scutil runs /usr/sbin/scutil directly with script piped on stdin (no shell,
+// no temporary file in /tmp).
 func (m *resolverFiles) scutil(script string) error {
-	f, err := os.CreateTemp("", "easytier-mygo-scutil")
-	if err != nil {
+	if m.runStdin != nil {
+		_, err := m.runStdin(context.Background(), script, "/usr/sbin/scutil")
 		return err
 	}
-	defer os.Remove(f.Name())
-	if _, err := f.WriteString(script); err != nil {
-		f.Close()
-		return err
-	}
-	f.Close()
-	_, err = m.run(context.Background(), "/bin/sh", "-c", "/usr/sbin/scutil < "+shellQuote(f.Name()))
+	_, err := execRunWithStdin(context.Background(), script, "/usr/sbin/scutil")
 	return err
 }
-
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // Clear removes our resolver files and the dynamic-store entry.
 func (m *resolverFiles) Clear() error {
@@ -94,17 +109,25 @@ func (m *resolverFiles) Clear() error {
 }
 
 func (m *resolverFiles) removeFiles(match func(zone string) bool) error {
+	root, err := os.OpenRoot(m.dir)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
 	entries, err := os.ReadDir(m.dir)
 	if err != nil {
 		return nil
 	}
 	for _, e := range entries {
-		p := filepath.Join(m.dir, e.Name())
-		b, err := os.ReadFile(p)
-		if err != nil || !strings.HasPrefix(string(b), resolverHeader) || !match(e.Name()) {
+		name := e.Name()
+		if !fsutil.SafePathComponent(name) {
 			continue
 		}
-		if err := os.Remove(p); err != nil {
+		b, err := fsutil.ReadRegularFileInRoot(root, name, 64<<10)
+		if err != nil || !strings.HasPrefix(string(b), resolverHeader) || !match(name) {
+			continue
+		}
+		if err := root.Remove(name); err != nil {
 			return err
 		}
 	}

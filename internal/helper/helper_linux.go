@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -19,35 +20,83 @@ const unitDir = "/etc/systemd/system"
 func socketUnitPath() string  { return filepath.Join(unitDir, Unit+".socket") }
 func serviceUnitPath() string { return filepath.Join(unitDir, Unit+".service") }
 
-// Install copies the binaries, creates the group, records the operator,
-// writes the units and enables the on-demand socket.
+// ensureRootDir verifies dir is not a symlink, creates it if absent, and
+// enforces root:root ownership and mode so pre-created attacker directories
+// cannot retain weak permissions or ownership.
+func ensureRootDir(dir string, mode os.FileMode) error {
+	if rp, err := fsutil.IsReparseOrSymlink(dir); err != nil {
+		return err
+	} else if rp {
+		return fmt.Errorf("%w: %s", fsutil.ErrSymlink, dir)
+	}
+	if err := os.MkdirAll(dir, mode); err != nil {
+		return err
+	}
+	if rp, err := fsutil.IsReparseOrSymlink(dir); err != nil {
+		return err
+	} else if rp {
+		return fmt.Errorf("%w: %s", fsutil.ErrSymlink, dir)
+	}
+	if err := os.Chown(dir, 0, 0); err != nil {
+		return err
+	}
+	return os.Chmod(dir, mode)
+}
+
+// Install copies the binaries (verifying the signed bundle when present or
+// required), creates the group, records the operator, writes the units and
+// enables the on-demand socket.
 // Side effects: root-only changes to /usr/local/libexec, /var/lib,
 // /etc/systemd/system and /etc/group.
 func Install(o InstallOptions) error {
 	if os.Geteuid() != 0 {
 		return errors.New("installing the helper needs root")
 	}
-	if err := os.MkdirAll(BinDir, 0o755); err != nil {
+	bundle, signed, err := readInstallBundle(o.From, o.AllowUnsigned)
+	if err != nil {
 		return err
 	}
-	for _, name := range Binaries {
-		if err := copyRootOwned(filepath.Join(o.From, name), filepath.Join(BinDir, name)); err != nil {
-			return fmt.Errorf("install %s: %w", name, err)
-		}
+	if err := ensureRootDir(BinDir, 0o755); err != nil {
+		return err
 	}
-	for _, name := range Optional {
-		if src := filepath.Join(o.From, name); fileExists(src) {
-			if err := copyRootOwned(src, filepath.Join(BinDir, name)); err != nil {
+	if signed {
+		if err := installBundle(BinDir, bundle); err != nil {
+			return fmt.Errorf("install verified bundle: %w", err)
+		}
+	} else {
+		for _, name := range Binaries {
+			src := filepath.Join(o.From, name)
+			data, err := fsutil.ReadRegularFileLimited(src, maxHelperBinarySize)
+			if err != nil {
 				return fmt.Errorf("install %s: %w", name, err)
+			}
+			if name == "easytier-mygo-svc" {
+				if err := verifyExecPlatform(data, runtime.GOOS, runtime.GOARCH); err != nil {
+					return fmt.Errorf("install %s: %w", name, err)
+				}
+			}
+			if err := writeRootOwned(filepath.Join(BinDir, name), data); err != nil {
+				return fmt.Errorf("install %s: %w", name, err)
+			}
+		}
+		for _, name := range Optional {
+			if src := filepath.Join(o.From, name); fileExists(src) {
+				if err := copyRootOwned(src, filepath.Join(BinDir, name)); err != nil {
+					return fmt.Errorf("install %s: %w", name, err)
+				}
 			}
 		}
 	}
 	if _, err := user.LookupGroup(Group); err != nil {
-		if out, err := exec.Command("groupadd", "--system", Group).CombinedOutput(); err != nil {
+		groupadd, err := fsutil.SystemBin("groupadd")
+		if err != nil {
+			return err
+		}
+		if out, err := exec.Command(groupadd, "--system", Group).CombinedOutput(); err != nil {
 			return fmt.Errorf("groupadd: %v: %s", err, strings.TrimSpace(string(out)))
 		}
 	}
-	if err := os.MkdirAll(StateDir, 0o700); err != nil {
+	if err := ensureRootDir(StateDir, 0o700); err != nil {
 		return err
 	}
 	op := o.Operator
@@ -92,7 +141,9 @@ func Uninstall(purge bool) error {
 			return err
 		}
 		if _, err := user.LookupGroup(Group); err == nil {
-			_ = exec.Command("groupdel", Group).Run()
+			if groupdel, err := fsutil.SystemBin("groupdel"); err == nil {
+				_ = exec.Command(groupdel, Group).Run()
+			}
 		}
 	}
 	return nil
@@ -113,8 +164,10 @@ func Inspect() Status {
 		return s
 	}
 	s.Installed = true
-	s.Active = exec.Command("systemctl", "is-active", "--quiet", Unit+".socket").Run() == nil
-	s.Background = exec.Command("systemctl", "is-enabled", "--quiet", Unit+".service").Run() == nil
+	if sc, err := fsutil.SystemBin("systemctl"); err == nil {
+		s.Active = exec.Command(sc, "is-active", "--quiet", Unit+".socket").Run() == nil
+		s.Background = exec.Command(sc, "is-enabled", "--quiet", Unit+".service").Run() == nil
+	}
 	if out, err := exec.Command(svcPath(), "version").Output(); err == nil {
 		s.Version = strings.TrimSpace(string(out))
 	}
@@ -122,7 +175,11 @@ func Inspect() Status {
 }
 
 func systemctl(args ...string) error {
-	out, err := exec.Command("systemctl", args...).CombinedOutput()
+	sc, err := fsutil.SystemBin("systemctl")
+	if err != nil {
+		return err
+	}
+	out, err := exec.Command(sc, args...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("systemctl %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
@@ -131,12 +188,19 @@ func systemctl(args ...string) error {
 
 // SelfUpdate replaces the helper's binaries with a signed bundle from an
 // app directory (no administrator prompt): the bundle's manifest must
-// verify against the embedded release key, every file must match it, and
-// the version must not be older than the running one. The helper restarts
-// afterwards; running networks reconnect.
+// verify against the embedded release key, every file must match it, the
+// architecture must match, and the version must be strictly newer than the
+// running one. The helper restarts afterwards; running networks reconnect.
 // Notes: installs the bytes that were verified, read once from the
 // user-writable app directory (installBundle).
 func SelfUpdate(from, running string) error {
+	if !updateMu.TryLock() {
+		return errors.New("a helper update is already in progress")
+	}
+	defer updateMu.Unlock()
+	if err := fsutil.VerifyAdminOnlyPath(BinDir, true); err != nil {
+		return fmt.Errorf("helper binary directory is not safely restricted: %w", err)
+	}
 	b, err := verifiedBundle(from, running)
 	if err != nil {
 		return err
@@ -144,9 +208,12 @@ func SelfUpdate(from, running string) error {
 	if err := installBundle(BinDir, b); err != nil {
 		return err
 	}
+	sc, _ := fsutil.SystemBin("systemctl")
 	go func() {
 		time.Sleep(time.Second)
-		_ = exec.Command("systemctl", "--no-block", "restart", Unit+".service").Run()
+		if sc != "" {
+			_ = exec.Command(sc, "--no-block", "restart", Unit+".service").Run()
+		}
 	}()
 	return nil
 }

@@ -42,7 +42,7 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/androidvpn` | Android 的 `VpnService`、通知和快捷设置磁贴，作为 Kotlin 写的 MyGo 原生模块。 |
 | `internal/etffi` | 在 Android 上打开的 EasyTier C 库（`libeasytier_ffi.so`）。 |
 | `internal/tsengine` | 进程内的 Tailscale 引擎（tsnet），仅 Android，经零系统调用 `MemTun` 桥接到 `netmux`。 |
-| `internal/fsutil` | 原子文件写入与 JSON 文档。 |
+| `internal/fsutil` | 原子写入（含 `os.Root` 作用域写入）、JSON 文档、有界防符号链接读取、受信任系统可执行文件解析与仅管理员路径/ACL 校验。 |
 | `internal/gui` | GUI：连接 daemon、会话、视图、托盘。 |
 | `internal/version` | 唯一的产品版本。 |
 | `third_party` | 内嵌的 EasyTier 发布清单。 |
@@ -72,7 +72,7 @@ Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不
 
 - 传输：Unix 域 socket（Windows 命名管道在计划中）；按行 JSON，带 `version` 字段。每个连接一个请求，会话（`session.attach`）除外：它保持连接并接收推送（网络状态、新的流量点、新事件），最多每 500 ms 一次。错误带代码（`not-found`、`conflict`、`invalid-config`、`needs-helper` 等）。
 - 双方都检查 `localapi.ProtocolVersion`。枚举以名称传输。改变字段含义必须升级版本；新增字段和请求则不必（0.2.4 在版本 2 内新增了 `network.mini-copy` 与 mini 相关字段，0.3.5 新增了 `dns.*` 请求、`NetworkStatus.DNSZone`、`PeerInfo.DNSName` 与 `PeerInfo.IPv6`，0.4.0 新增了 `NetworkStatus.Engine` 与 `CorePin`、`PeerInfo.Offline` 与 `OS`、`Request.Engine`（Tailscale 网络与内核）与 `Request.Identity`，`network.core` 和 `network.identity` 请求，以及 `tailscale.login`（`Request.Login`、`Response.Login`）、`tailscale.logout` 与 `NetworkStatus.Tailscale`，`PeerInfo.NodeName`、`NetworkDetail.Tailnet` 以及 DNS 设置 `tailnet_upstream`，`exit.list` 与 `exit.set` 请求（`Request.Exit`、`Response.Exit`），`PeerInfo.NodeID` 与 `ExitOption` 以及 `TailnetDNS.ExitDNS`，更新策略 `Settings.EasyTierUpdates` 与 `TailscaleUpdates`（含 `Daily` 和 `Hour`）以及 `cores.updates` 请求（`Response.Updates`，含 `Running` 和 `Next`），`NetworkStatus.Overlaps`，0.4.0 之后新增了 `Request.Build`（在本机构建 Tailscale 版本）、用于 Tailscale 的 `cores.add`（Homebrew 的）以及 Tailscale 内核来源 `mygo-build`、`built-here` 与 `homebrew`，之后又新增 `Settings.KeepTailscaleBuild`、`CoreUpdatePolicy.Build` 与 `Response.BuildTools`，0.4.2 新增 `computers` 请求（`Response.Computers`）、`PeerInfo.Computer`、`Settings.NoBalance` 与 `NoBalanceComputers`（[same-computer.md](same-computer.md)），随后新增 `network.sleep`、`network.wake`、`StateStandby`（`standby`）与 `Request.Hidden` 以支持 Android 按需待机和后台抑制推送，0.6.0 新增 `NetworkMode`（`independent` / `fusion`）、`Settings.NetworkMode`、`Settings.NetworkPriority`、`Settings.FusionProxy`、`Info.Fusion`、`Push.Fusion`（`FusionStatus`、`RouteConflict`）与 `BalanceNeedsFusion`；旧 daemon 会以 “unknown request” 回应新请求）。
-- 授权来自操作系统提供的对端凭据，绝不来自请求内容。只读与写入两级保护的是本应用的控制入口。
+- 授权来自操作系统提供的对端凭据，绝不来自请求内容。默认拒绝的操作白名单、只读/写入分级及提权管理员校验（拒绝 Windows 受限/AppContainer/低完整性令牌与 Linux PID 复用伪造附属组）保护本应用的控制入口。
 - 内核自己的 `--rpc-portal`（回环 TCP）是另一个入口，本机用户都能访问；本应用不声称将其关闭。
 
 ## 跨模块规则

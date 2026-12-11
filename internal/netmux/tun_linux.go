@@ -7,6 +7,8 @@ import (
 	"net/netip"
 	"os/exec"
 	"strings"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 type linuxTUNSystem struct{}
@@ -16,7 +18,11 @@ func newTUNSystem() tunSystem { return linuxTUNSystem{} }
 func (linuxTUNSystem) adapterName() string { return "etmygo0" }
 
 func ipCmd(args ...string) error {
-	out, err := exec.Command("ip", args...).CombinedOutput()
+	bin, err := fsutil.SystemBin("ip")
+	if err != nil {
+		return err
+	}
+	out, err := exec.Command(bin, args...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("ip %s: %s", strings.Join(args, " "), strings.TrimSpace(string(out)))
 	}

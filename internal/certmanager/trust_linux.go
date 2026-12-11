@@ -6,7 +6,8 @@ import (
 	"crypto/x509"
 	"errors"
 	"os"
-	"os/exec"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // systemBundles are the extracted trust bundles of the supported families;
@@ -25,7 +26,7 @@ type linuxTrust struct{ f linuxFlavor }
 func backend() trustBackend {
 	osRelease, _ := os.ReadFile("/etc/os-release")
 	f, ok := detectLinuxFlavor(string(osRelease), func(p string) bool {
-		_, err := exec.LookPath(p)
+		_, err := fsutil.SystemBin(p)
 		return err == nil
 	})
 	if !ok {

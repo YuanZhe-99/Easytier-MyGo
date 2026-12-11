@@ -32,6 +32,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/daemon"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -40,6 +41,7 @@ import (
 )
 
 func main() {
+	fsutil.HardenDLLSearchOrder()
 	log.SetFlags(0)
 	if len(os.Args) < 2 {
 		usage()
@@ -65,7 +67,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: easytier-mygo-svc run --host user|helper [flags] | helper install|uninstall [--purge [--yes]]|status|approve-cert|add-core|add-tailscale | dns-cleanup | version")
+	fmt.Fprintln(os.Stderr, "usage: easytier-mygo-svc run --host user|helper [flags] | helper install|uninstall [--purge [--yes]]|status|approve-cert|revoke-cert|renew-cert|add-core|add-tailscale | dns-cleanup | version")
 	os.Exit(2)
 }
 
@@ -86,8 +88,6 @@ func run(args []string) error {
 
 	opts := daemon.Options{
 		Version:     version.Version,
-		CoreBin:     companion(*coreBin, "easytier-core"),
-		CLIBin:      companion(*cliBin, "easytier-cli"),
 		RPCPortBase: *rpcBase,
 		IdleExit:    *idle,
 		Policy:      health.DefaultPolicy(),
@@ -95,18 +95,42 @@ func run(args []string) error {
 	}
 	opts.Policy.RecoveryEnabled = true
 
+	var upxPath string
 	switch *host {
 	case "user":
 		opts.Host = localapi.HostUser
+		opts.CoreBin = companion(*coreBin, "easytier-core")
+		opts.CLIBin = companion(*cliBin, "easytier-cli")
+		upxPath = upxBinary()
 		opts.StateDir = orDefault(*stateDir, userStateDir())
 		opts.SocketPath = orDefault(*socket, localapi.UserSocketPath())
 		opts.Authorizer = localapi.Authorizer{OwnerUID: uint32(os.Getuid()), Private: true, OwnerSID: localapi.CurrentSID()}
 		opts.Privileged = helper.Elevated()
 	case "helper":
 		opts.Host = localapi.HostHelper
+		// In privileged helper mode, never fall back to PATH for companion
+		// binaries (core, cli, upx): only run bundled copies beside the
+		// root/admin-owned helper executable.
+		opts.CoreBin = helperCompanion(*coreBin, "easytier-core")
+		opts.CLIBin = helperCompanion(*cliBin, "easytier-cli")
+		upxPath = helperCompanion("", "upx")
 		opts.StateDir = orDefault(*stateDir, helper.StateDir)
 		opts.SocketPath = orDefault(*socket, localapi.SystemSocketPath)
 		opts.Privileged = helper.Elevated()
+		if opts.Privileged && *stateDir == "" && opts.StateDir != "" {
+			if _, err := os.Lstat(opts.StateDir); err == nil {
+				if err := fsutil.VerifyAdminOnlyPath(opts.StateDir, true); err != nil {
+					return fmt.Errorf("helper state directory is not safely restricted: %w", err)
+				}
+			}
+			if helper.BinDir != "" {
+				if _, err := os.Lstat(helper.BinDir); err == nil {
+					if err := fsutil.VerifyAdminOnlyPath(helper.BinDir, true); err != nil {
+						return fmt.Errorf("helper binary directory is not safely restricted: %w", err)
+					}
+				}
+			}
+		}
 		authz, gid, err := helperAuthorizer(opts.StateDir)
 		if err != nil {
 			return err
@@ -127,7 +151,7 @@ func run(args []string) error {
 	opts.Cores = &cores.Manager{
 		Dir:        filepath.Join(opts.StateDir, "cores"),
 		BundledDir: bundledDir(opts.CoreBin),
-		UPX:        upxBinary(),
+		UPX:        upxPath,
 	}
 	opts.ParentPID = *parent
 	if *lifeline >= 0 {
@@ -148,7 +172,26 @@ func run(args []string) error {
 	return daemon.Run(ctx, opts)
 }
 
-// companion resolves a helper binary: the flag, else the file next to this
+// helperCompanion resolves a companion binary strictly next to this executable
+// (or an explicit flagValue), never falling back to PATH so the privileged
+// helper cannot be hijacked by user-writable directories in PATH (e.g. Homebrew).
+func helperCompanion(flagValue, name string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if exe, err := os.Executable(); err == nil {
+		p := filepath.Join(filepath.Dir(exe), name)
+		if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
+			return p
+		}
+	}
+	return ""
+}
+
+// companion resolves a user-daemon binary: the flag, else the file next to this
 // executable (the bundle layout), else the name for a PATH lookup.
 func companion(flagValue, name string) string {
 	if flagValue != "" {

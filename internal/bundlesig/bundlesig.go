@@ -19,16 +19,42 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 //go:embed release.pub
 var releasePub string
 
-// Files a bundle manifest covers (when present in the directory).
-var Files = []string{"easytier-mygo-svc", "easytier-core", "easytier-cli", "upx",
-	"easytier-mygo-svc.exe", "easytier-core.exe", "easytier-cli.exe", "upx.exe"}
+// requireSigned is set to "true" at link time on signed release builds
+// (-ldflags "-X github.com/YuanZhe-99/Easytier-MyGo/internal/bundlesig.requireSigned=true")
+// so `helper install` unconditionally refuses unsigned bundles and cannot be
+// downgraded by stripping bundle.json/bundle.sig.
+var requireSigned string
+
+// RequireSigned reports whether this build requires signed bundles even for
+// initial helper installation.
+func RequireSigned() bool { return requireSigned == "true" }
+
+// Files a bundle manifest covers (when present in the directory), including
+// Windows driver/DLL companions so every executable or library copied into the
+// helper's directory is integrity-verified.
+var Files = []string{
+	"easytier-mygo-svc", "easytier-core", "easytier-cli", "upx", "upx-COPYING",
+	"easytier-mygo-svc.exe", "easytier-core.exe", "easytier-cli.exe", "upx.exe",
+	"wintun.dll", "Packet.dll", "WinDivert64.sys",
+}
+
+// AllowedFile reports whether name is in the bundle file allowlist.
+func AllowedFile(name string) bool { return slices.Contains(Files, name) }
+
+const (
+	maxManifestSize = 1 << 20
+	maxBundleFile   = 256 << 20
+)
 
 // ErrNoKey reports a build without a release public key (development).
 var ErrNoKey = errors.New("this build has no release key; bundles cannot be verified")
@@ -113,26 +139,34 @@ func (b Bundle) Names() []string {
 //
 // Inputs: dir, a possibly user-writable app directory; key, the release key.
 // Returns: the bundle when everything matches.
-// Notes: each file is read once and hashed in memory. Callers install
-// Bundle.Data and never read the files from dir again: whoever can write
-// dir could swap a file between the check and a second read.
+// Notes: opens dir via os.OpenRoot and reads each file once via
+// ReadRegularFileInRoot (refusing symlinks, junctions, FIFOs, and oversized
+// files). Callers install Bundle.Data and never read dir again, closing TOCTOU.
 func Read(dir string, key ed25519.PublicKey) (Bundle, error) {
 	var b Bundle
-	data, err := os.ReadFile(filepath.Join(dir, "bundle.json"))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return b, fmt.Errorf("open bundle directory: %w", err)
+	}
+	defer root.Close()
+	data, err := fsutil.ReadRegularFileInRoot(root, "bundle.json", maxManifestSize)
 	if err != nil {
 		return b, fmt.Errorf("unsigned bundle: %w", err)
 	}
-	sigText, err := os.ReadFile(filepath.Join(dir, "bundle.sig"))
+	sigText, err := fsutil.ReadRegularFileInRoot(root, "bundle.sig", maxManifestSize)
 	if err != nil {
 		return b, fmt.Errorf("unsigned bundle: %w", err)
 	}
 	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sigText)))
-	if err != nil || !ed25519.Verify(key, data, sig) {
+	if err != nil || len(sig) != ed25519.SignatureSize || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, data, sig) {
 		return b, errors.New("bundle signature does not verify")
 	}
 	var m Manifest
 	if err := json.Unmarshal(data, &m); err != nil {
 		return b, err
+	}
+	if len(m.Files) == 0 {
+		return b, errors.New("bundle manifest lists no files")
 	}
 	b.Manifest = m
 	names := make([]string, 0, len(m.Files))
@@ -142,10 +176,10 @@ func Read(dir string, key ed25519.PublicKey) (Bundle, error) {
 	sort.Strings(names)
 	files := make(map[string][]byte, len(names))
 	for _, n := range names {
-		if n == "" || n == "." || n == ".." || strings.ContainsAny(n, `/\`) {
-			return b, fmt.Errorf("bad file name %q in manifest", n)
+		if !fsutil.SafePathComponent(n) || !AllowedFile(n) {
+			return b, fmt.Errorf("disallowed file name %q in manifest", n)
 		}
-		content, err := os.ReadFile(filepath.Join(dir, n))
+		content, err := fsutil.ReadRegularFileInRoot(root, n, maxBundleFile)
 		if err != nil {
 			return b, err
 		}

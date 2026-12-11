@@ -73,14 +73,18 @@ func TestHelperNeedsApproval(t *testing.T) {
 		t.Fatalf("changed key permissions: %v", err)
 	}
 
-	// An approval replaced behind the stored job stops it at the next check.
+	// An unprivileged forced renewal on a hooked job is refused outright.
+	if err := m.Check(context.Background(), "web", true); !errors.Is(err, ErrNeedsApproval) {
+		t.Fatalf("unprivileged forced renewal on hooked job: %v, want ErrNeedsApproval", err)
+	}
+	// An approval replaced behind the stored job stops even an admin check.
 	other := job
 	other.Hook.Command = "echo replaced"
 	if _, err := Approve(dir, other, "", t0); err != nil {
 		t.Fatal(err)
 	}
 	os.Remove(marker)
-	if err := m.Check(context.Background(), "web", true); err != nil {
+	if err := m.CheckAs(context.Background(), "web", true, true); err != nil {
 		t.Fatal(err)
 	}
 	if js := m.Status().Jobs[1]; !strings.Contains(js.LastError, "approval") {

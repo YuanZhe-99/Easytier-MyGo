@@ -2,10 +2,12 @@ package dnsmanager
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
 	"os"
-	"os/exec"
 	"strings"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // Linux routes zones through systemd-resolved: a dummy interface (etmdns)
@@ -41,11 +43,11 @@ func (r *resolved) Name() string { return "systemd-resolved" }
 func (r *resolved) path(p string) string { return r.root + p }
 
 // Supported: /etc/resolv.conf points at resolved's stub (or nsswitch asks
-// resolve first), resolved runs, and resolvectl and ip exist.
+// resolve first), resolved runs, and resolvectl and ip exist in trusted OS dirs.
 func (r *resolved) Supported() error {
 	for _, tool := range []string{"resolvectl", "ip"} {
 		if r.root == "" {
-			if _, err := exec.LookPath(tool); err != nil {
+			if _, err := fsutil.SystemBin(tool); err != nil {
 				return unsupported{tool + " is not installed (systemd-resolved is needed)"}
 			}
 		}
@@ -119,7 +121,10 @@ func (r *resolved) Route(addr string, zones []string, all bool) error {
 	}
 	domains := []string{"domain", linuxLink}
 	for _, z := range zones {
-		domains = append(domains, "~"+z)
+		if !ValidZone(z) {
+			return fmt.Errorf("invalid DNS zone %q", z)
+		}
+		domains = append(domains, "~"+Canonical(z))
 	}
 	if all {
 		domains = append(domains, "~.")

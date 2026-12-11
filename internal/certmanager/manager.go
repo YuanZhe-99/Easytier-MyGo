@@ -21,7 +21,11 @@ import (
 const (
 	DefaultCheckInterval = 6 * time.Hour
 	DefaultWatchInterval = time.Minute
-	trustCacheTTL        = 30 * time.Second
+	// DefaultHookCooldown bounds how often a privileged helper hook may run
+	// for one job without explicit administrator elevation, preventing
+	// unprivileged callers from spamming root/SYSTEM hook executions.
+	DefaultHookCooldown = time.Minute
+	trustCacheTTL       = 30 * time.Second
 )
 
 // NetworkNames are the names a network's running core reports for this
@@ -65,6 +69,9 @@ type Options struct {
 	// CheckInterval and WatchInterval: full checks (0: 6 h) and checks of
 	// network names only (0: 1 min).
 	CheckInterval, WatchInterval time.Duration
+	// HookCooldown bounds how frequently a hook may run in Restricted mode
+	// without administrator elevation (0: DefaultHookCooldown; <0: disabled).
+	HookCooldown time.Duration
 	// Active reports whether automatic checks may run now: the daemon is
 	// in use (the app is attached, or Background service mode). Nil:
 	// always. Requests (Check, changes) are not held back.
@@ -271,9 +278,13 @@ func (m *Manager) SetJob(j Job) (Job, error) {
 	if err := j.validate(); err != nil {
 		return Job{}, err
 	}
-	if m.opts.Restricted && NeedsApproval(j) {
-		if err := m.approved(j); err != nil {
-			return Job{}, err
+	if m.opts.Restricted {
+		if NeedsApproval(j) {
+			if err := m.claimApproval(j); err != nil {
+				return Job{}, err
+			}
+		} else {
+			m.dropApproval(j.ID) // downgrading drops any earlier approval
 		}
 	}
 	m.mu.Lock()
@@ -348,8 +359,41 @@ func (m *Manager) Run(ctx context.Context) {
 // active reports whether automatic checks may run (Options.Active).
 func (m *Manager) active() bool { return m.opts.Active == nil || m.opts.Active() }
 
+// HasHookedJob reports whether any stored job has a renewal command enabled.
+func (m *Manager) HasHookedJob() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, j := range m.jobs {
+		if j.Hook.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
+// hookCooldown returns the active minimum interval between unprivileged hook
+// executions in Restricted mode (0 when unrestricted or explicitly disabled).
+func (m *Manager) hookCooldown() time.Duration {
+	if !m.opts.Restricted {
+		return 0
+	}
+	if m.opts.HookCooldown < 0 {
+		return 0
+	}
+	if m.opts.HookCooldown == 0 {
+		return DefaultHookCooldown
+	}
+	return m.opts.HookCooldown
+}
+
 // CheckAll checks every job (force: issue new certificates regardless).
 func (m *Manager) CheckAll(ctx context.Context, force bool) {
+	m.CheckAllAs(ctx, force, false)
+}
+
+// CheckAllAs checks every job with caller elevation metadata; in Restricted
+// mode, unprivileged forced renewals skip hooked jobs instead of executing hooks.
+func (m *Manager) CheckAllAs(ctx context.Context, force, admin bool) {
 	m.mu.Lock()
 	jobs := slices.Clone(m.jobs)
 	m.mu.Unlock()
@@ -358,21 +402,34 @@ func (m *Manager) CheckAll(ctx context.Context, force bool) {
 			return
 		}
 		m.runMu.Lock()
-		m.checkJob(ctx, j, force, false)
+		m.checkJob(ctx, j, force, false, admin)
 		m.runMu.Unlock()
 	}
 }
 
 // Check checks one job now, at someone's request: a Let's Encrypt job
 // that is backing off after failures tries at once.
-// Returns: ErrJobNotFound for an unknown ID; otherwise nil (the outcome
-// is in Status).
+// Returns: ErrJobNotFound for an unknown ID, ErrNeedsApproval when an
+// unprivileged caller forces renewal on a hooked job in Restricted mode;
+// otherwise nil (the outcome is in Status).
 func (m *Manager) Check(ctx context.Context, id string, force bool) error {
-	return m.check(ctx, id, force, true)
+	return m.CheckAs(ctx, id, force, false)
 }
 
-// check checks one job; manual ignores a Let's Encrypt job's backoff.
+// CheckAs is Check with explicit caller elevation (admin=true for root,
+// SYSTEM, or elevated Administrators).
+func (m *Manager) CheckAs(ctx context.Context, id string, force, admin bool) error {
+	return m.checkAs(ctx, id, force, true, admin)
+}
+
+// check checks one job without admin elevation; manual ignores a Let's Encrypt
+// job's backoff.
 func (m *Manager) check(ctx context.Context, id string, force, manual bool) error {
+	return m.checkAs(ctx, id, force, manual, false)
+}
+
+// checkAs checks one job; manual ignores a Let's Encrypt job's backoff.
+func (m *Manager) checkAs(ctx context.Context, id string, force, manual, admin bool) error {
 	m.mu.Lock()
 	i := slices.IndexFunc(m.jobs, func(o Job) bool { return o.ID == id })
 	var j Job
@@ -383,9 +440,12 @@ func (m *Manager) check(ctx context.Context, id string, force, manual bool) erro
 	if i < 0 {
 		return ErrJobNotFound
 	}
+	if m.opts.Restricted && j.Hook.Enabled && force && !admin {
+		return fmt.Errorf("%w: forcing renewal of a certificate with a command requires administrator rights", ErrNeedsApproval)
+	}
 	m.runMu.Lock()
 	defer m.runMu.Unlock()
-	m.checkJob(ctx, j, force, manual)
+	m.checkJob(ctx, j, force, manual, admin)
 	return nil
 }
 
@@ -463,13 +523,17 @@ func (m *Manager) networkNames(j Job) (NetworkNames, bool) {
 
 // checkJob decides, issues, writes and runs the hook for one job; the
 // outcome is recorded in its state. Callers hold runMu.
-func (m *Manager) checkJob(ctx context.Context, j Job, force, manual bool) {
+func (m *Manager) checkJob(ctx context.Context, j Job, force, manual, admin bool) {
 	now := m.opts.Now()
 	m.mu.Lock()
 	st := m.state[j.ID]
 	if st == nil {
 		st = &JobState{}
 		m.state[j.ID] = st
+	}
+	var prevHookTime time.Time
+	if st.Hook != nil {
+		prevHookTime = st.Hook.Time
 	}
 	ca, caErr := m.ca, m.caErr
 	m.mu.Unlock()
@@ -484,6 +548,11 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual bool) {
 	fail := func(err error) {
 		m.opts.Logf("certificates: job %s: %v", j.ID, err)
 		record(func() { st.LastError = err.Error() })
+	}
+
+	if m.opts.Restricted && j.Hook.Enabled && force && !admin {
+		fail(fmt.Errorf("%w: forcing renewal of a certificate with a command requires administrator rights", ErrNeedsApproval))
+		return
 	}
 
 	nn, nnOK := m.networkNames(j)
@@ -531,9 +600,10 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual bool) {
 	}
 	// The helper writes to a chosen folder and runs a command only while
 	// the administrator's approval still matches (it may have been
-	// replaced, or the folder redirected, since the job was saved).
+	// replaced, the folder redirected, or a pinned hook file modified).
+	var appr Approval
 	if m.opts.Restricted && NeedsApproval(j) {
-		if err := m.approved(j); err != nil {
+		if appr, err = m.approved(j); err != nil {
 			fail(err)
 			return
 		}
@@ -568,7 +638,11 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual bool) {
 		return
 	}
 	certMode, keyMode := j.modes()
-	if err := WriteOutputs(files, leaf, ca, certMode, keyMode); err != nil {
+	expectedDir := ""
+	if m.opts.Restricted && j.OutDir != "" {
+		expectedDir = appr.Resolved
+	}
+	if err := WriteOutputsVerified(files, leaf, ca, certMode, keyMode, expectedDir); err != nil {
 		fail(fmt.Errorf("write certificate: %w", err))
 		return
 	}
@@ -581,7 +655,26 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual bool) {
 	if !j.Hook.Enabled {
 		return
 	}
-	res := RunHook(ctx, j.Hook, HookVars{CertPath: files.Cert, KeyPath: files.Key, FullchainPath: files.Fullchain, OutDir: dir})
+	if m.opts.Restricted {
+		// Re-verify approval and pinned hook file SHA-256 right before execution
+		// to narrow TOCTOU after certificate generation/network fetch.
+		if _, err := m.approved(j); err != nil {
+			res := HookResult{Time: now, ExitCode: -1, Error: err.Error()}
+			m.opts.Logf("certificates: job %s: hook refused: %v", j.ID, err)
+			record(func() { st.LastError, st.Hook = err.Error(), &res })
+			return
+		}
+		if cd := m.hookCooldown(); !admin && cd > 0 && !prevHookTime.IsZero() && now.Sub(prevHookTime) < cd {
+			msg := fmt.Sprintf("hook skipped: ran %s ago (minimum interval %s in the privileged helper)", now.Sub(prevHookTime).Round(time.Second), cd)
+			res := HookResult{Time: now, ExitCode: -1, Error: msg}
+			m.opts.Logf("certificates: job %s: %s", j.ID, msg)
+			record(func() { st.Hook = &res })
+			return
+		}
+	}
+	res := RunHookWithOptions(ctx, j.Hook, HookVars{CertPath: files.Cert, KeyPath: files.Key, FullchainPath: files.Fullchain, OutDir: dir},
+		HookRunOptions{Restricted: m.opts.Restricted, SafeWorkDir: m.opts.Dir})
+	res.Time = now
 	if res.OK {
 		m.opts.Logf("certificates: job %s: hook finished in %d ms", j.ID, res.DurationMS)
 	} else {

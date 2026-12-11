@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // Reason says why a certificate is (or is not) issued. Reasons cross the
@@ -40,11 +42,16 @@ type OnDisk struct {
 	Problem Reason
 }
 
+// maxInspectFileSize bounds certificate and key file reads during Inspect.
+const maxInspectFileSize = 1 << 20
+
 // Inspect reads a job's output files and checks that they belong
 // together: every configured file exists and parses, the key matches the
 // leaf, and the full chain starts with the same leaf.
+// Notes: reads via ReadRegularFileLimited so symlinks, FIFOs, and oversized
+// files are never followed or loaded into memory by a privileged daemon.
 func Inspect(f Files) OnDisk {
-	key, err := os.ReadFile(f.Key)
+	key, err := fsutil.ReadRegularFileLimited(f.Key, maxInspectFileSize)
 	if err != nil {
 		return OnDisk{Problem: problemOf(err)}
 	}
@@ -53,7 +60,7 @@ func Inspect(f Files) OnDisk {
 		if path == "" {
 			continue
 		}
-		data, err := os.ReadFile(path)
+		data, err := fsutil.ReadRegularFileLimited(path, maxInspectFileSize)
 		if err != nil {
 			return OnDisk{Problem: problemOf(err)}
 		}

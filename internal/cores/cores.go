@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -235,9 +236,18 @@ func (m *Manager) NewestMini() (Core, bool) {
 	return Core{}, false
 }
 
+// coreTagPattern allows safe single-component core tags (release tags like
+// "v2.7.0", "mini-v2.7.0-rc.1", or custom names) while forbidding traversal,
+// Windows drive prefixes (":"), whitespace, and leading dots.
+var coreTagPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+func validCoreTag(tag string) bool {
+	return coreTagPattern.MatchString(tag) && !strings.Contains(tag, "..")
+}
+
 // Remove deletes an installed (non-bundled) core.
 func (m *Manager) Remove(tag string) error {
-	if tag == "" || tag == BundledTag || tag == TailscaleDir || strings.ContainsAny(tag, `/\`) || tag == "." || tag == ".." {
+	if !validCoreTag(tag) || tag == BundledTag || tag == TailscaleDir {
 		return fmt.Errorf("cannot remove core %q", tag)
 	}
 	return os.RemoveAll(filepath.Join(m.Dir, tag))
@@ -419,7 +429,7 @@ func (m *Manager) download(ctx context.Context, r Release) ([]byte, error) {
 // AddCustom copies a custom build (a directory with easytier-core and
 // easytier-cli) under a name.
 func (m *Manager) AddCustom(name, from string) (Core, error) {
-	if name == "" || name == BundledTag || name == TailscaleDir || strings.ContainsAny(name, `/\ `) || strings.HasPrefix(name, ".") || strings.HasPrefix(name, MiniPrefix) {
+	if !validCoreTag(name) || name == BundledTag || name == TailscaleDir || strings.HasPrefix(name, MiniPrefix) {
 		return Core{}, fmt.Errorf("invalid core name %q", name)
 	}
 	srcCore, srcCLI := Binaries(from)
@@ -499,16 +509,19 @@ func unpackOnly(data []byte, dir, dest, only string) error {
 	n := 0
 	for _, f := range zr.File {
 		rel, ok := strings.CutPrefix(f.Name, prefix)
-		if !ok || rel == "" || f.FileInfo().IsDir() || strings.Contains(rel, "/") {
+		if !ok || rel == "" || f.FileInfo().IsDir() || strings.ContainsAny(rel, `/\`) {
 			continue
+		}
+		if f.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("unexpected symlink entry %q in archive", f.Name)
 		}
 		if strings.HasPrefix(rel, "easytier-web") || only != "" && rel != only {
 			continue
 		}
-		if rel != path.Clean(rel) || strings.HasPrefix(rel, ".") {
+		if rel != path.Clean(rel) || strings.HasPrefix(rel, ".") || !fsutil.SafePathComponent(rel) {
 			return fmt.Errorf("unexpected archive entry %q", f.Name)
 		}
-		mode := f.Mode().Perm()
+		mode := f.Mode().Perm() & 0o755
 		if mode == 0 {
 			mode = 0o644
 		}
@@ -527,6 +540,8 @@ func unpackOnly(data []byte, dir, dest, only string) error {
 	return nil
 }
 
+const maxExtractedFile = 256 << 20
+
 func extract(f *zip.File, target string, mode os.FileMode) error {
 	r, err := f.Open()
 	if err != nil {
@@ -537,9 +552,15 @@ func extract(f *zip.File, target string, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(w, r); err != nil {
+	n, err := io.Copy(w, io.LimitReader(r, maxExtractedFile+1))
+	if err != nil {
 		w.Close()
 		return err
+	}
+	if n > maxExtractedFile {
+		w.Close()
+		_ = os.Remove(target)
+		return fmt.Errorf("archive entry %q exceeds size limit", f.Name)
 	}
 	return w.Close()
 }
@@ -590,7 +611,7 @@ func exists(p string) bool {
 }
 
 func copyFile(src, dst string) error {
-	data, err := os.ReadFile(src)
+	data, err := fsutil.ReadRegularFileLimited(src, maxExtractedFile)
 	if err != nil {
 		return err
 	}

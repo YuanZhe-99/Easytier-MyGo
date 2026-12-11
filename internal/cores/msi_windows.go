@@ -4,23 +4,34 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"strings"
 	"syscall"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // extractMSI runs an administrative installation (`msiexec /a`), which
 // copies the package's files into dir and installs nothing.
 // Notes: msiexec parses its own command line, so the quoted
 // TARGETDIR="…" form is written as is (Go's quoting would wrap the whole
-// argument).
+// argument); paths are checked for quotes/control chars and msiexec.exe is
+// resolved strictly from GetSystemDirectory (never os.Getenv("SystemRoot")).
 func extractMSI(msi, dir string) error {
+	if strings.ContainsAny(msi, "\"\r\n") || strings.ContainsAny(dir, "\"\r\n") {
+		return fmt.Errorf("msiexec: unsafe characters in path")
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	bin := filepath.Join(os.Getenv("SystemRoot"), "System32", "msiexec.exe")
+	bin, err := fsutil.SystemBin("msiexec")
+	if err != nil {
+		return err
+	}
 	cmd := exec.Command(bin)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CmdLine: fmt.Sprintf(`"%s" /a "%s" /qn TARGETDIR="%s"`, bin, msi, dir),
+		HideWindow:    true,
+		CreationFlags: 0x08000000, // CREATE_NO_WINDOW
+		CmdLine:       fmt.Sprintf(`"%s" /a "%s" /qn TARGETDIR="%s"`, bin, msi, dir),
 	}
 	if err := cmd.Run(); err != nil {
 		if ee, ok := err.(*exec.ExitError); ok && ee.ExitCode() == 1618 {

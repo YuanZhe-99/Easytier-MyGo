@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -75,6 +76,7 @@ func helperCmd(args []string) error {
 		from := fs.String("from", "", "directory with the bundle's binaries (default: this binary's directory)")
 		operator := fs.Int("operator", -1, "operator uid when not run through pkexec or sudo (macOS)")
 		operatorSID := fs.String("operator-sid", "", "operator SID (Windows)")
+		allowUnsigned := fs.Bool("allow-unsigned", false, "allow unsigned development builds (ignored on signed release builds)")
 		fs.Parse(args[1:])
 		var op uint32
 		if *operatorSID == "" {
@@ -94,7 +96,7 @@ func helperCmd(args []string) error {
 			}
 			dir = filepath.Dir(exe)
 		}
-		return helper.Install(helper.InstallOptions{From: dir, Operator: op, OperatorSID: *operatorSID})
+		return helper.Install(helper.InstallOptions{From: dir, Operator: op, OperatorSID: *operatorSID, AllowUnsigned: *allowUnsigned})
 	case "uninstall":
 		fs := flag.NewFlagSet("helper uninstall", flag.ExitOnError)
 		purge := fs.Bool("purge", false, "also delete the helper's networks and state, Tailscale identities included")
@@ -152,10 +154,9 @@ func helperCmd(args []string) error {
 		if runtime.GOOS == "windows" {
 			return nil // the state directory's ACL already limits writers
 		}
-		for _, f := range []string{"easytier-core", "easytier-cli"} {
-			if err := os.Chown(filepath.Join(m.Dir, c.Tag, f), 0, 0); err != nil {
-				return err
-			}
+		coreDir := filepath.Join(m.Dir, c.Tag)
+		if err := chownRootTree(coreDir); err != nil {
+			return err
 		}
 		return nil
 	case "add-tailscale":
@@ -169,23 +170,25 @@ func helperCmd(args []string) error {
 		if err != nil {
 			return err
 		}
-		for _, f := range []string{"tailscaled", "tailscale"} {
-			if err := os.Chown(filepath.Join(c.Dir, f), 0, 0); err != nil {
-				return err
-			}
+		if err := chownRootTree(c.Dir); err != nil {
+			return err
 		}
 		fmt.Printf("Homebrew's Tailscale %s added to the helper\n", c.Version)
 		return nil
 	case "approve-cert":
 		return approveCert(args[1:])
+	case "revoke-cert":
+		return revokeCert(args[1:])
+	case "renew-cert":
+		return renewCert(args[1:])
 	}
 	usage()
 	return nil
 }
 
 // approveCert records an administrator's approval of one certificate's
-// own folder, file names, permissions and command in the privileged
-// helper (doc/en-us/certificates.md, "Privileged helper").
+// own folder, file names, permissions, command, and pinned hook files in the
+// privileged helper (doc/en-us/certificates.md, "Privileged helper").
 // Inputs: -job (the job as base64url JSON, as the GUI passes it) or -file
 // (a JSON file, as the CLI suggests).
 // Side effects: writes <helper state>/certs/approved.json; prints what was
@@ -209,7 +212,7 @@ func approveCert(args []string) error {
 	case *encoded != "":
 		data, err = base64.RawURLEncoding.DecodeString(strings.TrimRight(*encoded, "="))
 	case *file != "":
-		data, err = os.ReadFile(*file)
+		data, err = fsutil.ReadRegularFileLimited(*file, 1<<20)
 	default:
 		return errors.New("pass -job or -file")
 	}
@@ -237,7 +240,70 @@ func approveCert(args []string) error {
 	if a.Command != "" {
 		fmt.Printf("  command: %s (runs as administrator)\n", a.Command)
 	}
+	for _, f := range a.Files {
+		fmt.Printf("  pinned:  %s (sha256 %.16s…)\n", f.Resolved, f.SHA256)
+	}
 	return nil
+}
+
+// revokeCert removes an administrator approval for one certificate job ID.
+// Side effects: updates <helper state>/certs/approved.json.
+func revokeCert(args []string) error {
+	fs := flag.NewFlagSet("helper revoke-cert", flag.ExitOnError)
+	id := fs.String("id", "", "certificate job ID whose approval should be revoked")
+	fs.Parse(args)
+	if !helper.Elevated() {
+		return errors.New("revoking a certificate approval needs administrator rights")
+	}
+	if helper.StateDir == "" {
+		return errors.New("the privileged helper is not supported on this system")
+	}
+	removed, err := certmanager.RevokeApproval(filepath.Join(helper.StateDir, "certs"), *id)
+	if err != nil {
+		return err
+	}
+	if removed {
+		fmt.Printf("revoked approval for certificate %s\n", *id)
+	} else {
+		fmt.Printf("no stored approval for certificate %s\n", *id)
+	}
+	return nil
+}
+
+// renewCert sends a forced certificate renewal to the running privileged helper
+// with administrator credentials (kernel peer identity verifies elevation).
+func renewCert(args []string) error {
+	fs := flag.NewFlagSet("helper renew-cert", flag.ExitOnError)
+	id := fs.String("id", "", "certificate job ID to force-renew (empty: every job)")
+	fs.Parse(args)
+	if !helper.Elevated() {
+		return errors.New("forcing renewal of a certificate with a command needs administrator rights")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	c := localapi.NewClient(localapi.SystemSocketPath)
+	_, err := c.Do(ctx, localapi.Request{
+		Type: localapi.RequestCertRenew,
+		Cert: &localapi.CertRequest{JobID: *id, Force: true},
+	})
+	return err
+}
+
+// chownRootTree ensures dir and every regular file/subdir under it is owned
+// by root:root (Unix) without following symlinks.
+func chownRootTree(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	return filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: %s", fsutil.ErrSymlink, p)
+		}
+		return os.Chown(p, 0, 0)
+	})
 }
 
 // invokingUID is the user who asked for the elevation.

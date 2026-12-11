@@ -106,6 +106,11 @@ func Open(root string) (*Store, error) {
 	if _, err := fsutil.ReadJSON(s.metaPath(), &mf); err != nil {
 		return nil, fmt.Errorf("profiles.json: %w", err)
 	}
+	for _, p := range mf.Profiles {
+		if err := configdoc.ValidName(p.ID); err != nil {
+			return nil, fmt.Errorf("profiles.json: invalid profile ID %q: %w", p.ID, err)
+		}
+	}
 	s.metas = mf.Profiles
 	return s, nil
 }

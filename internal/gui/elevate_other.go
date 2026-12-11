@@ -10,8 +10,20 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
+
+// appleScriptString formats s as an AppleScript double-quoted string literal,
+// escaping only backslash and double-quote (and rejecting NUL/control chars).
+func appleScriptString(s string) (string, error) {
+	if strings.ContainsAny(s, "\x00\r\n") {
+		return "", errors.New("argument contains disallowed control characters")
+	}
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	return `"` + s + `"`, nil
+}
 
 // runPrivilegedCmd runs `svc helper <args>` with administrator rights
 // through osascript (macOS) or pkexec (Linux), bounded by ctx.
@@ -19,14 +31,22 @@ func runPrivilegedCmd(ctx context.Context, _ uintptr, svc string, args []string)
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
+		osascript, err := fsutil.SystemBin("osascript")
+		if err != nil {
+			return err
+		}
 		quoted := []string{shellQuote(svc), "helper"}
 		for _, a := range args {
 			quoted = append(quoted, shellQuote(a))
 		}
-		script := fmt.Sprintf("do shell script %q with administrator privileges", strings.Join(quoted, " "))
-		cmd = exec.CommandContext(ctx, "osascript", "-e", script)
+		lit, err := appleScriptString(strings.Join(quoted, " "))
+		if err != nil {
+			return err
+		}
+		script := fmt.Sprintf("do shell script %s with administrator privileges", lit)
+		cmd = exec.CommandContext(ctx, osascript, "-e", script)
 	default:
-		pkexec, err := exec.LookPath("pkexec")
+		pkexec, err := fsutil.SystemBin("pkexec")
 		if err != nil {
 			return errors.New(L.ErrorNoPkexec())
 		}

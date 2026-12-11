@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"sync"
 	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // maxRequestSize bounds one request line; snapshots are responses, so
@@ -81,6 +83,11 @@ func ListenWith(o ListenOptions) (net.Listener, error) {
 		mode = 0o600
 	}
 	dir := filepath.Dir(path)
+	if rp, err := fsutil.IsReparseOrSymlink(dir); err != nil {
+		return nil, err
+	} else if rp {
+		return nil, fmt.Errorf("socket directory %s must not be a symbolic link or reparse point", dir)
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -105,7 +112,10 @@ func ListenWith(o ListenOptions) (net.Listener, error) {
 			return nil, fmt.Errorf("chmod socket directory: %w", err)
 		}
 	}
-	if _, err := os.Stat(path); err == nil {
+	if fi, err := os.Lstat(path); err == nil {
+		if fi.Mode()&os.ModeSymlink != 0 || fi.Mode().Type() != os.ModeSocket {
+			return nil, fmt.Errorf("refusing to replace non-socket path %s (mode %v)", path, fi.Mode())
+		}
 		// A socket file exists: is something listening?
 		conn, dialErr := net.DialTimeout("unix", path, time.Second)
 		if dialErr == nil {
@@ -115,13 +125,16 @@ func ListenWith(o ListenOptions) (net.Listener, error) {
 		if err := os.Remove(path); err != nil {
 			return nil, fmt.Errorf("remove stale socket: %w", err)
 		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
 	}
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		return nil, err
 	}
-	if err := secureSocket(path, mode, o.Group); err != nil {
+	if err := secureSocket(path, mode, o.Group, o.Authorizer); err != nil {
 		ln.Close()
+		_ = os.Remove(path)
 		return nil, err
 	}
 	return ln, nil
@@ -194,6 +207,7 @@ func serveConn(ctx context.Context, conn net.Conn, h Handler, authz Authorizer) 
 		// No identity, or not authorized: answer nothing at all.
 		return
 	}
+	reqCtx := WithPeer(ctx, peer)
 	reader := bufio.NewReaderSize(conn, maxRequestSize)
 	for {
 		if ctx.Err() != nil {
@@ -221,13 +235,20 @@ func serveConn(ctx context.Context, conn net.Conn, h Handler, authz Authorizer) 
 		} else if req.Version != ProtocolVersion {
 			resp = Response{Version: ProtocolVersion, OK: false,
 				Error: fmt.Sprintf("protocol version mismatch: request %d, daemon %d", req.Version, ProtocolVersion)}
+		} else if !IsKnownRequest(req.Type) {
+			// Default deny: unknown request types never reach the handler.
+			if access == AccessWrite {
+				resp = Response{Version: ProtocolVersion, OK: false, Error: fmt.Sprintf("unknown request %q", req.Type)}
+			} else {
+				resp = Response{Version: ProtocolVersion, OK: false, Code: CodeForbidden, Error: ErrForbidden{Tier: access, Type: req.Type}.Error()}
+			}
 		} else if !access.allows(req.Type) {
 			resp = Response{Version: ProtocolVersion, OK: false, Code: CodeForbidden, Error: ErrForbidden{Tier: access, Type: req.Type}.Error()}
 		} else if req.Type == RequestSessionAttach {
-			stream(ctx, conn, reader, h, req, access)
+			stream(reqCtx, conn, reader, h, req, access)
 			return
 		} else {
-			resp = h.Handle(ctx, req, access)
+			resp = h.Handle(reqCtx, req, access)
 		}
 		if resp.Version == 0 {
 			resp.Version = ProtocolVersion

@@ -471,8 +471,12 @@ func unpackTarball(data []byte, dest string) error {
 		if err != nil {
 			return err
 		}
-		name := path.Base(h.Name)
-		if h.Typeflag != tar.TypeReg || !want[name] || strings.Count(path.Clean(h.Name), "/") != 1 {
+		clean := path.Clean(h.Name)
+		if strings.Contains(h.Name, `\`) || strings.HasPrefix(clean, "..") || path.IsAbs(clean) {
+			return fmt.Errorf("unsafe archive entry %q", h.Name)
+		}
+		name := path.Base(clean)
+		if h.Typeflag != tar.TypeReg || !want[name] || strings.Count(clean, "/") != 1 {
 			continue
 		}
 		if err := writeFrom(tr, filepath.Join(dest, name), 0o755); err != nil {
@@ -530,9 +534,15 @@ func writeFrom(r io.Reader, target string, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(w, r); err != nil {
+	n, err := io.Copy(w, io.LimitReader(r, maxExtractedFile+1))
+	if err != nil {
 		w.Close()
 		return err
+	}
+	if n > maxExtractedFile {
+		w.Close()
+		_ = os.Remove(target)
+		return fmt.Errorf("archive entry %s exceeds size limit", filepath.Base(target))
 	}
 	return w.Close()
 }

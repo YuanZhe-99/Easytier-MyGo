@@ -206,14 +206,15 @@ func (j Job) modes() (cert, key os.FileMode) {
 	return cert, key
 }
 
-// parseMode reads an octal permission ("0640").
+// parseMode reads an octal permission ("0640"), refusing execute and special
+// bits (0111, setuid/setgid/sticky) since certificates and keys are data files.
 func parseMode(s string, def os.FileMode) (os.FileMode, error) {
 	if s == "" {
 		return def, nil
 	}
 	v, err := strconv.ParseUint(s, 8, 32)
-	if err != nil || v > 0o777 {
-		return 0, fmt.Errorf("%q is not a file permission (use octal, like 0640)", s)
+	if err != nil || v > 0o666 || v&0o111 != 0 {
+		return 0, fmt.Errorf("%q is not a file permission (use non-executable octal, like 0640 or 0600)", s)
 	}
 	return os.FileMode(v), nil
 }

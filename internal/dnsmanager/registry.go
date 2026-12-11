@@ -380,8 +380,8 @@ func (r *Registry) buildLocked() *Table {
 				reverse[z] = true
 			}
 		}
-		if s.LegacyZone != "" {
-			legacyZones[s.LegacyZone] = true
+		if z := Canonical(s.LegacyZone); z != "" && ValidZone(z) {
+			legacyZones[z] = true
 		}
 		if s.Tailnet != nil {
 			addTailnet(t, id, s.Tailnet, claims, routes)
@@ -394,11 +394,11 @@ func (r *Registry) buildLocked() *Table {
 					claims[name] = append(claims[name], c)
 				}
 			}
-			if s.LegacyZone != "" {
+			if z := Canonical(s.LegacyZone); z != "" && ValidZone(z) {
 				if l := LegacyLabel(h.Name); l != "" {
 					lc := c
 					lc.legacy = true
-					name := l + "." + s.LegacyZone
+					name := l + "." + z
 					claims[name] = append(claims[name], lc)
 				}
 			}

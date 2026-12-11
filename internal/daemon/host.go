@@ -259,7 +259,12 @@ func Run(ctx context.Context, opts Options) error {
 
 	ln := opts.Listener
 	if ln == nil {
-		ln, err = localapi.ListenWith(localapi.ListenOptions{Path: opts.SocketPath, Mode: socketMode(opts), Group: opts.SocketGroup})
+		ln, err = localapi.ListenWith(localapi.ListenOptions{
+			Path:       opts.SocketPath,
+			Mode:       socketMode(opts),
+			Group:      opts.SocketGroup,
+			Authorizer: opts.Authorizer,
+		})
 		if err != nil {
 			return err
 		}
@@ -671,6 +676,15 @@ func (d *Daemon) startWorker(id string, w *supervisor.Worker) error {
 	if path == "" {
 		if path, rev, err = d.store.Freeze(id); err != nil {
 			return err
+		}
+	}
+	// Re-validate the exact frozen revision right before launching a core in
+	// the privileged helper so an older frozen file can never bypass safety rules.
+	if d.opts.Host == localapi.HostHelper && p.EngineKind() != profiles.EngineTailscale {
+		if frozenText, rerr := os.ReadFile(path); rerr == nil {
+			if serr := checkHelperSafety(string(frozenText)); serr != nil {
+				return &supervisor.ConfigError{Detail: serr.Error()}
+			}
 		}
 	}
 	return w.Connect(d.ctx, path, rev)

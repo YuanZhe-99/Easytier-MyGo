@@ -38,7 +38,14 @@ func peerCredentials(conn net.Conn) (Peer, error) {
 	return processIdentity(pid)
 }
 
-// processIdentity reads a process's user SID and Administrators membership.
+// tokenIsAppContainer is WinNT TOKEN_INFORMATION_CLASS::TokenIsAppContainer (29).
+const tokenIsAppContainer uint32 = 29
+
+// processIdentity reads a process's user SID, elevated Administrators
+// membership, mandatory integrity level, and sandbox/restriction flags.
+// Notes: restricted tokens, AppContainer tokens, and tokens below Medium
+// integrity (0x2000) are flagged Restricted so Authorizer refuses them even
+// if they run under the operator's SID.
 func processIdentity(pid uint32) (Peer, error) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
@@ -59,7 +66,66 @@ func processIdentity(pid uint32) (Peer, error) {
 		return Peer{}, err
 	}
 	isAdmin, _ := tok.IsMember(admins)
-	return Peer{PID: pid, SID: user.User.Sid.String(), Admin: isAdmin, Known: true}, nil
+	elevated := tok.IsElevated()
+	sid := user.User.Sid.String()
+	if sid == "S-1-5-18" {
+		elevated = true
+	}
+	restricted, rErr := tok.IsRestricted()
+	if rErr != nil {
+		restricted = true // fail closed if restriction state cannot be read
+	}
+	if appContainer, acErr := tokenAppContainer(tok); acErr != nil || appContainer {
+		restricted = true
+	}
+	il, ilErr := tokenIntegrityRID(tok)
+	if ilErr != nil || il < IntegrityMedium {
+		restricted = true
+	}
+	return Peer{
+		PID:              pid,
+		SID:              sid,
+		Admin:            isAdmin && elevated,
+		Elevated:         elevated,
+		ElevationChecked: true,
+		Restricted:       restricted,
+		IntegrityLevel:   il,
+		Known:            true,
+	}, nil
+}
+
+// tokenAppContainer reports whether tok belongs to an AppContainer sandbox.
+func tokenAppContainer(tok windows.Token) (bool, error) {
+	var isAC uint32
+	var n uint32
+	err := windows.GetTokenInformation(tok, tokenIsAppContainer, (*byte)(unsafe.Pointer(&isAC)), uint32(unsafe.Sizeof(isAC)), &n)
+	if err != nil {
+		return false, err
+	}
+	return isAC != 0, nil
+}
+
+// tokenIntegrityRID returns the token's mandatory integrity level RID
+// (e.g. 0x1000 Low, 0x2000 Medium, 0x3000 High, 0x4000 System).
+func tokenIntegrityRID(tok windows.Token) (uint32, error) {
+	var n uint32
+	_ = windows.GetTokenInformation(tok, windows.TokenIntegrityLevel, nil, 0, &n)
+	if n == 0 {
+		return 0, fmt.Errorf("missing token integrity level")
+	}
+	buf := make([]byte, n)
+	if err := windows.GetTokenInformation(tok, windows.TokenIntegrityLevel, &buf[0], n, &n); err != nil {
+		return 0, err
+	}
+	tml := (*windows.Tokenmandatorylabel)(unsafe.Pointer(&buf[0]))
+	if tml.Label.Sid == nil {
+		return 0, fmt.Errorf("nil integrity SID")
+	}
+	cnt := tml.Label.Sid.SubAuthorityCount()
+	if cnt == 0 {
+		return 0, fmt.Errorf("empty integrity SID")
+	}
+	return tml.Label.Sid.SubAuthority(uint32(cnt - 1)), nil
 }
 
 // CurrentSID is this process's user SID (the owner of a user daemon).

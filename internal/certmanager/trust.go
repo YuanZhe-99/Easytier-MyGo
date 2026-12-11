@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // TrustStatus describes the CA in the operating system's trust store, as
@@ -102,11 +105,20 @@ func UninstallTrust(cert *x509.Certificate, path string) error {
 	return b.uninstall(cert, path)
 }
 
-// run executes one trust store tool and reports its output on failure.
+// run executes one trust store tool resolved strictly from trusted system
+// directories (never PATH) and reports its output on failure.
 func run(name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
+	bin := name
+	if !filepath.IsAbs(name) {
+		var err error
+		bin, err = fsutil.SystemBin(name)
+		if err != nil {
+			return "", err
+		}
+	}
+	cmd := exec.CommandContext(ctx, bin, args...)
 	setNoWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

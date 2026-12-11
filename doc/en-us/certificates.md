@@ -60,7 +60,7 @@ A job is one certificate kept current (`certmanager.Job`, stored in `jobs.json`)
 | `dns_names`, `ips` | — | Extra names; DNS names may start with one wildcard label (`*.et.net`) |
 | `out_dir` | `<state>/certs/out/<id>` | Absolute directory, created (0755) when missing |
 | `cert_file`, `fullchain_file`, `key_file` | `cert.pem`, `fullchain.pem`, `key.pem` | Plain file names; `-` leaves the certificate or the full chain out |
-| `cert_mode`, `key_mode` | `0644`, `0600` | Octal permissions (Unix); e.g. `0640` for a container's group |
+| `cert_mode`, `key_mode` | `0644`, `0600` | Non-executable octal permissions (Unix, up to `0666`); e.g. `0640` for a container's group |
 | `validity_days` | 90 | At most 397, the longest Apple platforms and Chrome accept |
 | `renew_before_days` | 30 | Renewal window; a third of the lifetime counts too, whichever is longer |
 | `key_type` | `ecdsa-p256` | Or `rsa-2048`, `rsa-4096` |
@@ -136,37 +136,54 @@ A job with `issuer` `tailscale` takes its certificate from the Tailscale network
 ## Hooks
 
 A hook runs only after a new certificate was written: `sh -c` on Linux and macOS, `cmd /C` on
-Windows, or `powershell -NoProfile -NonInteractive -Command`, or an argument list without a shell.
+Windows, or `powershell -NoProfile -NonInteractive -Command`, or an argument list without a shell
+(system shells and `taskkill` are resolved strictly from OS system directories).
 `{{CERT_PATH}}`, `{{KEY_PATH}}`, `{{FULLCHAIN_PATH}}` and `{{OUT_DIR}}` are replaced, and the same
-values are in `EASYTIER_MYGO_CERT_PATH`, `…_KEY_PATH`, `…_FULLCHAIN_PATH` and `…_OUT_DIR`. The hook
-runs in the output directory with the daemon's rights (as root/SYSTEM in the privileged helper,
-only when approved), for at most its timeout (30 s by default,
-600 s at most); on Unix its whole process group is killed then, on Windows its process tree. The
-last 16 KiB of its output, its exit code and whether the failure looks like missing rights
-(exit code 126, "permission denied", the Docker socket, …) are kept in the job's status and the
-daemon log. A failed hook never undoes the new certificate: the job shows a hook warning.
+values are in `EASYTIER_MYGO_CERT_PATH`, `…_KEY_PATH`, `…_FULLCHAIN_PATH` and `…_OUT_DIR`. In the
+user daemon the hook runs in the output directory; in the privileged helper it runs as root/SYSTEM
+only when approved, with a sanitized system `PATH` and stripped loader/shell-startup environment
+variables, and uses a safe administrator-owned working directory whenever `out_dir` is not
+administrator-only writable (preventing Windows CWD command/DLL hijacking). It runs for at most its
+timeout (30 s by default, 600 s at most); on Unix its whole process group is killed then, on Windows
+its process tree. The last 16 KiB of its output, its exit code and whether the failure looks like
+missing rights (exit code 126, "permission denied", the Docker socket, …) are kept in the job's
+status and the daemon log. A failed hook never undoes the new certificate: the job shows a hook
+warning.
 
 ## Privileged helper
 
 The helper runs as root/SYSTEM and accepts writes from the operator and the `easytier-mygo`
-group. So that a group member cannot make root write arbitrary files or run commands, a job in the
-helper writes to a folder of its own (`out_dir`) or runs a command only while an administrator
-has approved exactly those settings; otherwise it writes to `<state>/certs/out/<id>/` and saving it
-fails with `needs-admin`.
+group. So that an unprivileged process cannot make root/SYSTEM write arbitrary files or execute
+unauthorized commands, a job in the helper writes to a folder of its own (`out_dir`) or runs a
+command only while an administrator has approved exactly those settings; otherwise it writes to
+`<state>/certs/out/<id>/` and saving it fails with `needs-admin`.
 
 - **Approving** is `easytier-mygo-svc helper approve-cert -file JOB.json` (or `-job` with the job
   as base64url JSON), run with administrator rights; it refuses to run without them. It records
-  the job's ID, the folder (and where it resolves, symbolic links followed), the file names and
-  permissions and the command in `<state>/certs/approved.json` (`certmanager.Approve`). No local
-  API request adds an approval; removing a job drops its approval.
-- **Checked twice:** when the job is saved and again before every write or command run. A
-  changed folder, file name, permission or command, an approval replaced since, or a folder that
-  now resolves elsewhere stops the job (it fails, nothing is written or run) until it is approved
-  again. Names and the lifetime may change without approval.
-- **The command runs as root/SYSTEM.** Choose a folder only administrators can write to.
-- **GUI:** saving such a job in Settings › Certificates asks for administrator approval (pkexec,
-  the macOS password, UAC), then saves it. **CLI:** `cert job-set` writes the job to a file and
-  prints the `approve-cert` command, then `cert job-set -file` saves it.
+  the job's ID, the folder (and where it resolves, symbolic links and Windows NTFS junctions
+  followed via `fsutil.ResolveRealPath`), the file names and non-executable permissions, the
+  command, and the canonical resolved path and SHA-256 digest of every referenced hook executable
+  or script (`Approval.Files`) in `<state>/certs/approved.json` (`certmanager.Approve`). Relative
+  or missing hook script paths and scripts writable by non-administrators are refused. Unclaimed
+  pending approvals expire after 15 minutes (`PendingApprovalTTL`). No local API request adds an
+  approval; removing a job or saving it without `out_dir`/hook drops its approval immediately, and
+  `easytier-mygo-svc helper revoke-cert -id JOB_ID` revokes an approval explicitly.
+- **Checked on save, before writing, and before running:** outputs are written atomically inside
+  an `os.OpenRoot` directory handle (`WriteOutputsVerified`) and inspected with
+  `ReadRegularFileLimited`, blocking symlinks and NTFS junction escapes. A changed folder, file
+  name, permission or command, a replaced/revoked approval, a folder or script resolving elsewhere,
+  or a modified hook script (SHA-256 mismatch) stops the job (it fails, nothing is written or run)
+  until it is approved again. Names and the lifetime may change without approval.
+- **Forced renewal and rate limits:** in the privileged helper, forcing renewal (`cert.renew
+  -force`) on a job with a command requires administrator rights (`needs-admin`; run elevated via
+  `easytier-mygo-svc helper renew-cert -id JOB_ID` or an elevated client). Non-admin hook runs are
+  also bounded by `DefaultHookCooldown` (1 minute) so rapid config or CA changes cannot spam
+  privileged command executions.
+- **The command runs as root/SYSTEM.** Put hook scripts in a folder only administrators can write to.
+- **GUI:** saving such a job (or clicking Renew now on a hooked job in the helper) asks for
+  administrator approval (pkexec, the macOS password, UAC), then completes the action. **CLI:**
+  `cert job-set` writes the job to a file and prints the `approve-cert` command, then `cert job-set
+  -file` saves it.
 
 The user daemon (No privileges mode) needs no approval; its hooks run as the user.
 

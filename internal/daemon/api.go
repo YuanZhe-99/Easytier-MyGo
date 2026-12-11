@@ -358,9 +358,18 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 	case localapi.RequestDNSStatus, localapi.RequestDNSSet, localapi.RequestDNSQuery, localapi.RequestDNSBind, localapi.RequestDNSLabel:
 		return d.handleDNS(ctx, req)
 	case localapi.RequestSessionWatch:
-		d.setWatch(req.Session, req.Watch, req.Hidden)
+		caller, isAdmin := callerIdentity(ctx)
+		if !d.setWatchFor(req.Session, req.Watch, req.Hidden, caller, isAdmin) {
+			return localapi.Fail(localapi.CodeForbidden, "cannot modify another caller's session")
+		}
 		return localapi.Response{OK: true}
 	case localapi.RequestShutdown:
+		if d.opts.Host == localapi.HostHelper {
+			peer, ok := localapi.PeerFromContext(ctx)
+			if !ok || !peer.IsAdmin() {
+				return localapi.Fail(localapi.CodeForbidden, "stopping the privileged helper requires administrator rights")
+			}
+		}
 		d.cancel()
 		return localapi.Response{OK: true}
 	}

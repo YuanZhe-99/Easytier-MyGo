@@ -46,7 +46,7 @@ process, under one VPN ([android.md](android.md)).
 | `internal/androidvpn` | Android's `VpnService`, notification and Quick Settings tile, as a MyGo native module in Kotlin. |
 | `internal/etffi` | EasyTier's C library (`libeasytier_ffi.so`) opened on Android. |
 | `internal/tsengine` | Tailscale's engine (tsnet) inside the process, Android only, bridged to `netmux` via zero-syscall `MemTun`. |
-| `internal/fsutil` | Atomic file writes and JSON documents. |
+| `internal/fsutil` | Atomic writes (including `os.Root`-scoped writes), JSON documents, bounded symlink-safe reads, trusted OS executable lookup, and administrator-only path/ACL enforcement. |
 | `internal/gui` | The GUI: daemon connection, session, views, tray. |
 | `internal/version` | The single product version. |
 | `third_party` | The embedded EasyTier release manifest. |
@@ -159,7 +159,9 @@ hour waits for the next day.
   an older daemon answers
   a new request with "unknown request").
 - Authorization comes from the operating system's peer credentials, never from the request body.
-  Read-only and write tiers protect this application's control entry point.
+  A default-deny operation allowlist, read/write tiers, and elevated-admin checks (rejecting
+  Windows restricted/AppContainer/low-integrity tokens and Linux PID-reuse group spoofing) protect
+  this application's control entry point.
 - The core's own `--rpc-portal` (TCP on loopback) is a separate entry point reachable by local
   users; this application does not claim to close it.
 

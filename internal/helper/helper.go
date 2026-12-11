@@ -27,10 +27,12 @@ const (
 )
 
 // Binaries are the files the helper needs, copied from the app bundle;
-// Optional ones are copied when present (upx unpacks downloaded cores).
+// Optional ones are copied when present (upx unpacks downloaded cores);
+// WindowsDrivers are the Windows TUN/capture driver companions.
 var (
-	Binaries = []string{"easytier-mygo-svc", "easytier-core", "easytier-cli"}
-	Optional = []string{"upx", "upx-COPYING"}
+	Binaries       = []string{"easytier-mygo-svc", "easytier-core", "easytier-cli"}
+	Optional       = []string{"upx", "upx-COPYING"}
+	WindowsDrivers = []string{"wintun.dll", "Packet.dll", "WinDivert64.sys"}
 )
 
 // ErrUnsupported reports a platform without a helper backend yet.
@@ -56,7 +58,14 @@ type InstallOptions struct {
 	Operator uint32
 	// OperatorSID is the operator on Windows.
 	OperatorSID string
+	// AllowUnsigned allows installing from an unsigned development directory
+	// when neither bundle.json nor bundle.sig is present and the build was not
+	// linked with bundlesig.RequireSigned(). Ignored on signed release builds.
+	AllowUnsigned bool
 }
+
+// SvcPath is the installed administrator-owned daemon binary path.
+func SvcPath() string { return svcPath() }
 
 // svcPath is the installed daemon binary.
 func svcPath() string {

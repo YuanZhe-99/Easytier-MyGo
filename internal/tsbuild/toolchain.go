@@ -150,11 +150,16 @@ func get(ctx context.Context, client *http.Client, url string, limit int64) ([]b
 // refusing names that leave it; links and other entries are skipped (Go's
 // archives have none that matter).
 func untar(data []byte, dir string) error {
+	const (
+		maxFileBytes  = 256 << 20
+		maxTotalBytes = 1 << 30
+	)
 	zr, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	tr := tar.NewReader(zr)
+	var total int64
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -162,6 +167,9 @@ func untar(data []byte, dir string) error {
 		}
 		if err != nil {
 			return err
+		}
+		if strings.Contains(h.Name, `\`) {
+			return fmt.Errorf("unsafe name %q", h.Name)
 		}
 		name := path.Clean(h.Name)
 		if path.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") {
@@ -181,9 +189,20 @@ func untar(data []byte, dir string) error {
 			if err != nil {
 				return err
 			}
-			if _, err := io.Copy(f, tr); err != nil {
+			n, err := io.Copy(f, io.LimitReader(tr, maxFileBytes+1))
+			if err != nil {
 				f.Close()
 				return err
+			}
+			if n > maxFileBytes {
+				f.Close()
+				_ = os.Remove(target)
+				return fmt.Errorf("archive entry %q exceeds file size limit", h.Name)
+			}
+			total += n
+			if total > maxTotalBytes {
+				f.Close()
+				return fmt.Errorf("archive exceeds total size limit")
 			}
 			if err := f.Close(); err != nil {
 				return err

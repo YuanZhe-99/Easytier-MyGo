@@ -171,6 +171,10 @@ func (d *Daemon) handleCert(ctx context.Context, req localapi.Request) localapi.
 		s := m.Status()
 		return localapi.Response{OK: true, Cert: &s}
 	}
+	isAdmin := false
+	if peer, ok := localapi.PeerFromContext(ctx); ok {
+		isAdmin = peer.IsAdmin()
+	}
 	switch req.Type {
 	case localapi.RequestCertStatus:
 		return status()
@@ -182,13 +186,13 @@ func (d *Daemon) handleCert(ctx context.Context, req localapi.Request) localapi.
 		if err := m.GenerateCA(opts, args.Replace); err != nil {
 			return certFail(err)
 		}
-		m.CheckAll(ctx, false)
+		m.CheckAllAs(ctx, false, isAdmin)
 		return status()
 	case localapi.RequestCertCAImport:
 		if err := m.ImportCA([]byte(args.CertPEM), []byte(args.KeyPEM), args.Replace); err != nil {
 			return certFail(err)
 		}
-		m.CheckAll(ctx, false)
+		m.CheckAllAs(ctx, false, isAdmin)
 		return status()
 	case localapi.RequestCertCAExport:
 		e, err := m.ExportCA(args.WithKey)
@@ -212,7 +216,7 @@ func (d *Daemon) handleCert(ctx context.Context, req localapi.Request) localapi.
 		if err != nil {
 			return certFail(err)
 		}
-		_ = m.Check(ctx, j.ID, false)
+		_ = m.CheckAs(ctx, j.ID, false, isAdmin)
 		return status()
 	case localapi.RequestCertJobRemove:
 		if err := m.RemoveJob(args.JobID); err != nil {
@@ -221,8 +225,11 @@ func (d *Daemon) handleCert(ctx context.Context, req localapi.Request) localapi.
 		return status()
 	case localapi.RequestCertRenew:
 		if args.JobID == "" {
-			m.CheckAll(ctx, args.Force)
-		} else if err := m.Check(ctx, args.JobID, args.Force); err != nil {
+			if d.opts.Host == localapi.HostHelper && args.Force && !isAdmin && m.HasHookedJob() {
+				return certFail(certmanager.ErrNeedsApproval)
+			}
+			m.CheckAllAs(ctx, args.Force, isAdmin)
+		} else if err := m.CheckAs(ctx, args.JobID, args.Force, isAdmin); err != nil {
 			return certFail(err)
 		}
 		return status()

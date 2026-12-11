@@ -26,8 +26,14 @@ for t in "${targets[@]}"; do
 	go run ./tools/deps fetch -platform "$key"
 	ext=""
 	[ "$goos" = windows ] && ext=".exe"
+	svcLdflags="-s -w"
+	if [ -n "${EASYTIER_MYGO_SIGNING_KEY:-}" ]; then
+		svcLdflags="$svcLdflags -X github.com/YuanZhe-99/Easytier-MyGo/internal/bundlesig.requireSigned=true"
+	fi
 	for cmd in easytier-mygo-svc easytier-mygo-ctl; do
-		CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags="-s -w" \
+		ldflags="-s -w"
+		[ "$cmd" = easytier-mygo-svc ] && ldflags="$svcLdflags"
+		CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags="$ldflags" \
 			-o "resources/$key/bin/$cmd$ext" "./cmd/$cmd"
 	done
 	# Release builds sign the bundle, so the privileged helper can update

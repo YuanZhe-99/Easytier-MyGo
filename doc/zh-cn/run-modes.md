@@ -13,8 +13,9 @@
 ## 授权
 
 - 安装或卸载助手时询问一次：pkexec（Linux）、管理员密码（macOS）、UAC（Windows）。执行安装的用户成为 **operator**。
-- 助手的 socket 接受 operator 及 `easytier-mygo` 组成员（含附属组）的写入，拒绝其他用户。只有 Linux 安装程序会创建该组；在 macOS 上，管理员自行创建后才生效。
-- 只有以下情况会弹出授权：安装或卸载助手、安装自定义内核二进制、用未签名构建更新助手、批准证书自选的文件夹或命令（[certificates.md](certificates.md)）。启动 GUI 时绝不弹出。
+- 助手的 socket 接受 operator 及 `easytier-mygo` 组成员（含附属组；Linux 上读取 `/proc/<pid>/status` 时会核验真实与有效 UID/GID 与 `SO_PEERCRED` 一致，防止 PID 复用伪造附属组）的写入，拒绝其他用户。在 Windows 上，助手 socket 的 DACL 通过 Win32 `SetNamedSecurityInfo` 原生设置（仅授予 `SYSTEM`、`Administrators` 与 operator SID），且 daemon 会拒绝受限令牌、AppContainer 沙箱、低于 Medium 完整性级别的令牌以及未提权的管理员，即使其用户 SID 与 operator 相同。只有 Linux 安装程序会创建该组；在 macOS 上，管理员自行创建后才生效。
+- 本地 API 采用默认拒绝的操作白名单（`localapi.IsKnownRequest`、`Access.Allows`）：未知或未登记的请求类型绝不进入处理逻辑。停止特权助手（`shutdown`）要求 root、`SYSTEM` 或已提权管理员；会话监听更新绑定到创建该会话的账户。
+- 只有以下情况会弹出授权：安装或卸载助手、安装自定义内核二进制、用未签名构建更新助手、批准或撤销证书自选的文件夹或命令，以及对带命令的证书执行强制续期（[certificates.md](certificates.md)）。启动 GUI 时绝不弹出。特权助手已安装时，GUI 提权优先运行已安装的管理员所有副本（`helper.SvcPath()`），而非用户可写的应用包副本。
 
 ## 会话绑定
 
@@ -24,13 +25,15 @@ GUI 与助手保持一条长连接会话。会话关闭且当前为随界面方�
 
 助手以 root/SYSTEM 运行内核，因此：
 
-- 路径类配置项（日志目录）被强制放在助手状态目录下；
+- 路径类及宿主特权配置项（`credential_file`、`file_logger`、`netns`、Unix `rpc_portal`、路径穿越 `dev_name` 与非法 `tld_dns_zone`）在解析失败时按失败关闭原则一律拒绝，并在启动前对冻结修订版再次复检（`checkHelperSafety`）；
+- 助手二进制与状态目录锁定为管理员所有，并在启动时校验（`fsutil.VerifyAdminOnlyPath`）：Windows 上通过 Win32 Known Folders 解析 `BinDir` 与 `StateDir`（绝不依赖 `os.Getenv`），拒绝 NTFS Junction/重解析点，`Install` 原生夺取所有权并递归设置受保护显式 DACL（`fsutil.LockDownAdminDir`），防止预先在 `%ProgramData%` 创建的目录保留攻击者所有权或权限；状态目录排他锁（`lockState`）覆盖 Linux、macOS 与 Windows；
+- 特权助手子进程严格从固定系统目录解析系统工具（`fsutil.SystemBin`），绝不依赖继承的 `PATH`；助手绝不通过 `PATH` 查找 `easytier-core`、`easytier-cli` 或 `upx`，在 Windows 上加固 DLL 搜索顺序（`SetDllDirectory("")`），并使用 `-buildvcs=false` 与受限 `PATH` 编译 Tailscale；
 - MyGo DNS 只修改它自己创建的系统 DNS 设置（自己的虚拟接口、NRPT 规则或 resolver 文件），并在停止时、崩溃后的下一次启动时以及卸载时将其移除；这不需要授权（[dns.md](dns.md)）；
-- 官方内核由助手自行下载并校验 SHA-256，绝不从用户可写的文件复制；
+- 官方内核由助手自行下载并校验 SHA-256，绝不从用户可写的文件复制；压缩包解包拒绝路径穿越、Windows 反斜杠穿越、符号链接与超大条目；
 - macOS 上的 Tailscale 内核是用发布密钥校验的 MyGo 构建，或由助手自己用经 sum.golang.org 校验的 Tailscale 源码构建（[tailscale-upstream.md](tailscale-upstream.md)）；Homebrew 的 tailscaled 只能由管理员运行 `easytier-mygo-svc helper add-tailscale` 复制进来；
 - 自定义内核二进制每次都需要管理员授权；
-- 证书只有在管理员的批准恰好涵盖其设置时，才会写入自选文件夹或（以 root/SYSTEM 身份）运行命令；批准只能通过 `easytier-mygo-svc helper approve-cert` 给出，绝不经由 API；助手从不修改系统信任库（[certificates.md](certificates.md)）；
-- 助手二进制位于 root 拥有的位置；只会用带有效发布签名的构建替换自身：发布构建会写出 `bundle.json`（`easytier-mygo-svc`、内核、CLI 与 `upx` 的 SHA-256）和 `bundle.sig`（ed25519，`internal/bundlesig`）。助手只读取每个文件一次，用内嵌的公钥（`internal/bundlesig/release.pub`）校验签名、每个哈希，并确认版本不更旧，然后写入它所校验的那些字节并重启。它不会再次读取用户可写的应用文件夹，因此校验之后在那里被替换的文件不会被安装。未签名的（开发）构建回退为一次管理员授权。
+- 证书只有在管理员的批准恰好涵盖其设置，且所引用脚本/可执行文件的固定 SHA-256 摘要保持未篡改且仅管理员可写时，才会写入自选文件夹或（以 root/SYSTEM 身份）运行命令；批准只能通过 `easytier-mygo-svc helper approve-cert` 给出，绝不经由 API；非特权调用对带命令证书的强制续期会被拒绝，且 Hook 执行受冷却间隔限速；助手从不修改系统信任库（[certificates.md](certificates.md)）；
+- 助手二进制位于 root/管理员拥有的位置；首次 `helper install` 与自更新均校验发布完整性：发布构建写出 `bundle.json`（涵盖 `easytier-mygo-svc`、内核、CLI、`upx` 以及 Windows 驱动/DLL 配套文件的 SHA-256）和 `bundle.sig`（ed25519，`internal/bundlesig`），并链接 `bundlesig.RequireSigned()`，使剥离签名无法将发布构建降级为未签名安装（未签名开发构建需显式传入 `--allow-unsigned`）。自更新时，助手串行化更新请求，通过 `os.OpenRoot` 对每个普通文件只读一次，用内嵌公钥（`internal/bundlesig/release.pub`）校验签名，按文件名白名单校验每个哈希，验证可执行文件平台/架构头与本机匹配（`bundlesig.VerifyExecutablePlatform`），并要求严格更新的 SemVer 版本（`version.Newer`，阻止降级与同版本重放），随后写入已校验字节（Windows 上部分失败时自动回滚已替换文件）并重启。macOS 上，带签名的 `Install` 与 `SelfUpdate` 都会先暂存到 root 所有的 `BinDir` 中，再用 `/usr/bin/codesign --verify --strict` 对照指定要求校验。未签名的（开发）构建回退为一次管理员授权。
 
 ## Tailscale 网络
 

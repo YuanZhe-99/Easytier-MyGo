@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 type windowsTUNSystem struct{}
@@ -22,8 +24,12 @@ func (windowsTUNSystem) adapterName() string { return "EasyTier MyGo" }
 func (windowsTUNSystem) cleanup() {}
 
 func netshCmd(args ...string) error {
-	cmd := exec.Command("netsh", args...)
-	cmd.SysProcAttr = &windows.SysProcAttr{HideWindow: true}
+	bin, err := fsutil.SystemBin("netsh")
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(bin, args...)
+	cmd.SysProcAttr = &windows.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("netsh %s: %s", strings.Join(args, " "), strings.TrimSpace(string(out)))

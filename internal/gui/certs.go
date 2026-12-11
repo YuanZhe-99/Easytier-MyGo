@@ -331,8 +331,7 @@ func (a *App) certJobRow(r *rows, j certmanager.JobStatus, nets []localapi.Netwo
 			pill(L.CertHookPill(), k.warn)
 		}
 		ui.Button(L.ActionRenewCert()).Key("job-renew-" + id).Disabled(off).OnClick(func() {
-			a.certDo(localapi.Request{Type: localapi.RequestCertRenew, Cert: &localapi.CertRequest{JobID: id, Force: true}},
-				L.ToastCertRenewed(), nil, nil)
+			a.renewCertJob(id)
 		})
 		ui.Button(L.ActionEditCert()).Key("job-edit-" + id).Disabled(off).OnClick(func() {
 			job := j.Job
@@ -511,6 +510,44 @@ func (a *App) certDo(req localapi.Request, ok string, fail func(msg string), the
 			if then != nil {
 				then()
 			}
+		})
+	}()
+}
+
+// renewCertJob forces renewal of job id; when the privileged helper refuses
+// an unprivileged forced renewal on a job with a renewal command
+// (CodeNeedsAdmin), it asks for administrator confirmation via
+// `easytier-mygo-svc helper renew-cert` and refreshes the status.
+func (a *App) renewCertJob(id string) {
+	cl := a.client()
+	if cl == nil {
+		a.showToast(msgNotConnected(), true)
+		return
+	}
+	a.update(func() { a.busy["certs"] = true })
+	go func() {
+		req := localapi.Request{Type: localapi.RequestCertRenew, Cert: &localapi.CertRequest{JobID: id, Force: true}}
+		resp, err := cl.Do(a.ctx, req)
+		if localapi.CodeOf(err) == localapi.CodeNeedsAdmin {
+			ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
+			perr := a.runPrivileged(ctx, "renew-cert", "-id", id)
+			cancel()
+			if perr != nil {
+				err = perr
+			} else {
+				resp, err = cl.Do(a.ctx, localapi.Request{Type: localapi.RequestCertStatus})
+			}
+		}
+		a.update(func() {
+			delete(a.busy, "certs")
+			if err != nil {
+				a.setToast(describeError(err), true)
+				return
+			}
+			if resp != nil && resp.Cert != nil {
+				a.certsView.status, a.certsView.err, a.certsView.loadedAt = resp.Cert, "", time.Now()
+			}
+			a.setToast(L.ToastCertRenewed(), false)
 		})
 	}()
 }

@@ -25,6 +25,8 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // Module is Tailscale's Go module.
@@ -128,7 +130,7 @@ func Build(ctx context.Context, o Options) (Result, error) {
 			name += ".exe"
 		}
 		o.Logf("building %s for %s/%s with %s", c, o.GOOS, o.GOARCH, res.GoVersion)
-		if _, err := run(ctx, o, benv, mod.Dir, "build", "-trimpath", "-ldflags", LDFlags(o.Version, res.Commit),
+		if _, err := run(ctx, o, benv, mod.Dir, "build", "-buildvcs=false", "-trimpath", "-ldflags", LDFlags(o.Version, res.Commit),
 			"-o", filepath.Join(o.Out, name), "./cmd/"+c); err != nil {
 			return res, fmt.Errorf("building %s: %w", c, err)
 		}
@@ -161,7 +163,7 @@ func Env(work string) []string {
 	tmp := filepath.Join(work, "tmp")
 	gopath := filepath.Join(work, "gopath")
 	env := []string{
-		"PATH=" + os.Getenv("PATH"),
+		"PATH=" + fsutil.TrustedPATH(),
 		"HOME=" + home, "USERPROFILE=" + home,
 		"XDG_CONFIG_HOME=" + filepath.Join(work, "config"), "XDG_CACHE_HOME=" + filepath.Join(work, "cache"),
 		"APPDATA=" + filepath.Join(work, "config"), "LOCALAPPDATA=" + filepath.Join(work, "cache"),
@@ -176,7 +178,11 @@ func Env(work string) []string {
 		"CGO_ENABLED=0",
 	}
 	if runtime.GOOS == "windows" {
-		env = append(env, "SystemRoot="+os.Getenv("SystemRoot"))
+		if sys := filepath.Dir(fsutil.TrustedPATH()); sys != "" {
+			// fsutil.TrustedPATH starts with System32; SystemRoot is its parent.
+			first, _, _ := strings.Cut(fsutil.TrustedPATH(), ";")
+			env = append(env, "SystemRoot="+filepath.Dir(first))
+		}
 	}
 	return env
 }

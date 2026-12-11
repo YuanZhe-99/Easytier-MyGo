@@ -109,6 +109,13 @@ func (d *Daemon) project(id, text string) (string, bool, error) {
 	if err != nil {
 		return text, false, err
 	}
+	if d.opts.Host == localapi.HostHelper {
+		if p, perr := d.store.Get(id); perr == nil && p.EngineKind() != profiles.EngineTailscale {
+			if serr := checkHelperSafety(out); serr != nil {
+				return text, false, serr
+			}
+		}
+	}
 	return out, dnsChanged || exitChanged || relayChanged || fusionChanged, nil
 }
 

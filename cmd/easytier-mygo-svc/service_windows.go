@@ -8,22 +8,30 @@ import (
 
 	"golang.org/x/sys/windows/svc"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 )
 
 // runService runs the daemon under the Windows service manager when it
 // started us; ok is false when running from a console.
-// Side effects: redirects standard log output to <helper state>/helper.log
-// so startup and runtime errors in Session 0 are kept for diagnosis.
+// Side effects: verifies StateDir is admin-owned and not a reparse point, then
+// redirects standard log output to <helper state>/helper.log for Session 0 diagnosis.
 func runService(run func(ctx context.Context) error) (ok bool, err error) {
 	if is, _ := svc.IsWindowsService(); !is {
 		return false, nil
 	}
-	if err := os.MkdirAll(helper.StateDir, 0o700); err == nil {
-		if f, err := os.OpenFile(filepath.Join(helper.StateDir, "helper.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-			defer f.Close()
-			log.SetOutput(f)
-			log.SetFlags(log.LstdFlags)
+	if rp, err := fsutil.IsReparseOrSymlink(helper.StateDir); err == nil && !rp {
+		if err := os.MkdirAll(helper.StateDir, 0o700); err == nil {
+			if fsutil.VerifyAdminOnlyPath(helper.StateDir, true) == nil {
+				logPath := filepath.Join(helper.StateDir, "helper.log")
+				if lrp, err := fsutil.IsReparseOrSymlink(logPath); err == nil && !lrp {
+					if f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+						defer f.Close()
+						log.SetOutput(f)
+						log.SetFlags(log.LstdFlags)
+					}
+				}
+			}
 		}
 	}
 	return true, svc.Run("EasyTierMyGoHelper", handler{run})

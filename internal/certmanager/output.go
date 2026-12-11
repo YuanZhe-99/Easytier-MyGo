@@ -1,10 +1,15 @@
 package certmanager
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // Default output file names and modes.
@@ -21,37 +26,102 @@ const (
 // certMode applies to the certificate files, keyMode to the key.
 // Side effects: creates missing parent directories (0755, so a web server
 // can reach the files); every file is first written and synced as a
-// temporary file in its own directory, and only when all of them are
-// complete are they renamed over the targets, key last. A failure before
-// the renames leaves the old files untouched.
-// Notes: a reader can still see a new certificate next to the old key for
-// the instant between two renames; the hook (reload) runs after all of them.
+// temporary file inside an os.Root handle on the target directory, and only
+// when all of them are complete are they renamed over the targets, key last.
+// A failure before the renames leaves the old files untouched.
+// Notes: using os.Root pins the directory handle against symlink/junction
+// swaps after directory open, and refuses existing symlinks at target names.
 func WriteOutputs(f Files, leaf *Leaf, ca *CA, certMode, keyMode os.FileMode) error {
+	return WriteOutputsVerified(f, leaf, ca, certMode, keyMode, "")
+}
+
+// WriteOutputsVerified is WriteOutputs with an optional expectedResolvedDir
+// check: when expectedResolvedDir is non-empty (privileged helper custom OutDir),
+// the target directory is opened via os.OpenRoot and verified to resolve to
+// expectedResolvedDir before any temporary file is created or renamed.
+func WriteOutputsVerified(f Files, leaf *Leaf, ca *CA, certMode, keyMode os.FileMode, expectedResolvedDir string) error {
 	type item struct {
-		path string
+		name string
 		data []byte
 		mode os.FileMode
-	}
-	var items []item
-	if f.Cert != "" {
-		items = append(items, item{f.Cert, leaf.CertPEM, certMode})
-	}
-	if f.Fullchain != "" {
-		items = append(items, item{f.Fullchain, leaf.FullchainPEM(ca), certMode})
 	}
 	if f.Key == "" {
 		return errors.New("no key file configured")
 	}
-	items = append(items, item{f.Key, leaf.KeyPEM, keyMode})
+	dir := filepath.Dir(f.Key)
+	var items []item
+	add := func(path string, data []byte, mode os.FileMode) error {
+		if path == "" {
+			return nil
+		}
+		if filepath.Dir(path) != dir {
+			return fmt.Errorf("output file %s is outside %s", path, dir)
+		}
+		name := filepath.Base(path)
+		if !fsutil.SafePathComponent(name) {
+			return fmt.Errorf("invalid output file name %q", name)
+		}
+		items = append(items, item{name: name, data: data, mode: mode})
+		return nil
+	}
+	if err := add(f.Cert, leaf.CertPEM, certMode); err != nil {
+		return err
+	}
+	if err := add(f.Fullchain, leaf.FullchainPEM(ca), certMode); err != nil {
+		return err
+	}
+	if err := add(f.Key, leaf.KeyPEM, keyMode); err != nil {
+		return err
+	}
+
+	if expectedResolvedDir != "" {
+		resolved, err := resolveDir(dir)
+		if err != nil || resolved != expectedResolvedDir {
+			return fmt.Errorf("%w: the folder %s no longer leads where it did when it was approved", ErrNeedsApproval, dir)
+		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if expectedResolvedDir != "" {
+		resolved, err := fsutil.ResolveRealPath(dir)
+		if err != nil || resolved != expectedResolvedDir {
+			return fmt.Errorf("%w: the folder %s no longer leads where it did when it was approved", ErrNeedsApproval, dir)
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if expectedResolvedDir != "" {
+		// Re-check identity of the opened directory handle against the approved path.
+		fiRoot, err1 := root.Stat(".")
+		fiExp, err2 := os.Lstat(expectedResolvedDir)
+		if err1 != nil || err2 != nil || !os.SameFile(fiRoot, fiExp) {
+			return fmt.Errorf("%w: the folder %s changed during open", ErrNeedsApproval, dir)
+		}
+	}
 
 	var temps []string
 	cleanup := func() {
 		for _, t := range temps {
-			_ = os.Remove(t)
+			if t != "" {
+				_ = root.Remove(t)
+			}
 		}
 	}
 	for _, it := range items {
-		tmp, err := writeTemp(it.path, it.data, it.mode)
+		if fi, err := root.Lstat(it.name); err == nil {
+			if fi.Mode()&os.ModeSymlink != 0 || fi.IsDir() {
+				cleanup()
+				return fmt.Errorf("%w: %s", fsutil.ErrSymlink, it.name)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			cleanup()
+			return err
+		}
+		tmp, err := writeTempInRoot(root, it.name, it.data, it.mode)
 		if err != nil {
 			cleanup()
 			return err
@@ -59,34 +129,51 @@ func WriteOutputs(f Files, leaf *Leaf, ca *CA, certMode, keyMode os.FileMode) er
 		temps = append(temps, tmp)
 	}
 	for i, it := range items {
-		if err := os.Rename(temps[i], it.path); err != nil {
+		if fi, err := root.Lstat(it.name); err == nil {
+			if fi.Mode()&os.ModeSymlink != 0 || fi.IsDir() {
+				cleanup()
+				return fmt.Errorf("%w: %s", fsutil.ErrSymlink, it.name)
+			}
+		}
+		if err := root.Rename(temps[i], it.name); err != nil {
 			cleanup()
-			return fmt.Errorf("replace %s: %w", it.path, err)
+			return fmt.Errorf("replace %s: %w", filepath.Join(dir, it.name), err)
 		}
 		temps[i] = ""
 	}
 	return nil
 }
 
-// writeTemp writes data to a synced temporary file next to path, with
-// mode set before any byte is written.
-func writeTemp(path string, data []byte, mode os.FileMode) (string, error) {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
+// writeTempInRoot writes data to a synced temporary file inside root, with
+// mode set on the open descriptor before any byte is written.
+func writeTempInRoot(root *os.Root, base string, data []byte, mode os.FileMode) (string, error) {
+	var tmp *os.File
+	var name string
+	var err error
+	for range 16 {
+		var rnd [8]byte
+		_, _ = rand.Read(rnd[:])
+		name = "." + base + ".tmp-" + hex.EncodeToString(rnd[:])
+		tmp, err = root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
 	}
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return "", err
 	}
-	name := tmp.Name()
 	fail := func(err error) (string, error) {
-		tmp.Close()
-		os.Remove(name)
+		_ = tmp.Close()
+		_ = root.Remove(name)
 		return "", err
 	}
-	if err := tmp.Chmod(mode); err != nil {
-		return fail(err)
+	if runtime.GOOS != "windows" {
+		if err := tmp.Chmod(mode); err != nil {
+			return fail(err)
+		}
 	}
 	if _, err := tmp.Write(data); err != nil {
 		return fail(err)
@@ -95,7 +182,7 @@ func writeTemp(path string, data []byte, mode os.FileMode) (string, error) {
 		return fail(err)
 	}
 	if err := tmp.Close(); err != nil {
-		os.Remove(name)
+		_ = root.Remove(name)
 		return "", err
 	}
 	return name, nil

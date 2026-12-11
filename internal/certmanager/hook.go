@@ -7,10 +7,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // Hook limits.
@@ -99,15 +102,32 @@ func (h Hook) Validate() error {
 	return nil
 }
 
+// HookRunOptions configures security restrictions for RunHookWithOptions.
+type HookRunOptions struct {
+	// Restricted applies privileged-helper protections: sanitized system PATH,
+	// stripped dynamic-linker/shell-injection environment variables, absolute
+	// system shell binaries, and never using a user-writable OutDir as CWD.
+	Restricted bool
+	// SafeWorkDir is the administrator-owned fallback working directory used
+	// in Restricted mode when OutDir is not verified admin-only writable.
+	SafeWorkDir string
+}
+
 // command builds the process for a hook with its placeholders replaced.
-func (h Hook) command(ctx context.Context, vars HookVars) (*exec.Cmd, error) {
+func (h Hook) command(ctx context.Context, vars HookVars, restricted bool) (*exec.Cmd, error) {
 	r := vars.replacer()
 	if len(h.Args) > 0 {
 		args := make([]string, len(h.Args))
 		for i, a := range h.Args {
 			args[i] = r.Replace(a)
 		}
-		return exec.CommandContext(ctx, args[0], args[1:]...), nil
+		prog := args[0]
+		if restricted && !filepath.IsAbs(prog) {
+			if p, err := fsutil.SystemBin(prog); err == nil {
+				prog = p
+			}
+		}
+		return exec.CommandContext(ctx, prog, args[1:]...), nil
 	}
 	line := r.Replace(h.Command)
 	shell := h.Shell
@@ -119,22 +139,66 @@ func (h Hook) command(ctx context.Context, vars HookVars) (*exec.Cmd, error) {
 	}
 	switch shell {
 	case ShellSh:
-		return exec.CommandContext(ctx, "sh", "-c", line), nil
+		shBin := "sh"
+		if p, err := fsutil.SystemBin("sh"); err == nil {
+			shBin = p
+		}
+		return exec.CommandContext(ctx, shBin, "-c", line), nil
 	case ShellCmd:
 		if runtime.GOOS != "windows" {
 			return nil, errors.New("the cmd shell exists only on Windows")
 		}
-		cmd := exec.CommandContext(ctx, "cmd")
+		cmdBin := "cmd"
+		if p, err := fsutil.SystemBin("cmd"); err == nil {
+			cmdBin = p
+		}
+		cmd := exec.CommandContext(ctx, cmdBin)
 		rawCmdLine(cmd, line)
 		return cmd, nil
 	case ShellPowerShell:
 		ps := "powershell"
 		if runtime.GOOS != "windows" {
 			ps = "pwsh"
+		} else if p, err := fsutil.SystemBin("powershell"); err == nil {
+			ps = p
 		}
 		return exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", line), nil
 	}
 	return nil, fmt.Errorf("unknown shell %q", shell)
+}
+
+// restrictedHookEnv builds a minimal, sanitized environment for hooks running
+// under the privileged helper: fixed trusted system PATH, essential OS keys
+// only, and no user-controlled loader/interpreter/shell-startup variables.
+func restrictedHookEnv(vars HookVars, safeDir string) []string {
+	var env []string
+	if runtime.GOOS == "windows" {
+		sys := fsutil.TrustedPATH()
+		first, _, _ := strings.Cut(sys, ";")
+		sysRoot := filepath.Dir(first)
+		comSpec := filepath.Join(first, "cmd.exe")
+		env = append(env,
+			"PATH="+sys,
+			"SystemRoot="+sysRoot,
+			"WINDIR="+sysRoot,
+			"COMSPEC="+comSpec,
+			"PATHEXT=.COM;.EXE;.BAT;.CMD",
+		)
+		if safeDir != "" {
+			env = append(env, "TEMP="+safeDir, "TMP="+safeDir)
+		}
+	} else {
+		env = append(env, "PATH="+fsutil.TrustedPATH())
+		if safeDir != "" {
+			env = append(env, "TMPDIR="+safeDir)
+		}
+		for _, k := range []string{"LANG", "LC_ALL", "TZ"} {
+			if v := os.Getenv(k); v != "" {
+				env = append(env, k+"="+v)
+			}
+		}
+	}
+	return append(env, vars.env()...)
 }
 
 // RunHook runs a hook to completion or until its timeout.
@@ -144,6 +208,11 @@ func (h Hook) command(ctx context.Context, vars HookVars) (*exec.Cmd, error) {
 // Side effects: starts a process (on Unix in its own process group, which
 // is killed as a whole when the hook runs too long).
 func RunHook(ctx context.Context, h Hook, vars HookVars) HookResult {
+	return RunHookWithOptions(ctx, h, vars, HookRunOptions{})
+}
+
+// RunHookWithOptions runs a hook with optional privileged-helper hardening.
+func RunHookWithOptions(ctx context.Context, h Hook, vars HookVars, opts HookRunOptions) HookResult {
 	start := time.Now()
 	res := HookResult{Time: start, ExitCode: -1}
 	timeout := time.Duration(h.TimeoutSeconds) * time.Second
@@ -153,7 +222,7 @@ func RunHook(ctx context.Context, h Hook, vars HookVars) HookResult {
 	timeout = min(timeout, MaxHookTimeout)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd, err := h.command(ctx, vars)
+	cmd, err := h.command(ctx, vars, opts.Restricted)
 	if err != nil {
 		res.Error = err.Error()
 		return res
@@ -161,8 +230,19 @@ func RunHook(ctx context.Context, h Hook, vars HookVars) HookResult {
 	out := &tailBuffer{max: maxHookOutput}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.Stdin = nil
-	cmd.Env = append(os.Environ(), vars.env()...)
-	cmd.Dir = vars.OutDir
+	if opts.Restricted {
+		cmd.Env = restrictedHookEnv(vars, opts.SafeWorkDir)
+		// Never run a privileged hook with CWD in a user-writable folder
+		// (prevents Windows cmd.exe CWD command/DLL hijacking).
+		if vars.OutDir != "" && fsutil.VerifyAdminOnlyPath(vars.OutDir, true) == nil {
+			cmd.Dir = vars.OutDir
+		} else if opts.SafeWorkDir != "" {
+			cmd.Dir = opts.SafeWorkDir
+		}
+	} else {
+		cmd.Env = append(os.Environ(), vars.env()...)
+		cmd.Dir = vars.OutDir
+	}
 	if cmd.Dir != "" {
 		if _, err := os.Stat(cmd.Dir); err != nil {
 			cmd.Dir = ""

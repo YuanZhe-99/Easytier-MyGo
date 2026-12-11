@@ -1,24 +1,19 @@
 package localapi
 
 import (
-	"fmt"
 	"os"
-	"os/exec"
-	"syscall"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
-// secureSocket lets local users connect to a socket whose mode allows
-// others (the helper's): Windows checks write access on the socket file
-// for AF_UNIX connections. The daemon still authorizes each caller by SID.
-func secureSocket(path string, mode os.FileMode, _ int) error {
+// secureSocket sets a Protected Explicit DACL on a Windows helper socket via
+// Win32 SetNamedSecurityInfo (no icacls subprocess), granting connect access
+// only to SYSTEM, Administrators, and the authorized WriteSIDs (operator), or
+// BUILTIN\Users only when AllowOthersRead is set or no WriteSIDs are configured.
+func secureSocket(path string, mode os.FileMode, _ int, authz Authorizer) error {
 	if mode&0o006 == 0 {
 		return nil
 	}
-	// *S-1-5-32-545 is BUILTIN\Users, named by SID so any language works.
-	cmd := exec.Command("icacls", path, "/grant", "*S-1-5-32-545:(R,W)")
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("icacls: %v: %s", err, out)
-	}
-	return nil
+	allowUsers := authz.AllowOthersRead || len(authz.WriteSIDs) == 0
+	return fsutil.LockDownSocketFile(path, authz.WriteSIDs, allowUsers)
 }

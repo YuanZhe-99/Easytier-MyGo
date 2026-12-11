@@ -39,7 +39,7 @@ Tailscale 网络也可以改为通过其 tailscaled 从 Let's Encrypt 获取公�
 | `dns_names`、`ips` | — | 额外的名称；DNS 名称可以以一个通配符标签开头（`*.et.net`） |
 | `out_dir` | `<state>/certs/out/<id>` | 绝对路径目录，不存在时自动创建（0755） |
 | `cert_file`、`fullchain_file`、`key_file` | `cert.pem`、`fullchain.pem`、`key.pem` | 纯文件名；`-` 表示不写证书或完整证书链 |
-| `cert_mode`、`key_mode` | `0644`、`0600` | 八进制权限（Unix）；例如为容器的用户组设为 `0640` |
+| `cert_mode`、`key_mode` | `0644`、`0600` | 不可执行的八进制权限（Unix，最高 `0666`）；例如为容器的用户组设为 `0640` |
 | `validity_days` | 90 | 最多 397，即 Apple 平台和 Chrome 接受的最长期限 |
 | `renew_before_days` | 30 | 续期窗口；有效期的三分之一也算，取两者中较长者 |
 | `key_type` | `ecdsa-p256` | 或 `rsa-2048`、`rsa-4096` |
@@ -79,16 +79,17 @@ daemon启动时检查所有任务，之后每 6 小时检查一次；网络报�
 
 ## Hook
 
-Hook 只在写入新证书之后运行：Linux 和 macOS 上用 `sh -c`，Windows 上用 `cmd /C`，或 `powershell -NoProfile -NonInteractive -Command`，也可以是不经过 shell 的参数列表。`{{CERT_PATH}}`、`{{KEY_PATH}}`、`{{FULLCHAIN_PATH}}` 和 `{{OUT_DIR}}` 会被替换，同样的值也在 `EASYTIER_MYGO_CERT_PATH`、`…_KEY_PATH`、`…_FULLCHAIN_PATH` 和 `…_OUT_DIR` 中。Hook 在输出目录中以daemon的权限运行（在特权助手中以 root/SYSTEM 身份，且须经批准），最长运行其超时时间（默认 30 秒，最多 600 秒）；超时后在 Unix 上结束其整个进程组，在 Windows 上结束其进程树。输出的最后 16 KiB、退出码，以及失败是否像是缺少权限（退出码 126、“permission denied”、Docker 套接字等）都会记录在任务状态和daemon日志中。Hook 失败不会撤销新证书：任务会显示 Hook 警告。
+Hook 只在写入新证书之后运行：Linux 和 macOS 上用 `sh -c`，Windows 上用 `cmd /C`，或 `powershell -NoProfile -NonInteractive -Command`，也可以是不经过 shell 的参数列表（系统 shell 与 `taskkill` 均严格从系统目录解析）。`{{CERT_PATH}}`、`{{KEY_PATH}}`、`{{FULLCHAIN_PATH}}` 和 `{{OUT_DIR}}` 会被替换，同样的值也在 `EASYTIER_MYGO_CERT_PATH`、`…_KEY_PATH`、`…_FULLCHAIN_PATH` 和 `…_OUT_DIR` 中。在用户态 daemon 中 Hook 在输出目录中运行；在特权助手中仅在经批准后以 root/SYSTEM 身份运行，使用受限的系统 `PATH` 并剥离加载器/shell 启动环境变量，且只要 `out_dir` 不是仅管理员可写就改用管理员所有的安全工作目录（防止 Windows 当前目录命令/DLL 劫持）。最长运行其超时时间（默认 30 秒，最多 600 秒）；超时后在 Unix 上结束其整个进程组，在 Windows 上结束其进程树。输出的最后 16 KiB、退出码，以及失败是否像是缺少权限（退出码 126、“permission denied”、Docker 套接字等）都会记录在任务状态和 daemon 日志中。Hook 失败不会撤销新证书：任务会显示 Hook 警告。
 
 ## 特权助手
 
-特权助手以 root/SYSTEM 身份运行，接受操作者（operator）和 `easytier-mygo` 用户组的写入请求。为了不让用户组成员借 root 写入任意文件或运行命令，特权助手中的任务只有在管理员恰好批准了这些设置时，才会写入自选文件夹（`out_dir`）或运行命令；否则写入 `<state>/certs/out/<id>/`，保存时失败并返回 `needs-admin`。
+特权助手以 root/SYSTEM 身份运行，接受操作者（operator）和 `easytier-mygo` 用户组的写入请求。为了不让普通权限进程借 root/SYSTEM 写入任意文件或执行未经授权的命令，特权助手中的任务只有在管理员恰好批准了这些设置时，才会写入自选文件夹（`out_dir`）或运行命令；否则写入 `<state>/certs/out/<id>/`，保存时失败并返回 `needs-admin`。
 
-- **批准**：以管理员权限运行 `easytier-mygo-svc helper approve-cert -file JOB.json`（或用 `-job` 传入 base64url 编码的任务 JSON）；没有管理员权限时它拒绝运行。它把任务的 ID、文件夹（及其解析后的位置，跟随符号链接）、文件名和权限以及命令记录到 `<state>/certs/approved.json`（`certmanager.Approve`）。任何本地 API 请求都不能添加批准；删除任务会同时删除它的批准。
-- **两次检查**：保存任务时检查一次，每次写入或运行命令前再检查一次。文件夹、文件名、权限或命令发生变化，批准在此后被替换，或文件夹现在解析到别处，都会让任务停止（失败，不写入也不运行），直到再次批准。名称和有效期可以随意修改，无需批准。
-- **命令以 root/SYSTEM 身份运行。** 请选择只有管理员才能写入的文件夹。
-- **界面**：在“设置 › 证书”中保存这样的任务时会请求管理员授权（pkexec、macOS 密码、UAC），然后保存。**命令行**：`cert job-set` 把任务写入一个文件并打印 `approve-cert` 命令，之后用 `cert job-set -file` 保存。
+- **批准**：以管理员权限运行 `easytier-mygo-svc helper approve-cert -file JOB.json`（或用 `-job` 传入 base64url 编码的任务 JSON）；没有管理员权限时它拒绝运行。它把任务的 ID、文件夹（及其解析后的位置，通过 `fsutil.ResolveRealPath` 跟随符号链接与 Windows NTFS Junction）、文件名与不可执行权限、命令，以及命令所引用的每个可执行文件或脚本的规范路径与 SHA-256 摘要（`Approval.Files`）记录到 `<state>/certs/approved.json`（`certmanager.Approve`）。相对路径或不存在的 Hook 脚本以及非管理员可写的脚本一律拒绝。尚未被 `SetJob` 认领的待生效批准在 15 分钟后过期（`PendingApprovalTTL`）。任何本地 API 请求都不能添加批准；删除任务或取消其 `out_dir`/Hook 后立即撤销对应批准，也可由管理员运行 `easytier-mygo-svc helper revoke-cert -id JOB_ID` 显式撤销。
+- **保存时、写入前与执行前三重校验**：输出文件通过 `os.OpenRoot` 目录句柄原子写入（`WriteOutputsVerified`）并通过 `ReadRegularFileLimited` 检查，防止符号链接和 NTFS Junction 逃逸。文件夹、文件名、权限或命令发生变化，批准被替换或撤销，文件夹或脚本解析到别处，或 Hook 脚本被篡改（SHA-256 不匹配），都会让任务停止（失败，不写入也不运行），直到再次批准。名称和有效期可以随意修改，无需批准。
+- **强制续期与速率限制**：在特权助手中，对带命令的证书任务执行强制续期（`cert.renew -force`）需要管理员权限（返回 `needs-admin`；需提权运行 `easytier-mygo-svc helper renew-cert -id JOB_ID` 或由已提权客户端发起）。非管理员触发的 Hook 执行还受 `DefaultHookCooldown`（1 分钟）限速，防止通过频繁修改配置或替换 CA 滥用高权限命令。
+- **命令以 root/SYSTEM 身份运行。** 请将 Hook 脚本放在只有管理员才能写入的文件夹中。
+- **界面**：在“设置 › 证书”中保存此类任务（或在助手模式下对带命令的证书点击“立即续期”）时会请求管理员授权（pkexec、macOS 密码、UAC），然后完成操作。**命令行**：`cert job-set` 把任务写入一个文件并打印 `approve-cert` 命令，之后用 `cert job-set -file` 保存。
 
 用户daemon（免授权方式）不需要批准；它的 Hook 以该用户身份运行。
 

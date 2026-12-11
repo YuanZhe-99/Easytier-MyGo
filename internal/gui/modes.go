@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/bundlesig"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
@@ -326,10 +327,22 @@ func (a *App) windowHandle() uintptr {
 // runPrivileged runs `easytier-mygo-svc helper <args>` with administrator
 // rights: the one prompt of a run-mode change (pkexec on Linux, the
 // administrator password on macOS, UAC on Windows).
+// Notes: when operating on an already-installed helper (uninstall,
+// approve-cert, add-core, add-tailscale, renew-cert, revoke-cert), it elevates
+// the installed administrator-owned helper copy (helper.SvcPath) rather than
+// the user-writable app bundle copy.
 func (a *App) runPrivileged(ctx context.Context, args ...string) error {
-	svc, err := svcBinary()
-	if err != nil {
-		return err
+	var svc string
+	if len(args) > 0 && args[0] != "install" {
+		if installed := helper.SvcPath(); installed != "" && fileExists(installed) {
+			svc = installed
+		}
+	}
+	if svc == "" {
+		var err error
+		if svc, err = svcBinary(); err != nil {
+			return err
+		}
 	}
 	if len(args) > 0 && args[0] == "install" {
 		switch runtime.GOOS {
@@ -341,6 +354,11 @@ func (a *App) runPrivileged(ctx context.Context, args ...string) error {
 				return errors.New("could not read the current Windows user SID")
 			}
 			args = append(args, "--operator-sid", sid)
+		}
+		// Development builds without bundle.json pass --allow-unsigned; signed
+		// release builds enforce verification unconditionally in the helper.
+		if !bundlesig.RequireSigned() && !fileExists(filepath.Join(bundleDir(), "bundle.json")) {
+			args = append(args, "--allow-unsigned")
 		}
 	}
 	return runPrivilegedCmd(ctx, a.windowHandle(), svc, args)

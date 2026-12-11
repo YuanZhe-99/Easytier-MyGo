@@ -17,11 +17,22 @@ installed, and never again when the GUI starts. The GUI itself never runs elevat
 - Installing or uninstalling the helper asks once: pkexec (Linux), the administrator password
   (macOS), UAC (Windows). The installing user becomes the **operator**.
 - The helper's socket accepts writes from the operator and from members of the `easytier-mygo`
-  group (supplementary groups included); other users are refused. Only the Linux installer creates
-  the group; on macOS it is honored when an administrator creates it.
+  group (supplementary groups included, verified against `/proc/<pid>/status` UID/GID on Linux to
+  prevent PID-reuse spoofing); other users are refused. On Windows, the helper socket's DACL is
+  applied natively via Win32 `SetNamedSecurityInfo` (granting only `SYSTEM`, `Administrators`, and
+  the operator SID), and the daemon refuses restricted tokens, AppContainer sandboxes, tokens below
+  Medium integrity level, and unelevated Administrators even when their user SID matches the
+  operator. Only the Linux installer creates the group; on macOS it is honored when an
+  administrator creates it.
+- The local API enforces a default-deny operation allowlist (`localapi.IsKnownRequest`,
+  `Access.Allows`): unknown or unmapped request types never reach daemon handlers. Stopping the
+  privileged helper (`shutdown`) requires root, `SYSTEM`, or an elevated Administrator, and session
+  watch updates are bound to the owning account.
 - Prompts appear only for: installing or uninstalling the helper, installing a custom core binary,
-  updating the helper from an unsigned build, and approving a certificate's own folder or command
-  ([certificates.md](certificates.md)). Never on GUI start.
+  updating the helper from an unsigned build, approving or revoking a certificate's own folder or
+  command, or forcing a renewal on a certificate with a command ([certificates.md](certificates.md)).
+  Never on GUI start. When the helper is already installed, GUI elevation runs the installed
+  administrator-owned copy (`helper.SvcPath()`) rather than the user-writable app bundle copy.
 
 ## Session binding
 
@@ -33,29 +44,50 @@ an idle period, and systemd/launchd starts it again on the next connection.
 
 The helper runs cores as root/SYSTEM, so:
 
-- path-valued config options (log directories) are forced under the helper's state directory;
+- path-valued and host-privileged config options (`credential_file`, `file_logger`, `netns`, Unix
+  `rpc_portal`, traversal `dev_name`, and invalid `tld_dns_zone`) are refused fail-closed on parse
+  errors and re-checked on the frozen revision before launch (`checkHelperSafety`);
+- helper binary and state directories are locked down to administrator ownership and verified at
+  startup (`fsutil.VerifyAdminOnlyPath`): on Windows, `BinDir` and `StateDir` resolve via Win32
+  Known Folders (never `os.Getenv`), NTFS junctions/reparse points are refused, and `Install`
+  natively takes ownership and applies Protected Explicit DACLs recursively (`fsutil.LockDownAdminDir`)
+  so a pre-created folder under `%ProgramData%` cannot retain attacker ownership or permissions;
+  exclusive state locking (`lockState`) runs on Linux, macOS, and Windows;
+- privileged helper subprocesses resolve OS tools strictly from fixed system directories
+  (`fsutil.SystemBin`), never inherited `PATH`; the helper never falls back to `PATH` for
+  `easytier-core`, `easytier-cli`, or `upx`, hardens Windows DLL search order (`SetDllDirectory("")`),
+  and compiles Tailscale with `-buildvcs=false` and a sanitized `PATH`;
 - MyGo DNS changes only the system DNS settings it created itself (a dummy interface, NRPT rules
   or resolver files of its own) and removes them when it stops, at its next start after a crash,
   and on uninstall; this needs no prompt ([dns.md](dns.md));
 - official cores are downloaded and SHA-256-verified by the helper itself, never copied from a
-  user-writable file;
+  user-writable file; archive extraction rejects traversal, Windows backslashes, symlinks, and
+  oversized entries;
 - on macOS a Tailscale core is MyGo's build, verified with the release key, or built by the helper
   itself from Tailscale's source checked by sum.golang.org ([tailscale-upstream.md](tailscale-upstream.md));
   Homebrew's tailscaled is copied in only by `easytier-mygo-svc helper add-tailscale`, run by an
   administrator;
 - custom core binaries require administrator authorization each time;
 - a certificate writes to a folder of its own or runs a command (as root/SYSTEM) only while an
-  administrator's approval covers exactly those settings, given by `easytier-mygo-svc helper
-  approve-cert` and never through the API; the helper never changes the system trust store
-  ([certificates.md](certificates.md));
-- the helper binary lives in a root-owned location; it replaces itself only with a build carrying
-  a valid release signature: release builds write `bundle.json` (SHA-256 of `easytier-mygo-svc`,
-  the core, the CLI and `upx`) and `bundle.sig` (ed25519, `internal/bundlesig`). The helper reads
-  each file once, checks the signature against the embedded public key
-  (`internal/bundlesig/release.pub`), every hash, and that the version is not older, then writes
-  exactly the bytes it verified and restarts. It never reads the user-writable app folder again,
-  so a file swapped there after the check is not installed. Unsigned (development) builds fall
-  back to one administrator prompt.
+  administrator's approval covers exactly those settings and the pinned SHA-256 digests of its
+  referenced scripts/executables remain intact and administrator-controlled, given by
+  `easytier-mygo-svc helper approve-cert` and never through the API; unprivileged forced renewal of
+  hooked certificates is refused and hook runs are cooldown-limited; the helper never changes the
+  system trust store ([certificates.md](certificates.md));
+- the helper binary lives in a root/administrator-owned location; both initial `helper install` and
+  self-update verify release integrity: release builds write `bundle.json` (SHA-256 of
+  `easytier-mygo-svc`, the core, the CLI, `upx`, and Windows driver/DLL companions) and
+  `bundle.sig` (ed25519, `internal/bundlesig`) and link `bundlesig.RequireSigned()` so stripped
+  signatures cannot downgrade a release build to unsigned installation (unsigned development builds
+  require `--allow-unsigned`). For self-update, the helper serializes updates, reads each regular
+  file once inside `os.OpenRoot`, verifies the signature against the embedded public key
+  (`internal/bundlesig/release.pub`), checks every hash against the filename allowlist, verifies
+  that the executable architecture matches this computer (`bundlesig.VerifyExecutablePlatform`),
+  and requires a strictly newer SemVer version (`version.Newer`, blocking downgrades and
+  same-version replays), then writes exactly the verified bytes (rolling back replaced files on
+  Windows on partial failure) and restarts. On macOS, both `Install` (when signed) and `SelfUpdate`
+  stage into root-owned `BinDir` and verify `/usr/bin/codesign --verify --strict` against the
+  designated requirement. Unsigned (development) builds fall back to one administrator prompt.
 
 ## Tailscale networks
 

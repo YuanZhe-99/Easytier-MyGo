@@ -15,10 +15,19 @@ import (
 // wants connected run; its watch list selects the fast check cadence.
 type session struct {
 	id     string
+	owner  string // caller account key (sid:... or uid:...)
 	watch  []string
 	hidden bool
 	wake   chan struct{}
 	mu     sync.Mutex
+}
+
+// callerIdentity returns the peer's account key and whether it is an admin.
+func callerIdentity(ctx context.Context) (key string, isAdmin bool) {
+	if p, ok := localapi.PeerFromContext(ctx); ok {
+		return p.CallerKey(), p.IsAdmin()
+	}
+	return "", false
 }
 
 func (s *session) isHidden() bool {
@@ -33,9 +42,10 @@ const pushInterval = 500 * time.Millisecond
 // Stream serves a session (localapi.Handler): it registers the session,
 // pushes the initial state, then pushes changes until the client leaves.
 func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access localapi.Access, send func(localapi.Response) error) {
-	var raw [8]byte
+	var raw [16]byte
 	_, _ = rand.Read(raw[:])
-	s := &session{id: hex.EncodeToString(raw[:]), watch: req.Watch, hidden: req.Hidden, wake: make(chan struct{}, 1)}
+	owner, _ := callerIdentity(ctx)
+	s := &session{id: hex.EncodeToString(raw[:]), owner: owner, watch: req.Watch, hidden: req.Hidden, wake: make(chan struct{}, 1)}
 	d.mu.Lock()
 	d.sessions[s.id] = s
 	d.mu.Unlock()
@@ -106,12 +116,23 @@ func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access locala
 	}
 }
 
-// setWatch replaces a session's watch list and visibility hint.
+// setWatch replaces a session's watch list and visibility hint (internal/tests).
 func (d *Daemon) setWatch(id string, watch []string, hidden bool) {
+	d.setWatchFor(id, watch, hidden, "", true)
+}
+
+// setWatchFor replaces a session's watch list and visibility hint when the
+// caller owns that session (or holds administrator rights).
+// Returns: false if the session exists and belongs to a different account.
+func (d *Daemon) setWatchFor(id string, watch []string, hidden bool, caller string, isAdmin bool) bool {
 	d.mu.Lock()
 	s := d.sessions[id]
 	var wake bool
 	if s != nil {
+		if s.owner != "" && caller != "" && s.owner != caller && !isAdmin {
+			d.mu.Unlock()
+			return false
+		}
 		s.watch = slices.Clone(watch)
 		s.mu.Lock()
 		wasHidden := s.hidden
@@ -127,6 +148,7 @@ func (d *Daemon) setWatch(id string, watch []string, hidden bool) {
 		default:
 		}
 	}
+	return true
 }
 
 // applyWatch gives watched networks the fast cadence when their session is

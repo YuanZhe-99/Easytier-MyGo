@@ -28,4 +28,23 @@ func TestOlder(t *testing.T) {
 	if !Older("0.1.0", "0.1.1") || Older("0.2.0", "0.1.9") || Older("0.1.0", "0.1.0") || !Older("v0.9.0", "0.10.0") {
 		t.Fatal("version ordering")
 	}
+	// Pre-release must be strictly older than final release of the same number.
+	if !Older("0.6.4-rc.1", "0.6.4") || Older("0.6.4", "0.6.4-rc.1") {
+		t.Fatal("pre-release downgrade detection failed")
+	}
+	// Malformed versions fail closed in Valid, Older, and Newer.
+	for _, bad := range []string{"", "version", "not-a-ver", "0.6.4-", "1"} {
+		if Valid(bad) {
+			t.Errorf("Valid(%q) = true, want false", bad)
+		}
+		if !Older(bad, "0.6.3") {
+			t.Errorf("Older(%q, 0.6.3) = false, want true (fail closed)", bad)
+		}
+		if Newer(bad, "0.0.0") {
+			t.Errorf("Newer(%q, 0.0.0) = true, want false", bad)
+		}
+	}
+	if !Newer("0.6.4", "0.6.3") || !Newer("0.6.4", "0.6.4-rc.1") || Newer("0.6.3", "0.6.3") || Newer("0.6.2", "0.6.3") {
+		t.Fatal("Newer version ordering failed")
+	}
 }

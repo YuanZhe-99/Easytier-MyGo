@@ -7,8 +7,11 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // System routes this computer's DNS queries for some zones (or all of
@@ -55,9 +58,25 @@ func (u unsupported) Unwrap() error { return ErrUnsupported }
 type runner func(ctx context.Context, name string, args ...string) (string, error)
 
 func execRun(ctx context.Context, name string, args ...string) (string, error) {
+	return execRunWithStdin(ctx, "", name, args...)
+}
+
+func execRunWithStdin(ctx context.Context, stdin, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	bin := name
+	if !filepath.IsAbs(name) {
+		var err error
+		bin, err = fsutil.SystemBin(name)
+		if err != nil {
+			return "", err
+		}
+	}
+	cmd := exec.CommandContext(ctx, bin, args...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {

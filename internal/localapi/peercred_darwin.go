@@ -11,7 +11,7 @@ func socketCredentials(fd int) (Peer, error) {
 	if err != nil {
 		return Peer{}, err
 	}
-	p := Peer{UID: cred.Uid, Known: true}
+	p := Peer{UID: cred.Uid, Elevated: cred.Uid == 0, Known: true}
 	for i := 0; i < int(cred.Ngroups) && i < len(cred.Groups); i++ {
 		p.Groups = append(p.Groups, cred.Groups[i])
 	}

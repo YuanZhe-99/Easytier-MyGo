@@ -1,6 +1,6 @@
-//go:build !linux
+//go:build !unix && !windows
 
 package daemon
 
-// Linux owns the implemented service lifecycle; other backends remain deferred.
+// Non-Unix, non-Windows targets currently do not lock state directories.
 func lockState(string) (func(), error) { return func() {}, nil }

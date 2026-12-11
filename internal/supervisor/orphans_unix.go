@@ -142,27 +142,58 @@ func unixProcessArgs(pid int) (string, bool) {
 	if !unixProcessAlive(pid) {
 		return "", false
 	}
-	out, err := exec.Command("ps", "-o", "args=", "-p", strconv.Itoa(pid)).Output()
+	psBin, err := fsutil.SystemBin("ps")
 	if err != nil {
 		return "", false
 	}
-	s := strings.TrimSpace(string(out))
-	if s == "" {
+	out, err := exec.Command(psBin, "-o", "uid=,args=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
 		return "", false
 	}
-	return s, true
+	uid, args, ok := parseUIDArgs(string(out))
+	if !ok || uid != os.Geteuid() {
+		return "", false
+	}
+	return args, true
 }
 
 func scanUnixProcesses() map[int]string {
-	out, err := exec.Command("ps", "-ax", "-o", "pid=,args=").Output()
+	psBin, err := fsutil.SystemBin("ps")
 	if err != nil {
 		return nil
 	}
-	return parseUnixPS(string(out))
+	out, err := exec.Command(psBin, "-ax", "-o", "pid=,uid=,args=").Output()
+	if err != nil {
+		return nil
+	}
+	return parseUnixPSForUID(string(out), os.Geteuid())
 }
 
-// parseUnixPS parses `ps -ax -o pid=,args=` output into pid → args.
-func parseUnixPS(output string) map[int]string {
+// parseUIDArgs parses `ps -o uid=,args=` output into uid and args.
+func parseUIDArgs(line string) (int, string, bool) {
+	line = strings.TrimSpace(line)
+	i := 0
+	for i < len(line) && line[i] >= '0' && line[i] <= '9' {
+		i++
+	}
+	if i == 0 || i >= len(line) {
+		return 0, "", false
+	}
+	uid, err := strconv.Atoi(line[:i])
+	if err != nil {
+		return 0, "", false
+	}
+	args := strings.TrimSpace(line[i:])
+	if args == "" {
+		return 0, "", false
+	}
+	return uid, args, true
+}
+
+// parseUnixPSForUID parses `ps -ax -o pid=,uid=,args=` output and returns only
+// processes running with effective UID wantUID so a root helper never kills
+// an unrelated non-root user's process.
+func parseUnixPSForUID(output string, wantUID int) map[int]string {
 	res := map[int]string{}
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimSpace(line)
@@ -180,10 +211,11 @@ func parseUnixPS(output string) map[int]string {
 		if err != nil || pid <= 1 {
 			continue
 		}
-		args := strings.TrimSpace(line[i:])
-		if args != "" {
-			res[pid] = args
+		uid, args, ok := parseUIDArgs(line[i:])
+		if !ok || uid != wantUID {
+			continue
 		}
+		res[pid] = args
 	}
 	return res
 }

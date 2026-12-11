@@ -54,9 +54,9 @@ user)
 helper)
 	if [ "$goos" = windows ]; then
 		sid=$(powershell -NoProfile -Command '[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value' | tr -d '\r')
-		"$svc" helper install --from "$bin" --operator-sid "$sid"
+		"$svc" helper install --allow-unsigned --from "$bin" --operator-sid "$sid"
 	else
-		sudo "$svc" helper install --from "$bin" --operator "$(id -u)"
+		sudo "$svc" helper install --allow-unsigned --from "$bin" --operator "$(id -u)"
 	fi
 	"$svc" helper status
 	c=("$ctl" -socket "$("$svc" helper socket)")

@@ -3,6 +3,58 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.6.4 (2026-12-11)
+
+- **Privileged helper security hardening** ([run-modes.md](run-modes.md#safety-rules-for-the-helper),
+  [certificates.md](certificates.md#privileged-helper), [dns.md](dns.md#system-dns)):
+  - **IPC authorization & peer identity:** replaced the local API denylist with a default-deny
+    operation allowlist (`localapi.IsKnownRequest`, `Access.Allows`); refused Windows Low/Untrusted
+    integrity, Restricted, AppContainer, and unelevated Administrator tokens even when sharing the
+    operator's SID, and natively locked down the Windows helper socket DACL via Win32
+    `SetNamedSecurityInfo` to `SYSTEM`, `Administrators`, and the operator SID; verified Linux
+    `/proc/<pid>/status` UID/GID against `SO_PEERCRED` to prevent PID-reuse group spoofing;
+    restricted `shutdown` on the privileged helper to root/`SYSTEM`/elevated Administrators and
+    bound session watch updates to the owning account.
+  - **Windows & Unix filesystem hardening:** eliminated `icacls` subprocesses in favor of native
+    Win32 `fsutil.LockDownAdminDir` (taking ownership via `SeTakeOwnershipPrivilege` and applying
+    recursive Protected Explicit DACLs so pre-created folders under `%ProgramData%` cannot retain
+    non-admin ownership/permissions); resolved Windows `ProgramFiles`/`ProgramData`/`System32` via
+    Win32 Known Folders and `GetSystemDirectory` instead of `os.Getenv`; refused NTFS junctions and
+    symlinks across helper directories, socket creation, uninstall (`removeWithParent`), and
+    `certmanager` output writes (`os.OpenRoot`, `fsutil.ResolveRealPath` via
+    `GetFinalPathNameByHandleW`); added exclusive state locks (`lockState`) on macOS and Windows;
+    hardened archive extraction (Zip Slip backslashes, symlinks, size bounds) and profile/core ID
+    validation.
+  - **Code execution & DNS safety:** disabled `PATH` fallback for helper companion binaries
+    (`easytier-core`, `easytier-cli`, `upx`); resolved all privileged OS tools from fixed system
+    directories (`fsutil.SystemBin`), hardened Windows DLL search order (`SetDllDirectory("")`),
+    and built Tailscale with `-buildvcs=false` and a sanitized `PATH`; made `checkHelperSafety`
+    fail closed and block `netns`, nested unsafe keys, Unix `rpc_portal`, traversal `dev_name`, and
+    invalid `tld_dns_zone` (also re-checked on frozen revisions at worker start); closed a macOS
+    `/etc/resolver` path-traversal risk by validating zones with `ValidZone`, writing via
+    `os.OpenRoot`, and piping `/usr/sbin/scutil` directly on stdin; elevated GUI helper commands
+    now prefer the installed administrator-owned `helper.SvcPath()`.
+  - **Certificate hooks:** `helper approve-cert` now SHA-256-pins every referenced hook binary and
+    script (`Approval.Files`), refuses relative/missing/non-admin-writable scripts, and expires
+    unclaimed pending approvals after 15 minutes (`PendingApprovalTTL`); approvals are re-verified
+    before writes and immediately before hook launch, auto-revoked on job downgrade/removal, and
+    explicitly revocable via `helper revoke-cert`; unprivileged `cert.renew -force` on hooked
+    helper jobs now requires administrator approval (`helper renew-cert`, seamlessly prompted by the
+    GUI) and non-admin hook runs are cooldown-limited (`DefaultHookCooldown`); restricted hooks run
+    with sanitized system `PATH`/env and never use a user-writable `out_dir` as CWD; non-executable
+    `cert_mode`/`key_mode` enforced.
+  - **Install & self-update integrity:** extended `bundlesig.Files` to cover Windows drivers/DLLs
+    (`wintun.dll`, `Packet.dll`, `WinDivert64.sys`); enforced bundle/code-signature verification
+    during initial `helper install` (`bundlesig.RequireSigned()` linked into signed release builds;
+    `--allow-unsigned` for unsigned dev builds); enforced strictly newer SemVer (`version.Newer`),
+    serialized updates, ELF/PE/Mach-O platform checks (`VerifyExecutablePlatform`), `os.OpenRoot`
+    reads, and transactional Windows rollback on partial update failure.
+- Added cross-platform security regression tests across `fsutil`, `localapi`, `bundlesig`,
+  `certmanager`, `helper`, `daemon`, `dnsmanager`, `cores`, `profiles`, and `version` (verified on
+  Windows 11 ARM64 and WSL Linux ARM64, and cross-compiled/vetted for Linux/macOS/Windows
+  amd64/arm64).
+- MyGo v1.0.0-beta.11 / EasyTier v2.6.4 / Tailscale 1.106.4 (checked 2026-12-11; unchanged).
+
 ## 0.6.3 (2026-12-11)
 
 - **A passing message floats above Settings** ([gui.md](gui.md#window)): the toast was drawn at

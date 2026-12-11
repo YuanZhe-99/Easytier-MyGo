@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"strconv"
 	"syscall"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
 
 // setProcessGroup makes a timeout end the hook's whole process tree
@@ -17,7 +19,11 @@ func setProcessGroup(cmd *exec.Cmd) {
 		if cmd.Process == nil {
 			return nil
 		}
-		kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid))
+		tkBin, err := fsutil.SystemBin("taskkill")
+		if err != nil {
+			return cmd.Process.Kill()
+		}
+		kill := exec.Command(tkBin, "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid))
 		setNoWindow(kill)
 		if err := kill.Run(); err != nil {
 			return cmd.Process.Kill()
@@ -43,5 +49,9 @@ func rawCmdLine(cmd *exec.Cmd, line string) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.CmdLine = `cmd /S /C "` + line + `"`
+	prog := "cmd"
+	if cmd.Path != "" {
+		prog = `"` + cmd.Path + `"`
+	}
+	cmd.SysProcAttr.CmdLine = prog + ` /S /C "` + line + `"`
 }
