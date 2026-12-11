@@ -155,12 +155,28 @@ func (h *stubHandler) Handle(ctx context.Context, req Request, access Access) Re
 
 func (h *stubHandler) Stream(context.Context, Request, Access, func(Response) error) {}
 
+// shortSocketDir returns a temporary directory whose path stays well below
+// macOS's 103-byte sun_path limit (t.TempDir() under /var/folders combined with
+// long test names exceeds 103 bytes on Darwin).
+func shortSocketDir(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return t.TempDir()
+	}
+	dir, err := os.MkdirTemp("/tmp", "etm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 // TestServeWithEnforcesDefaultDenyAndPeerContext tests real AF_UNIX IPC
 // enforcement across Windows, Linux, and macOS: unauthorized peers get zero
 // response, unknown requests never reach the handler, read-only peers cannot
 // call write endpoints, and PeerFromContext carries the kernel-verified peer.
 func TestServeWithEnforcesDefaultDenyAndPeerContext(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortSocketDir(t)
 	sock := filepath.Join(dir, "ctl.sock")
 
 	selfAuthz := Authorizer{OwnerUID: uint32(os.Getuid()), OwnerSID: CurrentSID(), Private: true}
@@ -221,7 +237,7 @@ func TestServeWithEnforcesDefaultDenyAndPeerContext(t *testing.T) {
 // TestServeWithDeniedPeerReceivesNoReply verifies an unauthorized client gets
 // its connection closed silently without leaking daemon banners or errors.
 func TestServeWithDeniedPeerReceivesNoReply(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortSocketDir(t)
 	sock := filepath.Join(dir, "denied.sock")
 	// Authorizer that matches nobody (different UID and SID).
 	denyAll := Authorizer{OwnerUID: ^uint32(0) - 1, OwnerSID: "S-1-5-21-0-999999", Private: true}
@@ -248,20 +264,20 @@ func TestServeWithDeniedPeerReceivesNoReply(t *testing.T) {
 // TestListenRefusesRegularFileAndSymlink verifies ListenWith never unlinks an
 // attacker-planted regular file or symlink at the socket path.
 func TestListenRefusesRegularFileAndSymlink(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortSocketDir(t)
 	reg := filepath.Join(dir, "not-a-socket")
 	if err := os.WriteFile(reg, []byte("precious"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Listen(reg); err == nil {
-		t.Fatal("Listen replaced a regular file")
+	if _, err := Listen(reg); err == nil || !strings.Contains(err.Error(), "non-socket") {
+		t.Fatalf("Listen on regular file = %v, want non-socket error", err)
 	}
 	if got, err := os.ReadFile(reg); err != nil || string(got) != "precious" {
 		t.Fatalf("regular file was damaged: %q %v", got, err)
 	}
 	if runtime.GOOS != "windows" {
-		linkDir := filepath.Join(dir, "linkdir")
-		target := t.TempDir()
+		linkDir := filepath.Join(dir, "ld")
+		target := shortSocketDir(t)
 		if err := os.Symlink(target, linkDir); err != nil {
 			t.Fatal(err)
 		}

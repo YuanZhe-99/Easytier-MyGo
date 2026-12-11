@@ -18,6 +18,15 @@ import (
 // after `helper approve-cert` prevents execution (both on SetJob and Check),
 // closing privilege escalation via script modification.
 func TestHookScriptTamperingBlocked(t *testing.T) {
+	// Exercise SHA-256 tamper detection on a temporary script inside t.TempDir()
+	// regardless of whether the test process runs elevated (e.g. Windows CI
+	// runners run elevated as runneradmin, where t.TempDir() is not admin-only).
+	// Strict admin-only path ownership is verified separately in
+	// TestApproveRefusesRelativeMissingAndUserWritableScripts.
+	origCheck := checkHookFileSecurity
+	checkHookFileSecurity = fsutil.VerifyNonWorldOrGroupWritable
+	t.Cleanup(func() { checkHookFileSecurity = origCheck })
+
 	dir := t.TempDir()
 	scriptDir := t.TempDir()
 	outDir := filepath.Join(t.TempDir(), "certs")
