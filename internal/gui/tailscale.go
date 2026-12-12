@@ -849,7 +849,11 @@ func (a *App) tailscalePage() {
 					}
 					// Going back has limits: say them where it can happen.
 					about := ""
-					if inUse != "" && newerTag(inUse, rel.Tag) {
+					switch {
+					case rel.NotBuilt:
+						// macOS: no MyGo build to download yet; Build here only.
+						about = L.TSNotBuiltAbout()
+					case inUse != "" && newerTag(inUse, rel.Tag):
 						about = L.TSOlderAbout()
 					}
 					subR.row("ts-rel-"+rel.Tag, iconDownload, "Tailscale "+rel.Tag, about, func() {
@@ -865,6 +869,9 @@ func (a *App) tailscalePage() {
 								a.update(func() { a.tsView.building = rel.Tag })
 								a.tsCoreRequest(localapi.Request{Type: localapi.RequestCoreInstall, Tag: rel.Tag, Engine: engineTailscale, Build: true})
 							})
+						}
+						if rel.NotBuilt {
+							return
 						}
 						ui.Button(L.ActionInstall()).Key("ts-dl-" + rel.Tag).Disabled(busy).OnClick(func() {
 							a.update(func() { a.tsView.building = "" })
@@ -1513,6 +1520,9 @@ func (a *App) installTailscaleIfNone(c *localapi.Client) error {
 	}
 	pick := ""
 	for _, rel := range rels.Releases {
+		if rel.NotBuilt {
+			continue // macOS: nothing to download yet
+		}
 		if !rel.Prerelease && (pick == "" || rel.Tested) {
 			pick = rel.Tag
 			if rel.Tested {

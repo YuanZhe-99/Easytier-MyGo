@@ -333,7 +333,8 @@ func (d *Daemon) tailscaleCoreList() []localapi.CoreInfo {
 }
 
 // handleTailscaleCores answers the cores.* requests for Tailscale: the
-// installed versions, the newest of each track, installing a version
+// installed versions, the newest of each track (on macOS also a stable one
+// EasyTier MyGo has not built yet, marked NotBuilt: Build here only), installing a version
 // (downloaded and verified by this daemon itself, the helper included)
 // and removing one no network uses.
 func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request) localapi.Response {
@@ -352,27 +353,34 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 		}
 		var out []localapi.ReleaseInfo
 		seen := map[string]bool{}
-		add := func(v string) {
+		add := func(v string, notBuilt bool) {
 			if seen[v] {
 				return
 			}
 			seen[v] = true
 			_, installed := m.FindTailscale(v)
 			out = append(out, localapi.ReleaseInfo{Tag: v, Prerelease: cores.TrackOf(v) == cores.TrackUnstable,
-				Installed: installed, Tested: slices.Contains(man.Tested, v), Engine: string(profiles.EngineTailscale)})
+				Installed: installed, Tested: slices.Contains(man.Tested, v), Engine: string(profiles.EngineTailscale),
+				NotBuilt: notBuilt})
 		}
 		for _, tr := range tracks {
 			r, err := m.TailscaleLatest(ctx, tr)
 			if errors.Is(err, cores.ErrNotBuilt) {
-				continue // macOS: no MyGo build of it yet
+				// macOS: no MyGo build of it yet. A stable version is still
+				// listed, marked, since Build here compiles its tagged source;
+				// a pre-release has none.
+				if r.Version != "" {
+					add(r.Version, true)
+				}
+				continue
 			}
 			if err != nil {
 				return failOf(err)
 			}
-			add(r.Version)
+			add(r.Version, false)
 		}
 		if man.Pinned != "" {
-			add(man.Pinned)
+			add(man.Pinned, false)
 		}
 		return localapi.Response{OK: true, Releases: out}
 	case localapi.RequestCoreInstall:

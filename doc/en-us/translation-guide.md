@@ -123,6 +123,8 @@ and Latin words only where it helps readability.
 | roll back (an update) | 回退 |
 | Build here (compile on this computer) | 在本机构建 |
 | MyGo build (of Tailscale for macOS) | MyGo 构建 |
+| not built yet (no MyGo build of a Tailscale version) | 尚未构建 |
+| machine name (a Tailscale node's name in the admin console) | 机器名 |
 | build tools (Go and Tailscale's source kept for Build here) | 构建工具 |
 | source (where a core came from) | 来源 |
 | same computer (one computer on several networks) | 同一台电脑 |

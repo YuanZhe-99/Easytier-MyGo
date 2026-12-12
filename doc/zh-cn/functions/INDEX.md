@@ -17,7 +17,7 @@
 | `internal/systs` | Tailscale 自己的安装（只读） | `Info`, `Detect`, `TUNUp`, `Homebrew`, `cellarVersion`, `appExtension` |
 | `internal/tsbuild` | 用打了标签的源码构建 Tailscale | `Build`, `Env`, `LDFlags`, `FetchGo`, `pickGo`, `Remove` |
 | `internal/telemetry` | 由计数器计算速率、曲线环形缓冲 | `Tracker.Observe`, `Ring` |
-| `internal/localapi` | 本地 API 协议与服务端 | `ProtocolVersion`, `Request`, `StateStandby`, `NetworkMode`, `FusionStatus`, `RouteConflict`, `ExitNodeStatus`, `ExitChoice`, `ExitPage`, `CoreUpdatePolicy`, `CoreUpdateStatus`, `Client.Attach`, `Client.AttachWith`, `Authorizer`, `Peer.IsAdmin`, `PeerFromContext`, `IsKnownRequest`, `DNSRequest`, `Computers`, `BalanceNeedsFusion`, `PeerComputer`, `HostAndroid` |
+| `internal/localapi` | 本地 API 协议与服务端 | `ProtocolVersion`, `Request`, `StateStandby`, `NetworkMode`, `FusionStatus`, `RouteConflict`, `ExitNodeStatus`, `ExitChoice`, `ExitPage`, `CoreUpdatePolicy`, `CoreUpdateStatus`, `Client.Attach`, `Client.AttachWith`, `Authorizer`, `Peer.IsAdmin`, `PeerFromContext`, `IsKnownRequest`, `DNSRequest`, `Computers`, `BalanceNeedsFusion`, `PeerComputer`, `HostAndroid`, `ReleaseInfo.NotBuilt`, `PeerInfo.Name`, `TailnetName` |
 | `internal/profiles` | 网络存储 | `Store`, `Profile`, `Engine`, `Profile.EngineKind`, `Store.CreateFor`, `Store.CreateEngine`, `Store.SetTailscaleCore`, `Store.SetExitAutoRoute`, `Store.SetDNSLabel` |
 | `internal/exitroute` | 操作系统出口节点路由巡检与管理 | `Manager`, `Manager.Sync`, `Manager.Clear`, `LoadAll`, `CleanupStates`, `CleanupAll`, `Evaluate`, `NeedsBypass`, `ProbeInternet`, `ProbeInternetWithDial`, `DefaultBackend` |
 | `internal/routemap` | 运行中网络之间及与本地网络之间的路由重叠 | `Find`, `LocalNetworks`, `Network`, `Overlap` |

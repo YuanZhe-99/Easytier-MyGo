@@ -1745,6 +1745,7 @@
   "TSSystemTUN": "Installed and running with its own network device. MyGo only reads this and never changes it. While it runs this way, a Whole computer Tailscale network here cannot start; Proxy only networks can.",
   "TSSystemRunning": "Installed and running. MyGo only reads this and never changes it; its network and the ones here run side by side.",
   "TSSystemStopped": "Installed, not running. MyGo only reads this and never changes it.",
+  "TSNotBuiltAbout": "EasyTier MyGo has not published its build of this version for macOS yet (usually within a day), so it cannot be installed yet. Build here compiles it on this Mac now.",
   "TSOlderAbout": "Older than the version in use. An older Tailscale may not read an identity a newer one wrote: each identity is backed up before the move, and a network that does not come up again goes back to that backup, without what changed since (a new sign-in, for one).",
   "TSVersionsAboutMac": "Tailscale publishes no standalone tailscaled for macOS. Install downloads EasyTier MyGo's build of Tailscale's tagged source, signed with its release key and checked before it is used; Build here compiles the same source on this Mac instead (several minutes and about 2 GB while it runs; nothing is left behind unless the build tools are kept); or use Homebrew's Tailscale. Installing a version moves the networks that are not pinned to it one at a time; their identities are backed up first.",
   "TSSourceMyGoBuild": "EasyTier MyGo's build of Tailscale's source, signature checked.",

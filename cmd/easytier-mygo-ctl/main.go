@@ -222,7 +222,7 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 			return err
 		}
 		for _, rel := range r.Releases {
-			fmt.Printf("%-10s pre=%v installed=%v tested=%v\n", rel.Tag, rel.Prerelease, rel.Installed, rel.Tested)
+			fmt.Printf("%-10s pre=%v installed=%v tested=%v not-built=%v\n", rel.Tag, rel.Prerelease, rel.Installed, rel.Tested, rel.NotBuilt)
 		}
 	case "ts-install", "ts-build", "ts-remove":
 		need(args, 2)

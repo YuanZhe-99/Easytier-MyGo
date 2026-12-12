@@ -37,7 +37,8 @@ func macPackage(t *testing.T, version string) []byte {
 
 // TestMyGoBuildInstall: on macOS the newest stable version comes from
 // MyGo's builds and installs only with the release key's signature; a
-// version not built yet is ErrNotBuilt, not a failure.
+// version not built yet is ErrNotBuilt, not a failure, and keeps its
+// version number (macOS Build here offers it).
 func TestMyGoBuildInstall(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the package's executables have no .exe name on Windows")
@@ -64,8 +65,9 @@ func TestMyGoBuildInstall(t *testing.T) {
 	defer srv.Close()
 	m := &Manager{Dir: t.TempDir(), GOOS: "darwin", GOARCH: "arm64", TailscalePkgs: srv.URL, TailscaleBuilds: srv.URL + "/b", BuildKey: pub}
 	ctx := t.Context()
-	if _, err := m.TailscaleLatest(ctx, TrackStable); !errors.Is(err, ErrNotBuilt) {
-		t.Fatalf("1.106.0 is not built: %v", err)
+	// Not built yet, it is still named: Build here can offer it.
+	if r, err := m.TailscaleLatest(ctx, TrackStable); !errors.Is(err, ErrNotBuilt) || r.Version != "1.106.0" {
+		t.Fatalf("1.106.0 is not built: %+v, %v", r, err)
 	}
 	if _, err := m.TailscaleLatest(ctx, TrackUnstable); !errors.Is(err, ErrNotBuilt) {
 		t.Fatalf("pre-releases are never built: %v", err)

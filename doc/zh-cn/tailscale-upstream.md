@@ -31,6 +31,7 @@ Tailscale 的 macOS 应用把后端运行在带 Tailscale 团队签名的系统�
 构建（`internal/tsbuild`，无论在 CI 还是本机）从 Go 模块代理获取 `tailscale.com@v<version>`，并经 sum.golang.org 校验，因此与 Tailscale 打了标签的源码逐字节一致；那里只有打了标签的（稳定）版本。它以 `CGO_ENABLED=0 -trimpath` 编译 `./cmd/tailscaled` 和 `./cmd/tailscale`，并像 Homebrew 那样写入版本（`version.shortStamp`、`version.longStamp=<v>-mygo`、提交号）。每个 go 命令都使用一套完整的独立环境：`GOENV=off`、`GOTELEMETRY=off`、`GOFLAGS=-modcacherw`、固定的 `GOPROXY`/`GOSUMDB`，`HOME`、`GOPATH`、模块与构建缓存和临时文件都放在一个临时目录下（本机为 `<cores>/tailscale/.build`），结束后删除，中断的构建留下的目录也会删除。开启“保留构建工具”（`Settings.KeepTailscaleBuild`）时只删除输出和临时文件：Go 工具链保留（go.dev 列出更新的稳定版本时替换；无法访问 go.dev 时直接使用），下载的模块和构建缓存也保留，因此下一次构建只下载和编译有变化的部分。关闭后会删除它们；内核列表会报告它们的大小（`build_tools`）。本机构建运行时约需 2 GB（保留时更多，并缓慢增长），耗时数分钟；本地 API 客户端最多等待 45 分钟。CI 发布前还会运行本机架构的 `tailscale version` 并检查代码签名；程序使用应用的 Apple Development 证书签名，未经公证（内核管理器下载的文件不带隔离标记）。
 
 自动更新在下一个 MyGo 构建发布后下载它（尚未构建的版本会跳过，直到发布）；开启“在这台 Mac 上构建新版本”（`CoreUpdatePolicy.Build`）时，则在本机编译最新的稳定版本，保留了构建工具时就使用它们。已安装的最新版本是 Homebrew 的副本时不会更新（`homebrew`）。预发布版本没有打标签的源码，因此 macOS 上不提供。
+检查发布版本时，最新的稳定版本在其 MyGo 构建发布前也会列出，并标记为 `not_built`（`TailscaleLatest` 连同 `ErrNotBuilt` 返回它）：可以立即在本机构建，构建发布后才出现“安装”。
 
 ## LocalAPI 契约
 

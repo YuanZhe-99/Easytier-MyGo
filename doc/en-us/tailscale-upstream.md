@@ -63,6 +63,9 @@ Automatic updates download the next MyGo build once it is published (a version n
 skipped until then), or, with "Build new versions on this Mac" (`CoreUpdatePolicy.Build`), compile
 the newest stable version here, with the kept tools when they are kept. A Homebrew copy as the
 newest installed version is not updated (`homebrew`). Pre-releases have no tagged source, so macOS offers none.
+Checking for releases lists the newest stable version before its MyGo build is published, marked
+`not_built` (`TailscaleLatest` returns it with `ErrNotBuilt`): it can be built here at once,
+and Install appears once the build is published.
 
 ## LocalAPI contract
 

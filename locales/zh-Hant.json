@@ -952,6 +952,7 @@
   "TSSystemTUN": "已安裝並在執行，使用它自己的網路裝置。MyGo 只讀取這些資訊，從不更改它。它這樣執行時，這裡的「整機」Tailscale 網路無法啟動；「僅代理」網路可以。",
   "TSSystemRunning": "已安裝並在執行。MyGo 只讀取這些資訊，從不更改它；它的網路與這裡的網路可以同時執行。",
   "TSSystemStopped": "已安裝，未執行。MyGo 只讀取這些資訊，從不更改它。",
+  "TSNotBuiltAbout": "EasyTier MyGo 尚未發布這個版本的 macOS 建置（通常一天內發布），暫時無法安裝。「在本機建置」可以現在就在這台 Mac 上編譯它。",
   "TSOlderAbout": "比正在使用的版本舊。舊版 Tailscale 可能無法讀取新版寫入的身分：遷移前會備份每個身分，沒能重新連上的網路會退回到該備份，其後的變化（例如重新登入）不會保留。",
   "TSVersionsAboutMac": "Tailscale 沒有為 macOS 發布獨立的 tailscaled。「安裝」會下載 EasyTier MyGo 以 Tailscale 帶標籤的原始碼建置的版本，它帶有發布金鑰的簽章，使用前會驗證；「在本機建置」則在這台 Mac 上編譯同一份原始碼（需要幾分鐘，執行時約佔 2 GB；除非保留建置工具，結束後不留任何東西）；也可以使用 Homebrew 的 Tailscale。安裝某個版本後，未固定版本的網路會逐一遷移到該版本；遷移前先備份它們的身分。",
   "TSSourceMyGoBuild": "EasyTier MyGo 以 Tailscale 原始碼建置的版本，簽章已驗證。",

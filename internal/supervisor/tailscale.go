@@ -1058,8 +1058,9 @@ func (e *tailscale) exitStatus(st *ts.Status) (*localapi.ExitNodeStatus, []strin
 		if p == nil || p.ID != exit {
 			continue
 		}
-		s.Configured = []string{p.HostName}
-		s.ActiveHostname = p.HostName
+		name := localapi.TailnetName(p.HostName, p.DNSName)
+		s.Configured = []string{name}
+		s.ActiveHostname = name
 		if a := firstAddr(p.TailscaleIPs, true); a.IsValid() {
 			s.ActiveIP = a.String()
 		}

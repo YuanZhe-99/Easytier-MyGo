@@ -49,7 +49,7 @@ func (d *Daemon) independentTailscaleExits(p profiles.Profile, st localapi.Netwo
 		}
 		c := localapi.ExitCandidate{
 			Node:       peer.NodeID,
-			Hostname:   peer.Hostname,
+			Hostname:   peer.Name(),
 			Addr:       peer.IPv4,
 			Online:     !peer.Offline,
 			Capability: "offered",

@@ -240,7 +240,8 @@ screenshots (`SCREENSHOT_DIR`).
   tailscaled may not read an identity a newer one wrote, and a network that does not come up
   again goes back to the backup taken before the move. On macOS (`tsView.mac`) each installed version
   says where it came from (`tsSourceAbout`: MyGo build, built here, Homebrew), a stable release has
-  Build here beside Install, and Homebrew's Tailscale, when present, has Use (`useHomebrewTS`;
+  Build here beside Install (one MyGo has not built yet has only Build here, and says Install
+  comes once the build is published), and Homebrew's Tailscale, when present, has Use (`useHomebrewTS`;
   in the background service through the administrator prompt); while a version builds the list
   shows it in progress. Keep the build tools (with their size) keeps Go and Tailscale's source for
   later builds, and with automatic installs on, Build new versions on this Mac builds them here
@@ -374,7 +375,10 @@ screenshots (`SCREENSHOT_DIR`).
   is shown with spaces and the usual capitalization: `macbook-pro` → MacBook Pro,
   `Intel-NUC8i5BEH` → Intel NUC8i5BEH, `Mac-mini-2024` → Mac mini 2024. Words the user already
   capitalized keep their spelling; lower-case words mixing letters and digits (`nuc8i5beh`) are left
-  alone. Any other hostname is shown as it is. The raw hostname is the row's tooltip.
+  alone. Any other hostname is shown as it is. The raw hostname is the row's tooltip. A Tailscale
+  node renamed in the admin console goes by that machine name instead (`PeerInfo.Name`,
+  `TailnetName`: the first MagicDNS label, unless it is the automatic name Tailscale made from the
+  hostname), in the node list, its sorting and the exit-node choices.
 - **Avatar** (`vendorLogo`): when a hostname word names a known maker, product line, operating
   system or provider (`mac`, `iphone`, `nuc`, `linksys`, `windows`, `aws`, …), the avatar shows that
   vendor's monochrome logo in the row's color; otherwise the first letter of the name. Only whole

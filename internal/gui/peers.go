@@ -85,7 +85,7 @@ func (a *App) peerList(id string) {
 			key := d.Status.ID + "/" + p.Hostname + "/" + p.IPv4
 			v.byKey[key] = p
 			v.rows = append(v.rows, peerRow{
-				key: key, host: p.Hostname, ip: shortIP(p.IPv4),
+				key: key, host: p.Name(), ip: shortIP(p.IPv4),
 				first: i == 0, open: expanded[key],
 				local: p.Local, public: p.PublicServer, tailscale: ts,
 			})

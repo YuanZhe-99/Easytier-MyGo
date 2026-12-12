@@ -11053,6 +11053,18 @@ func (msgs Messages) TSSystemStopped() string {
 	return Catalog.Format(msgs.locale, "TSSystemStopped", nil)
 }
 
+// TSNotBuiltAbout says "EasyTier MyGo has not published its build of this version for macOS yet (usually within a day), so it cannot be insta…"
+// in the language the app shows.
+func TSNotBuiltAbout() string {
+	return i18n.Say(func(l string) string { return In(l).TSNotBuiltAbout() })
+}
+
+// TSNotBuiltAbout says "EasyTier MyGo has not published its build of this version for macOS yet (usually within a day), so it cannot be insta…"
+// in the language of msgs.
+func (msgs Messages) TSNotBuiltAbout() string {
+	return Catalog.Format(msgs.locale, "TSNotBuiltAbout", nil)
+}
+
 // TSOlderAbout says "Older than the version in use. An older Tailscale may not read an identity a newer one wrote: each identity is backed…"
 // in the language the app shows.
 func TSOlderAbout() string {

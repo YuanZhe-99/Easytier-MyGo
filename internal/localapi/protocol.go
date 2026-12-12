@@ -291,6 +291,10 @@ type ReleaseInfo struct {
 	Tested     bool      `json:"tested"`
 	// Engine is "tailscale" for a Tailscale version (no date or size).
 	Engine string `json:"engine,omitempty"`
+	// NotBuilt marks Tailscale's newest stable version on macOS while
+	// EasyTier MyGo has not published its build: it can be built on this
+	// Mac (cores.install with build) but not downloaded yet.
+	NotBuilt bool `json:"not_built,omitempty"`
 }
 
 // Host names where a daemon runs.

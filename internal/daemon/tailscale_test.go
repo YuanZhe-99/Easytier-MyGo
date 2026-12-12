@@ -7,6 +7,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -182,5 +183,42 @@ func TestTailscaleSignInInProcess(t *testing.T) {
 	})
 	if login == nil || login.AuthURL != "https://login.example/a/1" {
 		t.Fatalf("sign-in: %+v", login)
+	}
+}
+
+// On macOS Tailscale's newest stable version is listed before EasyTier
+// MyGo has built it, marked NotBuilt (Build here compiles it; Install has
+// nothing to download yet); a version with a build is not marked.
+// Regression: it was left out of the list, so a new version never showed.
+func TestTailscaleReleasesNotBuilt(t *testing.T) {
+	built := "/b/tailscale-v1.104.8/" + cores.MyGoBuildAsset("1.104.8", "arm64") + ".sha256"
+	newest := "1.106.0"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/stable/":
+			w.Write([]byte(`{"TarballsVersion":"` + newest + `"}`))
+		case built:
+			w.Write([]byte("0000"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	h := start(t, func(o *Options) {
+		o.Cores = &cores.Manager{Dir: t.TempDir(), GOOS: "darwin", GOARCH: "arm64", TailscalePkgs: srv.URL, TailscaleBuilds: srv.URL + "/b"}
+	})
+	notBuilt := func() map[string]bool {
+		out := map[string]bool{}
+		for _, rel := range h.do(localapi.Request{Type: localapi.RequestReleases, Engine: "tailscale"}).Releases {
+			out[rel.Tag] = rel.NotBuilt
+		}
+		return out
+	}
+	if got, ok := notBuilt()["1.106.0"]; !ok || !got {
+		t.Fatalf("the unbuilt newest version: listed %v, not built %v", ok, got)
+	}
+	newest = "1.104.8"
+	if got, ok := notBuilt()["1.104.8"]; !ok || got {
+		t.Fatalf("the built newest version: listed %v, not built %v", ok, got)
 	}
 }

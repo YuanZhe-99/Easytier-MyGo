@@ -237,7 +237,10 @@ func (m *Manager) TailscaleNewest(ctx context.Context, track string) (string, er
 // TailscaleLatest asks pkgs.tailscale.com for the newest version on a
 // track ("stable" or "unstable").
 // Returns: on macOS MyGo's build of it, or ErrNotBuilt while release CI
-// has not published one (and always for the unstable track).
+// has not published one (and always for the unstable track). With a stable
+// version not built yet the release still names it (Version, Asset, URL),
+// so Build here can offer it; it cannot be installed until the build is
+// published.
 // Side effects: one network request (two on macOS).
 func (m *Manager) TailscaleLatest(ctx context.Context, track string) (TailscaleRelease, error) {
 	if track != TrackStable && track != TrackUnstable {
@@ -257,7 +260,7 @@ func (m *Manager) TailscaleLatest(ctx context.Context, track string) (TailscaleR
 	if r.MyGoBuild {
 		if _, err := m.fetch(ctx, r.URL+".sha256", 1024); err != nil {
 			if notFound(err) {
-				return TailscaleRelease{}, fmt.Errorf("Tailscale %s: %w", v, ErrNotBuilt)
+				return r, fmt.Errorf("Tailscale %s: %w", v, ErrNotBuilt)
 			}
 			return TailscaleRelease{}, err
 		}

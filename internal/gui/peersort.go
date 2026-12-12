@@ -63,8 +63,8 @@ func orderPeers(peers []localapi.PeerInfo, by string, hideOffline, tailscale boo
 	}
 	byName := func(a, b localapi.PeerInfo) int {
 		return cmp.Or(
-			strings.Compare(strings.ToLower(friendlyName(a.Hostname)), strings.ToLower(friendlyName(b.Hostname))),
-			strings.Compare(a.Hostname, b.Hostname))
+			strings.Compare(strings.ToLower(friendlyName(a.Name())), strings.ToLower(friendlyName(b.Name()))),
+			strings.Compare(a.Name(), b.Name()))
 	}
 	slices.SortStableFunc(out, func(a, b localapi.PeerInfo) int {
 		if a.Local != b.Local {
