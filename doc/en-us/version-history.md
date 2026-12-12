@@ -3,6 +3,24 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.6.5 (2026-12-12)
+
+- **New Tailscale versions show on macOS before MyGo builds them**
+  ([tailscale-upstream.md](tailscale-upstream.md#macos), [gui.md](gui.md)): checking for releases
+  left out Tailscale's newest stable version until its MyGo build was published, so a new
+  version did not appear, not even with Build new versions on this Mac. It is now listed
+  (`ReleaseInfo.NotBuilt`) with Build here only and a note that Install follows the build;
+  `TailscaleLatest` keeps the version with `ErrNotBuilt`. A first install skips it.
+- **Tailscale nodes go by the name chosen in the admin console** ([gui.md](gui.md)): a node renamed
+  there shows that machine name (`PeerInfo.Name`, `TailnetName`) in the node list, its sorting
+  and the exit-node choices; a node with its automatic name still shows its hostname.
+- Upgraded MyGo from `v1.0.0-beta.11` to `v1.0.0-beta.12`; `mygo migrate-ui` flagged one
+  signal read in `internal/gui/style.go` that is already inside a binding, so nothing changed.
+- Tailscale pinned to 1.106.5 (the Android engine's `tailscale.com` too): fixtures re-captured,
+  `TestLiveLocalAPI` and the MSI and tarball installs pass; not in `tested` until a signed-in
+  network has moved to it.
+- MyGo v1.0.0-beta.12 / EasyTier v2.6.4 / Tailscale 1.106.5 (checked 2026-12-12; EasyTier unchanged).
+
 ## 0.6.4 (2026-12-11)
 
 - **Privileged helper security hardening** ([run-modes.md](run-modes.md#safety-rules-for-the-helper),

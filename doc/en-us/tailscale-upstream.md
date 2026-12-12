@@ -191,7 +191,7 @@ Facts the engine relies on (1.104.7 source, unchanged in 1.106.3 and 1.106.4):
 
 tailscaled 1.104.7, 1.106.3 and 1.106.4, linux-arm64 official tarball, userspace mode, never
 signed in (2026-12-02 and 2026-12-04; fixtures in `internal/tailscaleadapter/testdata`,
-re-captured from 1.106.4):
+re-captured from 1.106.5 on 2026-12-12):
 
 - A request with another host name is refused with 403; unknown endpoints answer 404.
 - Without a network map, `dns-config` answers 503 with the text `no netmap`; `dns-query` still
@@ -231,6 +231,16 @@ flags and the signing root keys are unchanged; peer status and the IPN bus's pee
 signed-out fixtures differ only in the version, session ID and times. Both WSL test networks
 moved to it: same nodes, still signed in, the same peers, exit-node candidate and MagicDNS names
 through MyGo DNS. The MSI (Windows arm64) and the tarball (Linux arm64) install verified.
+
+Moving to 1.106.5 (2026-12-12): between 1.106.4 and 1.106.5 tailscaled's flags and the signing
+root keys are unchanged, and so are the LocalAPI handlers the client uses; peer status gained
+`LastProtocol` (not used), `serve-config` refuses path and socket handlers on Tailscale's
+sandboxed macOS app, and that app publishes a separate read-only LocalAPI token
+(`internal/systs` reads none). The signed-out fixtures differ only in the version, session ID,
+times and the DNS query ID, and `TestLiveLocalAPI` passed against it. The MSI (Windows arm64) and
+the tarball (Linux arm64) install verified. The Android engine's `tailscale.com` moved with it and
+builds for android/arm64. No signed-in network was moved (the desktop test identities were
+removed on 2026-12-04), so 1.106.5 is not in `tested` yet.
 
 Signing in (WSL Debian 13 arm64, 2026-12-02, the maintainer's tailnet, userspace mode, shields
 up; fixtures `status-signedin.json` and `dns-config-signedin.json`, sanitized):

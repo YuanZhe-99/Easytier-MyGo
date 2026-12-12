@@ -2,6 +2,14 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.6.5（2026-12-12）
+
+- **macOS 上的 Tailscale 新版本在 MyGo 构建之前就会显示**（[tailscale-upstream.md](tailscale-upstream.md#macos)、[gui.md](gui.md)）：检查发布版本时，Tailscale 最新的稳定版本在其 MyGo 构建发布前不会列出，因此即使开启“在这台 Mac 上构建新版本”也看不到新版本。现在它会列出（`ReleaseInfo.NotBuilt`），只有“在本机构建”，并说明构建发布后才能安装；`TailscaleLatest` 连同 `ErrNotBuilt` 保留版本号。首次安装会跳过它。
+- **Tailscale 节点使用在管理控制台中选定的名称**（[gui.md](gui.md)）：在那里改过名的节点在节点列表、其排序和出口节点选项中显示该机器名（`PeerInfo.Name`、`TailnetName`）；使用自动名称的节点仍显示其主机名。
+- MyGo 从 `v1.0.0-beta.11` 升级到 `v1.0.0-beta.12`；`mygo migrate-ui` 指出 `internal/gui/style.go` 中一处信号读取，它已在绑定之内，因此未作改动。
+- Tailscale 固定为 1.106.5（Android 引擎的 `tailscale.com` 也是）：fixture 已重新采集，`TestLiveLocalAPI` 以及 MSI 与压缩包安装均通过；在已登录的网络迁到该版本之前不加入 `tested`。
+- MyGo v1.0.0-beta.12 / EasyTier v2.6.4 / Tailscale 1.106.5（2026-12-12 检查；EasyTier 未变）。
+
 ## 0.6.4（2026-12-11）
 
 - **特权助手安全加固**（[run-modes.md](run-modes.md#助手的安全规则)、[certificates.md](certificates.md#特权助手)、[dns.md](dns.md#系统-dns)）：
