@@ -2,6 +2,10 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 未发布
+
+- **与窗口相接的圆角**（[gui.md](gui.md#窗口)）：在 Windows 和 Linux 上，小窗（包括首次运行的引导）的四个角都取 4 点而不是 14 点（`paneCorner`、`paneTightRadius`），与窗口的角相接的那个角不再鼓出窗口的弧线，左右两侧也始终一致；macOS 保持 14 点，浮在变暗窗口上的设置面板与对话框不变。
+
 ## 0.6.5（2026-12-12）
 
 - **macOS 上的 Tailscale 新版本在 MyGo 构建之前就会显示**（[tailscale-upstream.md](tailscale-upstream.md#macos)、[gui.md](gui.md)）：检查发布版本时，Tailscale 最新的稳定版本在其 MyGo 构建发布前不会列出，因此即使开启“在这台 Mac 上构建新版本”也看不到新版本。现在它会列出（`ReleaseInfo.NotBuilt`），只有“在本机构建”，并说明构建发布后才能安装；`TailscaleLatest` 连同 `ErrNotBuilt` 保留版本号。首次安装会跳过它。

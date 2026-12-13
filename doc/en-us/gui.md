@@ -9,10 +9,10 @@ screenshots (`SCREENSHOT_DIR`).
 - The window has no system title bar (`TitleBarOptions`): the navigation — a sidebar, or a bar of
   top tabs ([Top tabs](#top-tabs)) — on the window's material — Mica on Windows 11, the sidebar
   material on macOS, a shade off the pane elsewhere (`windowBase`) — and with it one pane, a
-  rounded box (14-point corners, a border and a faint shadow) 8 points from the window's edges
-  and the navigation (`App.pane`). The pane's 44-point header (`paneHeader`) holds the page's
-  icon, title and a line beside it, then a status pill or a choice, the page's actions, and with
-  the sidebar on Windows and Linux the window's buttons. With the sidebar the header is the
+  rounded box (corners per "Corners at the window's" below, a border and a faint shadow) 8 points
+  from the window's edges and the navigation (`App.pane`). The pane's 44-point header
+  (`paneHeader`) holds the page's icon, title and a line beside it, then a status pill or a
+  choice, the page's actions, and with the sidebar on Windows and Linux the window's buttons. With the sidebar the header is the
   window's title bar; with top tabs the bar is. The title and empty room drag the window; a
   double click maximizes it.
 - **Window buttons:** on Windows and Linux the window hides the system's (`HideWindowButtons`):
@@ -37,6 +37,13 @@ screenshots (`SCREENSHOT_DIR`).
   `Left` + 4 points wide at least (`railMacWidth`, `railTopSpacerH`); the pane beside the
   sidebar moves up, to 8 points from the window's top at most, until its header's centre meets
   the lights' (`paneTop`).
+- **Corners at the window's.** On Windows and Linux every corner of the pane — beside the sidebar
+  or the rail, under the top tabs, and the first run's tour — takes 4 points instead of 14
+  (`paneCorner`, `paneTightRadius`): a corner that meets the window's never bulges past its curve
+  (Windows 11 rounds the window at 8), and the left and right corners match whatever the
+  navigation does. macOS keeps 14, its window corners being larger; full screen is unchanged (no
+  corners). The Settings sheet, dialogs and the tour shown again from Settings float over the
+  dimmed window, never meet its edge, and keep 14 points everywhere.
 - **Notices:** what needs the user whatever page shows — the helper older than the app (Update
   helper), the helper not installed or not running (Run mode settings, Start helper), the
   background service not attached, data that stopped arriving — is a card in the warning color

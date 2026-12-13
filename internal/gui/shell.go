@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"runtime"
 	"strconv"
 	"time"
 
@@ -113,9 +114,10 @@ type paneHead struct {
 // pane is the floating rounded box beside the sidebar: its header (the
 // window's title bar), the notices that need the user and the page's
 // body. The toast belongs to the window (toastView), not to the pane.
+// Notes: its corners meet the window's and follow paneCorner.
 func (a *App) pane(h paneHead, body func()) {
 	ui.Column().Key("pane").Style(
-		s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Radius(paneRadius), s.Overflow(s.Clip),
+		s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Radius(paneCorner(runtime.GOOS)), s.Overflow(s.Clip),
 		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: 0, Color: paneShadow}),
 	).Children(func() {

@@ -3,6 +3,14 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## Unreleased
+
+- **Corners at the window's** ([gui.md](gui.md#window)): on Windows and Linux every corner of the
+  pane, the first run's tour included, takes 4 points instead of 14 (`paneCorner`,
+  `paneTightRadius`), so the corner meeting the window's no longer bulges past its curve and the
+  left and right corners match; macOS keeps 14, and the Settings sheet and dialogs over the dimmed
+  window are unchanged.
+
 ## 0.6.5 (2026-12-12)
 
 - **New Tailscale versions show on macOS before MyGo builds them**

@@ -36,7 +36,10 @@ const (
 	netBadgeSize float32 = 10  // its status dot, on the tile's corner
 	railButton   float32 = 36  // a button of the rail
 	paneMargin   float32 = 8   // around the pane, from the window's edges and the sidebar
-	paneRadius   float32 = 14  // the pane's corners
+	paneRadius   float32 = 14  // the pane's corners on macOS, and a sheet's over the dimmed window
+
+	paneTightRadius float32 = 4 // the pane's corners on Windows and Linux (paneCorner)
+
 	paneHeaderH  float32 = 44  // the pane's header, which is the window's title bar
 	paneButton   float32 = 28  // an icon button in the header or the sidebar
 	paneTitleMax float32 = 240 // the header's title, at most
@@ -125,6 +128,22 @@ const (
 	dialogW      float32 = 560 // the Add network dialog
 	dialogTop    float32 = 104 // from the window's top
 )
+
+// paneCorner is the radius of every corner of the pane beside the sidebar
+// or under the top tabs, which the first run's tour shares (doc/en-us/gui.md,
+// "Window"): paneRadius on macOS; on Windows and Linux, which round the
+// window less (Windows 11 at 8 points), paneTightRadius, so that a corner
+// meeting the window's never bulges past its curve and the left and right
+// corners match.
+// Inputs: goos is runtime.GOOS, a parameter so tests can ask for each system.
+// Notes: sheets over the dimmed window (Settings, dialogs, the tour from
+// Settings) never meet the window's edge and keep paneRadius.
+func paneCorner(goos string) float32 {
+	if goos == "darwin" {
+		return paneRadius
+	}
+	return paneTightRadius
+}
 
 // windowBase is the window's own color where it has no material (Linux):
 // a shade off the pane, lighter in the light appearance and darker in the

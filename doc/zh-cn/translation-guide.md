@@ -31,6 +31,7 @@
 | network (profile) | 网络 |
 | peer | 节点 |
 | pane (the floating box beside the sidebar) | 小窗 |
+| corners at the window's (a pane's corners meeting the window's) | 与窗口相接的圆角 |
 | sidebar / rail | 侧边栏 / 图标栏 |
 | top tabs / navigation layout | 顶部选项卡 / 导航布局 |
 | insertion bar (where a dragged item would go) | 插入条 |
