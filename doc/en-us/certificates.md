@@ -136,12 +136,14 @@ A job with `issuer` `tailscale` takes its certificate from the Tailscale network
 ## Hooks
 
 A hook runs only after a new certificate was written: either a **command** (`sh -c` on Linux and
-macOS, `cmd /C` on Windows, `powershell -NoProfile -NonInteractive -Command`, or an argument list
-without a shell), or an **inline script** (`Hook.Script`: PowerShell on Windows, POSIX shell on
-macOS and Linux, run from a temporary script file in the user daemon or from an administrator-owned
-snapshot in the privileged helper). System shells, `powershell.exe` and `taskkill` are resolved
-strictly from OS system directories (on Windows `TrustedPATH` includes `System32`,
-`System32\WindowsPowerShell\v1.0` and `Windows`).
+macOS, `cmd /C` on Windows, `powershell -NoLogo -NoProfile -NonInteractive -InputFormat None -Command`,
+or an argument list without a shell), or an **inline script** (`Hook.Script`: PowerShell on Windows,
+POSIX shell on macOS and Linux, run from a temporary script file in the user daemon or from an
+administrator-owned snapshot in the privileged helper). System shells, `powershell.exe` and `taskkill`
+are resolved strictly from OS system directories (on Windows `TrustedPATH` includes `System32`,
+`System32\WindowsPowerShell\v1.0` and `Windows`, and the helper pins `PSModulePath`, `SystemDrive`,
+`ProgramData` and `ProgramFiles` to Win32 system paths while preserving any host
+`PSModuleAnalysisCachePath` so PowerShell does not re-index system modules).
 `{{CERT_PATH}}`, `{{KEY_PATH}}`, `{{FULLCHAIN_PATH}}` and `{{OUT_DIR}}` are replaced, and the same
 values are in `EASYTIER_MYGO_CERT_PATH`, `…_KEY_PATH`, `…_FULLCHAIN_PATH` and `…_OUT_DIR` (plus
 `EASYTIER_MYGO_HOOK_ORIG_DIR` when a snapshotted user script runs). In the

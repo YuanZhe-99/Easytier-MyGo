@@ -142,7 +142,7 @@ func inlineScriptInterpreter() (bin, ext string, err error) {
 func inlineScriptArgs(scriptPath string) []string {
 	bin, _, _ := inlineScriptInterpreter()
 	if runtime.GOOS == "windows" {
-		return []string{bin, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", scriptPath}
+		return []string{bin, "-NoLogo", "-NoProfile", "-NonInteractive", "-InputFormat", "None", "-ExecutionPolicy", "Bypass", "-File", scriptPath}
 	}
 	return []string{bin, scriptPath}
 }
@@ -214,13 +214,14 @@ func (h Hook) command(ctx context.Context, vars HookVars, restricted bool) (*exe
 		rawCmdLine(cmd, line)
 		return cmd, nil, nil
 	case ShellPowerShell:
-		ps := "powershell"
-		if runtime.GOOS != "windows" {
-			ps = "pwsh"
-		} else if p, err := fsutil.SystemBin("powershell"); err == nil {
-			ps = p
+		if runtime.GOOS == "windows" {
+			ps := "powershell"
+			if p, err := fsutil.SystemBin("powershell"); err == nil {
+				ps = p
+			}
+			return exec.CommandContext(ctx, ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-InputFormat", "None", "-Command", line), nil, nil
 		}
-		return exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", line), nil, nil
+		return exec.CommandContext(ctx, "pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", line), nil, nil
 	}
 	return nil, nil, fmt.Errorf("unknown shell %q", shell)
 }
@@ -229,34 +230,7 @@ func (h Hook) command(ctx context.Context, vars HookVars, restricted bool) (*exe
 // under the privileged helper: fixed trusted system PATH, essential OS keys
 // only, and no user-controlled loader/interpreter/shell-startup variables.
 func restrictedHookEnv(vars HookVars, safeDir string) []string {
-	var env []string
-	if runtime.GOOS == "windows" {
-		sys := fsutil.TrustedPATH()
-		first, _, _ := strings.Cut(sys, ";")
-		sysRoot := filepath.Dir(first)
-		comSpec := filepath.Join(first, "cmd.exe")
-		env = append(env,
-			"PATH="+sys,
-			"SystemRoot="+sysRoot,
-			"WINDIR="+sysRoot,
-			"COMSPEC="+comSpec,
-			"PATHEXT=.COM;.EXE;.BAT;.CMD",
-		)
-		if safeDir != "" {
-			env = append(env, "TEMP="+safeDir, "TMP="+safeDir)
-		}
-	} else {
-		env = append(env, "PATH="+fsutil.TrustedPATH())
-		if safeDir != "" {
-			env = append(env, "TMPDIR="+safeDir)
-		}
-		for _, k := range []string{"LANG", "LC_ALL", "TZ"} {
-			if v := os.Getenv(k); v != "" {
-				env = append(env, k+"="+v)
-			}
-		}
-	}
-	return append(env, vars.env()...)
+	return append(restrictedHookPlatformEnv(safeDir), vars.env()...)
 }
 
 // RunHook runs a hook to completion or until its timeout.

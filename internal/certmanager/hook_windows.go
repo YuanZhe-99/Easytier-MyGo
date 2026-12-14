@@ -3,12 +3,53 @@
 package certmanager
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"syscall"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 )
+
+// restrictedHookPlatformEnv builds the fixed OS environment for hooks running
+// under the privileged helper on Windows. System paths come from Win32 known
+// folders and GetSystemDirectory rather than caller-supplied variables so
+// native tools and Windows PowerShell run without writing literal
+// "%SystemDrive%" directories or searching user-writable module folders.
+func restrictedHookPlatformEnv(safeDir string) []string {
+	sysDir := fsutil.SystemDir()
+	sysRoot := filepath.Dir(sysDir)
+	env := []string{
+		"PATH=" + fsutil.TrustedPATH(),
+		"SystemRoot=" + sysRoot,
+		"WINDIR=" + sysRoot,
+		"COMSPEC=" + filepath.Join(sysDir, "cmd.exe"),
+		"PATHEXT=.COM;.EXE;.BAT;.CMD",
+		"PSModulePath=" + filepath.Join(sysDir, "WindowsPowerShell", "v1.0", "Modules"),
+	}
+	if drv := filepath.VolumeName(sysRoot); drv != "" {
+		env = append(env, "SystemDrive="+drv)
+	}
+	if pd := fsutil.ProgramDataDir(); pd != "" {
+		env = append(env, "ProgramData="+pd, "ALLUSERSPROFILE="+pd)
+	}
+	if pf := fsutil.ProgramFilesDir(); pf != "" {
+		env = append(env, "ProgramFiles="+pf)
+	}
+	if safeDir != "" {
+		env = append(env, "TEMP="+safeDir, "TMP="+safeDir)
+	}
+	// Preserve the host's PowerShell module analysis cache path when set (or
+	// the service account's LOCALAPPDATA cache) so Windows PowerShell does not
+	// spend >30 s re-indexing pre-installed system modules on every hook run.
+	if cache := os.Getenv("PSModuleAnalysisCachePath"); cache != "" && filepath.IsAbs(cache) && fsutil.VerifyNonWorldOrGroupWritable(cache) == nil {
+		env = append(env, "PSModuleAnalysisCachePath="+cache, "PSDisableModuleAnalysisCacheCleanup=1")
+	} else if local := os.Getenv("LOCALAPPDATA"); local != "" && filepath.IsAbs(local) && fsutil.VerifyNonWorldOrGroupWritable(local) == nil {
+		env = append(env, "LOCALAPPDATA="+local)
+	}
+	return env
+}
 
 // setProcessGroup makes a timeout end the hook's whole process tree
 // (`cmd /C` starts the real program as a child), falling back to killing

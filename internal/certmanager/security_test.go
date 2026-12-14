@@ -319,15 +319,29 @@ func TestCertRejectsExecutableModesAndJunctionRedirect(t *testing.T) {
 func TestHookScriptSnapshotZeroTOCTOU(t *testing.T) {
 	certDir := t.TempDir()
 	userDir := t.TempDir()
+	realUserDir, err := fsutil.ResolveRealPath(userDir)
+	if err != nil {
+		t.Fatalf("ResolveRealPath(userDir): %v", err)
+	}
+	userRoot := filepath.Clean(realUserDir)
+	if runtime.GOOS == "windows" {
+		userRoot = strings.ToLower(userRoot)
+	}
+	userPrefix := userRoot + string(filepath.Separator)
 	outDir := filepath.Join(t.TempDir(), "out")
 	marker := filepath.Join(t.TempDir(), "ran.txt")
 
 	origCheck := checkHookFileSecurity
 	// Simulate elevated helper: certDir (e.g. C:\ProgramData\...\certs) and OS
 	// system binaries pass admin-only checks, while userDir (e.g. C:\Users\...)
-	// fails ownership/ACL checks.
+	// fails ownership/ACL checks. Match canonical paths so macOS /var -> /private/var
+	// and Windows 8.3 short temp paths (RUNNER~1 -> runneradmin) match reliably.
 	checkHookFileSecurity = func(p string) error {
-		if strings.HasPrefix(strings.ToLower(filepath.Clean(p)), strings.ToLower(filepath.Clean(userDir))) {
+		cand := filepath.Clean(p)
+		if runtime.GOOS == "windows" {
+			cand = strings.ToLower(cand)
+		}
+		if cand == userRoot || strings.HasPrefix(cand, userPrefix) {
 			return errors.New("owned by non-administrator user")
 		}
 		return fsutil.VerifyNonWorldOrGroupWritable(p)
@@ -391,7 +405,11 @@ func TestHookScriptSnapshotZeroTOCTOU(t *testing.T) {
 	}
 	got, err := os.ReadFile(marker)
 	if err != nil {
-		t.Fatalf("snapshot script did not run (status=%+v): %v", m.Status().Jobs, err)
+		var hr *HookResult
+		if jobs := m.Status().Jobs; len(jobs) > 0 {
+			hr = jobs[0].Hook
+		}
+		t.Fatalf("snapshot script did not run (hook=%+v status=%+v): %v", hr, m.Status().Jobs, err)
 	}
 	if !samePath(strings.TrimSpace(string(got)), snapPath) {
 		t.Fatalf("hook executed %q instead of admin-locked snapshot %q", strings.TrimSpace(string(got)), snapPath)
@@ -473,7 +491,37 @@ func TestInlineScriptHookAndMissingNetwork(t *testing.T) {
 	}
 	got, err := os.ReadFile(marker)
 	if err != nil || !strings.Contains(string(got), "cert.pem") {
-		t.Fatalf("inline script output = %q (%v), status=%+v", got, err, m.Status().Jobs)
+		var hr *HookResult
+		if jobs := m.Status().Jobs; len(jobs) > 0 {
+			hr = jobs[0].Hook
+		}
+		t.Fatalf("inline script output = %q (%v), hook=%+v, status=%+v", got, err, hr, m.Status().Jobs)
+	}
+	if runtime.GOOS == "windows" {
+		// Regression: missing SystemDrive caused Windows PowerShell to create a
+		// literal "%SystemDrive%" directory inside the working directory.
+		for _, d := range []string{certDir, outDir} {
+			if _, err := os.Stat(filepath.Join(d, "%SystemDrive%")); err == nil {
+				t.Fatalf("Windows PowerShell created literal %%SystemDrive%% directory under %s", d)
+			}
+		}
+		fakeCache := filepath.Join(t.TempDir(), "ModuleAnalysisCache")
+		t.Setenv("PSModuleAnalysisCachePath", fakeCache)
+		env := restrictedHookEnv(HookVars{}, certDir)
+		gotEnv := map[string]string{}
+		for _, kv := range env {
+			if k, v, ok := strings.Cut(kv, "="); ok {
+				gotEnv[k] = v
+			}
+		}
+		for _, key := range []string{"SystemDrive", "ProgramData", "ProgramFiles", "PSModulePath", "PSModuleAnalysisCachePath", "PSDisableModuleAnalysisCacheCleanup"} {
+			if gotEnv[key] == "" {
+				t.Fatalf("restrictedHookEnv missing %s: %v", key, env)
+			}
+		}
+		if gotEnv["PSModuleAnalysisCachePath"] != fakeCache {
+			t.Fatalf("PSModuleAnalysisCachePath = %q, want %q", gotEnv["PSModuleAnalysisCachePath"], fakeCache)
+		}
 	}
 
 	// Simulate the bound network being deleted: Status and Check report ErrNetworkMissing.
