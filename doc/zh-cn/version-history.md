@@ -2,6 +2,11 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.6.8（2026-12-14）
+
+- **修复打开托盘快捷面板后主窗口所有按键无反应**（[gui.md](gui.md#托盘)）：修复 0.6.6 引入的缺陷——桌面托盘快捷面板（`App.trayPanelView`）此前调用 `App.initSignals()` 覆盖了主窗口的 `App.sig`/`App.uiCtx`，并在关闭面板时将其置空，导致主窗口所有按钮失灵、底部提示条与节点列表停留在旧状态直到重启。快捷面板现改用独立的轻量信号子集（`trayPanelSignals`、`App.initTraySignals`）与 `App.sig` 一同同步，首帧直接快照最新状态（即使主窗口此前处于隐藏状态），并在关闭时取消复制反馈定时器。
+- MyGo v1.0.0-beta.13 / EasyTier v2.6.4（桌面）与 v2.7.1（Android）/ Tailscale 1.106.5（2026-12-14 检查，均未变）。
+
 ## 0.6.7（2026-12-14）
 
 - **修复 Windows 提权助手对端管理员身份识别**（[run-modes.md](run-modes.md#助手的安全规则)、[certificates.md](certificates.md#特权助手)）：修复 Windows 本地 API 对端凭据检查（`internal/localapi/peercred_windows.go`）在主令牌上调用 `CheckTokenMembership`（`tok.IsMember`）因 `ERROR_NO_IMPERSONATION_TOKEN` 恒失败、导致 UAC 提权后的 `helper renew-cert` 与 `helper approve-cert -renew` 被误判为非管理员并拒绝续期的问题；现改用 `GetTokenGroups` 配合 `IsElevated` 检查 `BUILTIN\Administrators` 的 `SE_GROUP_ENABLED` 且非 `SE_GROUP_USE_FOR_DENY_ONLY` 标志。

@@ -3,6 +3,18 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.6.8 (2026-12-14)
+
+- **Main window responsiveness after tray Quick panel** ([gui.md](gui.md#tray)): fixed a bug
+  introduced in 0.6.6 where opening and closing the desktop tray Quick panel (`App.trayPanelView`)
+  called `App.initSignals()`, overwriting `App.sig`/`App.uiCtx` and clearing them to `nil` on close
+  so every button and toast in the main window stopped responding until restart. The Quick panel now
+  binds its own lightweight signal subset (`trayPanelSignals`, `App.initTraySignals`) synced
+  alongside `App.sig`, snapshots fresh state on frame 1 even after the main window was hidden, and
+  cancels copy-feedback timers on close.
+- MyGo v1.0.0-beta.13 / EasyTier v2.6.4 (desktop) & v2.7.1 (Android) / Tailscale 1.106.5 (checked
+  2026-12-14, unchanged).
+
 ## 0.6.7 (2026-12-14)
 
 - **Windows elevated helper peer identity** ([run-modes.md](run-modes.md#what-the-helper-allows),
