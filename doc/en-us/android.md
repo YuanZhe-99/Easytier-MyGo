@@ -130,9 +130,15 @@ query, and relays unrelated queries directly to the DNS servers of the phone's o
   after another VPN took over). Refused, the app says so and nothing runs. A VPN started without
   the window (the daemon at start, the tile, Always-on) takes the VPN with the consent already
   given, or reports that the app must be opened.
-- **Notification.** While the VPN runs, a notification names the connected and standby networks (or
-  says that none is connected) and offers Disconnect. The service is a foreground service of type
-  `systemExempted`.
+- **Notification.** While the VPN runs, a persistent VPN status notification names the connected
+  and standby networks (or says that none is connected) and offers Disconnect. The service runs as
+  a foreground service of type `systemExempted`. A dedicated **VPN status notification** toggle in
+  Settings › App (`Policy.HideStatusNotification`, mirrored into Android `SharedPreferences` via
+  `VPN.SetStatusNotification`) controls whether this notification is shown (on by default). While
+  on, clearing or swiping the notification (including "Clear all" on Android 14+) triggers its
+  `deleteIntent` (`ACTION_RESTORE_NOTIFICATION`) to automatically restore the notification (unless
+  notifications are disabled at the OS level). While off, the service drops foreground notification
+  presentation (`stopForeground(STOP_FOREGROUND_REMOVE)` + `cancel`).
 - **Quick Settings tile.** Shows whether a network runs or stands by, with their names; tapping it
   disconnects them all, or brings back the networks the last Disconnect turned off. Under Always-on
   VPN, Disconnect keeps the interface with no routes rather than stopping the VPN, which Android would
@@ -144,20 +150,29 @@ query, and relays unrelated queries directly to the DNS servers of the phone's o
   off.
 - **The phone's own settings**, kept in `<state>/phone.json`:
   - **Trusted Wi-Fi:** on Wi-Fi networks the user lists (the current one, or a name typed in),
-    the networks turn off by themselves; leaving them brings back those the phone turned off,
-    unless Reconnect when leaving is off (`trusted_stay_off`). A network the user turned on or
-    off by hand is not brought back. Reading the Wi-Fi's name needs the location permission (and
-    `ACCESS_BACKGROUND_LOCATION` on Android 10+ when checked in the background or under Always-on
-    VPN). Under Always-on VPN the networks turn off but the VPN stays, with no routes (Android
-    would restart it), so its key icon and notification remain; the setting explains this.
-    Always-on VPN's lockdown mode blocks all traffic while the VPN carries nothing, so the setting
-    says the two do not go together.
+    behavior follows Always-on VPN (`phonehost.Policy.DecideFor`):
+    - **Without Always-on VPN:** the networks turn off by themselves (`RequestDisconnect`) and the
+      VPN stops completely; leaving the trusted Wi-Fi brings back those the phone turned off,
+      unless Reconnect when leaving is off (`trusted_stay_off`).
+    - **With Always-on VPN:** Android keeps the system VPN service up, so instead of disconnecting,
+      active networks enter sleep/standby (`RequestSleep` / `StateStandby`, recorded in `Slept`
+      unless `trusted_stay_off`) and `applyLoop` keeps the system `tun0` interface as a dormant
+      zero-route, zero-DNS shell (`100.100.100.53/32` only) so zero traffic or DNS queries enter
+      the app and both engines, MyGo DNS, and timers stay idle with virtually no overhead. Leaving
+      the trusted Wi-Fi wakes `Slept` networks (`RequestWake`) and restores `tun0` routes and DNS
+      (moving any `WiFiOnly` networks onto mobile data into `Paused`).
+    A network the user turned on, woke, or turned off by hand (`Unpause`) is not overridden. Reading
+    the Wi-Fi's name needs the location permission (and `ACCESS_BACKGROUND_LOCATION` on Android 10+
+    when checked in the background or under Always-on VPN). Always-on VPN's lockdown mode blocks all
+    traffic while the VPN carries nothing, so the setting says the two do not go together.
   - **Wi-Fi only** per network: off on mobile data, back on Wi-Fi.
   - **Apps outside the VPN**; or, written into the file by hand (`inside`), the only apps that use
     it.
   - **Power saving:** `keep_awake` and `idle_minutes` configure on-demand standby.
+  - **VPN status notification:** `hide_status_notification` toggles the ongoing VPN status
+    notification (false by default).
 
-  Each change of the phone's connection is checked against them (`phonehost.Policy.Decide`);
+  Each change of the phone's connection is checked against them (`phonehost.Policy.DecideFor`);
   Android connectivity events also call `tsengine.Host.NetworkChanged` so Tailscale updates
   immediately without waiting for its 10-minute Android polling fallback.
 
@@ -172,10 +187,10 @@ it); EasyTier mini; certificates; Same computer; the tray; app self-update.
 go tool mygo build -platform android/arm64 .   # build/android/*.apk and *.aab
 ```
 
-- `libeasytier_ffi.so` is built from the pinned EasyTier tag
-  (`easytier-contrib/easytier-ffi`, `cargo ndk -t arm64-v8a build --release`), stripped and put
-  in `internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/` (not committed). The module's
-  Gradle script packs only the ABIs being built.
+- `libeasytier_ffi.so` is built from `third_party/easytier.json` → `android_bundled` (`v2.7.1`,
+  `easytier-contrib/easytier-ffi`, `cargo build -p easytier-ffi --release --target aarch64-linux-android`),
+  stripped and put in `internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/` (not committed). The
+  module's Gradle script packs only the ABIs being built.
 - The Go side needs `go 1.27.4` (tsnet's requirement).
 - `internal/tsengine`'s tests run on a device or emulator: build them with
   `GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC=<NDK clang> go test -c ./internal/tsengine`, push the

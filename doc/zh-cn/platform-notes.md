@@ -103,6 +103,10 @@ macOS 上未验证：GUI 安装按钮触发的 `osascript` 授权、助手自更
   - **双引擎同在单个 VPN 下并发：** 在 `tun0` 上使用主机前缀（IPv4 `/32`、IPv6 `/128`）消除了 `table main` 中的 `/10` 路由污染；按网络源地址 NAT（`100.70.119.75 -> 100.126.9.20`）修复了 Android 默认选源问题，在 Tailscale `m52ts` 保持在线的同时，向 EasyTier 节点 `100.126.9.10` 的默认和指定源地址 ping 均 0 % 丢包；`100.100.100.53` 上的并发 MyGo DNS 可同时解析 EasyTier（`etpeer126.et.net.`、`etpeer126.scratchdual.mygo.internal.`）与 Tailscale 域名。
   - **默认不转发与按流统计待机：** 宿主机 `easytier-cli route` 确认 Android 默认生效 `avoid_relay_data = true`，并通过网络页醒目的转发开关切换（经 `libeasytier_ffi` `parse_config` 校验保存并应用，不再报错 `exec: no command`）；过滤未请求的入站探测包与控制包后，`m52ts` 与 `scratchdual` 在息屏约 38 秒后进入待机，并在 ping 时唤醒恢复（5/5 应答，0 % 丢包）。
   - **维护者真机（Beta）：** 签名版 `0.4.2` APK 已在真机确认冷启动正常显示、双引擎连通及待机耗电符合预期，可作为 v0.5.0 Beta 发布。
+- **EasyTier v2.7.1 FFI 与 VPN 状态通知开关/清除恢复**（Android 16 模拟器，`0.6.6` APK，2026-12-14）：
+  - 从 EasyTier `v2.7.1` 编译 `libeasytier_ffi.so`（strip 后 17.4 MB，16 KB 页对齐）；“设置 › 关于”显示 `EasyTier MyGo 0.6.6` / `Bundled EasyTier v2.7.1`；新建 `Test271` 约 0.5 秒完成启动、获取 DHCP IP `10.126.126.99` 并建立 `tun0`（`100.100.100.2/32`，DNS `100.100.100.53`）。
+  - 在 Android 16 上划掉常驻状态通知触发 `ACTION_RESTORE_NOTIFICATION` 并自动恢复新通知（`0x08896c5c` → `0x08a8df6e`）；点击“全部清除”后 VPN 状态通知保持/恢复；关闭“设置 › 应用 › VPN 状态通知”写入 `"hide_status_notification": true` 并立即移除通知同时保持 `tun0` 在线，重新开启后立即恢复通知（`0x0dd82043`）。
+  - 始终开启 VPN + 受信任 Wi-Fi 休眠保壳策略（`Policy.DecideFor`、`Slept`、`DormantVPN`）已通过单元测试；真实 Wi-Fi AP SSID 切换因模拟器无真实 SSID 尚未在真机运行。
 - **尚未运行：** 被其他 VPN 撤销；真实 AP 上的受信任的 Wi-Fi 与仅限 Wi-Fi（即使授予 `ACCESS_BACKGROUND_LOCATION`，模拟器的合成 Wi-Fi 仍不带 `WifiInfo` SSID 且无移动数据；策略与 `TrustedStayOff` 规则已有单元测试）；完成浏览器登录（登录页面已打开；登录需要维护者的账号）。
 
 在应用之前，先用一个调试测试 APK 检查了可行性（两个引擎都在一个 Go 库中，VPN 服务用 Java 编写，不经 Gradle 构建）：

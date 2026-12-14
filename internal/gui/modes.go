@@ -14,6 +14,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/bundlesig"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
 
@@ -361,7 +362,18 @@ func (a *App) runPrivileged(ctx context.Context, args ...string) error {
 			args = append(args, "--allow-unsigned")
 		}
 	}
-	return runPrivilegedCmd(ctx, a.windowHandle(), svc, args)
+	withErrPipe := false
+	if runtime.GOOS == "windows" {
+		if len(args) > 0 && args[0] == "install" {
+			withErrPipe = true
+		} else {
+			a.mu.Lock()
+			sameVer := a.helperSt.Version == version.Version || a.info.Version == version.Version
+			a.mu.Unlock()
+			withErrPipe = sameVer
+		}
+	}
+	return runPrivilegedCmd(ctx, a.windowHandle(), svc, args, withErrPipe)
 }
 
 // windowsArg quotes one argument for a Windows command line so that

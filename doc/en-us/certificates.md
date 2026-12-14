@@ -135,11 +135,16 @@ A job with `issuer` `tailscale` takes its certificate from the Tailscale network
 
 ## Hooks
 
-A hook runs only after a new certificate was written: `sh -c` on Linux and macOS, `cmd /C` on
-Windows, or `powershell -NoProfile -NonInteractive -Command`, or an argument list without a shell
-(system shells and `taskkill` are resolved strictly from OS system directories).
+A hook runs only after a new certificate was written: either a **command** (`sh -c` on Linux and
+macOS, `cmd /C` on Windows, `powershell -NoProfile -NonInteractive -Command`, or an argument list
+without a shell), or an **inline script** (`Hook.Script`: PowerShell on Windows, POSIX shell on
+macOS and Linux, run from a temporary script file in the user daemon or from an administrator-owned
+snapshot in the privileged helper). System shells, `powershell.exe` and `taskkill` are resolved
+strictly from OS system directories (on Windows `TrustedPATH` includes `System32`,
+`System32\WindowsPowerShell\v1.0` and `Windows`).
 `{{CERT_PATH}}`, `{{KEY_PATH}}`, `{{FULLCHAIN_PATH}}` and `{{OUT_DIR}}` are replaced, and the same
-values are in `EASYTIER_MYGO_CERT_PATH`, `…_KEY_PATH`, `…_FULLCHAIN_PATH` and `…_OUT_DIR`. In the
+values are in `EASYTIER_MYGO_CERT_PATH`, `…_KEY_PATH`, `…_FULLCHAIN_PATH` and `…_OUT_DIR` (plus
+`EASYTIER_MYGO_HOOK_ORIG_DIR` when a snapshotted user script runs). In the
 user daemon the hook runs in the output directory; in the privileged helper it runs as root/SYSTEM
 only when approved, with a sanitized system `PATH` and stripped loader/shell-startup environment
 variables, and uses a safe administrator-owned working directory whenever `out_dir` is not
@@ -159,29 +164,40 @@ command only while an administrator has approved exactly those settings; otherwi
 `<state>/certs/out/<id>/` and saving it fails with `needs-admin`.
 
 - **Approving** is `easytier-mygo-svc helper approve-cert -file JOB.json` (or `-job` with the job
-  as base64url JSON), run with administrator rights; it refuses to run without them. It records
+  as base64url JSON; optional `-renew` also claims the approval and force-renews the job in one
+  elevation), run with administrator rights; it refuses to run without them. It records
   the job's ID, the folder (and where it resolves, symbolic links and Windows NTFS junctions
   followed via `fsutil.ResolveRealPath`), the file names and non-executable permissions, the
-  command, and the canonical resolved path and SHA-256 digest of every referenced hook executable
-  or script (`Approval.Files`) in `<state>/certs/approved.json` (`certmanager.Approve`). Relative
-  or missing hook script paths and scripts writable by non-administrators are refused. Unclaimed
-  pending approvals expire after 15 minutes (`PendingApprovalTTL`). No local API request adds an
-  approval; removing a job or saving it without `out_dir`/hook drops its approval immediately, and
+  command or inline script, and the canonical resolved path and SHA-256 digest of every referenced
+  hook executable or script (`Approval.Files`) in `<state>/certs/approved.json`
+  (`certmanager.Approve`). Relative or missing hook script paths and user-writable native binaries
+  (`.exe`, `.dll`, etc.) are refused. For inline scripts (`Hook.Script`) or text script files
+  living in a user-owned folder (for example under `C:\Users\...` or `$HOME`), `Approve` copies
+  the verified bytes into an immutable administrator-owned snapshot under
+  `<state>/certs/hooks/<job-id>/` (`ApprovedFile.Snapshot`) and executes only the snapshot (zero
+  TOCTOU), while still checking the original script's SHA-256 so user edits prompt re-approval
+  rather than running a stale copy. Unclaimed pending approvals expire after 15 minutes
+  (`PendingApprovalTTL`). No local API request adds an approval; removing a job or saving it
+  without `out_dir`/hook drops its approval and deletes its snapshots immediately, and
   `easytier-mygo-svc helper revoke-cert -id JOB_ID` revokes an approval explicitly.
 - **Checked on save, before writing, and before running:** outputs are written atomically inside
   an `os.OpenRoot` directory handle (`WriteOutputsVerified`) and inspected with
   `ReadRegularFileLimited`, blocking symlinks and NTFS junction escapes. A changed folder, file
-  name, permission or command, a replaced/revoked approval, a folder or script resolving elsewhere,
-  or a modified hook script (SHA-256 mismatch) stops the job (it fails, nothing is written or run)
-  until it is approved again. Names and the lifetime may change without approval.
+  name, permission, command or script, a replaced/revoked approval, a missing bound network
+  (`ErrNetworkMissing`), a folder or script resolving elsewhere, or a modified hook script (SHA-256
+  mismatch) stops the job (it fails, nothing is written or run) until it is fixed or approved
+  again (`JobStatus.NeedsApproval`). Names and the lifetime may change without approval.
 - **Forced renewal and rate limits:** in the privileged helper, forcing renewal (`cert.renew
   -force`) on a job with a command requires administrator rights (`needs-admin`; run elevated via
   `easytier-mygo-svc helper renew-cert -id JOB_ID` or an elevated client). Non-admin hook runs are
   also bounded by `DefaultHookCooldown` (1 minute) so rapid config or CA changes cannot spam
   privileged command executions.
-- **The command runs as root/SYSTEM.** Put hook scripts in a folder only administrators can write to.
-- **GUI:** saving such a job (or clicking Renew now on a hooked job in the helper) asks for
-  administrator approval (pkexec, the macOS password, UAC), then completes the action. **CLI:**
+- **The command runs as root/SYSTEM.** User-owned script files are snapshotted into the helper's
+  administrator-only directory on approval (use absolute paths or `EASYTIER_MYGO_HOOK_ORIG_DIR`
+  for sibling files); native binaries referenced by hooks must live in administrator-only folders.
+- **GUI:** saving such a job (or clicking Approve & renew / Renew now on a hooked job in the helper)
+  asks for administrator approval (pkexec, the macOS password, UAC; on Windows a single-use named
+  pipe `-err-pipe` returns the real error text on failure), then completes the action. **CLI:**
   `cert job-set` writes the job to a file and prints the `approve-cert` command, then `cert job-set
   -file` saves it.
 

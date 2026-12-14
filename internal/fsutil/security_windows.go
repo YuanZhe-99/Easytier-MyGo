@@ -205,10 +205,11 @@ func SystemBin(name string) (string, error) {
 	return candidate, nil
 }
 
-// TrustedPATH returns a fixed Windows system PATH containing only System32 and Windows.
+// TrustedPATH returns a fixed Windows system PATH containing only System32,
+// System32\WindowsPowerShell\v1.0, and Windows.
 func TrustedPATH() string {
 	sys := SystemDir()
-	return sys + ";" + filepath.Dir(sys)
+	return sys + ";" + filepath.Join(sys, "WindowsPowerShell", "v1.0") + ";" + filepath.Dir(sys)
 }
 
 var hardenDLLOnce sync.Once

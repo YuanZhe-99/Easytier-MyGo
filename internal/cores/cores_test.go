@@ -120,6 +120,34 @@ func TestInstallVerifiesAndUnpacks(t *testing.T) {
 	}
 }
 
+func TestListMarksPlatformTestedEasyTier(t *testing.T) {
+	dir := t.TempDir()
+	tagDir := filepath.Join(dir, "v2.7.1")
+	if err := os.MkdirAll(tagDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tagDir, "core.json"), []byte(`{"tag":"v2.7.1","source":"official"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		goos string
+		want bool
+	}{
+		{"linux", true},
+		{"darwin", true},
+		{"windows", false},
+	} {
+		m := &Manager{Dir: dir, GOOS: tc.goos, GOARCH: "amd64"}
+		got, ok := m.Find("v2.7.1")
+		if !ok {
+			t.Fatalf("%s: v2.7.1 not found", tc.goos)
+		}
+		if got.Tested != tc.want {
+			t.Errorf("%s: v2.7.1 Tested = %v, want %v", tc.goos, got.Tested, tc.want)
+		}
+	}
+}
+
 func TestTamperedDownloadIsRefused(t *testing.T) {
 	srv := fakeGitHub(t, true)
 	m := manager(t, srv)

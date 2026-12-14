@@ -88,7 +88,7 @@ func (c Core) Release() string {
 	switch c.Source {
 	case SourceBundled:
 		man, _ := third_party.EasyTier()
-		return man.Bundled
+		return man.BundledFor(runtime.GOOS)
 	case SourceOfficial:
 		return strings.TrimPrefix(c.Tag, MiniPrefix)
 	}
@@ -182,11 +182,12 @@ func Binaries(dir string) (core, cli string) {
 // ones, newest tag first.
 func (m *Manager) List() []Core {
 	man, _ := third_party.EasyTier()
+	goos, _ := m.platform()
 	tested := func(c Core) bool {
 		if c.Kind == KindMini {
 			return slices.Contains(man.MiniTested, c.Release())
 		}
-		return slices.Contains(man.Tested, c.Tag)
+		return man.IsTested(c.Tag, goos)
 	}
 	var out []Core
 	if m.BundledDir != "" {

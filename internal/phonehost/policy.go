@@ -22,8 +22,12 @@ type Policy struct {
 	// ignored). Not in the interface yet; written by hand.
 	Inside []string `json:"inside,omitempty"`
 	// Paused are the networks the phone turned off by itself (trusted
-	// Wi-Fi, Wi-Fi only), to bring back once the reason is gone.
+	// Wi-Fi without Always-on VPN, or Wi-Fi only), to bring back once the
+	// reason is gone.
 	Paused []string `json:"paused,omitempty"`
+	// Slept are the networks the phone put into zero-overhead standby on a
+	// trusted Wi-Fi while Always-on VPN was on, to wake once it leaves.
+	Slept []string `json:"slept,omitempty"`
 	// Resume are the networks the last Disconnect (notification, tile, or
 	// another VPN taking over) turned off, which the tile brings back.
 	Resume []string `json:"resume,omitempty"`
@@ -33,6 +37,20 @@ type Policy struct {
 	// IdleMinutes is how long an active network remains idle before sleeping
 	// into on-demand standby (0 uses the default of 5 minutes).
 	IdleMinutes int `json:"idle_minutes,omitempty"`
+	// HideStatusNotification hides the persistent VPN status notification when
+	// true (false by default: shown and restored automatically if cleared).
+	HideStatusNotification bool `json:"hide_status_notification,omitempty"`
+}
+
+// Decision is what Policy.DecideFor asks the host to do on a link change.
+type Decision struct {
+	Stop       []string
+	Sleep      []string
+	Start      []string
+	Wake       []string
+	Paused     []string
+	Slept      []string
+	DormantVPN bool
 }
 
 // IdleTimeout returns the inactivity window before a connected network enters
@@ -76,42 +94,95 @@ func (p Policy) held(id string, l Link) bool {
 	return l.Connected && !l.WiFi && slices.Contains(p.WiFiOnly, id)
 }
 
-// Decide applies the policy to a connection.
-// Inputs: running are the networks the user has on now.
-// Returns: the networks to turn off, those to bring back, and the new
-// paused list. A connection the phone has lost changes nothing: the
-// networks wait for the next one.
-// Notes: a network the user turned off by hand is never in Paused, so it
-// is never brought back; with TrustedStayOff neither is one a trusted
-// Wi-Fi turned off (unless it was already paused for Wi-Fi only).
+// Decide applies the policy to a connection without Always-on VPN (see DecideFor).
 func (p Policy) Decide(l Link, running []string) (stop, start, paused []string) {
+	d := p.DecideFor(l, running, nil, false)
+	return d.Stop, d.Start, d.Paused
+}
+
+// DecideFor applies the phone policy to a connection given active (awake) and
+// standby (sleeping) networks and whether Android Always-on VPN is enabled.
+// Inputs: l is the current underlying link; active are networks with Run=true
+// that are not in StateStandby; standby are networks with Run=true in
+// StateStandby; alwaysOn reports Android's Always-on VPN state.
+// Returns: a Decision with networks to disconnect (Stop), sleep (Sleep),
+// connect (Start), wake (Wake), updated Paused/Slept lists, and DormantVPN
+// (true when Always-on VPN is active on a trusted Wi-Fi so the system VPN stays
+// open as a zero-route, zero-DNS shell with all networks asleep).
+// Notes: without Always-on VPN, a trusted Wi-Fi disconnects networks so the
+// VPN stops completely; with Always-on VPN, a trusted Wi-Fi puts active
+// networks to sleep instead of disconnecting them. A connection loss changes
+// nothing while the phone switches links.
+func (p Policy) DecideFor(l Link, active, standby []string, alwaysOn bool) Decision {
 	if !l.Connected {
-		return nil, nil, slices.Clone(p.Paused)
+		return Decision{Paused: slices.Clone(p.Paused), Slept: slices.Clone(p.Slept)}
 	}
-	for _, id := range running {
+	var d Decision
+	if p.Trusted(l) && alwaysOn {
+		// Keep the system VPN shell open with no routes or DNS and sleep all
+		// active networks so zero keepalives or packet wakeups run.
+		d.DormantVPN = true
+		d.Paused = slices.Clone(p.Paused)
+		if !p.TrustedStayOff {
+			for _, id := range p.Slept {
+				if (slices.Contains(standby, id) || slices.Contains(active, id)) && !slices.Contains(d.Slept, id) {
+					d.Slept = append(d.Slept, id)
+				}
+			}
+		}
+		for _, id := range active {
+			d.Sleep = append(d.Sleep, id)
+			if !p.TrustedStayOff && !slices.Contains(d.Slept, id) {
+				d.Slept = append(d.Slept, id)
+			}
+		}
+		return d
+	}
+
+	allRunning := make([]string, 0, len(active)+len(standby))
+	allRunning = append(allRunning, active...)
+	allRunning = append(allRunning, standby...)
+
+	for _, id := range allRunning {
 		if p.held(id, l) {
-			stop = append(stop, id)
+			d.Stop = append(d.Stop, id)
 		}
 	}
 	for _, id := range p.Paused {
 		if p.held(id, l) {
-			paused = append(paused, id)
+			d.Paused = append(d.Paused, id)
 		} else {
-			start = append(start, id)
+			d.Start = append(d.Start, id)
 		}
 	}
-	for _, id := range stop {
+	for _, id := range p.Slept {
+		if p.held(id, l) {
+			// Still held (e.g. Always-on turned off on trusted Wi-Fi, or moved
+			// to mobile data for a Wi-Fi-only network).
+			if !p.TrustedStayOff || !p.Trusted(l) {
+				if !slices.Contains(d.Paused, id) {
+					d.Paused = append(d.Paused, id)
+				}
+			}
+			continue
+		}
+		if slices.Contains(standby, id) {
+			d.Wake = append(d.Wake, id)
+		}
+	}
+	for _, id := range d.Stop {
 		if p.TrustedStayOff && p.Trusted(l) {
 			continue // not remembered: it stays off after this Wi-Fi
 		}
-		if !slices.Contains(paused, id) {
-			paused = append(paused, id)
+		if !slices.Contains(d.Paused, id) {
+			d.Paused = append(d.Paused, id)
 		}
 	}
-	return stop, start, paused
+	return d
 }
 
-// Unpause forgets a network the user turned on or off by hand.
+// Unpause forgets a network the user turned on, woke, or turned off by hand.
 func (p *Policy) Unpause(id string) {
 	p.Paused = slices.DeleteFunc(p.Paused, func(s string) bool { return s == id })
+	p.Slept = slices.DeleteFunc(p.Slept, func(s string) bool { return s == id })
 }

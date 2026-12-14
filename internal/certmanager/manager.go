@@ -63,6 +63,10 @@ type Options struct {
 	// Names returns a network's current names; ok=false while they are not
 	// known (the network is not running). Nil: no network names.
 	Names func(network string) (NetworkNames, bool)
+	// NetworkExists reports whether a job's referenced network ID still exists
+	// in the store. When nil, missing networks cannot be distinguished from
+	// stopped ones.
+	NetworkExists func(network string) bool
 	// Fetch gets a Tailscale network's Let's Encrypt certificate from its
 	// tailscaled. Nil: IssuerTailscale jobs fail.
 	Fetch FetchFunc
@@ -83,9 +87,10 @@ type Options struct {
 
 // Errors the local API maps to codes.
 var (
-	ErrNoCA        = errors.New("no certificate authority yet; generate or import one first")
-	ErrCAExists    = errors.New("a certificate authority already exists; replacing it re-issues every certificate")
-	ErrJobNotFound = errors.New("certificate job not found")
+	ErrNoCA           = errors.New("no certificate authority yet; generate or import one first")
+	ErrCAExists       = errors.New("a certificate authority already exists; replacing it re-issues every certificate")
+	ErrJobNotFound    = errors.New("certificate job not found")
+	ErrNetworkMissing = errors.New("the selected network no longer exists; edit this certificate to choose a network")
 )
 
 // JobState is what the manager remembers about a job between runs.
@@ -554,6 +559,10 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual, admin bool
 		fail(fmt.Errorf("%w: forcing renewal of a certificate with a command requires administrator rights", ErrNeedsApproval))
 		return
 	}
+	if j.Network != "" && m.opts.NetworkExists != nil && !m.opts.NetworkExists(j.Network) {
+		fail(ErrNetworkMissing)
+		return
+	}
 
 	nn, nnOK := m.networkNames(j)
 	m.mu.Lock()
@@ -655,10 +664,14 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual, admin bool
 	if !j.Hook.Enabled {
 		return
 	}
+	execHook := j.Hook
+	vars := HookVars{CertPath: files.Cert, KeyPath: files.Key, FullchainPath: files.Fullchain, OutDir: dir}
+	origScriptDir := ""
 	if m.opts.Restricted {
 		// Re-verify approval and pinned hook file SHA-256 right before execution
 		// to narrow TOCTOU after certificate generation/network fetch.
-		if _, err := m.approved(j); err != nil {
+		verifiedAppr, err := m.approved(j)
+		if err != nil {
 			res := HookResult{Time: now, ExitCode: -1, Error: err.Error()}
 			m.opts.Logf("certificates: job %s: hook refused: %v", j.ID, err)
 			record(func() { st.LastError, st.Hook = err.Error(), &res })
@@ -671,9 +684,16 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual, admin bool
 			record(func() { st.Hook = &res })
 			return
 		}
+		execHook, origScriptDir, err = substituteHookSnapshots(j.Hook, vars, verifiedAppr.Files)
+		if err != nil {
+			res := HookResult{Time: now, ExitCode: -1, Error: err.Error()}
+			m.opts.Logf("certificates: job %s: hook refused: %v", j.ID, err)
+			record(func() { st.LastError, st.Hook = err.Error(), &res })
+			return
+		}
 	}
-	res := RunHookWithOptions(ctx, j.Hook, HookVars{CertPath: files.Cert, KeyPath: files.Key, FullchainPath: files.Fullchain, OutDir: dir},
-		HookRunOptions{Restricted: m.opts.Restricted, SafeWorkDir: m.opts.Dir})
+	res := RunHookWithOptions(ctx, execHook, vars,
+		HookRunOptions{Restricted: m.opts.Restricted, SafeWorkDir: m.opts.Dir, OrigScriptDir: origScriptDir})
 	res.Time = now
 	if res.OK {
 		m.opts.Logf("certificates: job %s: hook finished in %d ms", j.ID, res.DurationMS)
@@ -738,6 +758,10 @@ type JobStatus struct {
 	// HookWarning is set when the last hook failed; the certificate files
 	// are written regardless.
 	HookWarning bool `json:"hook_warning,omitempty"`
+	// NeedsApproval is set in Restricted mode when the job's folder or hook
+	// has no current administrator approval (for example after an upgrade or
+	// editing a pinned script).
+	NeedsApproval bool `json:"needs_approval,omitempty"`
 	JobState
 }
 
@@ -800,6 +824,21 @@ func (m *Manager) Status() Status {
 			js.Phase = PhaseOK
 		default:
 			js.Phase = PhasePending
+		}
+		if j.Network != "" && m.opts.NetworkExists != nil && !m.opts.NetworkExists(j.Network) {
+			js.Phase = PhaseFailed
+			if js.LastError == "" {
+				js.LastError = ErrNetworkMissing.Error()
+			}
+		}
+		if m.opts.Restricted && NeedsApproval(j) {
+			if _, err := m.approved(j); err != nil {
+				js.NeedsApproval = true
+				if js.Phase == PhaseOK || js.Phase == PhasePending {
+					js.Phase = PhaseFailed
+					js.LastError = err.Error()
+				}
+			}
 		}
 		js.HookWarning = st.Hook != nil && !st.Hook.OK
 		out.Jobs = append(out.Jobs, js)

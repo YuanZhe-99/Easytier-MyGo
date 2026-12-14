@@ -130,3 +130,25 @@ func TestRouteIPv6(t *testing.T) {
 		t.Errorf("absent ipv6_addr decoded as an address")
 	}
 }
+
+// TestSecureAuthLevelDecodesBothFormats verifies that v2.6 numeric and v2.7+
+// string enum representations of secure_auth_level both unmarshal cleanly.
+func TestSecureAuthLevelDecodesBothFormats(t *testing.T) {
+	pairs, err := decodePeerVerbose([]byte(`[
+		{"route":{"peer_id":1},"peer":{"peer_id":1,"conns":[{"conn_id":"a","secure_auth_level":2}]}},
+		{"route":{"peer_id":2},"peer":{"peer_id":2,"conns":[{"conn_id":"b","secure_auth_level":"NetworkSecretConfirmed"}]}},
+		{"route":{"peer_id":3},"peer":{"peer_id":3,"conns":[{"conn_id":"c","secure_auth_level":"FutureLevel"}]}}
+	]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pairs[0].Peer.Conns[0].SecureAuthLvl; got != 2 {
+		t.Errorf("numeric secure_auth_level = %d, want 2", got)
+	}
+	if got := pairs[1].Peer.Conns[0].SecureAuthLvl; got != 3 {
+		t.Errorf("string secure_auth_level = %d, want 3", got)
+	}
+	if got := pairs[2].Peer.Conns[0].SecureAuthLvl; got != 0 {
+		t.Errorf("unknown secure_auth_level = %d, want 0", got)
+	}
+}

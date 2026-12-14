@@ -12325,13 +12325,13 @@ func (msgs Messages) PhoneTrustedWifiNameAbout() string {
 	return Catalog.Format(msgs.locale, "PhoneTrustedWifiNameAbout", nil)
 }
 
-// PhoneTrustedWifiAlwaysOn says "Always-on VPN is on, so Android keeps the VPN running: on a trusted Wi-Fi your networks turn off, but the VPN's key i…"
+// PhoneTrustedWifiAlwaysOn says "Always-on VPN is on: on a trusted Wi-Fi the system VPN stays up while your networks sleep with no routes or DNS, addi…"
 // in the language the app shows.
 func PhoneTrustedWifiAlwaysOn() string {
 	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiAlwaysOn() })
 }
 
-// PhoneTrustedWifiAlwaysOn says "Always-on VPN is on, so Android keeps the VPN running: on a trusted Wi-Fi your networks turn off, but the VPN's key i…"
+// PhoneTrustedWifiAlwaysOn says "Always-on VPN is on: on a trusted Wi-Fi the system VPN stays up while your networks sleep with no routes or DNS, addi…"
 // in the language of msgs.
 func (msgs Messages) PhoneTrustedWifiAlwaysOn() string {
 	return Catalog.Format(msgs.locale, "PhoneTrustedWifiAlwaysOn", nil)
@@ -13127,4 +13127,172 @@ func PhonePriorityTitle() string {
 // in the language of msgs.
 func (msgs Messages) PhonePriorityTitle() string {
 	return Catalog.Format(msgs.locale, "PhonePriorityTitle", nil)
+}
+
+// PhoneVpnNotification says "VPN status notification"
+// in the language the app shows.
+func PhoneVpnNotification() string {
+	return i18n.Say(func(l string) string { return In(l).PhoneVpnNotification() })
+}
+
+// PhoneVpnNotification says "VPN status notification"
+// in the language of msgs.
+func (msgs Messages) PhoneVpnNotification() string {
+	return Catalog.Format(msgs.locale, "PhoneVpnNotification", nil)
+}
+
+// PhoneVpnNotificationAbout says "Show the ongoing VPN status notification; restores automatically if cleared."
+// in the language the app shows.
+func PhoneVpnNotificationAbout() string {
+	return i18n.Say(func(l string) string { return In(l).PhoneVpnNotificationAbout() })
+}
+
+// PhoneVpnNotificationAbout says "Show the ongoing VPN status notification; restores automatically if cleared."
+// in the language of msgs.
+func (msgs Messages) PhoneVpnNotificationAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneVpnNotificationAbout", nil)
+}
+
+// ActionApproveRenew says "Approve & renew"
+// in the language the app shows.
+func ActionApproveRenew() string {
+	return i18n.Say(func(l string) string { return In(l).ActionApproveRenew() })
+}
+
+// ActionApproveRenew says "Approve & renew"
+// in the language of msgs.
+func (msgs Messages) ActionApproveRenew() string {
+	return Catalog.Format(msgs.locale, "ActionApproveRenew", nil)
+}
+
+// CertHookModeCommand says "Command"
+// in the language the app shows.
+func CertHookModeCommand() string {
+	return i18n.Say(func(l string) string { return In(l).CertHookModeCommand() })
+}
+
+// CertHookModeCommand says "Command"
+// in the language of msgs.
+func (msgs Messages) CertHookModeCommand() string {
+	return Catalog.Format(msgs.locale, "CertHookModeCommand", nil)
+}
+
+// CertHookModePS says "PowerShell script"
+// in the language the app shows.
+func CertHookModePS() string {
+	return i18n.Say(func(l string) string { return In(l).CertHookModePS() })
+}
+
+// CertHookModePS says "PowerShell script"
+// in the language of msgs.
+func (msgs Messages) CertHookModePS() string {
+	return Catalog.Format(msgs.locale, "CertHookModePS", nil)
+}
+
+// CertHookModeShell says "Shell script"
+// in the language the app shows.
+func CertHookModeShell() string {
+	return i18n.Say(func(l string) string { return In(l).CertHookModeShell() })
+}
+
+// CertHookModeShell says "Shell script"
+// in the language of msgs.
+func (msgs Messages) CertHookModeShell() string {
+	return Catalog.Format(msgs.locale, "CertHookModeShell", nil)
+}
+
+// TrayQuickPanel says "Quick panel"
+// in the language the app shows.
+func TrayQuickPanel() string {
+	return i18n.Say(func(l string) string { return In(l).TrayQuickPanel() })
+}
+
+// TrayQuickPanel says "Quick panel"
+// in the language of msgs.
+func (msgs Messages) TrayQuickPanel() string {
+	return Catalog.Format(msgs.locale, "TrayQuickPanel", nil)
+}
+
+// TrayOpenWindow says "Open"
+// in the language the app shows.
+func TrayOpenWindow() string {
+	return i18n.Say(func(l string) string { return In(l).TrayOpenWindow() })
+}
+
+// TrayOpenWindow says "Open"
+// in the language of msgs.
+func (msgs Messages) TrayOpenWindow() string {
+	return Catalog.Format(msgs.locale, "TrayOpenWindow", nil)
+}
+
+// TrayDisconnectAll says "Disconnect all"
+// in the language the app shows.
+func TrayDisconnectAll() string {
+	return i18n.Say(func(l string) string { return In(l).TrayDisconnectAll() })
+}
+
+// TrayDisconnectAll says "Disconnect all"
+// in the language of msgs.
+func (msgs Messages) TrayDisconnectAll() string {
+	return Catalog.Format(msgs.locale, "TrayDisconnectAll", nil)
+}
+
+// TrayTurnOff says "Turn off"
+// in the language the app shows.
+func TrayTurnOff() string {
+	return i18n.Say(func(l string) string { return In(l).TrayTurnOff() })
+}
+
+// TrayTurnOff says "Turn off"
+// in the language of msgs.
+func (msgs Messages) TrayTurnOff() string {
+	return Catalog.Format(msgs.locale, "TrayTurnOff", nil)
+}
+
+// TrayProxyLabel says "Proxy"
+// in the language the app shows.
+func TrayProxyLabel() string {
+	return i18n.Say(func(l string) string { return In(l).TrayProxyLabel() })
+}
+
+// TrayProxyLabel says "Proxy"
+// in the language of msgs.
+func (msgs Messages) TrayProxyLabel() string {
+	return Catalog.Format(msgs.locale, "TrayProxyLabel", nil)
+}
+
+// TrayCopyProxy says "Copy proxy address"
+// in the language the app shows.
+func TrayCopyProxy() string {
+	return i18n.Say(func(l string) string { return In(l).TrayCopyProxy() })
+}
+
+// TrayCopyProxy says "Copy proxy address"
+// in the language of msgs.
+func (msgs Messages) TrayCopyProxy() string {
+	return Catalog.Format(msgs.locale, "TrayCopyProxy", nil)
+}
+
+// TrayPeers says "{count, plural, one {# node} other {# nodes}}"
+// in the language the app shows.
+func TrayPeers(count int) string {
+	return i18n.Say(func(l string) string { return In(l).TrayPeers(count) })
+}
+
+// TrayPeers says "{count, plural, one {# node} other {# nodes}}"
+// in the language of msgs.
+func (msgs Messages) TrayPeers(count int) string {
+	return Catalog.Format(msgs.locale, "TrayPeers", map[string]any{"count": count})
+}
+
+// NetworkModeFusionShort says "Fusion"
+// in the language the app shows.
+func NetworkModeFusionShort() string {
+	return i18n.Say(func(l string) string { return In(l).NetworkModeFusionShort() })
+}
+
+// NetworkModeFusionShort says "Fusion"
+// in the language of msgs.
+func (msgs Messages) NetworkModeFusionShort() string {
+	return Catalog.Format(msgs.locale, "NetworkModeFusionShort", nil)
 }

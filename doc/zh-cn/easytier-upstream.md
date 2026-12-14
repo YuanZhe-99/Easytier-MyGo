@@ -4,7 +4,7 @@
 
 ## 发布
 
-- 固定在 `third_party/easytier.json`（内置 tag、已测试 tag、各平台 URL 与 SHA-256）。`go run ./tools/deps check` 将其与最新稳定版比较。
+- 固定在 `third_party/easytier.json`（桌面端 `bundled`、Android 端 `android_bundled`、全平台 `tested`、按系统区分的 `tested_by_os`、各平台 URL 与 SHA-256）。`go run ./tools/deps check` 将 `bundled` 与最新稳定版比较。
 - 资产名：`easytier-<os>-<arch>-<tag>.zip`，os 为 `linux|macos|windows`，arch 为 `x86_64`，以及 Linux/macOS 用 `aarch64`、Windows 用 `arm64`。每个压缩包有一个顶层目录，内含 `easytier-core`、`easytier-cli` 和 Web 控制台二进制（本应用不用）。Windows 包另含 `wintun.dll`、`Packet.dll` 与 `WinDivert64.sys`。
 - 校验和：v2.6.4 没有发布校验文件；GitHub API 的 `assets[].digest` 提供 SHA-256。v2.7.0 起有 `SHA256SUMS` 资产。
 - **发布的可执行文件经过 UPX 压缩。** 每次启动都要解压，导致每次 `easytier-cli` 调用约耗 250 ms CPU（v2.6.4，Linux x86_64，2026-10-16 实测）；解压后同样的调用约 3 ms，对运行中内核的真实查询（`node`、`-v peer`、`peer`、`route`）约 4 ms。`tools/deps fetch` 会用 `upx -d` 解压。
@@ -23,7 +23,7 @@
 
 ## v2.7.0 / v2.7.1 中的变化
 
-2026-10-16 用 `v2.7.0-8b7f1f01` 验证，2026-11-21 用 `v2.7.1-0d9c52b1` 验证（上游在 GitHub 上仍将 v2.7.x 标为预发布；因 `v2.7.1` 在 Windows 上出现 WinTun 创建超时回归，内置内核已回退为稳定版 `v2.6.4`）：64 位计数器（`rx_bytes`、`latency_us` 等）是带引号的字符串，NAT 类型是名称（`"Symmetric"`），默认值字段会被省略。适配器两种形式都接受（`coreadapter.Uint64`、`NatType.UnmarshalJSON`）；v2.6.4（内置）、v2.7.0 与 v2.7.1 的夹具都在 `internal/coreadapter/testdata`。
+2026-10-16 用 `v2.7.0-8b7f1f01` 验证，2026-11-21 用 `v2.7.1-0d9c52b1` 验证（上游在 GitHub 上仍将 v2.7.x 标为预发布；因 `v2.7.1` 在 Windows 上出现 WinTun 创建超时回归，桌面端内置内核保持稳定版 `v2.6.4`，同时通过 `tested_by_os` 将 macOS 与 Linux 的 `v2.7.1` 标为已测试，并通过 `android_bundled` 在 Android 内置 `v2.7.1`）：64 位计数器（`rx_bytes`、`latency_us` 等）是带引号的字符串，NAT 类型（`"Symmetric"`）与 `secure_auth_level`（`"NetworkSecretConfirmed"`）是枚举名称，默认值字段会被省略。适配器两种形式都接受（`coreadapter.Uint64`、`NatType.UnmarshalJSON`、`SecureAuthLevel.UnmarshalJSON`）；v2.6.4（桌面内置）、v2.7.0 与 v2.7.1 的夹具都在 `internal/coreadapter/testdata`。
 
 配置方面，依据 v2.7.0 / v2.7.1 源码（`easytier-core/src/config/toml.rs`），并于 2026-10-28 与 2026-11-21 实测核对（实测适配器测试通过；`--check-config` 接受这些文档）：
 
@@ -62,9 +62,9 @@
   - 在 `--no-tun` + `--use-smoltcp` 下，`easytier-core` v2.6.4 无需任何 `port_forward` 规则即可将到达其虚拟 IP 的入站 TCP 连接自动转发到 `127.0.0.1:<port>`（实测 `10.126.126.2:29201` → `127.0.0.1:29201`），因此监听在 `127.0.0.1:25880` 上的 `samehost.Server` 对 `no_tun` EasyTier 节点上的对端可直接访问。
   - **SOCKS5 半关闭文件描述符泄漏（上游 issue #2930）：** EasyTier 内置 SOCKS5 服务器使用没有半关闭或空闲超时的 `tokio::io::copy_bidirectional`，远端未回发 `FIN` 时套接字可能长期滞留在 `CLOSE-WAIT`/`FIN-WAIT-2`，最终耗尽 `RLIMIT_NOFILE`（`EMFILE`，导致 RPC 端口无响应——在 macOS launchd 默认 256 文件描述符上限下尤为迅速）。为此，daemon 启动时调用 `supervisor.RaiseFileLimit` 提高子进程继承的 `RLIMIT_NOFILE` 上限，且 `netmux`（`relayTCP`）在单侧 `FIN` 后将空闲排空限制在 5 秒内再彻底关闭回环 SOCKS5 连接。
 
-## Android 库（v2.6.4）
+## Android 库（v2.7.1）
 
-为 `aarch64-linux-android` 构建的 `easytier-contrib/easytier-ffi` 是 Android 上的引擎（PLAN.md，第 5 阶段）。2026-12-04 在 arm64 Android 16 模拟器上验证：同一进程中的两个实例各以一个 socketpair 的一端作为 TUN，互相 ping：
+从 `android_bundled`（`v2.7.1`）为 `aarch64-linux-android` 构建的 `easytier-contrib/easytier-ffi` 是 Android 上的引擎。已在 arm64 Android 16 模拟器上验证（2026-12-04 首次以 `v2.6.4` 验证；`v2.7.1` 保持相同的 C ABI 符号和 JSON 字段，其带引号的 64 位计数器与枚举名均由 `coreadapter` 兼容解码）：
 
 - C 函数：`run_network_instance`（一份 TOML 文档）、`set_tun_fd`、`collect_network_infos`、`retain_network_instance`、`get_error_msg` 与 `free_string`。release 构建约 21.5 MB。
 - `AF_UNIX` socketpair 的一端可作为 TUN，`SOCK_DGRAM` 与 `SOCK_SEQPACKET` 均可：每个数据报一个 IP 包，没有包信息头。EasyTier 会把 fd 设为非阻塞，且从不关闭它；fd 归调用方所有。

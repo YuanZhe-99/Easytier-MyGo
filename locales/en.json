@@ -1921,7 +1921,7 @@
   "PhoneAllNetworks": "All networks",
   "PhoneTrustedWifiName": "Wi-Fi name",
   "PhoneTrustedWifiNameAbout": "Or type a Wi-Fi's name exactly as the phone's Wi-Fi list shows it.",
-  "PhoneTrustedWifiAlwaysOn": "Always-on VPN is on, so Android keeps the VPN running: on a trusted Wi-Fi your networks turn off, but the VPN's key icon and notification stay, and the VPN carries nothing. To have no VPN at all on a trusted Wi-Fi, turn Always-on VPN off in Android's VPN settings.",
+  "PhoneTrustedWifiAlwaysOn": "Always-on VPN is on: on a trusted Wi-Fi the system VPN stays up while your networks sleep with no routes or DNS, adding virtually no overhead. To turn off the system VPN completely on a trusted Wi-Fi, turn Always-on VPN off in Android's VPN settings.",
   "PhoneTrustedWifiResume": "Reconnect when leaving",
   "PhoneTrustedWifiResumeAbout": "Networks a trusted Wi-Fi turned off come back on when the phone leaves it. When this is off, they stay off until you turn them on.",
   "StateStandby": "Standby",
@@ -2046,5 +2046,26 @@
     }
   },
   "PhoneNetworksEmpty": "Add EasyTier or Tailscale networks to combine them under one VPN.",
-  "PhonePriorityTitle": "Network priority"
+  "PhonePriorityTitle": "Network priority",
+  "PhoneVpnNotification": "VPN status notification",
+  "PhoneVpnNotificationAbout": "Show the ongoing VPN status notification; restores automatically if cleared.",
+  "ActionApproveRenew": "Approve & renew",
+  "CertHookModeCommand": "Command",
+  "CertHookModePS": "PowerShell script",
+  "CertHookModeShell": "Shell script",
+  "TrayQuickPanel": "Quick panel",
+  "TrayOpenWindow": "Open",
+  "TrayDisconnectAll": "Disconnect all",
+  "TrayTurnOff": "Turn off",
+  "TrayProxyLabel": "Proxy",
+  "TrayCopyProxy": "Copy proxy address",
+  "TrayPeers": "{count, plural, one {# node} other {# nodes}}",
+  "@TrayPeers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "NetworkModeFusionShort": "Fusion"
 }

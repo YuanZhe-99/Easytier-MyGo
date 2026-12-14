@@ -14,7 +14,7 @@ so a push there is checked only by the local gate.
 `release.yml` (tag `v*`, or manual) runs `scripts/build.sh` per platform: Linux and Windows on
 Ubuntu (NSIS for the installers), macOS on a macOS runner, and an `android` job (Android Beta,
 `ubuntu-latest`) that builds and caches `libeasytier_ffi.so` from `third_party/easytier.json`
-→ `bundled`, builds `easytier-mygo-<version>-android-arm64.apk`, signs it with the four
+→ `android_bundled` (falling back to `bundled`), builds `easytier-mygo-<version>-android-arm64.apk`, signs it with the four
 `EASYTIER_MYGO_ANDROID_*` secrets (Keystore base64, keystore password, key alias, key password),
 and verifies the signature with `apksigner`. A tag publishes the downloads with `SHA256SUMS.txt`
 after checking that it matches `internal/version`. The secret

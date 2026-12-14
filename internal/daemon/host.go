@@ -472,7 +472,11 @@ func (d *Daemon) coreRelease(p profiles.Profile) string {
 		return c.Release()
 	}
 	man, _ := third_party.EasyTier()
-	return man.Bundled // the fallback binaries are the bundled core
+	goos := d.goos()
+	if d.opts.Host == localapi.HostAndroid {
+		goos = "android"
+	}
+	return man.BundledFor(goos) // the fallback binaries are the bundled core
 }
 
 // allocPortLocked picks the lowest free management port from the base.

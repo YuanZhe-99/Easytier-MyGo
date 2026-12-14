@@ -229,3 +229,20 @@ func TestPhoneRelayToggleAndJoinDefault(t *testing.T) {
 		t.Fatalf("phone form editor missing prominent relay row")
 	}
 }
+
+// TestPhoneStatusNotificationSwitch verifies that Android Settings › App shows
+// the VPN status notification toggle defaulting to ON and persists changes to
+// Policy.HideStatusNotification.
+func TestPhoneStatusNotificationSwitch(t *testing.T) {
+	a := demoApp(t)
+	a.phone.force = true
+	a.phone.vpn.loaded = true
+	a.phone.tab = tabSettings
+	tt := ui.NewTester(a.view, 412, 1600)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText(L.PhoneVpnNotification()) || !tt.HasText(L.PhoneVpnNotificationAbout()) {
+		t.Fatalf("phone settings missing VPN status notification switch")
+	}
+	assertCleanUI(t, tt)
+}

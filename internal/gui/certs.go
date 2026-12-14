@@ -46,21 +46,24 @@ type certsState struct {
 // dialog does not show (file names, modes, key type), so editing never
 // drops them.
 type certJobDialog struct {
-	job     certmanager.Job
-	editing bool
-	network string // the Select's label: a network's name or None
-	issuer  string // the Select's label; offered for a Tailscale network only
-	dns     string
-	ips     string
-	days    string // the Select's label
-	hook    string
-	err     string
-	sig     *certJobDialogSignals
+	job      certmanager.Job
+	editing  bool
+	network  string // the Select's label: a network's name or None
+	issuer   string // the Select's label; offered for a Tailscale network only
+	dns      string
+	ips      string
+	days     string // the Select's label
+	hookMode int    // 0 command, 1 inline PowerShell/shell script
+	hook     string
+	script   string
+	err      string
+	sig      *certJobDialogSignals
 }
 
 // certJobDialogSignals holds reactive field signals backing certJobDialog.
 type certJobDialogSignals struct {
-	name, network, issuer, dns, ips, days, outDir, hook, err *ui.Signal[string]
+	name, network, issuer, dns, ips, days, outDir, hook, script, err *ui.Signal[string]
+	hookMode                                                         *ui.Signal[int]
 }
 
 // ensureSignals returns or initializes the reactive signals backing d.
@@ -69,15 +72,17 @@ func (d *certJobDialog) ensureSignals() *certJobDialogSignals {
 		return d.sig
 	}
 	d.sig = &certJobDialogSignals{
-		name:    ui.NewSignal(d.job.Name),
-		network: ui.NewSignal(d.network),
-		issuer:  ui.NewSignal(d.issuer),
-		dns:     ui.NewSignal(d.dns),
-		ips:     ui.NewSignal(d.ips),
-		days:    ui.NewSignal(d.days),
-		outDir:  ui.NewSignal(d.job.OutDir),
-		hook:    ui.NewSignal(d.hook),
-		err:     ui.NewSignal(d.err),
+		name:     ui.NewSignal(d.job.Name),
+		network:  ui.NewSignal(d.network),
+		issuer:   ui.NewSignal(d.issuer),
+		dns:      ui.NewSignal(d.dns),
+		ips:      ui.NewSignal(d.ips),
+		days:     ui.NewSignal(d.days),
+		outDir:   ui.NewSignal(d.job.OutDir),
+		hookMode: ui.NewSignal(d.hookMode),
+		hook:     ui.NewSignal(d.hook),
+		script:   ui.NewSignal(d.script),
+		err:      ui.NewSignal(d.err),
 	}
 	return d.sig
 }
@@ -94,7 +99,9 @@ func (d *certJobDialog) syncToSignals() {
 	d.sig.ips.Set(d.ips)
 	d.sig.days.Set(d.days)
 	d.sig.outDir.Set(d.job.OutDir)
+	d.sig.hookMode.Set(d.hookMode)
 	d.sig.hook.Set(d.hook)
+	d.sig.script.Set(d.script)
 	d.sig.err.Set(d.err)
 }
 
@@ -330,9 +337,16 @@ func (a *App) certJobRow(r *rows, j certmanager.JobStatus, nets []localapi.Netwo
 		if j.HookWarning {
 			pill(L.CertHookPill(), k.warn)
 		}
-		ui.Button(L.ActionRenewCert()).Key("job-renew-" + id).Disabled(off).OnClick(func() {
-			a.renewCertJob(id)
-		})
+		if j.NeedsApproval && !helper {
+			job := j.Job
+			ui.PrimaryButton(L.ActionApproveRenew()).Key("job-approve-" + id).Disabled(off).OnClick(func() {
+				a.approveAndRenewCertJob(job)
+			})
+		} else {
+			ui.Button(L.ActionRenewCert()).Key("job-renew-" + id).Disabled(off).OnClick(func() {
+				a.renewCertJob(id)
+			})
+		}
 		ui.Button(L.ActionEditCert()).Key("job-edit-" + id).Disabled(off).OnClick(func() {
 			job := j.Job
 			a.openCertJob(&job)
@@ -518,6 +532,8 @@ func (a *App) certDo(req localapi.Request, ok string, fail func(msg string), the
 // an unprivileged forced renewal on a job with a renewal command
 // (CodeNeedsAdmin), it asks for administrator confirmation via
 // `easytier-mygo-svc helper renew-cert` and refreshes the status.
+// Notes: inspects the updated job status before claiming success so a failed
+// renewal or hook reports its error instead of showing "Renewed".
 func (a *App) renewCertJob(id string) {
 	cl := a.client()
 	if cl == nil {
@@ -538,18 +554,60 @@ func (a *App) renewCertJob(id string) {
 				resp, err = cl.Do(a.ctx, localapi.Request{Type: localapi.RequestCertStatus})
 			}
 		}
-		a.update(func() {
-			delete(a.busy, "certs")
-			if err != nil {
-				a.setToast(describeError(err), true)
-				return
-			}
-			if resp != nil && resp.Cert != nil {
-				a.certsView.status, a.certsView.err, a.certsView.loadedAt = resp.Cert, "", time.Now()
-			}
-			a.setToast(L.ToastCertRenewed(), false)
-		})
+		a.finishCertRenew(id, resp, err)
 	}()
+}
+
+// approveAndRenewCertJob re-approves a certificate job in the privileged helper
+// (updating SHA-256 pins and any admin-locked hook script snapshots) and forces
+// renewal in a single administrator elevation prompt.
+func (a *App) approveAndRenewCertJob(j certmanager.Job) {
+	cl := a.client()
+	if cl == nil {
+		a.showToast(msgNotConnected(), true)
+		return
+	}
+	a.update(func() { a.busy["certs"] = true })
+	go func() {
+		data, err := json.Marshal(j)
+		var resp *localapi.Response
+		if err == nil {
+			ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
+			err = a.runPrivileged(ctx, "approve-cert", "-job", base64.RawURLEncoding.EncodeToString(data), "-renew")
+			cancel()
+		}
+		if err == nil {
+			resp, err = cl.Do(a.ctx, localapi.Request{Type: localapi.RequestCertStatus})
+		}
+		a.finishCertRenew(j.ID, resp, err)
+	}()
+}
+
+// finishCertRenew updates cached certificate status after a renew/approve
+// attempt and displays an accurate toast reflecting the job's actual outcome.
+func (a *App) finishCertRenew(id string, resp *localapi.Response, err error) {
+	a.update(func() {
+		delete(a.busy, "certs")
+		if err != nil {
+			a.setToast(describeError(err), true)
+			return
+		}
+		if resp != nil && resp.Cert != nil {
+			a.certsView.status, a.certsView.err, a.certsView.loadedAt = resp.Cert, "", time.Now()
+			if i := slices.IndexFunc(resp.Cert.Jobs, func(js certmanager.JobStatus) bool { return js.Job.ID == id }); i >= 0 {
+				js := resp.Cert.Jobs[i]
+				if js.Phase == certmanager.PhaseFailed && js.LastError != "" {
+					a.setToast(js.LastError, true)
+					return
+				}
+				if js.Hook != nil && !js.Hook.OK && js.Hook.Error != "" {
+					a.setToast(L.CertHookFailed(js.Hook.Error), true)
+					return
+				}
+			}
+		}
+		a.setToast(L.ToastCertRenewed(), false)
+	})
 }
 
 // openCertJob opens Add certificate (job nil) or Edit certificate.
@@ -581,6 +639,10 @@ func (a *App) openCertJob(job *certmanager.Job) {
 				d.days = L.CertDays(strconv.Itoa(job.ValidityDays))
 			}
 			d.hook = job.Hook.Command
+			d.script = job.Hook.Script
+			if strings.TrimSpace(job.Hook.Script) != "" {
+				d.hookMode = 1
+			}
 		}
 		a.certDlg = d
 		a.certDlgVer++
@@ -776,7 +838,23 @@ func (a *App) certJobDialogView() {
 						})
 					})
 					subR.row("cj-hook", nil, L.FieldCertHook(), hookAbout, func() {
-						field("cj-hook-in", ds.hook, &d.hook, hookExample())
+						ui.Segmented(ds.hookMode, L.CertHookModeCommand(), hookScriptLabel()).Key("cj-hook-mode").Label(L.FieldCertHook()).OnChange(func() {
+							d.hookMode = ds.hookMode.Peek()
+						})
+					})
+					subR.block("cj-hook-body", func() {
+						ui.Show(func() bool { return ds.hookMode.Get() == 0 }, func() {
+							in := ui.TextInput(ds.hook).Placeholder(hookExample()).OnChange(func() {
+								d.hook = ds.hook.Peek()
+							})
+							in.Key("cj-hook-in").Style(style.Width(style.Fill))
+						})
+						ui.Show(func() bool { return ds.hookMode.Get() == 1 }, func() {
+							ta := ui.TextArea(ds.script).Placeholder(hookScriptExample()).OnChange(func() {
+								d.script = ds.script.Peek()
+							})
+							ta.Key("cj-script-in").Style(style.Width(style.Fill), style.Height(112), style.Font("monospace"), style.FontSize(sizeSmall))
+						})
 					})
 				})
 			})
@@ -905,13 +983,31 @@ func jobFromDialog(d *certJobDialog, nets []localapi.NetworkStatus) (certmanager
 			}
 		}
 	}
-	switch hook := strings.TrimSpace(d.hook); {
-	case hook != "":
-		j.Hook.Enabled, j.Hook.Command, j.Hook.Args = true, hook, nil
+	switch {
+	case d.hookMode == 1 && strings.TrimSpace(d.script) != "":
+		j.Hook.Enabled, j.Hook.Script, j.Hook.Command, j.Hook.Args = true, d.script, "", nil
+	case d.hookMode == 0 && strings.TrimSpace(d.hook) != "":
+		j.Hook.Enabled, j.Hook.Command, j.Hook.Script, j.Hook.Args = true, strings.TrimSpace(d.hook), "", nil
 	case len(j.Hook.Args) == 0:
 		j.Hook = certmanager.Hook{} // a command set as arguments (CLI) is kept
 	}
 	return j, j.Network != "" || len(j.DNSNames) > 0 || len(j.IPs) > 0
+}
+
+// hookScriptLabel names the inline script option for the current OS.
+func hookScriptLabel() string {
+	if runtime.GOOS == "windows" {
+		return L.CertHookModePS()
+	}
+	return L.CertHookModeShell()
+}
+
+// hookScriptExample is a short placeholder for the inline script text area.
+func hookScriptExample() string {
+	if runtime.GOOS == "windows" {
+		return "Invoke-RestMethod -Method Post http://localhost:2019/load"
+	}
+	return "#!/bin/sh\ncaddy reload --config /etc/caddy/Caddyfile"
 }
 
 // dialogNetwork is the network the dialog's Select names.

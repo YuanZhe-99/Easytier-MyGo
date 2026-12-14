@@ -684,6 +684,7 @@ func (a *App) phoneNetworkCard(mc m3Colors, id string, wide bool) {
 				m3Button(mc, "net-wake-"+id, L.PhoneActionWake(), m3Tonal, func() bool {
 					return busyFn() || staleFn()
 				}, func() {
+					phonehost.Unpause(id)
 					a.do("connect-"+id, localapi.Request{Type: localapi.RequestWake, Network: id}, "", func(*localapi.Response) { phonehost.Retry() })
 				})
 			})
@@ -1199,6 +1200,7 @@ func (a *App) phoneNetwork(mc m3Colors, id string) {
 					rows = append(rows, func() {
 						m3ListRow(mc, "net-wake", iconPower, L.PhoneActionWake(), L.PhoneStandbySub(), true, func() {
 							if !busyFn() {
+								phonehost.Unpause(id)
 								a.do("connect-"+id, localapi.Request{Type: localapi.RequestWake, Network: id}, "", func(*localapi.Response) { phonehost.Retry() })
 							}
 						})
@@ -1308,8 +1310,22 @@ func (a *App) phoneSettings(mc m3Colors) {
 			},
 		)
 		m3Section(mc, "set-app", L.PhoneSectionApp(), nil)
+		vpnFn := func() phoneVPN {
+			_ = sig.phoneVPNVer.Get()
+			a.mu.Lock()
+			v := a.phone.vpn
+			a.mu.Unlock()
+			return v
+		}
 		ui.DynamicOn(func() bool { return sig.prefs.Get().PhoneNav != navBottom }, func(hasRail bool) {
 			appRows := []func(){
+				func() {
+					m3SwitchRow(mc, "set-vpn-notify", iconShield, L.PhoneVpnNotification(), L.PhoneVpnNotificationAbout(), func() bool {
+						return !vpnFn().pol.HideStatusNotification
+					}, false, func(show bool) {
+						a.setPolicy(func(p *phonehost.Policy) { p.HideStatusNotification = !show })
+					})
+				},
 				func() {
 					m3SwitchRow(mc, "set-notify", iconBell, L.NotifyConnections(), L.NotifyConnectionsAbout(), func() bool {
 						return sig.prefs.Get().Notify

@@ -236,12 +236,15 @@ func update(args []string) error {
 		return err
 	}
 	m := third_party.Manifest{
-		Repository: "EasyTier/EasyTier",
-		License:    "LGPL-3.0",
-		Source:     "https://github.com/EasyTier/EasyTier/tree/" + rel.TagName,
-		Bundled:    rel.TagName,
-		Published:  rel.PublishedAt.Format("2006-01-02"),
-		Tested:     old.Tested,
+		Repository:     "EasyTier/EasyTier",
+		License:        "LGPL-3.0",
+		Source:         "https://github.com/EasyTier/EasyTier/tree/" + rel.TagName,
+		Bundled:        rel.TagName,
+		AndroidBundled: old.AndroidBundled,
+		AndroidSource:  old.AndroidSource,
+		Published:      rel.PublishedAt.Format("2006-01-02"),
+		Tested:         old.Tested,
+		TestedByOS:     old.TestedByOS,
 		// EasyTier mini is not bundled; its pins stay as they are.
 		MiniRepository: old.MiniRepository,
 		MiniTested:     old.MiniTested,

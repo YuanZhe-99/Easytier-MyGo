@@ -67,17 +67,21 @@ MyGo DNS（[dns.md](dns.md)）与桌面一样在回环端口上运行；它的�
   `HostImpl.root`（避免冷启动白屏/黑屏），同时 Android 启动时调用 `App.SetVisible(false)`，确保无界面的始终开启 VPN 与磁贴启动保持零空转。`Activity.onResume` 触发 `App.OnDidBecomeActive` 与 `Power.OnResume` 时设 `App.SetVisible(true)`（手机端可见时同时监听所有运行中的活动网络，使双引擎视图及时刷新），切到后台或息屏时 `Activity.onStop` 触发 `Power.OnSuspend` 设 `App.SetVisible(false)`，暂停 `w.Update` 重绘与详情轮询，并通知守护进程会话（`Request.Hidden`）停止每 500 ms 的周期推送。已停止或待机的 `supervisor.Worker` 停止定时器（`nextWake == 0`）；后台已连接网络在 `StartupWindow` 内保持短暂的组网收敛巡检间隔，随后降至 60 s（核心启动期为 200 ms）；`AndroidVPN` 对网络连接回调（`FLAG_INCLUDE_LOCATION_INFO`）去重，且 `tsnet.log` 上限为 256 KB。
 - **按需待机。** 手机通常主动发起访问而非长期作为服务端或中继节点，EasyTier 默认不为其他节点转发流量（未设置时启动投影自动写入 `disable_relay_data = true` 与 `relay_network_whitelist = ""`，并在界面提供显眼开关）；`host.idleLoop` 结合各网络流量活动（`Mux.LastActivity`，不早于 `StartedAt` 并在 `Mux.Waking` 期间跳过）、息屏状态和 Android Doze 事件（亮屏时同步清除 Doze 状态）判断空闲。活动判定（`flowTracker` / `classifyOutbound` / `classifyInbound`）仅计入手机主动发起的真实流（新 TCP SYN、非发现端口 UDP 载荷、ICMP Echo 请求）及其匹配的入站载荷/应答——忽略 `tun0` 之外的 EasyTier 底层 P2P 建链保活、未经请求的主动入站探测（如桌面端 `samehost`）、TCP FIN/RST/纯 ACK 及发现杂音。达到阈值（`Policy.IdleMinutes`，默认 5 分钟；息屏后缩短为 30 秒，Doze 时立即休眠；正在使用或担任出口节点、或开启 `Policy.KeepAwake` 时不休眠）后，网络进入待机（`RequestSleep` / `StateStandby`）：EasyTier（`Retain`）与 Tailscale（`tsnet.Server.Close`）引擎停止，蜂窝/Wi-Fi 保活包降至 0，同时 `netmux` 保留全部 N 个待机网络的对端主机、排好序的路由与 DNS 域。收到真实出站包（`shouldWakePacket`）或匹配待机域（或 `mygo.internal` 别名）的 DNS 查询时，数据包会排队并按网络并发唤醒（`RequestWake`）。唤醒期间 `Mux.SetRanges` 保留已保存路由（与新到达的对端 `ProxyCIDRs` 取并集），EasyTier 会等待至少一个非中继的真实网格对端出现后再触发 `Mux.Ready` 与 `Mux.NotifyDNSReady`，且 `Mux.answer` 在唤醒后短暂收敛窗口内对暂时的 `NXDOMAIN`/`SERVFAIL` 自动重试，直到延迟完成 OSPF 同步的对端写入 DNS。
 - **VPN 授权。** 连接时，如果 Android 需要（第一次，或其他 VPN 接管之后），会请求 VPN 授权。被拒绝时应用会说明，什么也不运行。没有窗口时启动的 VPN（daemon 启动时、磁贴、始终开启）使用已给出的授权接管 VPN，否则报告需要打开应用。
-- **通知。** VPN 运行时，通知列出已连接与待机网络（或说明没有连接的网络）并提供“断开”。服务是 `systemExempted` 类型的前台服务。
+- **通知。** VPN 运行时，常驻 VPN 状态通知列出已连接与待机网络（或说明没有连接的网络）并提供“断开”；服务作为 `systemExempted` 类型的前台服务运行。“设置 › 应用”中提供独立的**VPN 状态通知**开关（`Policy.HideStatusNotification`，经 `VPN.SetStatusNotification` 同步到 Android `SharedPreferences`，默认开启）。开启时，即使用户划掉通知或点击“全部清除”（Android 14+），通知的 `deleteIntent`（`ACTION_RESTORE_NOTIFICATION`）也会自动恢复该通知（系统层关闭应用通知时除外）。关闭时，服务取消前台通知显示（`stopForeground(STOP_FOREGROUND_REMOVE)` + `cancel`）。
 - **快捷设置磁贴。** 显示是否有网络在运行或待机及其名称；点按它会全部断开，或者恢复上次“断开”关闭的网络。在始终开启的 VPN 下，“断开”保留一个没有路由的接口，而不是停止 VPN（Android 会重新启动它）。
 - **始终开启的 VPN。** Android 可能在没有窗口的情况下启动应用（重启后，或用户打开始终开启的 VPN 时）；守护进程随后按 `HostAndroid` 并行启动用户保持连接的网络。这项设置在 Android 的 VPN 设置中更改，应用可以打开它。
 - **撤销。** 其他 VPN 接管或用户撤回授权时，所有网络都会关闭。
 - **手机自己的设置**，保存在 `<state>/phone.json`：
-  - **受信任的 Wi-Fi：** 在用户列出的 Wi-Fi 下（当前 Wi-Fi，或手动输入的名称），网络自动关闭；离开后，手机自动关闭的网络会重新打开，除非关闭了“离开后重新连接”（`trusted_stay_off`）。用户手动打开或关闭的网络不会被恢复。读取 Wi-Fi 名称需要位置权限（Android 10+ 在后台或始终开启的 VPN 下还需要 `ACCESS_BACKGROUND_LOCATION` 后台定位权限）。在始终开启的 VPN 下，网络会关闭，但 VPN 保留一个没有路由的接口（否则 Android 会重新启动它），所以钥匙图标和通知仍在；设置中会说明这一点。始终开启的 VPN 的锁定模式会在 VPN 不传输流量时屏蔽所有流量，所以设置中会说明两者不能同时使用。
+  - **受信任的 Wi-Fi：** 在用户列出的 Wi-Fi 下（当前 Wi-Fi，或手动输入的名称），行为按是否开启始终开启的 VPN 区分（`phonehost.Policy.DecideFor`）：
+    - **未开启始终开启的 VPN：** 网络自动断开（`RequestDisconnect`）且系统 VPN 完全关闭；离开后自动恢复由手机关闭的网络，除非关闭了“离开后重新连接”（`trusted_stay_off`）。
+    - **已开启始终开启的 VPN：** 系统表面的 VPN 保持开启，而活跃网络改为进入休眠/待机（`RequestSleep` / `StateStandby`，除非开启 `trusted_stay_off` 否则记录在 `Slept` 中），`applyLoop` 将 `tun0` 切换为无路由、无 DNS 的休眠空壳（仅 `100.100.100.53/32`），不拦截任何流量或 DNS，所有引擎、MyGo DNS 与定时器保持休眠，几乎不产生额外开销；离开受信任的 Wi-Fi 后唤醒 `Slept` 中的网络（`RequestWake`）并恢复路由与 DNS（进入移动数据时 `WiFiOnly` 网络转入 `Paused`）。
+    用户手动打开、唤醒或关闭的网络（`Unpause`）不会被覆盖。读取 Wi-Fi 名称需要位置权限（Android 10+ 在后台或始终开启的 VPN 下还需要 `ACCESS_BACKGROUND_LOCATION` 后台定位权限）。始终开启的 VPN 的锁定模式会在 VPN 不传输流量时屏蔽所有流量，所以设置中会说明两者不能同时使用。
   - 每个网络的**仅限 Wi-Fi**：使用移动数据时关闭，回到 Wi-Fi 时打开。
   - **不经过 VPN 的应用**；或者手动写入文件（`inside`）的、唯一使用 VPN 的应用。
   - **省电策略：** `keep_awake` 与 `idle_minutes` 控制按需待机超时。
+  - **VPN 状态通知：** `hide_status_notification` 控制常驻 VPN 状态通知是否显示（默认为 false，即显示）。
 
-  手机网络连接的每次变化都会按这些设置检查（`phonehost.Policy.Decide`），同时调用 `tsengine.Host.NetworkChanged` 让 Tailscale 立即感知切换，而无需等待其 10 分钟的 Android 轮询兜底。
+  手机网络连接的每次变化都会按这些设置检查（`phonehost.Policy.DecideFor`），同时调用 `tsengine.Host.NetworkChanged` 让 Tailscale 立即感知切换，而无需等待其 10 分钟的 Android 轮询兜底。
 
 ## Android 上没有的功能
 
@@ -90,10 +94,7 @@ MyGo DNS（[dns.md](dns.md)）与桌面一样在回环端口上运行；它的�
 go tool mygo build -platform android/arm64 .   # build/android/*.apk and *.aab
 ```
 
-- `libeasytier_ffi.so` 从固定的 EasyTier 标签构建（`easytier-contrib/easytier-ffi`，
-  `cargo ndk -t arm64-v8a build --release`），去除符号后放入
-  `internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/`（不提交）。模块的 Gradle 脚本只打包正在
-  构建的 ABI。
+- `libeasytier_ffi.so` 从 `third_party/easytier.json` → `android_bundled`（`v2.7.1`，`easytier-contrib/easytier-ffi`，`cargo build -p easytier-ffi --release --target aarch64-linux-android`）构建，去除符号后放入 `internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/`（不提交）。模块的 Gradle 脚本只打包正在构建的 ABI。
 - Go 部分需要 `go 1.27.4`（tsnet 的要求）。
 - `internal/tsengine` 的测试在设备或模拟器上运行：用
   `GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC=<NDK clang> go test -c ./internal/tsengine` 构建，推送

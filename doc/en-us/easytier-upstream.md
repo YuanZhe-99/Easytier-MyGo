@@ -5,8 +5,9 @@ version; re-check them when the bundled version moves.
 
 ## Releases
 
-- Pinned in `third_party/easytier.json` (bundled tag, tested tags, per-platform URL and SHA-256).
-  `go run ./tools/deps check` compares it with the latest stable release.
+- Pinned in `third_party/easytier.json` (desktop `bundled`, Android `android_bundled`, cross-platform
+  `tested`, per-OS `tested_by_os`, per-platform URL and SHA-256). `go run ./tools/deps check`
+  compares `bundled` with the latest stable release.
 - Asset names: `easytier-<os>-<arch>-<tag>.zip` with `linux|macos|windows` and `x86_64`, plus
   `aarch64` for Linux and macOS but `arm64` for Windows. Each archive has one top-level directory
   holding `easytier-core`, `easytier-cli` and the web console binaries (unused here). Windows
@@ -40,11 +41,13 @@ version; re-check them when the bundled version moves.
 ## Changes in v2.7.0 / v2.7.1
 
 Verified 2026-10-16 with `v2.7.0-8b7f1f01` and 2026-11-21 with `v2.7.1-0d9c52b1` (upstream still marks
-v2.7.x as pre-release on GitHub; the bundled core returned to stable `v2.6.4` after `v2.7.1`
-regressed WinTun creation on Windows): 64-bit counters (`rx_bytes`, `latency_us`, …) are quoted
-strings, NAT types are names (`"Symmetric"`), and default-valued fields are omitted. The adapter
-accepts both forms (`coreadapter.Uint64`, `NatType.UnmarshalJSON`); fixtures for v2.6.4 (bundled),
-v2.7.0 and v2.7.1 live in `internal/coreadapter/testdata`.
+v2.7.x as pre-release on GitHub; desktop bundled core stays on stable `v2.6.4` after `v2.7.1`
+regressed WinTun creation on Windows, while `v2.7.1` is marked tested on macOS and Linux via
+`tested_by_os` and bundled on Android via `android_bundled`): 64-bit counters (`rx_bytes`,
+`latency_us`, …) are quoted strings, NAT types (`"Symmetric"`) and `secure_auth_level`
+(`"NetworkSecretConfirmed"`) are enum names, and default-valued fields are omitted. The adapter
+accepts both forms (`coreadapter.Uint64`, `NatType.UnmarshalJSON`, `SecureAuthLevel.UnmarshalJSON`);
+fixtures for v2.6.4 (desktop bundled), v2.7.0 and v2.7.1 live in `internal/coreadapter/testdata`.
 
 Configuration, read from the v2.7.0 / v2.7.1 source (`easytier-core/src/config/toml.rs`) and checked
 live on 2026-10-28 and 2026-11-21 (the live adapter test passes; `--check-config` accepts the
@@ -150,11 +153,12 @@ A compact client built from the same source, released apart in `EasyTier/easytie
     limit at daemon startup and `netmux` (`relayTCP`) bounds post-`FIN` idle drain to 5 s before
     fully closing the loopback SOCKS5 socket.
 
-## Android library (v2.6.4)
+## Android library (v2.7.1)
 
-`easytier-contrib/easytier-ffi` built for `aarch64-linux-android` is the engine on Android
-(PLAN.md, Phase 5). Verified on an arm64 Android 16 emulator on 2026-12-04, with two instances
-in one process, each given one end of a socketpair as its TUN, pinging each other:
+`easytier-contrib/easytier-ffi` built for `aarch64-linux-android` from `android_bundled` (`v2.7.1`)
+is the engine on Android. Verified on an arm64 Android 16 emulator (first with `v2.6.4` on
+2026-12-04; `v2.7.1` keeps the identical C ABI symbols and JSON fields, with quoted 64-bit counters
+and enum names handled by `coreadapter`):
 
 - C functions: `run_network_instance` (a TOML document), `set_tun_fd`, `collect_network_infos`,
   `retain_network_instance`, `get_error_msg` and `free_string`. The release build is about

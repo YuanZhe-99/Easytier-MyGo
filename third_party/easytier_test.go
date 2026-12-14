@@ -9,12 +9,22 @@ func TestManifestCoversShippedPlatforms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tested := false
-	for _, v := range m.Tested {
-		tested = tested || v == m.Bundled
+	if !m.IsTested(m.Bundled, "linux") || !m.IsTested(m.Bundled, "windows") || !m.IsTested(m.Bundled, "darwin") {
+		t.Fatalf("bundled %s is not tested on all desktop OSes (tested=%v byOS=%v)", m.Bundled, m.Tested, m.TestedByOS)
 	}
-	if !tested {
-		t.Fatalf("bundled %s is not in tested %v", m.Bundled, m.Tested)
+	if androidTag := m.BundledFor("android"); androidTag != "v2.7.1" || !m.IsTested(androidTag, "android") {
+		t.Fatalf("android bundled = %q (tested=%v), want v2.7.1 tested", androidTag, m.IsTested(androidTag, "android"))
+	}
+	if got := m.SourceFor("android"); got != "https://github.com/EasyTier/EasyTier/tree/v2.7.1" {
+		t.Fatalf("android source = %q", got)
+	}
+	for _, goos := range []string{"linux", "darwin", "android"} {
+		if !m.IsTested("v2.7.1", goos) {
+			t.Errorf("v2.7.1 should be marked tested on %s", goos)
+		}
+	}
+	if m.IsTested("v2.7.1", "windows") {
+		t.Errorf("v2.7.1 should remain untested on windows")
 	}
 	for _, goos := range []string{"linux", "windows", "darwin"} {
 		for _, goarch := range []string{"amd64", "arm64"} {

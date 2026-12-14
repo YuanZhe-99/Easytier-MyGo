@@ -238,16 +238,16 @@ func hex32(v uint32) string {
 
 // PeerConn is one tunnel to a remote peer.
 type PeerConn struct {
-	ConnID        string     `json:"conn_id"`
-	MyPeerID      uint32     `json:"my_peer_id"`
-	PeerID        uint32     `json:"peer_id"`
-	Tunnel        TunnelInfo `json:"tunnel"`
-	Stats         ConnStats  `json:"stats"`
-	LossRate      float64    `json:"loss_rate"`
-	IsClient      bool       `json:"is_client"`
-	NetworkName   string     `json:"network_name"`
-	IsClosed      bool       `json:"is_closed"`
-	SecureAuthLvl uint32     `json:"secure_auth_level"`
+	ConnID        string          `json:"conn_id"`
+	MyPeerID      uint32          `json:"my_peer_id"`
+	PeerID        uint32          `json:"peer_id"`
+	Tunnel        TunnelInfo      `json:"tunnel"`
+	Stats         ConnStats       `json:"stats"`
+	LossRate      float64         `json:"loss_rate"`
+	IsClient      bool            `json:"is_client"`
+	NetworkName   string          `json:"network_name"`
+	IsClosed      bool            `json:"is_closed"`
+	SecureAuthLvl SecureAuthLevel `json:"secure_auth_level"`
 }
 
 // ConnStats are the raw tunnel counters of a peer connection.

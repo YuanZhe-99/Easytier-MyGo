@@ -18,11 +18,15 @@ func (a *App) SetTray(t *Tray) {
 	a.mu.Unlock()
 }
 
-// Focus shows and raises the window, bringing the Dock icon back on macOS.
+// Focus shows and raises the window, bringing the Dock icon back on macOS
+// and closing any open tray quick panel.
 func (a *App) Focus() {
 	a.mu.Lock()
-	w := a.window
+	w, tr := a.window, a.tray
 	a.mu.Unlock()
+	if tr != nil {
+		tr.closePanel()
+	}
 	if w == nil {
 		return
 	}
@@ -53,7 +57,11 @@ func (a *App) Quit(disconnect bool) {
 	}
 	a.mu.Lock()
 	a.quitting = true
+	tr := a.tray
 	a.mu.Unlock()
+	if tr != nil {
+		tr.closePanel()
+	}
 	mygo.App.Quit()
 }
 

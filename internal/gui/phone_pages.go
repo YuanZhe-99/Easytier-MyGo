@@ -492,12 +492,14 @@ func (a *App) phoneSignIn(mc m3Colors) {
 // code, the license of what the app includes, and the design's credit.
 func (a *App) phoneAbout(mc m3Colors) {
 	man, _ := third_party.EasyTier()
+	bundled := man.BundledFor("android")
+	etSource := man.SourceFor("android")
 	open := func(url string) { go func() { _ = mygo.Shell.OpenExternal(url) }() }
 	const source = "https://github.com/YuanZhe-99/Easytier-MyGo"
 	a.phoneScroll("phone-about", func() {
 		m3ListCard(mc, "about-app",
 			func() {
-				m3ListRow(mc, "about-version", iconNetwork, appTitle+" "+version.Version, L.AboutVersions(man.Bundled), false, nil)
+				m3ListRow(mc, "about-version", iconNetwork, appTitle+" "+version.Version, L.AboutVersions(bundled), false, nil)
 			},
 			func() {
 				m3ListRow(mc, "about-source", iconExternal, L.AboutSource(), strings.TrimPrefix(source, "https://"), true, func() {
@@ -505,8 +507,8 @@ func (a *App) phoneAbout(mc m3Colors) {
 				})
 			},
 			func() {
-				m3ListRow(mc, "about-et-source", iconExternal, L.AboutEasyTierSource(), strings.TrimPrefix(man.Source, "https://"), true, func() {
-					open(man.Source)
+				m3ListRow(mc, "about-et-source", iconExternal, L.AboutEasyTierSource(), strings.TrimPrefix(etSource, "https://"), true, func() {
+					open(etSource)
 				})
 			},
 		)

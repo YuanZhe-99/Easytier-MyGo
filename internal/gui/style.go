@@ -54,6 +54,15 @@ const (
 	trayPreviewTile float32 = 28  // custom tray icon preview chip in Settings
 	trayPreviewIcon float32 = 20  // image inside the custom tray icon preview chip
 	traySelectW     float32 = 200 // language / tray icon style dropdown width
+
+	// Tray quick panel (tray_panel.go).
+	trayPanelW      float32 = 348
+	trayPanelMaxH   float32 = 520
+	trayPanelListH  float32 = 272
+	trayPanelPad    float32 = 14
+	trayPanelRadius float32 = 12
+	trayPanelRowRad float32 = 8
+	trayPanelBtnSz  float32 = 28
 )
 
 // The top tab bar (topTabsView) and its pills (topTabPill).

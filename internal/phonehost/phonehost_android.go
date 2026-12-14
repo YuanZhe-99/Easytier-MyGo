@@ -47,8 +47,9 @@ type host struct {
 	watch    io.Closer
 	// pmu serializes the policy file; paused is whether the phone holds a
 	// network off by itself.
-	pmu    sync.Mutex
-	paused atomic.Bool
+	pmu          sync.Mutex
+	paused       atomic.Bool
+	lastAlwaysOn atomic.Bool
 
 	screenMu    sync.Mutex
 	screenOff   bool
@@ -139,6 +140,10 @@ func start(logf func(string, ...any)) (string, error) {
 		}
 	}()
 	theHost = h
+	h.pmu.Lock()
+	initPol := h.loadPolicy()
+	h.pmu.Unlock()
+	v.SetStatusNotification(!initPol.HideStatusNotification)
 	go h.applyLoop()
 	go h.wakeLoop()
 	go h.idleLoop()
@@ -208,11 +213,21 @@ func (h *host) applyLoop() {
 		}
 	apply:
 		c := h.mux.Config()
-		cfg := androidvpn.Config{Session: Session, MTU: netmux.MTU, Search: c.Search, Status: h.status()}
-		if c.Empty() {
-			// Under Always-on VPN Android restarts a VPN that stops, so
-			// the service stays with an interface that carries nothing.
-			if !h.vpn.AlwaysOn().On {
+		activeCount, status := h.networkSummary()
+		alwaysOn := h.vpn.AlwaysOn().On
+		h.lastAlwaysOn.Store(alwaysOn)
+		h.pmu.Lock()
+		p := h.loadPolicy()
+		h.pmu.Unlock()
+		u := h.vpn.Underlying()
+		trusted := p.Trusted(Link{Connected: u.Connected, WiFi: u.WiFi, SSID: u.SSID})
+		dormant := alwaysOn && trusted && activeCount == 0
+		cfg := androidvpn.Config{Session: Session, MTU: netmux.MTU, Search: c.Search, Status: status}
+		if c.Empty() || dormant {
+			// Under Always-on VPN Android restarts a VPN that stops, so the
+			// service stays with a zero-route, zero-DNS shell interface that
+			// intercepts no packets or DNS queries (near-zero overhead).
+			if !alwaysOn {
 				if h.mux.HasVPN() {
 					h.mux.CloseVPN()
 				}
@@ -221,20 +236,20 @@ func (h *host) applyLoop() {
 				continue
 			}
 			cfg.Addresses = []string{netip.PrefixFrom(netmux.DNSAddr, 32).String()}
-			cfg.Status = ""
+			cfg.Routes = nil
+			cfg.DNS = nil
+			cfg.Search = nil
+		} else {
+			for _, a := range c.Addresses {
+				cfg.Addresses = append(cfg.Addresses, a.String())
+			}
+			for _, r := range c.Routes {
+				cfg.Routes = append(cfg.Routes, r.String())
+			}
+			if c.DNS.IsValid() {
+				cfg.DNS = []string{c.DNS.String()}
+			}
 		}
-		for _, a := range c.Addresses {
-			cfg.Addresses = append(cfg.Addresses, a.String())
-		}
-		for _, r := range c.Routes {
-			cfg.Routes = append(cfg.Routes, r.String())
-		}
-		if c.DNS.IsValid() {
-			cfg.DNS = []string{c.DNS.String()}
-		}
-		h.pmu.Lock()
-		p := h.loadPolicy()
-		h.pmu.Unlock()
 		if len(p.Inside) > 0 {
 			cfg.Allowed = p.Inside
 		} else {
@@ -270,13 +285,14 @@ func configKey(cfg androidvpn.Config) string {
 	return b.String()
 }
 
-// status names the active and standby networks, for the notification.
-func (h *host) status() string {
+// networkSummary returns the count of active (non-standby) running networks
+// and the formatted notification status string for active and standby networks.
+func (h *host) networkSummary() (int, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	resp, err := localapi.NewClient(h.sock).Do(ctx, localapi.Request{Type: localapi.RequestNetworks})
 	if err != nil {
-		return ""
+		return 0, ""
 	}
 	var active, standby []string
 	for _, n := range resp.Networks {
@@ -289,7 +305,7 @@ func (h *host) status() string {
 			active = append(active, n.Name)
 		}
 	}
-	return statusText(active, standby)
+	return len(active), statusText(active, standby)
 }
 
 // event handles the VPN service's events.
@@ -303,8 +319,9 @@ func (h *host) event(e androidvpn.Event) {
 		off := h.disconnectAll()
 		h.pmu.Lock()
 		p := h.loadPolicy()
-		p.Resume = append(off, p.Paused...)
+		p.Resume = append(off, append(p.Paused, p.Slept...)...)
 		p.Paused = nil
+		p.Slept = nil
 		h.savePolicy(p)
 		h.pmu.Unlock()
 		h.paused.Store(false)
@@ -593,7 +610,7 @@ func GetPolicy() Policy {
 }
 
 // SetPolicy saves the phone's settings and applies them now.
-// Notes: the paused and resume lists are the host's own and are kept.
+// Notes: the paused, slept and resume lists are the host's own and are kept.
 func SetPolicy(p Policy) {
 	h := theHost
 	if h == nil {
@@ -601,16 +618,18 @@ func SetPolicy(p Policy) {
 	}
 	h.pmu.Lock()
 	old := h.loadPolicy()
-	p.Paused, p.Resume = old.Paused, old.Resume
+	p.Paused, p.Slept, p.Resume = old.Paused, old.Slept, old.Resume
 	h.savePolicy(p)
 	h.pmu.Unlock()
+	h.vpn.SetStatusNotification(!p.HideStatusNotification)
 	go h.evaluate()
-	h.poke() // the apps outside may have changed
+	h.poke() // the apps outside or dormant state may have changed
 	h.pokeIdle()
 }
 
-// Unpause forgets that the phone turned a network off itself, and what the
-// last Disconnect turned off: the user turned a network on or off by hand.
+// Unpause forgets that the phone turned off or slept a network itself, and what
+// the last Disconnect turned off: the user turned a network on, woke it, or
+// turned it off by hand.
 func Unpause(id string) {
 	h := theHost
 	if h == nil {
@@ -618,7 +637,7 @@ func Unpause(id string) {
 	}
 	h.pmu.Lock()
 	p := h.loadPolicy()
-	if slices.Contains(p.Paused, id) || len(p.Resume) > 0 {
+	if slices.Contains(p.Paused, id) || slices.Contains(p.Slept, id) || len(p.Resume) > 0 {
 		p.Unpause(id)
 		p.Resume = nil
 		h.savePolicy(p)
@@ -626,11 +645,16 @@ func Unpause(id string) {
 	h.pmu.Unlock()
 }
 
-// evaluate applies the policy to the phone's current connection: networks
-// held by it are turned off and remembered, those no longer held come back.
+// evaluate applies the policy to the phone's current connection: without
+// Always-on VPN, networks held by a trusted Wi-Fi (or Wi-Fi-only on mobile)
+// are disconnected; with Always-on VPN on a trusted Wi-Fi, active networks
+// enter zero-overhead standby while the system VPN stays open as a dormant
+// shell. Leaving brings remembered networks back.
 func (h *host) evaluate() {
 	u := h.vpn.Underlying()
 	l := Link{Connected: u.Connected, WiFi: u.WiFi, SSID: u.SSID}
+	alwaysOn := h.vpn.AlwaysOn().On
+	h.lastAlwaysOn.Store(alwaysOn)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	c := localapi.NewClient(h.sock)
@@ -638,33 +662,48 @@ func (h *host) evaluate() {
 	if err != nil {
 		return
 	}
-	var running []string
+	var active, standby []string
 	for _, n := range resp.Networks {
-		if n.Run {
-			running = append(running, n.ID)
+		if !n.Run {
+			continue
+		}
+		if n.State == localapi.StateStandby {
+			standby = append(standby, n.ID)
+		} else {
+			active = append(active, n.ID)
 		}
 	}
 	h.pmu.Lock()
 	p := h.loadPolicy()
-	stop, start, paused := p.Decide(l, running)
-	changed := !slices.Equal(paused, p.Paused)
+	d := p.DecideFor(l, active, standby, alwaysOn)
+	changed := !slices.Equal(d.Paused, p.Paused) || !slices.Equal(d.Slept, p.Slept)
 	if changed {
-		p.Paused = paused
+		p.Paused = d.Paused
+		p.Slept = d.Slept
 		h.savePolicy(p)
 	}
 	h.pmu.Unlock()
-	h.paused.Store(len(paused) > 0)
-	for _, id := range stop {
+	h.paused.Store(len(d.Paused) > 0 || len(d.Slept) > 0)
+	for _, id := range d.Stop {
 		h.logf("phone: %s off on this connection", id)
 		_, _ = c.Do(ctx, localapi.Request{Type: localapi.RequestDisconnect, Network: id})
 	}
-	for _, id := range start {
+	for _, id := range d.Sleep {
+		h.logf("phone: %s sleeping on trusted Wi-Fi (Always-on VPN)", id)
+		_, _ = c.Do(ctx, localapi.Request{Type: localapi.RequestSleep, Network: id})
+	}
+	for _, id := range d.Start {
 		h.logf("phone: %s back on", id)
 		_, _ = c.Do(ctx, localapi.Request{Type: localapi.RequestConnect, Network: id})
 	}
-	if changed || len(stop) > 0 || len(start) > 0 {
-		h.poke()
+	for _, id := range d.Wake {
+		h.logf("phone: %s waking after trusted Wi-Fi", id)
+		_, _ = c.Do(ctx, localapi.Request{Type: localapi.RequestWake, Network: id})
 	}
+	// Always poke applyLoop (debounced and no-op when configKey/status match)
+	// so entering or leaving a dormant Always-on trusted Wi-Fi updates tun0
+	// even if every network was already in standby.
+	h.poke()
 	h.pokeIdle()
 }
 
@@ -691,11 +730,16 @@ func OpenSettings() {
 }
 
 // AlwaysOn reports Android's Always-on VPN setting for this app.
+// Side effects: re-evaluates phone policy when Android's Always-on setting
+// changes (for example after returning from Android's VPN settings).
 func AlwaysOn() (on, lockdown bool) {
 	if theHost == nil {
 		return false, false
 	}
 	a := theHost.vpn.AlwaysOn()
+	if theHost.lastAlwaysOn.Swap(a.On) != a.On {
+		go theHost.evaluate()
+	}
 	return a.On, a.Lockdown
 }
 

@@ -43,6 +43,9 @@ fun makeVPN(): VPN = AndroidVPN
 
 /** Events and the running service, shared by Go's bridge, the service and the tile. */
 internal object VpnHub {
+    private const val PREFS_NAME = "mygo_vpn_prefs"
+    private const val PREF_SHOW_NOTIFICATION = "show_status_notification"
+
     val listeners = CopyOnWriteArrayList<(Event) -> kotlin.Unit>()
     @Volatile var service: MyGoVpnService? = null
     @Volatile var created = CountDownLatch(1)
@@ -51,6 +54,27 @@ internal object VpnHub {
     @Volatile var status: String = ""
     /** Whether the service has an interface (its notification then says idle, not starting). */
     @Volatile var established = false
+    /** Whether the persistent VPN status notification is enabled. */
+    @Volatile var showNotification = true
+    @Volatile private var prefLoaded = false
+
+    fun loadNotificationPref(ctx: Context): Boolean {
+        if (!prefLoaded) {
+            val sp = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            showNotification = sp.getBoolean(PREF_SHOW_NOTIFICATION, true)
+            prefLoaded = true
+        }
+        return showNotification
+    }
+
+    fun saveNotificationPref(ctx: Context, show: Boolean) {
+        showNotification = show
+        prefLoaded = true
+        ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(PREF_SHOW_NOTIFICATION, show)
+            .apply()
+    }
 
     fun emit(e: Event) {
         if (e.kind == "start" && listeners.isEmpty()) pendingStart = e
@@ -61,6 +85,23 @@ internal object VpnHub {
                 Log.w(TAG, "event ${e.kind}: $t")
             }
         }
+    }
+}
+
+/** Starts MyGoVpnService using foreground promotion only when needed. */
+internal fun startVpnService(ctx: Context, intent: Intent, showNote: Boolean) {
+    if (showNote) {
+        intent.putExtra(MyGoVpnService.EXTRA_FOREGROUND, true)
+        ctx.startForegroundService(intent)
+        return
+    }
+    try {
+        ctx.startService(intent)
+    } catch (_: IllegalStateException) {
+        // Background start restricted: satisfy Android's foreground-start contract
+        // briefly and let onStartCommand drop the notification immediately.
+        intent.putExtra(MyGoVpnService.EXTRA_FOREGROUND, true)
+        ctx.startForegroundService(intent)
     }
 }
 
@@ -88,11 +129,12 @@ private object AndroidVPN : VPN {
 
     override fun establish(cfg: Config): Long {
         val ctx = Native.context
+        val showNote = VpnHub.loadNotificationPref(ctx)
         var svc = VpnHub.service
         if (svc == null) {
             VpnHub.created = CountDownLatch(1)
             val i = Intent(ctx, MyGoVpnService::class.java).setAction(MyGoVpnService.ACTION_CONNECT)
-            ctx.startForegroundService(i)
+            startVpnService(ctx, i, showNote)
             VpnHub.created.await(10, TimeUnit.SECONDS)
             svc = VpnHub.service ?: throw IllegalStateException("the VPN service did not start")
         }
@@ -141,6 +183,12 @@ private object AndroidVPN : VPN {
         VpnHub.status = status
         VpnHub.service?.notifyStatus()
         MyGoTileService.refresh(Native.context)
+    }
+
+    override fun setStatusNotification(show: Boolean) {
+        val ctx = Native.context
+        VpnHub.saveNotificationPref(ctx, show)
+        VpnHub.service?.applyNotificationPolicy()
     }
 
     override fun stop() {
@@ -360,18 +408,76 @@ class MyGoVpnService : VpnService() {
         const val ACTION_CONNECT = "com.yuanzhe.easytiermygo.CONNECT"
         const val ACTION_STOP = "com.yuanzhe.easytiermygo.STOP"
         const val ACTION_START = "com.yuanzhe.easytiermygo.START"
+        const val ACTION_RESTORE_NOTIFICATION = "com.yuanzhe.easytiermygo.RESTORE_NOTIFICATION"
+        const val EXTRA_FOREGROUND = "foreground"
         private const val CHANNEL = "vpn"
         private const val NOTE = 1
     }
 
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var restoreReceiver: BroadcastReceiver? = null
+    @Volatile private var shuttingDown = false
+    @Volatile private var inForeground = false
+    private var restoreWindowStart = 0L
+    private var restoreCount = 0
+    private val restoreRunnable = Runnable { restoreNotificationIfNeeded() }
+
     override fun onCreate() {
         super.onCreate()
+        VpnHub.loadNotificationPref(this)
         VpnHub.service = this
+        registerRestoreReceiver()
         VpnHub.created.countDown()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    private fun registerRestoreReceiver() {
+        if (restoreReceiver != null) return
+        val recv = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != ACTION_RESTORE_NOTIFICATION) return
+                if (shuttingDown || VpnHub.service !== this@MyGoVpnService || !VpnHub.showNotification) return
+                mainHandler.removeCallbacks(restoreRunnable)
+                mainHandler.postDelayed(restoreRunnable, 250L)
+            }
+        }
+        val filter = IntentFilter(ACTION_RESTORE_NOTIFICATION)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(recv, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(recv, filter)
+        }
+        restoreReceiver = recv
+    }
+
+    private fun restoreNotificationIfNeeded() {
+        if (shuttingDown || VpnHub.service !== this || !VpnHub.showNotification) return
+        val nm = getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return
+        val ch = nm.getNotificationChannel(CHANNEL)
+        if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - restoreWindowStart > 2000L) {
+            restoreWindowStart = now
+            restoreCount = 0
+        }
+        if (restoreCount >= 4) return
+        restoreCount++
         foreground()
+        nm.notify(NOTE, notification())
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        shuttingDown = false
+        val showNote = VpnHub.loadNotificationPref(this)
+        val startedAsForeground = intent?.getBooleanExtra(EXTRA_FOREGROUND, false) == true
+        if (showNote) {
+            foreground()
+        } else {
+            if (startedAsForeground) {
+                foreground()
+            }
+            hideNotification()
+        }
         when (intent?.action) {
             ACTION_CONNECT -> {}
             ACTION_STOP -> VpnHub.emit(Event("stop", "notification"))
@@ -392,6 +498,13 @@ class MyGoVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        shuttingDown = true
+        inForeground = false
+        mainHandler.removeCallbacks(restoreRunnable)
+        restoreReceiver?.let { r ->
+            runCatching { unregisterReceiver(r) }
+            restoreReceiver = null
+        }
         if (VpnHub.service === this) VpnHub.service = null
         MyGoTileService.refresh(this)
         super.onDestroy()
@@ -399,11 +512,35 @@ class MyGoVpnService : VpnService() {
 
     /** Stops the foreground service; the interface goes away when Go closes its descriptor. */
     fun shutdown() {
+        shuttingDown = true
+        inForeground = false
+        mainHandler.removeCallbacks(restoreRunnable)
         VpnHub.status = ""
         VpnHub.established = false
         stopForeground(STOP_FOREGROUND_REMOVE)
+        getSystemService(NotificationManager::class.java).cancel(NOTE)
         stopSelf()
         MyGoTileService.refresh(this)
+    }
+
+    /** Applies the current status-notification visibility setting immediately. */
+    fun applyNotificationPolicy() {
+        mainHandler.post {
+            if (shuttingDown || VpnHub.service !== this) return@post
+            if (VpnHub.showNotification) {
+                foreground()
+                getSystemService(NotificationManager::class.java).notify(NOTE, notification())
+            } else {
+                hideNotification()
+            }
+        }
+    }
+
+    private fun hideNotification() {
+        mainHandler.removeCallbacks(restoreRunnable)
+        inForeground = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        getSystemService(NotificationManager::class.java).cancel(NOTE)
     }
 
     private fun notification(): Notification {
@@ -416,6 +553,10 @@ class MyGoVpnService : VpnService() {
         }
         val stop = PendingIntent.getService(this, 1, Intent(this, MyGoVpnService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE)
+        val restore = PendingIntent.getBroadcast(
+            this, 2, Intent(ACTION_RESTORE_NOTIFICATION).setPackage(packageName),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val b = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_mygo)
             .setContentTitle(getString(R.string.mygo_vpn_title))
@@ -423,6 +564,7 @@ class MyGoVpnService : VpnService() {
                 getString(if (VpnHub.established) R.string.mygo_vpn_idle else R.string.mygo_vpn_starting)
             })
             .setOngoing(true)
+            .setDeleteIntent(restore)
             .addAction(Notification.Action.Builder(null, getString(R.string.mygo_vpn_disconnect), stop).build())
         if (open != null) b.setContentIntent(open)
         return b.build()
@@ -436,14 +578,25 @@ class MyGoVpnService : VpnService() {
             } else {
                 startForeground(NOTE, n)
             }
+            inForeground = true
         } catch (t: Throwable) {
             Log.w(TAG, "foreground: $t")
         }
     }
 
-    /** Shows the connected networks in the notification. */
+    /** Shows the connected networks in the notification when enabled. */
     fun notifyStatus() {
-        getSystemService(NotificationManager::class.java).notify(NOTE, notification())
+        mainHandler.post {
+            if (shuttingDown || VpnHub.service !== this) return@post
+            if (!VpnHub.showNotification) {
+                hideNotification()
+                return@post
+            }
+            if (!inForeground) {
+                foreground()
+            }
+            getSystemService(NotificationManager::class.java).notify(NOTE, notification())
+        }
     }
 }
 
@@ -498,6 +651,10 @@ class MyGoTileService : TileService() {
             }
             return
         }
-        startForegroundService(Intent(this, MyGoVpnService::class.java).setAction(MyGoVpnService.ACTION_START))
+        startVpnService(
+            this,
+            Intent(this, MyGoVpnService::class.java).setAction(MyGoVpnService.ACTION_START),
+            VpnHub.loadNotificationPref(this)
+        )
     }
 }

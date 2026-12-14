@@ -49,3 +49,36 @@ func (n *NatType) UnmarshalJSON(b []byte) error {
 	*n = NatType(v)
 	return nil
 }
+
+// SecureAuthLevel is PeerConn.secure_auth_level, printed as a number in v2.6.x
+// and as a protobuf enum name ("NetworkSecretConfirmed", ...) in v2.7+.
+type SecureAuthLevel uint32
+
+var secureAuthNames = map[string]SecureAuthLevel{
+	"None":                     0,
+	"EncryptedUnauthenticated": 1,
+	"PeerVerified":             2,
+	"NetworkSecretConfirmed":   3,
+}
+
+// UnmarshalJSON accepts both numeric values and v2.7+ enum names; unknown
+// names read as 0 rather than failing the peer query.
+func (l *SecureAuthLevel) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return nil
+	}
+	if len(b) > 0 && b[0] == '"' {
+		var s string
+		if err := json.Unmarshal(b, &s); err != nil {
+			return err
+		}
+		*l = secureAuthNames[s]
+		return nil
+	}
+	var v uint32
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*l = SecureAuthLevel(v)
+	return nil
+}

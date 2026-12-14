@@ -38,10 +38,13 @@ type Hook struct {
 	// Enabled switches the hook on; a configured but disabled hook is kept.
 	Enabled bool `json:"enabled"`
 	// Command is a shell command line; Args, when set, is run directly
-	// instead (Args[0] is the program) and Command is ignored.
-	Command string   `json:"command,omitempty"`
-	Args    []string `json:"args,omitempty"`
-	Shell   Shell    `json:"shell,omitempty"`
+	// instead (Args[0] is the program) and Command/Script are ignored.
+	Command string `json:"command,omitempty"`
+	// Script is an inline PowerShell script (Windows) or POSIX shell script
+	// (macOS/Linux), run from a verified file when set (ignored if Args is set).
+	Script string   `json:"script,omitempty"`
+	Args   []string `json:"args,omitempty"`
+	Shell  Shell    `json:"shell,omitempty"`
 	// TimeoutSeconds bounds the run (0: 30 s; at most 600).
 	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
 }
@@ -82,11 +85,14 @@ func (v HookVars) env() []string {
 
 // Validate checks a hook's shape (not whether its program exists).
 func (h Hook) Validate() error {
-	if !h.Enabled && h.Command == "" && len(h.Args) == 0 {
+	if !h.Enabled && h.Command == "" && h.Script == "" && len(h.Args) == 0 {
 		return nil
 	}
-	if strings.TrimSpace(h.Command) == "" && len(h.Args) == 0 {
+	if strings.TrimSpace(h.Command) == "" && strings.TrimSpace(h.Script) == "" && len(h.Args) == 0 {
 		return errors.New("the hook has no command")
+	}
+	if len(h.Script) > 64<<10 {
+		return errors.New("the hook script exceeds the 64 KiB limit")
 	}
 	if len(h.Args) > 0 && strings.TrimSpace(h.Args[0]) == "" {
 		return errors.New("the hook's program is empty")
@@ -111,10 +117,39 @@ type HookRunOptions struct {
 	// SafeWorkDir is the administrator-owned fallback working directory used
 	// in Restricted mode when OutDir is not verified admin-only writable.
 	SafeWorkDir string
+	// OrigScriptDir, when non-empty, is passed as EASYTIER_MYGO_HOOK_ORIG_DIR
+	// when a user-owned hook script executes from its admin-locked snapshot.
+	OrigScriptDir string
 }
 
-// command builds the process for a hook with its placeholders replaced.
-func (h Hook) command(ctx context.Context, vars HookVars, restricted bool) (*exec.Cmd, error) {
+// inlineScriptInterpreter returns the fixed OS interpreter binary and
+// filename extension for inline hook scripts (PowerShell on Windows, sh on Unix).
+func inlineScriptInterpreter() (bin, ext string, err error) {
+	if runtime.GOOS == "windows" {
+		if p, e := fsutil.SystemBin("powershell"); e == nil {
+			return p, ".ps1", nil
+		}
+		return "powershell.exe", ".ps1", nil
+	}
+	if p, e := fsutil.SystemBin("sh"); e == nil {
+		return p, ".sh", nil
+	}
+	return "sh", ".sh", nil
+}
+
+// inlineScriptArgs builds the direct exec argument vector to run scriptPath
+// using the OS script interpreter without extra shell quoting.
+func inlineScriptArgs(scriptPath string) []string {
+	bin, _, _ := inlineScriptInterpreter()
+	if runtime.GOOS == "windows" {
+		return []string{bin, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", scriptPath}
+	}
+	return []string{bin, scriptPath}
+}
+
+// command builds the process for a hook with its placeholders replaced,
+// returning an optional cleanup function for any temporary inline script file.
+func (h Hook) command(ctx context.Context, vars HookVars, restricted bool) (*exec.Cmd, func(), error) {
 	r := vars.replacer()
 	if len(h.Args) > 0 {
 		args := make([]string, len(h.Args))
@@ -127,7 +162,30 @@ func (h Hook) command(ctx context.Context, vars HookVars, restricted bool) (*exe
 				prog = p
 			}
 		}
-		return exec.CommandContext(ctx, prog, args[1:]...), nil
+		return exec.CommandContext(ctx, prog, args[1:]...), nil, nil
+	}
+	if strings.TrimSpace(h.Script) != "" {
+		_, ext, _ := inlineScriptInterpreter()
+		f, err := os.CreateTemp("", "etm-hook-*"+ext)
+		if err != nil {
+			return nil, nil, err
+		}
+		path := f.Name()
+		body := r.Replace(h.Script)
+		if _, err := f.WriteString(body); err != nil {
+			_ = f.Close()
+			_ = os.Remove(path)
+			return nil, nil, err
+		}
+		if err := f.Close(); err != nil {
+			_ = os.Remove(path)
+			return nil, nil, err
+		}
+		if runtime.GOOS != "windows" {
+			_ = os.Chmod(path, 0o700)
+		}
+		args := inlineScriptArgs(path)
+		return exec.CommandContext(ctx, args[0], args[1:]...), func() { _ = os.Remove(path) }, nil
 	}
 	line := r.Replace(h.Command)
 	shell := h.Shell
@@ -143,10 +201,10 @@ func (h Hook) command(ctx context.Context, vars HookVars, restricted bool) (*exe
 		if p, err := fsutil.SystemBin("sh"); err == nil {
 			shBin = p
 		}
-		return exec.CommandContext(ctx, shBin, "-c", line), nil
+		return exec.CommandContext(ctx, shBin, "-c", line), nil, nil
 	case ShellCmd:
 		if runtime.GOOS != "windows" {
-			return nil, errors.New("the cmd shell exists only on Windows")
+			return nil, nil, errors.New("the cmd shell exists only on Windows")
 		}
 		cmdBin := "cmd"
 		if p, err := fsutil.SystemBin("cmd"); err == nil {
@@ -154,7 +212,7 @@ func (h Hook) command(ctx context.Context, vars HookVars, restricted bool) (*exe
 		}
 		cmd := exec.CommandContext(ctx, cmdBin)
 		rawCmdLine(cmd, line)
-		return cmd, nil
+		return cmd, nil, nil
 	case ShellPowerShell:
 		ps := "powershell"
 		if runtime.GOOS != "windows" {
@@ -162,9 +220,9 @@ func (h Hook) command(ctx context.Context, vars HookVars, restricted bool) (*exe
 		} else if p, err := fsutil.SystemBin("powershell"); err == nil {
 			ps = p
 		}
-		return exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", line), nil
+		return exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", line), nil, nil
 	}
-	return nil, fmt.Errorf("unknown shell %q", shell)
+	return nil, nil, fmt.Errorf("unknown shell %q", shell)
 }
 
 // restrictedHookEnv builds a minimal, sanitized environment for hooks running
@@ -222,16 +280,22 @@ func RunHookWithOptions(ctx context.Context, h Hook, vars HookVars, opts HookRun
 	timeout = min(timeout, MaxHookTimeout)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd, err := h.command(ctx, vars, opts.Restricted)
+	cmd, cleanup, err := h.command(ctx, vars, opts.Restricted)
 	if err != nil {
 		res.Error = err.Error()
 		return res
+	}
+	if cleanup != nil {
+		defer cleanup()
 	}
 	out := &tailBuffer{max: maxHookOutput}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.Stdin = nil
 	if opts.Restricted {
 		cmd.Env = restrictedHookEnv(vars, opts.SafeWorkDir)
+		if opts.OrigScriptDir != "" {
+			cmd.Env = append(cmd.Env, "EASYTIER_MYGO_HOOK_ORIG_DIR="+opts.OrigScriptDir)
+		}
 		// Never run a privileged hook with CWD in a user-writable folder
 		// (prevents Windows cmd.exe CWD command/DLL hijacking).
 		if vars.OutDir != "" && fsutil.VerifyAdminOnlyPath(vars.OutDir, true) == nil {

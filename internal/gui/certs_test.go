@@ -1,8 +1,14 @@
 package gui
 
 import (
+	"image/png"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -60,11 +66,70 @@ func TestJobFromDialog(t *testing.T) {
 		{"switching back from Let's Encrypt", certJobDialog{job: certmanager.Job{Issuer: certmanager.IssuerTailscale, Network: "n3"}, editing: true,
 			network: "Work", issuer: L.CertIssuerCA(), days: L.CertDays("90")}, true,
 			func(j certmanager.Job) bool { return j.Issuer == certmanager.IssuerCA && j.ValidityDays == 90 }},
+		{"inline script mode replaces command", certJobDialog{job: certmanager.Job{DNSNames: []string{"x.et.net"},
+			Hook: certmanager.Hook{Enabled: true, Command: "caddy reload"}}, editing: true, dns: "x.et.net",
+			network: L.CertNetworkNone(), days: L.CertDays("90"), hookMode: 1, script: "echo reloaded\n"}, true,
+			func(j certmanager.Job) bool {
+				return j.Hook.Enabled && j.Hook.Script == "echo reloaded\n" && j.Hook.Command == "" && j.Hook.Args == nil
+			}},
 	}
 	for _, c := range cases {
 		j, ok := jobFromDialog(&c.d, nets)
 		if ok != c.ok || (ok && !c.want(j)) {
 			t.Errorf("%s: ok=%v %+v", c.name, ok, j)
+		}
+	}
+}
+
+// TestCertHookScriptToggleAndApproveButton renders the Settings › Certificates
+// page with a job needing re-approval and the Add/Edit certificate dialog in
+// inline-script mode, verifying clean reactive bindings and layout.
+func TestCertHookScriptToggleAndApproveButton(t *testing.T) {
+	a := demoApp(t)
+	a.settingsOpen, a.settingsAt = true, setCerts
+	a.certsView.loaded = true
+	a.certsView.loadedAt = time.Now()
+	a.certsView.status = &certmanager.Status{
+		Restricted: true,
+		CA:         &certmanager.CAStatus{Name: "EasyTier MyGo Local CA", NotAfter: time.Now().AddDate(10, 0, 0), Usable: true},
+		Trust:      certmanager.TrustStatus{Supported: true, Installed: true},
+		Jobs: []certmanager.JobStatus{{
+			Job:           certmanager.Job{ID: "j1", Name: "Web", Network: "n1", OutDir: "/srv/certs"},
+			Phase:         certmanager.PhaseFailed,
+			Dir:           "/srv/certs",
+			NeedsApproval: true,
+			JobState:      certmanager.JobState{LastError: "hook script was modified since approval"},
+		}},
+	}
+	tt := ui.NewTester(a.view, 1100, 720)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText(L.ActionApproveRenew()) {
+		t.Fatalf("missing %q button for NeedsApproval job", L.ActionApproveRenew())
+	}
+	assertCleanUI(t, tt)
+
+	// Open the certificate job dialog in inline script mode.
+	a.certDlg = &certJobDialog{
+		job:      certmanager.Job{ID: "j1", Name: "Web", OutDir: "/srv/certs"},
+		editing:  true,
+		network:  "Home",
+		days:     L.CertDays("90"),
+		hookMode: 1,
+		script:   "caddy reload --config /etc/caddy/Caddyfile\n",
+	}
+	tt2 := ui.NewTester(a.view, 1100, 760)
+	tt2.Frame()
+	tt2.Frame()
+	if !tt2.HasText(L.CertHookModeCommand()) || !tt2.HasText(hookScriptLabel()) {
+		t.Fatalf("cert dialog missing hook mode toggle (%q / %q)", L.CertHookModeCommand(), hookScriptLabel())
+	}
+	assertCleanUI(t, tt2)
+	if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" {
+		_ = os.MkdirAll(dir, 0o755)
+		if f, err := os.Create(filepath.Join(dir, "cert-job-inline-script.png")); err == nil {
+			_ = png.Encode(f, tt2.Image())
+			f.Close()
 		}
 	}
 }

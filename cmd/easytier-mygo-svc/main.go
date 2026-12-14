@@ -43,20 +43,28 @@ import (
 func main() {
 	fsutil.HardenDLLSearchOrder()
 	log.SetFlags(0)
-	if len(os.Args) < 2 {
+	args := os.Args[1:]
+	errPipe := ""
+	if len(args) >= 3 && args[0] == "-err-pipe" && isValidErrPipeID(args[1]) {
+		errPipe = args[1]
+		args = args[2:]
+	}
+	if len(args) < 1 {
 		usage()
 	}
-	switch os.Args[1] {
+	switch args[0] {
 	case "run":
-		if err := run(os.Args[2:]); err != nil {
+		if err := run(args[1:]); err != nil {
 			log.Fatal(err)
 		}
 	case "helper":
-		if err := helperCmd(os.Args[2:]); err != nil {
+		if err := helperCmd(args[1:]); err != nil {
+			writeErrPipe(errPipe, err)
 			log.Fatal(err)
 		}
 	case "dns-cleanup":
 		if err := dnsmanager.Cleanup(); err != nil {
+			writeErrPipe(errPipe, err)
 			log.Fatal(err)
 		}
 	case "version", "--version":

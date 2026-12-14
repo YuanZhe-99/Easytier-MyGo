@@ -74,3 +74,73 @@ func TestPolicyPowerSaving(t *testing.T) {
 		}
 	}
 }
+
+// TestDecideForAlwaysOnTrustedWiFi verifies that Always-on VPN on a trusted
+// Wi-Fi sleeps active networks and marks the VPN shell dormant (zero routes /
+// zero DNS) instead of disconnecting them, wakes them when leaving, handles
+// Wi-Fi-only transitions to mobile data, respects TrustedStayOff, and reverts
+// to disconnecting if Always-on VPN is turned off.
+func TestDecideForAlwaysOnTrustedWiFi(t *testing.T) {
+	home := Link{Connected: true, WiFi: true, SSID: "Home"}
+	cafe := Link{Connected: true, WiFi: true, SSID: "Cafe"}
+	mobile := Link{Connected: true}
+
+	t.Run("always-on sleeps on trusted wifi and wakes on leaving", func(t *testing.T) {
+		p := Policy{TrustedWiFi: []string{"Home"}}
+		d := p.DecideFor(home, []string{"et"}, []string{"ts"}, true)
+		if !d.DormantVPN || len(d.Stop) != 0 || !slices.Equal(d.Sleep, []string{"et"}) || !slices.Equal(d.Slept, []string{"et"}) {
+			t.Fatalf("enter trusted wifi: %+v", d)
+		}
+		p.Paused, p.Slept = d.Paused, d.Slept
+		// Leaving to untrusted Wi-Fi wakes slept networks and clears DormantVPN.
+		d2 := p.DecideFor(cafe, nil, []string{"et", "ts"}, true)
+		if d2.DormantVPN || !slices.Equal(d2.Wake, []string{"et"}) || len(d2.Slept) != 0 || len(d2.Stop) != 0 {
+			t.Fatalf("leave trusted wifi: %+v", d2)
+		}
+	})
+
+	t.Run("without always-on trusted wifi still disconnects all", func(t *testing.T) {
+		p := Policy{TrustedWiFi: []string{"Home"}}
+		d := p.DecideFor(home, []string{"et"}, []string{"ts"}, false)
+		if d.DormantVPN || len(d.Sleep) != 0 || !slices.Equal(d.Stop, []string{"et", "ts"}) || !slices.Equal(d.Paused, []string{"et", "ts"}) {
+			t.Fatalf("without always-on: %+v", d)
+		}
+	})
+
+	t.Run("leaving trusted wifi to mobile data stops wifi-only and wakes others", func(t *testing.T) {
+		p := Policy{TrustedWiFi: []string{"Home"}, WiFiOnly: []string{"ts"}, Slept: []string{"et", "ts"}}
+		d := p.DecideFor(mobile, nil, []string{"et", "ts"}, true)
+		if d.DormantVPN || !slices.Equal(d.Wake, []string{"et"}) || !slices.Equal(d.Stop, []string{"ts"}) || !slices.Equal(d.Paused, []string{"ts"}) || len(d.Slept) != 0 {
+			t.Fatalf("to mobile: %+v", d)
+		}
+	})
+
+	t.Run("trusted_stay_off under always-on sleeps without remembering for auto-wake", func(t *testing.T) {
+		p := Policy{TrustedWiFi: []string{"Home"}, TrustedStayOff: true, Paused: []string{"wf"}}
+		d := p.DecideFor(home, []string{"et"}, nil, true)
+		if !d.DormantVPN || !slices.Equal(d.Sleep, []string{"et"}) || len(d.Slept) != 0 || !slices.Equal(d.Paused, []string{"wf"}) {
+			t.Fatalf("stay off on trusted wifi: %+v", d)
+		}
+		p.Paused, p.Slept = d.Paused, d.Slept
+		d2 := p.DecideFor(cafe, nil, []string{"et"}, true)
+		if d2.DormantVPN || len(d2.Wake) != 0 || !slices.Equal(d2.Start, []string{"wf"}) {
+			t.Fatalf("stay off after leaving: %+v", d2)
+		}
+	})
+
+	t.Run("turning always-on off while on trusted wifi disconnects sleeping networks", func(t *testing.T) {
+		p := Policy{TrustedWiFi: []string{"Home"}, Slept: []string{"et"}}
+		d := p.DecideFor(home, nil, []string{"et"}, false)
+		if d.DormantVPN || !slices.Equal(d.Stop, []string{"et"}) || !slices.Equal(d.Paused, []string{"et"}) || len(d.Slept) != 0 {
+			t.Fatalf("always-on disabled on trusted wifi: %+v", d)
+		}
+	})
+
+	t.Run("unpause clears both paused and slept", func(t *testing.T) {
+		p := Policy{Paused: []string{"a", "b"}, Slept: []string{"a", "c"}}
+		p.Unpause("a")
+		if !slices.Equal(p.Paused, []string{"b"}) || !slices.Equal(p.Slept, []string{"c"}) {
+			t.Fatalf("after Unpause: paused=%v slept=%v", p.Paused, p.Slept)
+		}
+	})
+}

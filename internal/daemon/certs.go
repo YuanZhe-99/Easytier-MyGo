@@ -27,7 +27,11 @@ func (d *Daemon) openCerts() {
 		Dir:        filepath.Join(d.opts.StateDir, "certs"),
 		Restricted: d.opts.Host == localapi.HostHelper,
 		Names:      d.certNames,
-		Fetch:      d.tailscaleCert,
+		NetworkExists: func(id string) bool {
+			_, err := d.store.Get(id)
+			return err == nil
+		},
+		Fetch: d.tailscaleCert,
 		// Renewal runs while the daemon is in use, like networks: a helper
 		// left behind by No privileges mode renews nothing.
 		Active: func() bool {

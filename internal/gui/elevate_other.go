@@ -27,7 +27,7 @@ func appleScriptString(s string) (string, error) {
 
 // runPrivilegedCmd runs `svc helper <args>` with administrator rights
 // through osascript (macOS) or pkexec (Linux), bounded by ctx.
-func runPrivilegedCmd(ctx context.Context, _ uintptr, svc string, args []string) error {
+func runPrivilegedCmd(ctx context.Context, _ uintptr, svc string, args []string, _ bool) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":

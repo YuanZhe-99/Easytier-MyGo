@@ -47,11 +47,15 @@ const maxApprovedFileSize = 64 << 20
 var ErrNeedsApproval = errors.New("a folder of your choice or a command after renewal needs administrator approval in the privileged helper")
 
 // ApprovedFile pins one executable or script file referenced by an approved
-// hook to its resolved canonical path and SHA-256 content digest.
+// hook to its resolved canonical path and SHA-256 content digest. When a script
+// lives in a non-admin-writable user folder, Approve stores an immutable copy
+// under the helper's own administrator-only hooks directory (Snapshot) so the
+// helper executes only admin-locked bytes with zero TOCTOU race.
 type ApprovedFile struct {
 	Path     string `json:"path"`
 	Resolved string `json:"resolved"`
 	SHA256   string `json:"sha256"`
+	Snapshot string `json:"snapshot,omitempty"`
 }
 
 // Approval is an administrator's consent to one certificate's privileged
@@ -160,14 +164,22 @@ func Approve(dir string, j Job, by string, now time.Time) (Approval, error) {
 		a.Command = j.Hook.Command
 		if len(j.Hook.Args) > 0 {
 			a.Command = fmt.Sprintf("%q", j.Hook.Args)
+		} else if strings.TrimSpace(j.Hook.Script) != "" {
+			if runtime.GOOS == "windows" {
+				a.Command = "(inline PowerShell script)"
+			} else {
+				a.Command = "(inline shell script)"
+			}
 		}
 		files, outDir := j.files(filepath.Join(dir, "out"))
 		vars := HookVars{CertPath: files.Cert, KeyPath: files.Key, FullchainPath: files.Fullchain, OutDir: outDir}
-		pinned, err := pinHookFiles(j.Hook, vars)
+		pinned, err := pinHookFiles(dir, j.ID, j.Hook, vars)
 		if err != nil {
 			return Approval{}, fmt.Errorf("hook security check: %w", err)
 		}
 		a.Files = pinned
+	} else {
+		removeHookSnapshots(dir, j.ID)
 	}
 	list, err := readApprovals(dir)
 	if err != nil {
@@ -197,8 +209,10 @@ func RevokeApproval(dir, jobID string) (bool, error) {
 	n := len(list)
 	list = slices.DeleteFunc(list, func(a Approval) bool { return a.JobID == jobID })
 	if len(list) == n {
+		removeHookSnapshots(dir, jobID)
 		return false, nil
 	}
+	removeHookSnapshots(dir, jobID)
 	return true, fsutil.WriteJSON(filepath.Join(dir, approvalsFile), list)
 }
 
@@ -290,15 +304,17 @@ func (m *Manager) verifyApprovalRecord(j Job, a Approval, now time.Time, claimin
 	if j.Hook.Enabled {
 		files, outDir := j.files(m.path("out"))
 		vars := HookVars{CertPath: files.Cert, KeyPath: files.Key, FullchainPath: files.Fullchain, OutDir: outDir}
-		if err := verifyPinnedHookFiles(j.Hook, vars, a.Files); err != nil {
+		if err := verifyPinnedHookFiles(m.opts.Dir, j.ID, j.Hook, vars, a.Files); err != nil {
 			return fmt.Errorf("%w: %v", ErrNeedsApproval, err)
 		}
 	}
 	return nil
 }
 
-// dropApproval forgets a removed or downgraded job's approval.
+// dropApproval forgets a removed or downgraded job's approval and cleans up
+// any stored hook script snapshots for it.
 func (m *Manager) dropApproval(id string) {
+	removeHookSnapshots(m.opts.Dir, id)
 	list, err := readApprovals(m.opts.Dir)
 	if err != nil {
 		return
@@ -312,18 +328,69 @@ func (m *Manager) dropApproval(id string) {
 	}
 }
 
+// hookSnapshotDir returns the administrator-only directory storing immutable
+// snapshots of approved user-owned hook scripts for jobID.
+func hookSnapshotDir(certDir, jobID string) string {
+	return filepath.Join(certDir, "hooks", jobID)
+}
+
+// removeHookSnapshots deletes any snapshotted hook scripts for jobID.
+func removeHookSnapshots(certDir, jobID string) {
+	if certDir == "" || !fsutil.SafePathComponent(jobID) {
+		return
+	}
+	_ = os.RemoveAll(hookSnapshotDir(certDir, jobID))
+}
+
+// isSnapshotableScript reports whether path is a text script that may be
+// snapshotted into the helper's administrator-only hooks directory when it
+// resides in a user-owned folder. Native executables and libraries (.exe, .dll,
+// ELF, Mach-O) are never snapshotted because they may load untrusted sibling
+// libraries or assets from their original directory.
+func isSnapshotableScript(path string, data []byte) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".sh", ".bash", ".zsh", ".ksh", ".csh", ".fish",
+		".py", ".pl", ".rb", ".js", ".mjs", ".cjs", ".ts", ".lua", ".php",
+		".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".vbs", ".vbe", ".wsf", ".wsh":
+		return true
+	case ".exe", ".com", ".msi", ".dll", ".scr", ".pif", ".so", ".dylib":
+		return false
+	}
+	return runtime.GOOS != "windows" && len(data) >= 2 && data[0] == '#' && data[1] == '!'
+}
+
+// inlineScriptMarker identifies the ApprovedFile entry storing an inline
+// PowerShell/shell hook script's admin-locked snapshot.
+const inlineScriptMarker = "<inline-script>"
+
+// isInlineScriptHook reports whether h runs an inline script rather than Args
+// or a shell Command string.
+func isInlineScriptHook(h Hook) bool {
+	return len(h.Args) == 0 && strings.TrimSpace(h.Script) != ""
+}
+
 // pinHookFiles extracts all executable and script file paths referenced by h,
 // validates their ownership/permissions, and computes their SHA-256 digests.
-func pinHookFiles(h Hook, vars HookVars) ([]ApprovedFile, error) {
+// For inline scripts or script files living in a user-owned folder (failing
+// admin-only ownership checks), pinHookFiles copies the verified bytes into an
+// immutable snapshot inside <certDir>/hooks/<jobID>/ and requires that snapshot
+// to pass checkHookFileSecurity, eliminating TOCTOU without forcing users to
+// relocate scripts out of their home directory.
+func pinHookFiles(certDir, jobID string, h Hook, vars HookVars) ([]ApprovedFile, error) {
+	if isInlineScriptHook(h) {
+		return pinInlineScript(certDir, jobID, h, vars)
+	}
 	targets, err := extractHookFileTargets(h, vars)
 	if err != nil {
 		return nil, err
 	}
 	if len(targets) == 0 {
+		removeHookSnapshots(certDir, jobID)
 		return nil, nil
 	}
 	pinned := make([]ApprovedFile, 0, len(targets))
 	seen := map[string]bool{}
+	keepSnaps := map[string]bool{}
 	for _, p := range targets {
 		resolved, err := fsutil.ResolveRealPath(p)
 		if err != nil {
@@ -333,27 +400,227 @@ func pinHookFiles(h Hook, vars HookVars) ([]ApprovedFile, error) {
 			continue
 		}
 		seen[resolved] = true
-		if err := checkHookFileSecurity(resolved); err != nil {
-			return nil, fmt.Errorf("referenced hook file %s is not restricted to administrators: %w", p, err)
-		}
 		data, err := fsutil.ReadRegularFileLimited(resolved, maxApprovedFileSize)
 		if err != nil {
 			return nil, fmt.Errorf("read hook file %s: %w", p, err)
 		}
 		sum := sha256.Sum256(data)
+		hexSum := hex.EncodeToString(sum[:])
+
+		secErr := checkHookFileSecurity(resolved)
+		if secErr == nil {
+			pinned = append(pinned, ApprovedFile{
+				Path:     p,
+				Resolved: resolved,
+				SHA256:   hexSum,
+			})
+			continue
+		}
+		if !isSnapshotableScript(resolved, data) || !fsutil.SafePathComponent(jobID) {
+			return nil, fmt.Errorf("referenced hook file %s is not restricted to administrators: %w", p, secErr)
+		}
+		if err := fsutil.VerifyNonWorldOrGroupWritable(p); err != nil {
+			return nil, fmt.Errorf("referenced hook script %s: %w", p, err)
+		}
+		if err := fsutil.VerifyNonWorldOrGroupWritable(resolved); err != nil {
+			return nil, fmt.Errorf("referenced hook script %s: %w", resolved, err)
+		}
+		snapDir := hookSnapshotDir(certDir, jobID)
+		if err := os.MkdirAll(snapDir, 0o700); err != nil {
+			return nil, fmt.Errorf("create hook snapshot dir: %w", err)
+		}
+		mode := os.FileMode(0o600)
+		if runtime.GOOS != "windows" {
+			if fi, err := os.Stat(resolved); err == nil && fi.Mode().Perm()&0o111 != 0 {
+				mode = 0o700
+			}
+		}
+		base := filepath.Base(resolved)
+		if !fsutil.SafePathComponent(base) {
+			return nil, fmt.Errorf("unsafe hook script name %q", base)
+		}
+		snapName := hexSum[:16] + "-" + base
+		snapPath := filepath.Join(snapDir, snapName)
+		if err := fsutil.WriteFileAtomic(snapPath, data, mode); err != nil {
+			return nil, fmt.Errorf("write hook script snapshot: %w", err)
+		}
+		snapResolved, err := fsutil.ResolveRealPath(snapPath)
+		if err != nil {
+			_ = os.Remove(snapPath)
+			return nil, fmt.Errorf("resolve hook snapshot: %w", err)
+		}
+		if err := checkHookFileSecurity(snapResolved); err != nil {
+			_ = os.Remove(snapPath)
+			return nil, fmt.Errorf("referenced hook file %s is not restricted to administrators: %w", p, secErr)
+		}
+		keepSnaps[snapName] = true
 		pinned = append(pinned, ApprovedFile{
 			Path:     p,
 			Resolved: resolved,
-			SHA256:   hex.EncodeToString(sum[:]),
+			SHA256:   hexSum,
+			Snapshot: snapResolved,
 		})
+	}
+	if len(keepSnaps) == 0 {
+		removeHookSnapshots(certDir, jobID)
+	} else if entries, err := os.ReadDir(hookSnapshotDir(certDir, jobID)); err == nil {
+		for _, e := range entries {
+			if !keepSnaps[e.Name()] {
+				_ = os.RemoveAll(filepath.Join(hookSnapshotDir(certDir, jobID), e.Name()))
+			}
+		}
 	}
 	return pinned, nil
 }
 
+// pinInlineScript pins the OS script interpreter and writes an immutable
+// admin-owned snapshot of h.Script (after placeholder expansion) into
+// <certDir>/hooks/<jobID>/.
+func pinInlineScript(certDir, jobID string, h Hook, vars HookVars) ([]ApprovedFile, error) {
+	if !fsutil.SafePathComponent(jobID) {
+		return nil, fmt.Errorf("unsafe certificate job ID %q", jobID)
+	}
+	interpBin, ext, _ := inlineScriptInterpreter()
+	interpPath, err := resolveHookProgram(interpBin)
+	if err != nil || interpPath == "" {
+		return nil, fmt.Errorf("script interpreter %q not found", interpBin)
+	}
+	interpResolved, err := fsutil.ResolveRealPath(interpPath)
+	if err != nil {
+		return nil, fmt.Errorf("resolve script interpreter %s: %w", interpPath, err)
+	}
+	if err := checkHookFileSecurity(interpResolved); err != nil {
+		return nil, fmt.Errorf("script interpreter %s is not restricted to administrators: %w", interpPath, err)
+	}
+	interpData, err := fsutil.ReadRegularFileLimited(interpResolved, maxApprovedFileSize)
+	if err != nil {
+		return nil, fmt.Errorf("read script interpreter %s: %w", interpPath, err)
+	}
+	interpSum := sha256.Sum256(interpData)
+
+	body := []byte(vars.replacer().Replace(h.Script))
+	bodySum := sha256.Sum256(body)
+	bodyHex := hex.EncodeToString(bodySum[:])
+	snapDir := hookSnapshotDir(certDir, jobID)
+	if err := os.MkdirAll(snapDir, 0o700); err != nil {
+		return nil, fmt.Errorf("create hook snapshot dir: %w", err)
+	}
+	snapName := bodyHex[:16] + "-inline" + ext
+	snapPath := filepath.Join(snapDir, snapName)
+	mode := os.FileMode(0o600)
+	if runtime.GOOS != "windows" {
+		mode = 0o700
+	}
+	if err := fsutil.WriteFileAtomic(snapPath, body, mode); err != nil {
+		return nil, fmt.Errorf("write inline hook script snapshot: %w", err)
+	}
+	snapResolved, err := fsutil.ResolveRealPath(snapPath)
+	if err != nil {
+		_ = os.Remove(snapPath)
+		return nil, fmt.Errorf("resolve inline hook script snapshot: %w", err)
+	}
+	if err := checkHookFileSecurity(snapResolved); err != nil {
+		_ = os.Remove(snapPath)
+		return nil, fmt.Errorf("inline hook snapshot directory is not restricted to administrators: %w", err)
+	}
+	if entries, err := os.ReadDir(snapDir); err == nil {
+		for _, e := range entries {
+			if e.Name() != snapName {
+				_ = os.RemoveAll(filepath.Join(snapDir, e.Name()))
+			}
+		}
+	}
+	return []ApprovedFile{
+		{
+			Path:     interpPath,
+			Resolved: interpResolved,
+			SHA256:   hex.EncodeToString(interpSum[:]),
+		},
+		{
+			Path:     inlineScriptMarker,
+			Resolved: snapResolved,
+			SHA256:   bodyHex,
+			Snapshot: snapResolved,
+		},
+	}, nil
+}
+
 // verifyPinnedHookFiles checks that every file currently referenced by h was
 // pinned at approval time, still resolves to the exact approved canonical path,
-// still passes administrator-only path verification, and has an identical SHA-256.
-func verifyPinnedHookFiles(h Hook, vars HookVars, pinned []ApprovedFile) error {
+// still passes administrator-only path verification (or has an admin-locked
+// Snapshot whose bytes and original source file both still match SHA-256), and
+// has an identical SHA-256.
+func verifyPinnedHookFiles(certDir, jobID string, h Hook, vars HookVars, pinned []ApprovedFile) error {
+	expectedSnapDir := ""
+	if certDir != "" && fsutil.SafePathComponent(jobID) {
+		if r, err := resolveDir(hookSnapshotDir(certDir, jobID)); err == nil {
+			expectedSnapDir = r
+		}
+	}
+	if isInlineScriptHook(h) {
+		var foundInline bool
+		var foundInterp bool
+		interpBin, _, _ := inlineScriptInterpreter()
+		interpPath, _ := resolveHookProgram(interpBin)
+		interpResolved, _ := fsutil.ResolveRealPath(interpPath)
+		wantBody := sha256.Sum256([]byte(vars.replacer().Replace(h.Script)))
+		wantHex := hex.EncodeToString(wantBody[:])
+		for _, af := range pinned {
+			if af.Path == inlineScriptMarker {
+				foundInline = true
+				if af.Snapshot == "" {
+					return errors.New("inline hook script has no verified snapshot")
+				}
+				snapResolved, err := fsutil.ResolveRealPath(af.Snapshot)
+				if err != nil {
+					return fmt.Errorf("inline hook snapshot is missing or unreadable: %w", err)
+				}
+				if !samePath(snapResolved, af.Snapshot) || expectedSnapDir == "" || !samePath(filepath.Dir(snapResolved), expectedSnapDir) {
+					return errors.New("inline hook snapshot is outside the approved hooks directory")
+				}
+				if err := checkHookFileSecurity(snapResolved); err != nil {
+					return fmt.Errorf("inline hook snapshot is not restricted to administrators: %w", err)
+				}
+				data, err := fsutil.ReadRegularFileLimited(snapResolved, maxApprovedFileSize)
+				if err != nil {
+					return fmt.Errorf("read inline hook snapshot: %w", err)
+				}
+				sum := sha256.Sum256(data)
+				if hex.EncodeToString(sum[:]) != af.SHA256 || af.SHA256 != wantHex {
+					return errors.New("inline hook script was modified since approval")
+				}
+				continue
+			}
+			resolved, err := fsutil.ResolveRealPath(af.Path)
+			if err != nil {
+				return fmt.Errorf("hook file %s is missing or unreadable: %w", af.Path, err)
+			}
+			if !samePath(resolved, af.Resolved) {
+				return fmt.Errorf("hook file %s now resolves to %s instead of approved %s", af.Path, resolved, af.Resolved)
+			}
+			if err := checkHookFileSecurity(resolved); err != nil {
+				return fmt.Errorf("hook file %s is no longer restricted to administrators: %w", af.Path, err)
+			}
+			data, err := fsutil.ReadRegularFileLimited(resolved, maxApprovedFileSize)
+			if err != nil {
+				return fmt.Errorf("read hook file %s: %w", af.Path, err)
+			}
+			sum := sha256.Sum256(data)
+			if hex.EncodeToString(sum[:]) != af.SHA256 {
+				return fmt.Errorf("hook file %s was modified since approval", af.Path)
+			}
+			if interpResolved != "" && samePath(resolved, interpResolved) {
+				foundInterp = true
+			}
+		}
+		if !foundInline {
+			return errors.New("inline hook script is not covered by the current approval")
+		}
+		if !foundInterp {
+			return fmt.Errorf("hook file %s is not covered by the current approval", interpPath)
+		}
+		return nil
+	}
 	currentTargets, err := extractHookFileTargets(h, vars)
 	if err != nil {
 		return err
@@ -383,8 +650,39 @@ func verifyPinnedHookFiles(h Hook, vars HookVars, pinned []ApprovedFile) error {
 		if err != nil {
 			return fmt.Errorf("hook file %s is missing or unreadable: %w", af.Path, err)
 		}
-		if resolved != af.Resolved {
+		if !samePath(resolved, af.Resolved) {
 			return fmt.Errorf("hook file %s now resolves to %s instead of approved %s", af.Path, resolved, af.Resolved)
+		}
+		if af.Snapshot != "" {
+			snapResolved, err := fsutil.ResolveRealPath(af.Snapshot)
+			if err != nil {
+				return fmt.Errorf("hook snapshot for %s is missing or unreadable: %w", af.Path, err)
+			}
+			if !samePath(snapResolved, af.Snapshot) || expectedSnapDir == "" || !samePath(filepath.Dir(snapResolved), expectedSnapDir) {
+				return fmt.Errorf("hook snapshot for %s is outside the approved hooks directory", af.Path)
+			}
+			if err := checkHookFileSecurity(snapResolved); err != nil {
+				return fmt.Errorf("hook snapshot for %s is not restricted to administrators: %w", af.Path, err)
+			}
+			snapData, err := fsutil.ReadRegularFileLimited(snapResolved, maxApprovedFileSize)
+			if err != nil {
+				return fmt.Errorf("read hook snapshot for %s: %w", af.Path, err)
+			}
+			snapSum := sha256.Sum256(snapData)
+			if hex.EncodeToString(snapSum[:]) != af.SHA256 {
+				return fmt.Errorf("hook snapshot for %s was modified since approval", af.Path)
+			}
+			// Also verify the user's original script matches the approved digest so
+			// intentional user edits prompt re-approval instead of running a stale snapshot.
+			origData, err := fsutil.ReadRegularFileLimited(resolved, maxApprovedFileSize)
+			if err != nil {
+				return fmt.Errorf("read hook file %s: %w", af.Path, err)
+			}
+			origSum := sha256.Sum256(origData)
+			if hex.EncodeToString(origSum[:]) != af.SHA256 {
+				return fmt.Errorf("hook file %s was modified since approval", af.Path)
+			}
+			continue
 		}
 		if err := checkHookFileSecurity(resolved); err != nil {
 			return fmt.Errorf("hook file %s is no longer restricted to administrators: %w", af.Path, err)
@@ -399,6 +697,116 @@ func verifyPinnedHookFiles(h Hook, vars HookVars, pinned []ApprovedFile) error {
 		}
 	}
 	return nil
+}
+
+// samePath compares two cleaned paths, case-insensitively on Windows.
+func samePath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
+// substituteHookSnapshots returns a copy of h whose snapshotted script paths
+// have been rewritten to their administrator-only Snapshot paths, failing
+// closed if any snapshotted reference cannot be substituted cleanly.
+func substituteHookSnapshots(h Hook, vars HookVars, pinned []ApprovedFile) (Hook, string, error) {
+	if isInlineScriptHook(h) {
+		for _, af := range pinned {
+			if af.Path == inlineScriptMarker && af.Snapshot != "" {
+				return Hook{
+					Enabled:        true,
+					Args:           inlineScriptArgs(af.Snapshot),
+					TimeoutSeconds: h.TimeoutSeconds,
+				}, "", nil
+			}
+		}
+		return Hook{}, "", errors.New("inline hook script has no verified snapshot")
+	}
+	var snaps []ApprovedFile
+	for _, af := range pinned {
+		if af.Snapshot != "" {
+			snaps = append(snaps, af)
+		}
+	}
+	if len(snaps) == 0 {
+		return h, "", nil
+	}
+	r := vars.replacer()
+	origDir := filepath.Dir(snaps[0].Resolved)
+	out := h
+	if len(h.Args) > 0 {
+		out.Args = make([]string, len(h.Args))
+		matched := make([]bool, len(snaps))
+		for i, a := range h.Args {
+			exp := r.Replace(a)
+			for si, af := range snaps {
+				if samePath(exp, af.Path) || samePath(exp, af.Resolved) {
+					exp = af.Snapshot
+					matched[si] = true
+					break
+				}
+			}
+			out.Args[i] = exp
+		}
+		for si, ok := range matched {
+			if !ok {
+				return Hook{}, "", fmt.Errorf("could not substitute snapshot for hook script %s", snaps[si].Path)
+			}
+		}
+		return out, origDir, nil
+	}
+	cmd := r.Replace(h.Command)
+	for _, af := range snaps {
+		replaced, ok := replacePathInCommand(cmd, af.Path, af.Snapshot)
+		if !ok && !samePath(af.Path, af.Resolved) {
+			replaced, ok = replacePathInCommand(cmd, af.Resolved, af.Snapshot)
+		}
+		if !ok {
+			return Hook{}, "", fmt.Errorf("could not substitute snapshot for hook script %s", af.Path)
+		}
+		cmd = replaced
+	}
+	out.Command = cmd
+	return out, origDir, nil
+}
+
+// replacePathInCommand replaces occurrences of target (including slash-normalized
+// and, on Windows, case-insensitive variants) with replacement in cmd.
+func replacePathInCommand(cmd, target, replacement string) (string, bool) {
+	variants := []string{target}
+	if slash := filepath.ToSlash(target); slash != target {
+		variants = append(variants, slash)
+	}
+	for _, v := range variants {
+		if v == "" {
+			continue
+		}
+		if strings.Contains(cmd, v) {
+			return strings.ReplaceAll(cmd, v, replacement), true
+		}
+		if runtime.GOOS == "windows" {
+			lowerCmd := strings.ToLower(cmd)
+			lowerV := strings.ToLower(v)
+			if idx := strings.Index(lowerCmd, lowerV); idx >= 0 {
+				var b strings.Builder
+				pos := 0
+				for {
+					i := strings.Index(lowerCmd[pos:], lowerV)
+					if i < 0 {
+						b.WriteString(cmd[pos:])
+						break
+					}
+					b.WriteString(cmd[pos : pos+i])
+					b.WriteString(replacement)
+					pos += i + len(v)
+				}
+				return b.String(), true
+			}
+		}
+	}
+	return cmd, false
 }
 
 // extractHookFileTargets parses h (after placeholder expansion) and returns

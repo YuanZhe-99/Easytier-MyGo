@@ -12,9 +12,12 @@ import (
 	"io"
 	"math"
 	"os"
+	"runtime"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -421,19 +424,102 @@ func (m trayModel) key() string {
 	return b.String()
 }
 
-// Tray owns the status icon.
+// trayDoubleClickWindow is the maximum interval between two primary clicks on
+// the tray icon that counts as a double-click (opening the main window) rather
+// than a single-click (toggling the quick panel).
+const trayDoubleClickWindow = 250 * time.Millisecond
+
+// trayClickRouter disambiguates single-click quick-panel toggles from
+// double-click main-window focus on desktop tray icons without flashing the
+// panel open on a double-click. All methods run on the UI main thread.
+type trayClickRouter struct {
+	window      time.Duration
+	now         func() time.Time
+	after       func(d time.Duration, fn func()) func()
+	isOpen      func() bool
+	openPanel   func()
+	closePanel  func()
+	focusWindow func()
+
+	cancelPending func()
+	closedAt      time.Time
+}
+
+// Click handles one primary click on the tray icon.
+func (r *trayClickRouter) Click() {
+	now := r.now()
+	if r.cancelPending != nil {
+		r.cancelPending()
+		r.cancelPending = nil
+		r.closedAt = time.Time{}
+		if r.isOpen() {
+			r.closePanel()
+		}
+		r.focusWindow()
+		return
+	}
+	if r.isOpen() {
+		r.closePanel()
+		r.closedAt = now
+		return
+	}
+	if !r.closedAt.IsZero() && now.Sub(r.closedAt) <= r.window {
+		r.closedAt = time.Time{}
+		r.focusWindow()
+		return
+	}
+	r.closedAt = time.Time{}
+	r.cancelPending = r.after(r.window, func() {
+		r.cancelPending = nil
+		if !r.isOpen() {
+			r.openPanel()
+		}
+	})
+}
+
+// RightClick cancels any pending single-click open and closes an open panel
+// before showing the native context menu.
+func (r *trayClickRouter) RightClick() {
+	r.Cancel()
+	r.closedAt = time.Time{}
+	if r.isOpen() {
+		r.closePanel()
+	}
+}
+
+// PanelClosed records when the panel dismissed (including native macOS
+// NSPopover anchor clicks, which close the popover before OnClick).
+func (r *trayClickRouter) PanelClosed() {
+	r.closedAt = r.now()
+}
+
+// Cancel stops any pending single-click timer.
+func (r *trayClickRouter) Cancel() {
+	if r.cancelPending != nil {
+		r.cancelPending()
+		r.cancelPending = nil
+	}
+}
+
+// Tray owns the status icon and its desktop quick panel.
 type Tray struct {
-	app   *App
-	tray  *mygo.Tray
-	set   trayIconSet
-	last  string
-	state trayState
-	gen   uint64
+	app    *App
+	tray   *mygo.Tray
+	panel  *mygo.Window
+	router *trayClickRouter
+	set    trayIconSet
+	last   string
+	state  trayState
+	gen    uint64
 }
 
 // NewTray creates the status icon (main thread). It returns nil when the
 // desktop has no tray; closing the window then quits. The glyph follows the
 // bar it shows on, which on Windows may be dark while the app is light.
+// On Windows and macOS, a single click opens the quick panel, a double click
+// opens the main window, and a right click (or Control-click) opens the native
+// menu; on Linux, the menu stays attached to the StatusNotifierItem and
+// Activate toggles the quick panel or opens the main window.
 func (a *App) NewTray() *Tray {
 	style, customPNG, customTpl, gen := a.trayIconSpec()
 	initSet := renderTrayIcons(style, customPNG, customTpl, false)
@@ -446,6 +532,34 @@ func (a *App) NewTray() *Tray {
 		return nil
 	}
 	tr := &Tray{app: a, tray: t, set: renderTrayIcons(style, customPNG, customTpl, t.Dark()), last: "-", gen: gen}
+	var timerGen uint64
+	tr.router = &trayClickRouter{
+		window: trayDoubleClickWindow,
+		now:    time.Now,
+		after: func(d time.Duration, fn func()) func() {
+			timerGen++
+			myGen := timerGen
+			tm := time.AfterFunc(d, func() {
+				a.postMain(func() {
+					if timerGen == myGen {
+						fn()
+					}
+				})
+			})
+			return func() {
+				timerGen++
+				tm.Stop()
+			}
+		},
+		isOpen:      func() bool { return tr.panel != nil },
+		openPanel:   tr.openPanel,
+		closePanel:  tr.closePanel,
+		focusWindow: a.Focus,
+	}
+	t.OnClick(tr.handleClick)
+	if runtime.GOOS != "linux" {
+		t.OnRightClick(tr.handleRightClick)
+	}
 	t.OnAppearanceChange(func() {
 		st, pngData, tpl, g := a.trayIconSpec()
 		tr.set = renderTrayIcons(st, pngData, tpl, t.Dark())
@@ -454,6 +568,78 @@ func (a *App) NewTray() *Tray {
 	})
 	tr.Refresh()
 	return tr
+}
+
+// handleClick dispatches a primary click on the tray icon (main thread).
+func (t *Tray) handleClick() {
+	if t == nil || t.router == nil {
+		return
+	}
+	t.router.Click()
+}
+
+// handleRightClick closes any open quick panel and pops up the native context
+// menu for this click only so primary clicks continue reaching OnClick.
+func (t *Tray) handleRightClick() {
+	if t == nil || t.tray == nil {
+		return
+	}
+	if t.router != nil {
+		t.router.RightClick()
+	}
+	m := t.menu(t.app.trayModel())
+	t.tray.SetMenu(m)
+	defer t.tray.SetMenu(nil)
+	t.tray.PopUpMenu()
+}
+
+// openPanel opens the quick panel flyout anchored to the tray icon (main thread).
+func (t *Tray) openPanel() {
+	if t == nil || t.tray == nil || t.panel != nil {
+		return
+	}
+	p := mygo.NewFlyout(mygo.FlyoutOptions{
+		Tray:       t.tray,
+		Placement:  mygo.PlacementBottom,
+		Gap:        6,
+		Width:      int(trayPanelW),
+		Height:     320,
+		FitContent: true,
+		MinWidth:   int(trayPanelW),
+		MaxWidth:   int(trayPanelW),
+		MaxHeight:  int(trayPanelMaxH),
+		Focusable:  true,
+		Shadow:     true,
+		Popover:    true,
+		Content:    ui.View(t.app.trayPanelView),
+	})
+	t.panel = p
+	t.app.setTrayPanel(p)
+	p.OnClosed(func() {
+		if t.panel == p {
+			t.panel = nil
+		}
+		t.app.setTrayPanel(nil)
+		if t.router != nil {
+			t.router.PanelClosed()
+		}
+	})
+}
+
+// closePanel closes the quick panel if open (main thread or any goroutine).
+func (t *Tray) closePanel() {
+	if t == nil {
+		return
+	}
+	if t.router != nil {
+		t.router.Cancel()
+	}
+	if t.panel != nil {
+		p := t.panel
+		t.panel = nil
+		t.app.setTrayPanel(nil)
+		p.Close()
+	}
 }
 
 // Reload rebuilds the tray icon images from current preferences and
@@ -517,11 +703,13 @@ func (t *Tray) Refresh() {
 	if k := m.key(); k != t.last {
 		t.last = k
 		t.tray.SetToolTip("EasyTier MyGo — " + m.status)
-		t.tray.SetMenu(t.menu(m))
+		if runtime.GOOS == "linux" {
+			t.tray.SetMenu(t.menu(m))
+		}
 	}
 }
 
-// menu: status, one toggle per network, show, settings, quit.
+// menu: status, one toggle per network, quick panel (Linux), show, settings, quit.
 func (t *Tray) menu(m trayModel) *mygo.Menu {
 	a := t.app
 	items := []*mygo.MenuItem{{Label: m.status, Disabled: true}, mygo.Separator()}
@@ -543,6 +731,15 @@ func (t *Tray) menu(m trayModel) *mygo.Menu {
 	if len(m.networks) > 0 {
 		items = append(items, mygo.Separator())
 	}
+	if runtime.GOOS == "linux" {
+		items = append(items, &mygo.MenuItem{Label: L.TrayQuickPanel(), Click: func(*mygo.MenuItem, *mygo.Window) {
+			if t.panel != nil {
+				t.closePanel()
+			} else {
+				t.openPanel()
+			}
+		}})
+	}
 	items = append(items,
 		&mygo.MenuItem{Label: L.TrayShow(), Click: func(*mygo.MenuItem, *mygo.Window) { a.Focus() }},
 		&mygo.MenuItem{Label: L.PageSettings(), Click: func(*mygo.MenuItem, *mygo.Window) {
@@ -562,9 +759,10 @@ func (t *Tray) menu(m trayModel) *mygo.Menu {
 	return mygo.NewMenu(items)
 }
 
-// Destroy removes the icon.
+// Destroy removes the icon and closes any open quick panel.
 func (t *Tray) Destroy() {
 	if t != nil {
+		t.closePanel()
 		t.tray.Destroy()
 	}
 }

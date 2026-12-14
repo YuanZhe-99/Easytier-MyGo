@@ -309,3 +309,182 @@ func TestCertRejectsExecutableModesAndJunctionRedirect(t *testing.T) {
 		}
 	}
 }
+
+// TestHookScriptSnapshotZeroTOCTOU verifies that a hook script living in a
+// user-owned directory is snapshotted into <certDir>/hooks/<jobID>/ at
+// approval time (only when the hooks directory itself passes admin-only
+// security), executes from the admin-locked snapshot, blocks execution if
+// either the original script or the snapshot changes, refuses to snapshot
+// user-owned native binaries (.exe), and cleans up snapshots on removal.
+func TestHookScriptSnapshotZeroTOCTOU(t *testing.T) {
+	certDir := t.TempDir()
+	userDir := t.TempDir()
+	outDir := filepath.Join(t.TempDir(), "out")
+	marker := filepath.Join(t.TempDir(), "ran.txt")
+
+	origCheck := checkHookFileSecurity
+	// Simulate elevated helper: certDir (e.g. C:\ProgramData\...\certs) and OS
+	// system binaries pass admin-only checks, while userDir (e.g. C:\Users\...)
+	// fails ownership/ACL checks.
+	checkHookFileSecurity = func(p string) error {
+		if strings.HasPrefix(strings.ToLower(filepath.Clean(p)), strings.ToLower(filepath.Clean(userDir))) {
+			return errors.New("owned by non-administrator user")
+		}
+		return fsutil.VerifyNonWorldOrGroupWritable(p)
+	}
+	t.Cleanup(func() { checkHookFileSecurity = origCheck })
+
+	// Native binary in userDir must NEVER be snapshotted (still refused).
+	fakeBin := filepath.Join(userDir, "evil.exe")
+	if err := os.WriteFile(fakeBin, []byte("MZfake"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Approve(certDir, Job{ID: "bin", DNSNames: []string{"a.et.net"}, Hook: Hook{Enabled: true, Args: []string{fakeBin}}}, "admin", t0); err == nil {
+		t.Fatal("Approve unexpectedly snapshotted a user-owned .exe binary")
+	}
+
+	var scriptPath string
+	var hook Hook
+	if runtime.GOOS == "windows" {
+		scriptPath = filepath.Join(userDir, "Reload-Caddy.ps1")
+		content := "Set-Content -Path '" + marker + "' -Value $PSCommandPath\r\n"
+		if err := os.WriteFile(scriptPath, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		hook = Hook{Enabled: true, Command: `powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "` + scriptPath + `"`}
+	} else {
+		scriptPath = filepath.Join(userDir, "reload.sh")
+		content := "#!/bin/sh\necho \"$0\" > \"" + marker + "\"\n"
+		if err := os.WriteFile(scriptPath, []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		hook = Hook{Enabled: true, Command: `sh "` + scriptPath + `"`}
+	}
+
+	m, err := New(Options{Dir: certDir, Restricted: true, Now: func() time.Time { return t0 }, HookCooldown: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.GenerateCA(CAOptions{}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	job := Job{ID: "snapjob", DNSNames: []string{"svc.et.net"}, OutDir: outDir, Hook: hook}
+	a, err := Approve(certDir, job, "admin", t0)
+	if err != nil {
+		t.Fatalf("Approve user script with snapshot: %v", err)
+	}
+	var snapPath string
+	for _, f := range a.Files {
+		if f.Snapshot != "" {
+			snapPath = f.Snapshot
+		}
+	}
+	if snapPath == "" {
+		t.Fatalf("expected user script snapshot in Approval.Files, got %+v", a.Files)
+	}
+	if _, err := m.SetJob(job); err != nil {
+		t.Fatalf("SetJob: %v", err)
+	}
+	if err := m.Check(context.Background(), "snapjob", false); err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	got, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatalf("snapshot script did not run (status=%+v): %v", m.Status().Jobs, err)
+	}
+	if !samePath(strings.TrimSpace(string(got)), snapPath) {
+		t.Fatalf("hook executed %q instead of admin-locked snapshot %q", strings.TrimSpace(string(got)), snapPath)
+	}
+
+	// Modifying the original user script blocks subsequent runs until re-approved.
+	_ = os.Remove(marker)
+	if err := os.WriteFile(scriptPath, []byte("# edited by user\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if js := m.Status().Jobs[0]; !js.NeedsApproval || js.Phase != PhaseFailed {
+		t.Fatalf("expected NeedsApproval=true PhaseFailed after script edit, got %+v", js)
+	}
+	_ = m.CheckAs(context.Background(), "snapjob", true, true)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("modified script executed without re-approval")
+	}
+
+	// Removing the job cleans up its snapshot directory.
+	if err := m.RemoveJob("snapjob"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(hookSnapshotDir(certDir, "snapjob")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("snapshot dir survived RemoveJob: %v", err)
+	}
+}
+
+// TestInlineScriptHookAndMissingNetwork verifies inline PowerShell/shell hook
+// scripts (pinned in admin-locked snapshots) and missing-network detection.
+func TestInlineScriptHookAndMissingNetwork(t *testing.T) {
+	origCheck := checkHookFileSecurity
+	checkHookFileSecurity = fsutil.VerifyNonWorldOrGroupWritable
+	t.Cleanup(func() { checkHookFileSecurity = origCheck })
+
+	certDir := t.TempDir()
+	outDir := filepath.Join(t.TempDir(), "out")
+	marker := filepath.Join(t.TempDir(), "inline.txt")
+	var script string
+	if runtime.GOOS == "windows" {
+		script = "Set-Content -Path '" + marker + "' -Value '{{CERT_PATH}}'\r\n"
+	} else {
+		script = "printf '%s' '{{CERT_PATH}}' > \"" + marker + "\"\n"
+	}
+
+	netExists := true
+	m, err := New(Options{
+		Dir:           certDir,
+		Restricted:    true,
+		Now:           func() time.Time { return t0 },
+		HookCooldown:  -1,
+		NetworkExists: func(string) bool { return netExists },
+		Names: func(string) (NetworkNames, bool) {
+			if !netExists {
+				return NetworkNames{}, false
+			}
+			return NetworkNames{DNS: []string{"box.et.net"}}, true
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.GenerateCA(CAOptions{}, false); err != nil {
+		t.Fatal(err)
+	}
+	job := Job{
+		ID:      "inline1",
+		Network: "net-1",
+		OutDir:  outDir,
+		Hook:    Hook{Enabled: true, Script: script},
+	}
+	if _, err := Approve(certDir, job, "admin", t0); err != nil {
+		t.Fatalf("Approve inline script: %v", err)
+	}
+	if _, err := m.SetJob(job); err != nil {
+		t.Fatalf("SetJob inline script: %v", err)
+	}
+	if err := m.Check(context.Background(), "inline1", false); err != nil {
+		t.Fatalf("Check inline script: %v", err)
+	}
+	got, err := os.ReadFile(marker)
+	if err != nil || !strings.Contains(string(got), "cert.pem") {
+		t.Fatalf("inline script output = %q (%v), status=%+v", got, err, m.Status().Jobs)
+	}
+
+	// Simulate the bound network being deleted: Status and Check report ErrNetworkMissing.
+	netExists = false
+	if js := m.Status().Jobs[0]; js.Phase != PhaseFailed || !strings.Contains(js.LastError, "no longer exists") {
+		t.Fatalf("missing network status = %+v, want PhaseFailed with missing-network message", js)
+	}
+	if err := m.CheckAs(context.Background(), "inline1", true, true); err != nil {
+		t.Fatal(err)
+	}
+	if js := m.Status().Jobs[0]; js.Phase != PhaseFailed || !strings.Contains(js.LastError, "no longer exists") {
+		t.Fatalf("missing network after forced Check = %+v", js)
+	}
+}

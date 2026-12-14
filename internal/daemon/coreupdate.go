@@ -212,7 +212,11 @@ func (d *Daemon) updateEasyTier(ctx context.Context, pol localapi.CoreUpdatePoli
 	defer d.upd.run.Unlock()
 	m := d.opts.Cores
 	man, _ := third_party.EasyTier()
-	current := man.Bundled
+	goos := d.goos()
+	if m.GOOS != "" {
+		goos = m.GOOS
+	}
+	current := man.BundledFor(goos)
 	if c, ok := d.selectedCore(); ok {
 		if c.Source == cores.SourceCustom {
 			d.record(profiles.EngineEasyTier, func(s *localapi.CoreUpdateStatus) { s.Checked, s.Skipped = time.Now(), "custom-core" })
@@ -265,7 +269,7 @@ func (d *Daemon) updateEasyTier(ctx context.Context, pol localapi.CoreUpdatePoli
 			}
 		},
 	}})
-	d.finish(profiles.EngineEasyTier, r.Tag, slices.Contains(man.Tested, r.Tag), err)
+	d.finish(profiles.EngineEasyTier, r.Tag, man.IsTested(r.Tag, goos), err)
 }
 
 // updateTailscale installs the channel's newest Tailscale when it is newer

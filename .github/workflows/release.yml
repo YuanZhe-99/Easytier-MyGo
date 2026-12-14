@@ -141,7 +141,7 @@ jobs:
       - name: Read EasyTier pin
         id: et
         run: |
-          tag=$(jq -r .bundled third_party/easytier.json)
+          tag=$(jq -r '.android_bundled // .bundled' third_party/easytier.json)
           test -n "$tag" && [ "$tag" != "null" ]
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 

@@ -121,6 +121,7 @@ type App struct {
 	visible    bool
 	fullScreen bool // the window is in full screen: no title-bar strip
 	tray       *Tray
+	trayPanel  *mygo.Window // open desktop tray quick panel (nil while closed)
 	// customTrayPNG, customTrayBmp and trayGen back the custom tray icon
 	// preview and live tray reloads without disk I/O during rendering.
 	customTrayPNG []byte
@@ -205,24 +206,65 @@ func (a *App) Stop() {
 }
 
 // update runs fn under the lock, redraws the window and refreshes the
-// tray on the main thread when visible.
+// tray on the main thread when visible (or when the tray panel is open).
 func (a *App) update(fn func()) {
 	a.mu.Lock()
 	fn()
-	w, tr, vis, uiCtx := a.window, a.tray, a.visible, a.uiCtx
+	w, tr, vis, panel, uiCtx := a.window, a.tray, a.visible, a.trayPanel, a.uiCtx
 	notes := a.pendingNotes
 	a.pendingNotes = nil
 	a.mu.Unlock()
 	for _, n := range notes {
 		n()
 	}
-	if w != nil && vis {
+	if w != nil && (vis || panel != nil) {
 		w.Update(func() {
 			a.syncSignals()
 			tr.Refresh()
 		})
+	} else if w != nil && tr != nil {
+		w.Update(func() {
+			tr.Refresh()
+		})
 	} else if w == nil && uiCtx != nil {
 		uiCtx.Post(a.syncSignals)
+	}
+}
+
+// postMain schedules fn on the UI main thread via the main window or ui.Context.
+func (a *App) postMain(fn func()) {
+	a.mu.Lock()
+	w, uiCtx := a.window, a.uiCtx
+	a.mu.Unlock()
+	if w != nil {
+		w.Update(fn)
+	} else if uiCtx != nil {
+		uiCtx.Post(fn)
+	}
+}
+
+// setTrayPanel records the open desktop tray quick panel (nil when closed) and
+// updates daemon push cadence so the panel shows live status while open and
+// returns to background idle once closed.
+func (a *App) setTrayPanel(panel *mygo.Window) {
+	a.mu.Lock()
+	wasOpen := a.trayPanel != nil
+	a.trayPanel = panel
+	w, tr := a.window, a.tray
+	a.mu.Unlock()
+	if (panel != nil) == wasOpen {
+		return
+	}
+	a.syncWatch()
+	select {
+	case a.detailWake <- struct{}{}:
+	default:
+	}
+	if panel != nil && w != nil {
+		w.Update(func() {
+			a.syncSignals()
+			tr.Refresh()
+		})
 	}
 }
 
@@ -369,7 +411,7 @@ func (a *App) runSession(socket string) error {
 		go a.updateHelper(c)
 	}
 	a.mu.Lock()
-	vis := a.visible
+	vis := a.visible || a.trayPanel != nil
 	a.mu.Unlock()
 	go a.detailLoop(ctx, c)
 	a.maybeCheckCores(c)
@@ -476,7 +518,7 @@ func (a *App) watchList() []string {
 	phone := a.phoneLayout()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !a.visible {
+	if !a.visible && a.trayPanel == nil {
 		return nil
 	}
 	if phone {
@@ -502,14 +544,14 @@ func (a *App) watchList() []string {
 func (a *App) syncWatch() {
 	watch := a.watchList()
 	a.mu.Lock()
-	sock, sess, visible := a.socket, a.session, a.visible
+	sock, sess, active := a.socket, a.session, a.visible || a.trayPanel != nil
 	a.lastWatch = slices.Clone(watch)
 	a.mu.Unlock()
 	if sock == "" || sess == "" {
 		return
 	}
 	go func() {
-		_, _ = localapi.NewClient(sock).Do(a.ctx, localapi.Request{Type: localapi.RequestSessionWatch, Session: sess, Watch: watch, Hidden: !visible})
+		_, _ = localapi.NewClient(sock).Do(a.ctx, localapi.Request{Type: localapi.RequestSessionWatch, Session: sess, Watch: watch, Hidden: !active})
 	}()
 }
 

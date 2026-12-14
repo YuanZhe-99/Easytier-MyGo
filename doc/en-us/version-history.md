@@ -3,13 +3,57 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
-## Unreleased
+## 0.6.6 (2026-12-14)
 
 - **Corners at the window's** ([gui.md](gui.md#window)): on Windows and Linux every corner of the
   pane, the first run's tour included, takes 4 points instead of 14 (`paneCorner`,
   `paneTightRadius`), so the corner meeting the window's no longer bulges past its curve and the
   left and right corners match; macOS keeps 14, and the Settings sheet and dialogs over the dimmed
   window are unchanged.
+- **Desktop tray Quick panel & double-click to open** ([gui.md](gui.md#tray)): clicking the desktop
+  tray/menu-bar icon now toggles a native floating Quick panel (`App.trayPanelView`, `mygo.NewFlyout`,
+  `NSPopover` on macOS, DWM-rounded flyout on Windows 11) with run-mode status, aggregate live
+  rates, quick exit-node turn-off and Fusion proxy copy, per-network switches and IP copy, and
+  Open / Disconnect all / Quit actions; double-clicking the tray icon (`trayClickRouter`) opens and
+  focuses the main window without flashing the panel; right-clicking (or Control-clicking on macOS)
+  still opens the native menu.
+- **Android VPN status notification switch with auto-restore** ([android.md](android.md#lifecycle),
+  [gui.md](gui.md#phones)): added Settings › App › **VPN status notification**
+  (`Policy.HideStatusNotification`, `VPN.SetStatusNotification`, persisted in `SharedPreferences`
+  for cold/boot starts). When on (default), clearing or swiping the status notification (including
+  "Clear all" on Android 14+) triggers `ACTION_RESTORE_NOTIFICATION` to restore it automatically;
+  when off, the ongoing status notification is hidden.
+- **Android Always-on VPN + Trusted Wi-Fi dormant sleep** ([android.md](android.md#lifecycle)):
+  when Always-on VPN is on and the phone joins a trusted Wi-Fi, active networks now enter standby
+  (`RequestSleep` / `Policy.DecideFor` / `Policy.Slept`) while the system VPN stays open as a
+  zero-route, zero-DNS dormant shell (`100.100.100.53/32` only) so zero packets, DNS queries, or
+  keepalives wake the app; leaving the trusted Wi-Fi wakes remembered networks and restores routes
+  and DNS. Without Always-on VPN, trusted Wi-Fi still disconnects networks and stops the VPN as
+  before.
+- **EasyTier v2.7.1 on Android and tested on macOS & Linux**
+  ([easytier-upstream.md](easytier-upstream.md), [ci-cd.md](ci-cd.md)): added `android_bundled` /
+  `android_source` (`v2.7.1`) and `tested_by_os` (`darwin`, `linux`, `android`) in
+  `third_party/easytier.json` (`Manifest.BundledFor`, `Manifest.IsTested`), updating `release.yml`'s
+  Android `libeasytier_ffi.so` build and Android About to `v2.7.1` while keeping Windows on `v2.6.4`
+  (with `v2.7.1` still untested on Windows); added flexible enum decoding for `SecureAuthLevel` in
+  `internal/coreadapter`.
+- **Certificate renewal hooks & privileged helper UX**
+  ([certificates.md](certificates.md#privileged-helper), [gui.md](gui.md#settings)):
+  - Added two-way hook choice in Add / Edit certificate (**Command** vs. inline **PowerShell
+    script** on Windows / **Shell script** on macOS and Linux, `Hook.Script`).
+  - `certmanager.Approve` now stores immutable administrator-owned snapshots under
+    `<state>/certs/hooks/<job-id>/` (`ApprovedFile.Snapshot`) for inline scripts and user-owned
+    hook scripts, eliminating TOCTOU without requiring users to move scripts out of home folders
+    (while still checking the original script's SHA-256 and rejecting user-owned native binaries).
+  - Included `System32\WindowsPowerShell\v1.0` in Windows `fsutil.TrustedPATH` so restricted hooks
+    invoking `powershell.exe` resolve cleanly; added `ErrNetworkMissing` detection for jobs bound to
+    deleted networks, `JobStatus.NeedsApproval` with one-click **Approve & renew** (`helper
+    approve-cert -renew`), accurate renewal failure toasts in `renewCertJob`, and single-use Windows
+    named-pipe error reporting (`-err-pipe`) for elevated helper prompts.
+- Upgraded MyGo from `v1.0.0-beta.12` to `v1.0.0-beta.13`; `mygo migrate-ui` flagged only the same
+  bound signal read in `internal/gui/style.go`, so nothing changed.
+- MyGo v1.0.0-beta.13 / EasyTier v2.6.4 (desktop) & v2.7.1 (Android) / Tailscale 1.106.5 (checked
+  2026-12-14; desktop EasyTier and Tailscale unchanged).
 
 ## 0.6.5 (2026-12-12)
 

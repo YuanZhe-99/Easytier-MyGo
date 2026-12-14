@@ -199,6 +199,7 @@ func approveCert(args []string) error {
 	fs := flag.NewFlagSet("helper approve-cert", flag.ExitOnError)
 	encoded := fs.String("job", "", "the certificate job as base64url-encoded JSON")
 	file := fs.String("file", "", "the certificate job as a JSON file")
+	renew := fs.Bool("renew", false, "also claim the approval and force-renew the job in the running helper")
 	fs.Parse(args)
 	if !helper.Elevated() {
 		return errors.New("approving a certificate's folder or command needs administrator rights")
@@ -241,7 +242,28 @@ func approveCert(args []string) error {
 		fmt.Printf("  command: %s (runs as administrator)\n", a.Command)
 	}
 	for _, f := range a.Files {
-		fmt.Printf("  pinned:  %s (sha256 %.16s…)\n", f.Resolved, f.SHA256)
+		if f.Snapshot != "" {
+			fmt.Printf("  pinned:  %s -> %s (sha256 %.16s…)\n", f.Resolved, f.Snapshot, f.SHA256)
+		} else {
+			fmt.Printf("  pinned:  %s (sha256 %.16s…)\n", f.Resolved, f.SHA256)
+		}
+	}
+	if *renew {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		c := localapi.NewClient(localapi.SystemSocketPath)
+		if _, err := c.Do(ctx, localapi.Request{
+			Type: localapi.RequestCertJobSet,
+			Cert: &localapi.CertRequest{Job: &job},
+		}); err != nil {
+			return err
+		}
+		if _, err := c.Do(ctx, localapi.Request{
+			Type: localapi.RequestCertRenew,
+			Cert: &localapi.CertRequest{JobID: job.ID, Force: true},
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

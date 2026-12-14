@@ -688,14 +688,18 @@ func (d *Daemon) handleCores(ctx context.Context, req localapi.Request) localapi
 			installed[c.Tag] = true
 		}
 		man, _ := third_party.EasyTier()
-		tested := man.Tested
-		if req.Mini {
-			tested = man.MiniTested
+		goos := d.goos()
+		if d.opts.Cores.GOOS != "" {
+			goos = d.opts.Cores.GOOS
 		}
 		var out []localapi.ReleaseInfo
 		for _, r := range rels {
+			isTested := man.IsTested(r.Tag, goos)
+			if req.Mini {
+				isTested = slices.Contains(man.MiniTested, r.Tag)
+			}
 			out = append(out, localapi.ReleaseInfo{Tag: r.Tag, Prerelease: r.Prerelease, Published: r.Published,
-				Size: r.Size, Installed: installed[prefix+r.Tag], Tested: slices.Contains(tested, r.Tag), Mini: req.Mini})
+				Size: r.Size, Installed: installed[prefix+r.Tag], Tested: isTested, Mini: req.Mini})
 		}
 		return localapi.Response{OK: true, Releases: out}
 	case localapi.RequestCoreInstall:

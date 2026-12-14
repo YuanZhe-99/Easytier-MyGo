@@ -7,9 +7,14 @@ import (
 	"image/jpeg"
 	"image/png"
 	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
 
 func decodePNGImage(t *testing.T, data []byte) *image.NRGBA {
@@ -199,4 +204,163 @@ func TestSaveLoadRemoveCustomTrayIcon(t *testing.T) {
 	if got := loadCustomTrayIcon(); len(got) != 0 {
 		t.Fatalf("expected empty custom icon after remove, got %d bytes", len(got))
 	}
+}
+
+// TestTrayClickRouter verifies single-click quick-panel toggle, double-click
+// main-window focus (with zero panel flash), macOS popover dismissal
+// handling, and right-click cancellation.
+func TestTrayClickRouter(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	var pending func()
+	open := false
+	opens, closes, focuses := 0, 0, 0
+
+	r := &trayClickRouter{
+		window: 250 * time.Millisecond,
+		now:    func() time.Time { return now },
+		after: func(_ time.Duration, fn func()) func() {
+			pending = fn
+			return func() { pending = nil }
+		},
+		isOpen:      func() bool { return open },
+		openPanel:   func() { open = true; opens++ },
+		closePanel:  func() { open = false; closes++ },
+		focusWindow: func() { focuses++ },
+	}
+	fireTimer := func() {
+		if pending != nil {
+			fn := pending
+			pending = nil
+			fn()
+		}
+	}
+
+	// 1. Single click while closed opens the quick panel once the window elapses.
+	r.Click()
+	if open || opens != 0 || pending == nil {
+		t.Fatalf("after click 1: open=%v opens=%d pending=%v", open, opens, pending != nil)
+	}
+	now = now.Add(300 * time.Millisecond)
+	fireTimer()
+	if !open || opens != 1 || focuses != 0 {
+		t.Fatalf("after single-click timer: open=%v opens=%d focuses=%d", open, opens, focuses)
+	}
+
+	// 2. Single click while open closes the panel immediately.
+	r.Click()
+	if open || closes != 1 || pending != nil {
+		t.Fatalf("click while open: open=%v closes=%d pending=%v", open, closes, pending != nil)
+	}
+
+	// 3. Double click while closed opens the main window without flashing the panel.
+	now = now.Add(time.Second)
+	r.Click()
+	now = now.Add(120 * time.Millisecond)
+	r.Click()
+	fireTimer() // must be cancelled
+	if open || opens != 1 || focuses != 1 {
+		t.Fatalf("double-click while closed: open=%v opens=%d focuses=%d", open, opens, focuses)
+	}
+
+	// 4. Double click while panel is open closes it on click 1 and focuses on click 2.
+	now = now.Add(time.Second)
+	r.Click()
+	now = now.Add(300 * time.Millisecond)
+	fireTimer()
+	if !open {
+		t.Fatal("expected panel open")
+	}
+	r.Click() // closes panel
+	now = now.Add(100 * time.Millisecond)
+	r.Click() // within window -> focuses main window
+	if open || focuses != 2 {
+		t.Fatalf("double-click while open: open=%v focuses=%d", open, focuses)
+	}
+
+	// 5. macOS Popover dismissal followed by click within window focuses main window.
+	now = now.Add(time.Second)
+	open = false
+	r.PanelClosed()
+	now = now.Add(100 * time.Millisecond)
+	r.Click()
+	if open || focuses != 3 {
+		t.Fatalf("popover close + click: open=%v focuses=%d", open, focuses)
+	}
+
+	// 6. Right click cancels any pending timer and closes an open panel.
+	now = now.Add(time.Second)
+	r.Click()
+	if pending == nil {
+		t.Fatal("expected pending timer")
+	}
+	r.RightClick()
+	if pending != nil {
+		t.Fatal("right click did not cancel pending timer")
+	}
+}
+
+// TestTrayPanelRender renders the desktop tray quick panel across connected,
+// Fusion proxy, exit-node, empty, and stale states, verifying zero reactive
+// violations and writing light/dark screenshots when SCREENSHOT_DIR is set.
+func TestTrayPanelRender(t *testing.T) {
+	a := demoApp(t)
+	demoTailscale(a)
+	a.networks[0].ExitNode = &localapi.ExitNodeStatus{State: localapi.ExitNodeActive, ActiveHostname: "tokyo-exit", ActiveIP: "10.144.9.1"}
+	a.info.Fusion = &localapi.FusionStatus{
+		Active:    true,
+		Mode:      localapi.ModeFusion,
+		Ingress:   "proxy",
+		ProxyAddr: "127.0.0.1:10808",
+	}
+
+	tt := ui.NewTester(a.trayPanelView, trayPanelW, 440)
+	tt.Frame()
+	tt.Frame()
+	for _, want := range []string{appTitle, "Home", "Office lab", "Work tailnet", "127.0.0.1:10808", L.TrayOpenWindow(), L.TrayDisconnectAll(), L.CloseQuit()} {
+		if !tt.HasText(want) {
+			t.Errorf("tray panel missing %q", want)
+		}
+	}
+	assertCleanUI(t, tt)
+
+	if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		save := func(name string, img image.Image) {
+			if f, err := os.Create(filepath.Join(dir, name)); err == nil {
+				_ = png.Encode(f, img)
+				f.Close()
+			}
+		}
+		save("tray-panel-light.png", tt.Image())
+		ttDark := ui.NewTester(a.trayPanelView, trayPanelW, 440)
+		ttDark.SetDark(true)
+		ttDark.Frame()
+		ttDark.Frame()
+		assertCleanUI(t, ttDark)
+		save("tray-panel-dark.png", ttDark.Image())
+	}
+
+	// Empty state offers Add network.
+	aEmpty := demoApp(t)
+	aEmpty.networks = nil
+	ttEmpty := ui.NewTester(aEmpty.trayPanelView, trayPanelW, 260)
+	ttEmpty.Frame()
+	ttEmpty.Frame()
+	if !ttEmpty.HasText(L.EmptyTitle()) || !ttEmpty.HasText(L.ActionAddNetwork()) {
+		t.Errorf("empty tray panel missing empty title or Add network")
+	}
+	assertCleanUI(t, ttEmpty)
+
+	// Stale state must never show connected rates or green network IPs as current.
+	aStale := demoApp(t)
+	aStale.lastPush = time.Now().Add(-time.Minute)
+	ttStale := ui.NewTester(aStale.trayPanelView, trayPanelW, 360)
+	ttStale.Frame()
+	ttStale.Frame()
+	if !ttStale.HasText(L.NoDataTitle()) {
+		t.Errorf("stale tray panel did not show stale title %q", L.NoDataTitle())
+	}
+	assertCleanUI(t, ttStale)
 }

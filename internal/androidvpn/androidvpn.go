@@ -83,6 +83,10 @@ type VPN interface {
 	// UpdateStatus updates the foreground VPN notification text without
 	// rebuilding the VPN interface.
 	UpdateStatus(status string)
+	// SetStatusNotification controls whether the persistent VPN status
+	// notification is shown while the VPN runs. When true, the notification is
+	// kept active and restored if cleared by the user.
+	SetStatusNotification(show bool)
 	// Stop closes the interface and stops the service.
 	Stop()
 	// Watch reports the service's and the system's events until closed.

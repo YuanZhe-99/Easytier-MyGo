@@ -3,11 +3,24 @@
   "license": "LGPL-3.0",
   "source": "https://github.com/EasyTier/EasyTier/tree/v2.6.4",
   "bundled": "v2.6.4",
+  "android_bundled": "v2.7.1",
+  "android_source": "https://github.com/EasyTier/EasyTier/tree/v2.7.1",
   "published": "2026-05-12",
   "tested": [
     "v2.6.4",
     "v2.7.0"
   ],
+  "tested_by_os": {
+    "android": [
+      "v2.7.1"
+    ],
+    "darwin": [
+      "v2.7.1"
+    ],
+    "linux": [
+      "v2.7.1"
+    ]
+  },
   "mini_repository": "EasyTier/easytier-mini",
   "mini_tested": [
     "v2.7.0"

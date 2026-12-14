@@ -157,6 +157,10 @@ and Latin words only where it helps readability.
 | bootstrap IP | 引导 IP |
 | direct fallback | 直连兜底 |
 | forwarding loop (DNS) | 转发环路（DNS） |
+| VPN status notification (Android) | VPN 状态通知 |
+| Quick panel (desktop tray flyout) | 快捷面板（桌面托盘浮层） |
+| inline script (certificate renewal hook) | 内联脚本（证书续期 Hook） |
+| script snapshot (admin-locked hook copy) | 脚本快照（管理员独占 Hook 副本） |
 
 ## 6. Review checklist
 

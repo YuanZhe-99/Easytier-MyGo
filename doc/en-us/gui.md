@@ -266,11 +266,15 @@ screenshots (`SCREENSHOT_DIR`).
   Certificate… and With private key… (after a warning: one PEM file that Import accepts for both
   fields); whether this computer trusts it, and when not the command to run in an administrator
   terminal with Copy command (the GUI never asks for administrator rights). Then the certificates,
-  each with its state (valid until, waiting for its network, failed), Renew now and Edit, its
+  each with its state (valid until, waiting for its network, failed — including missing bound
+  network or outdated approval), Renew now (or **Approve & renew** when `JobStatus.NeedsApproval`
+  is set, completing re-approval and forced renewal in one elevation prompt, and reporting any
+  renewal/hook failure accurately instead of a false success toast) and Edit, its
   names, who issued it, after a failure when it tries again by itself, its folder, and a failed
   command after renewal with its last lines of output. Add certificate and Edit open a dialog
-  (name, network, more names and addresses, lifetime, folder with Choose…, command after renewal;
-  Remove when editing) whose buttons stay in view while its rows scroll; settings it does not
+  (name, network, more names and addresses, lifetime, folder with Choose…, renewal hook choosing
+  between **Command** and inline **PowerShell script** on Windows or **Shell script** on macOS and
+  Linux; Remove when editing) whose buttons stay in view while its rows scroll; settings it does not
   show, made with the CLI, are kept (`jobFromDialog`). For a Tailscale network on Tailscale's
   control server the dialog offers Issued by: Let's Encrypt (Tailscale), the default, or this
   computer's authority. With Let's Encrypt it shows, in place of names, addresses and lifetime,
@@ -439,8 +443,22 @@ screenshots (`SCREENSHOT_DIR`).
 
 ## Tray
 
-- Menu (Linux AppIndicator offers no click events): status line, one toggle per network, Show,
-  Settings, Quit.
+- **Clicks and Quick panel (`App.trayPanelView`, `trayClickRouter`):**
+  - On Windows and macOS, a **single click** toggles a native floating Quick panel anchored to the
+    tray icon (`mygo.NewFlyout`, `NSPopover` on macOS with system vibrancy, DWM-rounded flyout
+    above the taskbar on Windows 11): header with run mode, Fusion tag, Open and Settings buttons;
+    aggregate status and live download/upload rates; optional active exit-node strip (with quick
+    Turn off) and Fusion proxy copy strip; scrollable network list following `Prefs.NetworkOrder`
+    with per-network switches, click-to-open-network, and hover IP copy; and footer with Open,
+    Disconnect all, and Quit. Opening the panel wakes daemon pushes (`setTrayPanel`) so data is
+    live, and closing returns to background idle when the main window is hidden.
+  - A **double click** (within `trayDoubleClickWindow`, 250 ms) opens and focuses the main window
+    without flashing the panel open.
+  - A **right click** (or Control-click on macOS) opens the native context menu: status line, one
+    toggle per network, Show, Settings, and Quit.
+  - On Linux, the StatusNotifierItem keeps its native menu attached (with an extra Quick panel
+    entry) and routes `Activate` through `trayClickRouter` (so KDE/Waybar clicks toggle the panel
+    or focus the window on double-click).
 - Quit wording follows the run mode: in No privileges and Follow GUI it disconnects every network;
   in Background service the networks keep running, with a separate "Disconnect all and quit".
 - The icon reflects connected / disconnected / error. In the default Color style its gray and blue are
@@ -498,8 +516,8 @@ Tailscale networks under one VPN.
   layout.
 - **Devices** (`App.phoneDevices`): the nodes of every running (non-standby) network, network by network.
 - **Settings** (`App.phoneSettings`): VPN (Always-on VPN, Power saving, trusted Wi-Fi, apps that use the VPN),
-  Networks (Network priority, DNS, Exit node), App (connection notifications, `Prefs.Notify`; appearance,
-  navigation, language, About). Network priority (`App.phonePriorityPage`) opens full screen to
+  Networks (Network priority, DNS, Exit node), App (VPN status notification, `Policy.HideStatusNotification`;
+  connection notifications, `Prefs.Notify`; appearance, navigation, language, About). Network priority (`App.phonePriorityPage`) opens full screen to
   display active conflicts and reorder networks with compact M3 chevron icon buttons; DNS and Exit node
   open the desktop's Settings pages full screen (`App.phonePage`), the DNS page's dialogs
   narrowed to the window; appearance, navigation and language open a sheet of choices; About is

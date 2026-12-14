@@ -2,9 +2,19 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
-## 未发布
+## 0.6.6（2026-12-14）
 
 - **与窗口相接的圆角**（[gui.md](gui.md#窗口)）：在 Windows 和 Linux 上，小窗（包括首次运行的引导）的四个角都取 4 点而不是 14 点（`paneCorner`、`paneTightRadius`），与窗口的角相接的那个角不再鼓出窗口的弧线，左右两侧也始终一致；macOS 保持 14 点，浮在变暗窗口上的设置面板与对话框不变。
+- **桌面托盘快捷面板与双击打开主窗口**（[gui.md](gui.md#托盘)）：单击桌面托盘/菜单栏图标现可切换挂在图标旁的原生快捷面板（`App.trayPanelView`、`mygo.NewFlyout`，macOS 使用 `NSPopover`，Windows 11 使用 DWM 圆角浮层），展示运行方式、实时总速率、出口节点快捷关闭与融合代理复制、单网络开关与 IP 复制，以及打开/全部断开/退出；双击托盘图标（`trayClickRouter`）直接打开并聚焦主窗口且不闪现面板；右键（macOS 含 Ctrl 点击）仍弹出原生菜单。
+- **Android VPN 状态通知开关与清除自动恢复**（[android.md](android.md#生命周期)、[gui.md](gui.md#手机)）：在“设置 › 应用”新增**VPN 状态通知**开关（`Policy.HideStatusNotification`、`VPN.SetStatusNotification`，同步持久化到 `SharedPreferences` 以覆盖冷启动/开机自启）。开启时（默认），即使用户划掉或点击“全部清除”（Android 14+），也会经 `ACTION_RESTORE_NOTIFICATION` 自动恢复该通知；关闭时隐藏常驻状态通知。
+- **Android 始终开启 VPN + 受信任 Wi-Fi 休眠保壳**（[android.md](android.md#生命周期)）：在开启始终开启的 VPN 时连入受信任的 Wi-Fi，活跃网络改为进入休眠/待机（`RequestSleep` / `Policy.DecideFor` / `Policy.Slept`），系统 VPN 保持为无路由、无 DNS 的空壳（仅 `100.100.100.53/32`），不拦截流量与 DNS、不产生保活开销；离开受信任的 Wi-Fi 后唤醒已休眠网络并恢复路由与 DNS。未开启始终开启的 VPN 时行为不变，连入受信任的 Wi-Fi 仍自动断开网络并关闭 VPN。
+- **Android 内置 EasyTier 升级至 v2.7.1，macOS 与 Linux 标注 v2.7.1 已测试**（[easytier-upstream.md](easytier-upstream.md)、[ci-cd.md](ci-cd.md)）：在 `third_party/easytier.json` 中新增 `android_bundled` / `android_source`（`v2.7.1`）与 `tested_by_os`（`darwin`、`linux`、`android`）（`Manifest.BundledFor`、`Manifest.IsTested`），更新 `release.yml` 的 Android `libeasytier_ffi.so` 构建与手机端“关于”页至 `v2.7.1`，同时桌面 Windows 继续内置稳定版 `v2.6.4`（且 Windows 上 `v2.7.1` 仍标为未测试）；`internal/coreadapter` 新增 `SecureAuthLevel` 兼容 v2.7 字符串枚举解码。
+- **证书续期 Hook 与特权助手体验修复**（[certificates.md](certificates.md#特权助手)、[gui.md](gui.md#设置)）：
+  - 在添加/编辑证书对话框中支持续期后操作二选一：**命令** 或 内联 **PowerShell 脚本**（Windows）/ **Shell 脚本**（macOS、Linux，`Hook.Script`）。
+  - `certmanager.Approve` 现会为内联脚本以及位于用户目录中的文本脚本在 `<state>/certs/hooks/<job-id>/` 下保存管理员独占的不可变快照（`ApprovedFile.Snapshot`），消除 TOCTOU 的同时无需用户将脚本迁出用户目录（仍校验原脚本 SHA-256，并继续拒绝用户目录中的原生二进制）。
+  - Windows 的 `fsutil.TrustedPATH` 补入 `System32\WindowsPowerShell\v1.0` 以确保受限 Hook 中直接调用 `powershell.exe` 可正常解析；新增绑定网络被删除时的 `ErrNetworkMissing` 检测、`JobStatus.NeedsApproval` 与一键**批准并续期**（`helper approve-cert -renew`）、修复 `renewCertJob` 续期失败时误弹成功提示，并通过 Windows 一次性命名管道（`-err-pipe`）在 UAC 失败时显示真实错误原因。
+- 将 MyGo 从 `v1.0.0-beta.12` 升级到 `v1.0.0-beta.13`；`mygo migrate-ui` 仍仅提示 `internal/gui/style.go` 中已在绑定内的同一处信号读取，未作改动。
+- MyGo v1.0.0-beta.13 / EasyTier v2.6.4（桌面）与 v2.7.1（Android）/ Tailscale 1.106.5（2026-12-14 检查；桌面 EasyTier 与 Tailscale 未变）。
 
 ## 0.6.5（2026-12-12）
 
