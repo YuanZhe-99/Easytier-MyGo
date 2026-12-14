@@ -65,11 +65,12 @@ func processIdentity(pid uint32) (Peer, error) {
 	if err != nil {
 		return Peer{}, err
 	}
-	isAdmin, _ := tok.IsMember(admins)
+	isAdmin := tokenHasEnabledGroup(tok, admins)
 	elevated := tok.IsElevated()
 	sid := user.User.Sid.String()
 	if sid == "S-1-5-18" {
 		elevated = true
+		isAdmin = true
 	}
 	restricted, rErr := tok.IsRestricted()
 	if rErr != nil {
@@ -126,6 +127,26 @@ func tokenIntegrityRID(tok windows.Token) (uint32, error) {
 		return 0, fmt.Errorf("empty integrity SID")
 	}
 	return tml.Label.Sid.SubAuthority(uint32(cnt - 1)), nil
+}
+
+// tokenHasEnabledGroup reports whether sid is an enabled (non-deny-only) group
+// on primary token tok. Uses GetTokenGroups rather than CheckTokenMembership
+// (tok.IsMember) because CheckTokenMembership rejects primary tokens returned
+// by OpenProcessToken with ERROR_NO_IMPERSONATION_TOKEN.
+func tokenHasEnabledGroup(tok windows.Token, sid *windows.SID) bool {
+	groups, err := tok.GetTokenGroups()
+	if err != nil {
+		return false
+	}
+	for _, g := range groups.AllGroups() {
+		if g.Sid == nil || !g.Sid.Equals(sid) {
+			continue
+		}
+		if g.Attributes&windows.SE_GROUP_ENABLED != 0 && g.Attributes&windows.SE_GROUP_USE_FOR_DENY_ONLY == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // CurrentSID is this process's user SID (the owner of a user daemon).

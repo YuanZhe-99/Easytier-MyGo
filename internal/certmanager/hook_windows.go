@@ -20,13 +20,22 @@ import (
 func restrictedHookPlatformEnv(safeDir string) []string {
 	sysDir := fsutil.SystemDir()
 	sysRoot := filepath.Dir(sysDir)
+	psModules := filepath.Join(sysDir, "WindowsPowerShell", "v1.0", "Modules")
+	pf := fsutil.ProgramFilesDir()
+	if pf != "" {
+		// List ProgramFiles\WindowsPowerShell\Modules AFTER System32's built-in
+		// modules: otherwise Windows PowerShell 5.1 automatically prepends it
+		// ahead of System32, forcing first-cmdlet discovery to scan third-party
+		// SDK modules before finding built-in cmdlets (taking >30 s cold).
+		psModules += ";" + filepath.Join(pf, "WindowsPowerShell", "Modules")
+	}
 	env := []string{
 		"PATH=" + fsutil.TrustedPATH(),
 		"SystemRoot=" + sysRoot,
 		"WINDIR=" + sysRoot,
 		"COMSPEC=" + filepath.Join(sysDir, "cmd.exe"),
 		"PATHEXT=.COM;.EXE;.BAT;.CMD",
-		"PSModulePath=" + filepath.Join(sysDir, "WindowsPowerShell", "v1.0", "Modules"),
+		"PSModulePath=" + psModules,
 	}
 	if drv := filepath.VolumeName(sysRoot); drv != "" {
 		env = append(env, "SystemDrive="+drv)
@@ -34,7 +43,7 @@ func restrictedHookPlatformEnv(safeDir string) []string {
 	if pd := fsutil.ProgramDataDir(); pd != "" {
 		env = append(env, "ProgramData="+pd, "ALLUSERSPROFILE="+pd)
 	}
-	if pf := fsutil.ProgramFilesDir(); pf != "" {
+	if pf != "" {
 		env = append(env, "ProgramFiles="+pf)
 	}
 	if safeDir != "" {

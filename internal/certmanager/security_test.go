@@ -522,6 +522,10 @@ func TestInlineScriptHookAndMissingNetwork(t *testing.T) {
 		if gotEnv["PSModuleAnalysisCachePath"] != fakeCache {
 			t.Fatalf("PSModuleAnalysisCachePath = %q, want %q", gotEnv["PSModuleAnalysisCachePath"], fakeCache)
 		}
+		firstPath, _, _ := strings.Cut(gotEnv["PATH"], ";")
+		if !strings.HasPrefix(strings.ToLower(gotEnv["PSModulePath"]), strings.ToLower(filepath.Join(firstPath, "WindowsPowerShell", "v1.0", "Modules"))) {
+			t.Fatalf("PSModulePath = %q, want System32 modules listed first", gotEnv["PSModulePath"])
+		}
 	}
 
 	// Simulate the bound network being deleted: Status and Check report ErrNetworkMissing.
