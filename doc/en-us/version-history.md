@@ -3,6 +3,26 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.6.7 (2026-12-14)
+
+- **Windows elevated helper peer identity** ([run-modes.md](run-modes.md#what-the-helper-allows),
+  [certificates.md](certificates.md#privileged-helper)): fixed `localapi` peer credential lookup on
+  Windows (`internal/localapi/peercred_windows.go`) where calling `CheckTokenMembership`
+  (`tok.IsMember`) on a primary process token failed with `ERROR_NO_IMPERSONATION_TOKEN` and caused
+  UAC-elevated `helper renew-cert` / `helper approve-cert -renew` calls to be rejected as non-admin;
+  now checks `BUILTIN\Administrators` (`SE_GROUP_ENABLED` and not `SE_GROUP_USE_FOR_DENY_ONLY`) via
+  `GetTokenGroups` alongside `IsElevated`.
+- **Windows privileged PowerShell hook environment** ([certificates.md](certificates.md#hooks)):
+  `restrictedHookPlatformEnv` now populates Win32-derived `SystemDrive`, `ProgramData`,
+  `ProgramFiles`, and `PSModulePath` with `<System32>\WindowsPowerShell\v1.0\Modules` listed before
+  `<ProgramFiles>\WindowsPowerShell\Modules` (preventing PowerShell 5.1 from searching user-writable
+  module folders, creating literal `%SystemDrive%` directories, or spending >30 s scanning
+  third-party SDK modules before finding built-in cmdlets), preserves a safe host
+  `PSModuleAnalysisCachePath` (or `LOCALAPPDATA`), and passes `-NoLogo -InputFormat None` to
+  `powershell.exe`.
+- MyGo v1.0.0-beta.13 / EasyTier v2.6.4 (desktop) & v2.7.1 (Android) / Tailscale 1.106.5 (checked
+  2026-12-14, unchanged).
+
 ## 0.6.6 (2026-12-14)
 
 - **Corners at the window's** ([gui.md](gui.md#window)): on Windows and Linux every corner of the

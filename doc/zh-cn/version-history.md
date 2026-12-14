@@ -2,6 +2,12 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.6.7（2026-12-14）
+
+- **修复 Windows 提权助手对端管理员身份识别**（[run-modes.md](run-modes.md#助手的安全规则)、[certificates.md](certificates.md#特权助手)）：修复 Windows 本地 API 对端凭据检查（`internal/localapi/peercred_windows.go`）在主令牌上调用 `CheckTokenMembership`（`tok.IsMember`）因 `ERROR_NO_IMPERSONATION_TOKEN` 恒失败、导致 UAC 提权后的 `helper renew-cert` 与 `helper approve-cert -renew` 被误判为非管理员并拒绝续期的问题；现改用 `GetTokenGroups` 配合 `IsElevated` 检查 `BUILTIN\Administrators` 的 `SE_GROUP_ENABLED` 且非 `SE_GROUP_USE_FOR_DENY_ONLY` 标志。
+- **修复 Windows 特权助手 PowerShell Hook 受限环境**（[certificates.md](certificates.md#hook)）：`restrictedHookPlatformEnv` 现由 Win32 系统 API 固定填入 `SystemDrive`、`ProgramData`、`ProgramFiles`，并将 `PSModulePath` 设为 `<System32>\WindowsPowerShell\v1.0\Modules` 位于 `<ProgramFiles>\WindowsPowerShell\Modules` 之前（避免 PowerShell 5.1 搜索用户可写模块目录、在工作目录创建字面 `%SystemDrive%` 目录，或在冷缓存机器上扫描第三方 SDK 模块超过 30 秒导致内置 cmdlet 超时），同时保留安全的宿主 `PSModuleAnalysisCachePath`（或 `LOCALAPPDATA`），并为 `powershell.exe` 传入 `-NoLogo -InputFormat None`。
+- MyGo v1.0.0-beta.13 / EasyTier v2.6.4（桌面）与 v2.7.1（Android）/ Tailscale 1.106.5（2026-12-14 检查，均未变）。
+
 ## 0.6.6（2026-12-14）
 
 - **与窗口相接的圆角**（[gui.md](gui.md#窗口)）：在 Windows 和 Linux 上，小窗（包括首次运行的引导）的四个角都取 4 点而不是 14 点（`paneCorner`、`paneTightRadius`），与窗口的角相接的那个角不再鼓出窗口的弧线，左右两侧也始终一致；macOS 保持 14 点，浮在变暗窗口上的设置面板与对话框不变。
