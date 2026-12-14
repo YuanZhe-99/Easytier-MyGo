@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -363,4 +364,106 @@ func TestTrayPanelRender(t *testing.T) {
 		t.Errorf("stale tray panel did not show stale title %q", L.NoDataTitle())
 	}
 	assertCleanUI(t, ttStale)
+}
+
+// TestTrayPanelPreservesMainWindowSignals verifies that opening and closing the
+// desktop tray quick panel never overwrites or clears the main window's signal
+// tree. Regression: trayPanelView called initSignals(), overwriting App.sig and
+// clearing it to nil when the flyout closed, leaving every button and toast in
+// the main window unresponsive forever.
+func TestTrayPanelPreservesMainWindowSignals(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "en" })
+	defer i18n.SetLocaleFunc(nil)
+
+	a := demoApp(t)
+	a.prefs.NavLayout = navTop
+	mainTT := ui.NewTester(a.view, 1100, 720)
+	defer mainTT.Close()
+	mainTT.Frame()
+
+	// Show a toast in the main window (e.g. after updating helper or renewing cert).
+	a.update(func() { a.setToast(L.ToastCertRenewed(), false) })
+	mainTT.Frame()
+	if !mainTT.HasText(L.ToastCertRenewed()) {
+		t.Fatalf("main window missing initial toast %q", L.ToastCertRenewed())
+	}
+
+	// Open the tray quick panel in a separate flyout context while main is mounted.
+	trayTT := ui.NewTester(a.trayPanelView, trayPanelW, 440)
+	trayTT.Frame()
+	trayTT.Frame()
+	if !trayTT.HasText("Home") {
+		t.Fatalf("tray panel missing network Home")
+	}
+
+	// Live updates reach both the main window and the open tray panel.
+	a.update(func() {
+		a.networks = append(a.networks, localapi.NetworkStatus{
+			ID: "n-live", Name: "Live Net", Run: true, State: localapi.StateConnected, VirtualIPv4: "10.99.0.1/24",
+		})
+	})
+	mainTT.Frame()
+	trayTT.Frame()
+	if !mainTT.HasText("Live Net") {
+		t.Fatalf("main window did not receive live update while tray panel open")
+	}
+	if !trayTT.HasText("Live Net") {
+		t.Fatalf("tray panel did not receive live update")
+	}
+	assertCleanUI(t, trayTT)
+
+	// Close the tray quick panel; the main window's signals must remain attached.
+	trayTT.Close()
+	a.mu.Lock()
+	sigAlive := a.sig != nil && a.uiCtx != nil
+	trayCount := len(a.traySigs)
+	a.mu.Unlock()
+	if !sigAlive || trayCount != 0 {
+		t.Fatalf("after tray panel close: sigAlive=%v trayCount=%d, want true and 0", sigAlive, trayCount)
+	}
+
+	// Dismissing the toast and clicking buttons in the main window must respond.
+	if err := mainTT.Click(L.ActionDismiss()); err != nil {
+		t.Fatalf("click Dismiss after tray panel close: %v", err)
+	}
+	mainTT.Frame()
+	if mainTT.HasText(L.ToastCertRenewed()) {
+		t.Fatalf("toast stayed stuck after clicking Dismiss")
+	}
+	if err := mainTT.Click(L.PageSettings()); err != nil {
+		t.Fatalf("click Settings after tray panel close: %v", err)
+	}
+	mainTT.Frame()
+	if !mainTT.HasText(L.SettingsGeneral()) {
+		t.Fatalf("Settings sheet did not open after tray panel close")
+	}
+	mainTT.Key(0, ui.KeyEscape)
+	mainTT.Frame()
+
+	// Reopening after hide→tray-panel-open/close→show must clear expired toasts
+	// and keep the main window responsive.
+	a.update(func() { a.setToast(L.ToastHelperUpdated(), false) })
+	mainTT.Frame()
+	if !mainTT.HasText(L.ToastHelperUpdated()) {
+		t.Fatalf("missing helper updated toast")
+	}
+	a.SetVisible(false)
+	mainTT.Advance(6 * time.Second)
+	trayTT2 := ui.NewTester(a.trayPanelView, trayPanelW, 440)
+	trayTT2.Frame()
+	assertCleanUI(t, trayTT2)
+	trayTT2.Close()
+	a.SetVisible(true)
+	mainTT.Frame()
+	if mainTT.HasText(L.ToastHelperUpdated()) {
+		t.Fatalf("expired toast stayed frozen after hide -> tray panel -> show")
+	}
+	if err := mainTT.Click(L.PageLogs()); err != nil {
+		t.Fatalf("click Activity after hide -> tray panel -> show: %v", err)
+	}
+	mainTT.Frame()
+	if !mainTT.HasText(L.ActionExportDiagnostics()) {
+		t.Fatalf("Activity page did not open after hide -> tray panel -> show")
+	}
+	assertCleanUI(t, mainTT)
 }

@@ -451,7 +451,10 @@ screenshots (`SCREENSHOT_DIR`).
     Turn off) and Fusion proxy copy strip; scrollable network list following `Prefs.NetworkOrder`
     with per-network switches, click-to-open-network, and hover IP copy; and footer with Open,
     Disconnect all, and Quit. Opening the panel wakes daemon pushes (`setTrayPanel`) so data is
-    live, and closing returns to background idle when the main window is hidden.
+    live, and closing returns to background idle when the main window is hidden. Each open panel
+    binds its own lightweight signal subset (`trayPanelSignals`, `App.initTraySignals`) synced
+    alongside the main window's `appSignals` so opening or closing the panel never detaches the main
+    window's signals.
   - A **double click** (within `trayDoubleClickWindow`, 250 ms) opens and focuses the main window
     without flashing the panel open.
   - A **right click** (or Control-click on macOS) opens the native context menu: status line, one

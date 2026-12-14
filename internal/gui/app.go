@@ -130,9 +130,11 @@ type App struct {
 	// openAtLogin caches the login item (reading it needs the main thread).
 	openAtLogin bool
 
-	// Reactive UI root context, signal store, and domain change counters.
+	// Reactive UI root context, signal store, tray flyout signal subscribers,
+	// and domain change counters.
 	uiCtx                                                       *ui.Context
 	sig                                                         *appSignals
+	traySigs                                                    []*trayPanelSignals
 	trafficVer, detailsVer, eventsVer                           uint64
 	summariesVer, exitTestsVer, expandedVer                     uint64
 	createVer, editorVer                                        uint64
@@ -211,6 +213,15 @@ func (a *App) update(fn func()) {
 	a.mu.Lock()
 	fn()
 	w, tr, vis, panel, uiCtx := a.window, a.tray, a.visible, a.trayPanel, a.uiCtx
+	var trayCtxs []*ui.Context
+	if w == nil && len(a.traySigs) > 0 {
+		trayCtxs = make([]*ui.Context, 0, len(a.traySigs))
+		for _, ts := range a.traySigs {
+			if ts.ctx != nil {
+				trayCtxs = append(trayCtxs, ts.ctx)
+			}
+		}
+	}
 	notes := a.pendingNotes
 	a.pendingNotes = nil
 	a.mu.Unlock()
@@ -226,8 +237,13 @@ func (a *App) update(fn func()) {
 		w.Update(func() {
 			tr.Refresh()
 		})
-	} else if w == nil && uiCtx != nil {
-		uiCtx.Post(a.syncSignals)
+	} else if w == nil {
+		if uiCtx != nil {
+			uiCtx.Post(a.syncSignals)
+		}
+		for _, tc := range trayCtxs {
+			tc.Post(a.syncSignals)
+		}
 	}
 }
 
@@ -235,6 +251,9 @@ func (a *App) update(fn func()) {
 func (a *App) postMain(fn func()) {
 	a.mu.Lock()
 	w, uiCtx := a.window, a.uiCtx
+	if uiCtx == nil && len(a.traySigs) > 0 {
+		uiCtx = a.traySigs[0].ctx
+	}
 	a.mu.Unlock()
 	if w != nil {
 		w.Update(fn)

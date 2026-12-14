@@ -443,11 +443,16 @@ func (a *App) themeButton(key string) {
 // runState derives reactive getters for the sidebar foot's run-mode label and
 // status color without blocking on App.mu.
 func (a *App) runState() (word func() string, col func() s.Color) {
-	sig := a.sig
+	return runStateOf(a.sig.conn, a.sig.prefs, a.sig.settings)
+}
+
+// runStateOf derives reactive getters for the run-mode label and status color
+// from the given connection, preferences, and daemon settings signals.
+func runStateOf(conn *ui.Signal[connSnap], prefs *ui.Signal[Prefs], settings *ui.Signal[localapi.Settings]) (word func() string, col func() s.Color) {
 	eval := func() (string, s.Color) {
-		cn := sig.conn.Get()
-		p := sig.prefs.Get()
-		st := sig.settings.Get()
+		cn := conn.Get()
+		p := prefs.Get()
+		st := settings.Get()
 		switch {
 		case !cn.connected && p.Mode == ModeHelper && cn.connErr == errHelperMissing.Error():
 			return L.RunHelperMissing(), s.Palette.Warning

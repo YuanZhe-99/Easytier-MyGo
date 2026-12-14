@@ -97,6 +97,18 @@ type phoneSheetsSignals struct {
 	wifiName                                  *ui.Signal[string]
 }
 
+// trayPanelSignals holds the reactive signal subset for one open desktop tray
+// quick panel flyout so opening or closing the panel never overwrites or
+// clears the main window's App.sig or App.uiCtx.
+type trayPanelSignals struct {
+	ctx      *ui.Context
+	prefs    *ui.Signal[Prefs]
+	conn     *ui.Signal[connSnap]
+	busy     *ui.Signal[map[string]bool]
+	networks *ui.Signal[[]localapi.NetworkStatus]
+	settings *ui.Signal[localapi.Settings]
+}
+
 // appSignals holds the retained UI's domain signals synced from App on state
 // changes without ever writing signals inside a view build or holding App.mu.
 type appSignals struct {
@@ -553,25 +565,17 @@ func (a *App) initSignals() *appSignals {
 	return sig
 }
 
-// syncSignals snapshots App state under App.mu, releases App.mu, and updates
-// all changed signals on the UI thread.
-// Side effects: updates a.sig signals and dialog field signals on change.
-// Notes: must be called on the UI thread (Window.Update or Context.Post) and
-// never while holding App.mu so signal effects never re-enter App.mu.
-func (a *App) syncSignals() {
+// initTraySignals creates a lightweight reactive signal subset for a desktop
+// tray quick panel flyout and registers cleanup when that flyout closes.
+// Returns: the initialized trayPanelSignals for the current flyout view.
+// Side effects: appends the signal set to App.traySigs and registers
+// ui.OnCleanup to remove it without disturbing App.sig or App.uiCtx.
+// Notes: snapshots live App state under App.mu with zero signal writes during
+// mount so FitContent renders fresh state on frame 1 and OwnedWrites stays 0.
+func (a *App) initTraySignals() *trayPanelSignals {
+	c := ui.Current()
 	a.mu.Lock()
-	s := a.sig
-	if s == nil {
-		a.mu.Unlock()
-		return
-	}
-
-	pg := a.page
-	sel := a.selected
-	fs := a.fullScreen
 	prefs := a.prefs
-	login := a.openAtLogin
-	trayGen := a.trayGen
 	conn := connSnap{
 		connected:      a.connected,
 		stale:          a.stale(),
@@ -583,9 +587,77 @@ func (a *App) syncSignals() {
 		modeErr:        a.modeErr,
 	}
 	busy := maps.Clone(a.busy)
-	toast := toastSnap{text: a.toast, err: a.toastErr, at: a.toastAt}
 	nets := slices.Clone(a.networks)
 	settings := a.settings
+	a.mu.Unlock()
+
+	ts := &trayPanelSignals{
+		ctx:      c,
+		prefs:    ui.NewSignalFunc(prefs, func(x, y Prefs) bool { return reflect.DeepEqual(x, y) }),
+		conn:     ui.NewSignalFunc(conn, connSnapEqual),
+		busy:     ui.NewSignalFunc(busy, maps.Equal[map[string]bool]),
+		networks: ui.NewSignalFunc(nets, func(x, y []localapi.NetworkStatus) bool { return reflect.DeepEqual(x, y) }),
+		settings: ui.NewSignalFunc(settings, func(x, y localapi.Settings) bool { return reflect.DeepEqual(x, y) }),
+	}
+
+	a.mu.Lock()
+	a.traySigs = append(a.traySigs, ts)
+	a.mu.Unlock()
+	ui.OnCleanup(func() {
+		a.mu.Lock()
+		a.traySigs = slices.DeleteFunc(a.traySigs, func(x *trayPanelSignals) bool { return x == ts })
+		a.mu.Unlock()
+	})
+	return ts
+}
+
+// syncSignals snapshots App state under App.mu, releases App.mu, and updates
+// all changed signals on the UI thread for both the main window and any open
+// desktop tray quick panel.
+// Side effects: updates a.sig and a.traySigs signals on change.
+// Notes: must be called on the UI thread (Window.Update or Context.Post) and
+// never while holding App.mu so signal effects never re-enter App.mu.
+func (a *App) syncSignals() {
+	a.mu.Lock()
+	s := a.sig
+	trays := slices.Clone(a.traySigs)
+	if s == nil && len(trays) == 0 {
+		a.mu.Unlock()
+		return
+	}
+
+	prefs := a.prefs
+	conn := connSnap{
+		connected:      a.connected,
+		stale:          a.stale(),
+		connErr:        a.connErr,
+		socket:         a.socket,
+		info:           a.info,
+		helperSt:       a.helperSt,
+		helperOutdated: a.helperOutdated,
+		modeErr:        a.modeErr,
+	}
+	busy := maps.Clone(a.busy)
+	nets := slices.Clone(a.networks)
+	settings := a.settings
+	if s == nil {
+		a.mu.Unlock()
+		for _, ts := range trays {
+			ts.prefs.Set(prefs)
+			ts.conn.Set(conn)
+			ts.busy.Set(busy)
+			ts.networks.Set(nets)
+			ts.settings.Set(settings)
+		}
+		return
+	}
+
+	pg := a.page
+	sel := a.selected
+	fs := a.fullScreen
+	login := a.openAtLogin
+	trayGen := a.trayGen
+	toast := toastSnap{text: a.toast, err: a.toastErr, at: a.toastAt}
 
 	netTab := a.netTab
 	w5 := a.window5m
@@ -856,6 +928,14 @@ func (a *App) syncSignals() {
 	s.toast.Set(toast)
 	s.networks.Set(nets)
 	s.settings.Set(settings)
+
+	for _, ts := range trays {
+		ts.prefs.Set(prefs)
+		ts.conn.Set(conn)
+		ts.busy.Set(busy)
+		ts.networks.Set(nets)
+		ts.settings.Set(settings)
+	}
 
 	if netTabChanged {
 		s.netTab.Set(netTab)

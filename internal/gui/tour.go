@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
 
@@ -87,14 +88,20 @@ func (a *App) closeTour() {
 	})
 }
 
-// currentChoiceSig returns the active runChoice derived from reactive signals.
+// currentChoiceSig returns the active runChoice derived from the main window's
+// reactive signals.
 func (a *App) currentChoiceSig() runChoice {
-	prefs := a.sig.prefs.Get()
-	settings := a.sig.settings.Get()
+	return currentChoiceOf(a.sig.prefs, a.sig.settings)
+}
+
+// currentChoiceOf returns the active runChoice derived from prefs and settings signals.
+func currentChoiceOf(prefs *ui.Signal[Prefs], settings *ui.Signal[localapi.Settings]) runChoice {
+	p := prefs.Get()
+	st := settings.Get()
 	switch {
-	case prefs.Mode != ModeHelper:
+	case p.Mode != ModeHelper:
 		return choiceUser
-	case settings.Background:
+	case st.Background:
 		return choiceBackground
 	}
 	return choiceFollow

@@ -117,7 +117,7 @@
 ## 托盘
 
 - **点击与快捷面板（`App.trayPanelView`、`trayClickRouter`）：**
-  - 在 Windows 和 macOS 上，**单击**图标切换挂在图标旁的原生快捷面板（`mygo.NewFlyout`：macOS 上使用带系统材质的 `NSPopover`，Windows 11 上在任务栏上方以 DWM 圆角浮出）：顶部显示应用名、融合模式标签、运行方式以及打开主窗口和设置按钮；摘要卡片显示连接状态与实时下载/上传总速率；有出口节点或免授权融合代理时提供快捷关闭/复制条；可滚动网络列表按 `Prefs.NetworkOrder` 排序，支持单个网络开关、点击直达该网络与悬停复制 IP；底部提供打开主窗口、全部断开和退出。打开面板时会唤醒 daemon 推送（`setTrayPanel`），关闭且主窗口隐藏时恢复后台低开销状态。
+  - 在 Windows 和 macOS 上，**单击**图标切换挂在图标旁的原生快捷面板（`mygo.NewFlyout`：macOS 上使用带系统材质的 `NSPopover`，Windows 11 上在任务栏上方以 DWM 圆角浮出）：顶部显示应用名、融合模式标签、运行方式以及打开主窗口和设置按钮；摘要卡片显示连接状态与实时下载/上传总速率；有出口节点或免授权融合代理时提供快捷关闭/复制条；可滚动网络列表按 `Prefs.NetworkOrder` 排序，支持单个网络开关、点击直达该网络与悬停复制 IP；底部提供打开主窗口、全部断开和退出。打开面板时会唤醒 daemon 推送（`setTrayPanel`），关闭且主窗口隐藏时恢复后台低开销状态。每个打开的快捷面板绑定各自轻量的信号子集（`trayPanelSignals`、`App.initTraySignals`），与主窗口的 `appSignals` 一同同步，因此打开或关闭面板绝不会顶掉或断开主窗口的信号。
   - **双击**图标（在 250 ms `trayDoubleClickWindow` 内）直接打开并聚焦主窗口，且不会闪现面板。
   - **右键点击**（macOS 上也可 Ctrl 点击）弹出原生右键菜单：状态行、每个网络一个开关、显示主界面、设置、退出。
   - 在 Linux 上，StatusNotifierItem 保持原生菜单挂载（额外增加“快捷面板”入口），同时将 `Activate` 接入 `trayClickRouter`（KDE/Waybar 单击切换面板、双击打开主窗口）。

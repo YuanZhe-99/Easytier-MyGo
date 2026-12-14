@@ -18,9 +18,14 @@ import (
 // netContentW is the network page's column, at most.
 const netContentW float32 = 1120
 
-// netStatusSig reads a network's status from the reactive networks signal.
+// netStatusSig reads a network's status from the main window's networks signal.
 func (a *App) netStatusSig(id string) (localapi.NetworkStatus, bool) {
-	for _, n := range a.sig.networks.Get() {
+	return netStatusOf(a.sig.networks, id)
+}
+
+// netStatusOf reads network id's status from the given reactive networks signal.
+func netStatusOf(nets *ui.Signal[[]localapi.NetworkStatus], id string) (localapi.NetworkStatus, bool) {
+	for _, n := range nets.Get() {
 		if n.ID == id {
 			return n, true
 		}

@@ -31,26 +31,33 @@ func trayPanelSurface(vibrant bool, goos string) s.Attr {
 // aggregate status with live throughput, quick exit-node or Fusion proxy info,
 // per-network toggles and one-click IP copy, and Open/Disconnect/Quit actions.
 func (a *App) trayPanelView() {
-	a.initSignals()
+	ts := a.initTraySignals()
 	c := ui.Current()
-	sig := a.sig
 	k := tok()
 	c.Root().Style(s.Background(s.Transparent))
 	vibrant := c.Vibrancy()
 
 	copiedKey := ui.NewSignal("")
+	var cancelCopy func()
+	cancelCopyTimer := func() {
+		if cancelCopy != nil {
+			cancelCopy()
+			cancelCopy = nil
+		}
+	}
+	ui.OnCleanup(cancelCopyTimer)
 	copyWithFeedback := func(key, text string) {
 		if text == "" {
 			return
 		}
 		c.WriteClipboard(text)
 		copiedKey.Set(key)
-		time.AfterFunc(1500*time.Millisecond, func() {
-			c.Post(func() {
-				if copiedKey.Peek() == key {
-					copiedKey.Set("")
-				}
-			})
+		cancelCopyTimer()
+		cancelCopy = c.After(1500*time.Millisecond, func() {
+			cancelCopy = nil
+			if copiedKey.Peek() == key {
+				copiedKey.Set("")
+			}
 		})
 	}
 
@@ -58,7 +65,7 @@ func (a *App) trayPanelView() {
 		a.Focus()
 	}
 
-	wordFn, runColFn := a.runState()
+	wordFn, runColFn := runStateOf(ts.conn, ts.prefs, ts.settings)
 
 	type aggStatus struct {
 		connected int
@@ -72,8 +79,8 @@ func (a *App) trayPanelView() {
 		proxyAddr string
 	}
 	aggFn := func() aggStatus {
-		cn := sig.conn.Get()
-		nets := sig.networks.Get()
+		cn := ts.conn.Get()
+		nets := ts.networks.Get()
 		var st aggStatus
 		st.daemonOn = cn.connected
 		st.stale = !cn.connected || cn.stale
@@ -115,7 +122,7 @@ func (a *App) trayPanelView() {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Text(appTitle).Style(s.FontSize(sizeBody), s.FontWeight(600), s.SingleLine(true))
 					ui.Show(func() bool {
-						cn := sig.conn.Get()
+						cn := ts.conn.Get()
 						return cn.connected && !cn.stale && cn.info.Fusion != nil && cn.info.Fusion.Active
 					}, func() {
 						pill(L.NetworkModeFusionShort(), s.Palette.Accent)
@@ -241,7 +248,7 @@ func (a *App) trayPanelView() {
 		})
 
 		// Scrollable network list.
-		ui.DynamicOn(func() bool { return len(sig.networks.Get()) == 0 }, func(empty bool) {
+		ui.DynamicOn(func() bool { return len(ts.networks.Get()) == 0 }, func(empty bool) {
 			if empty {
 				ui.Column().Key("tray-empty").Style(
 					s.Width(s.Fill), s.Padding(16, 12), s.Gap(8), s.Align(s.Center),
@@ -257,14 +264,14 @@ func (a *App) trayPanelView() {
 			ui.ScrollView().Key("tray-nets-scroll").Style(s.Width(s.Fill), s.MaxHeight(trayPanelListH)).Children(func() {
 				ui.Column().Key("tray-nets").Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 					ui.For(func() []string {
-						ordered := orderNetworks(sig.networks.Get(), sig.prefs.Get().NetworkOrder)
+						ordered := orderNetworks(ts.networks.Get(), ts.prefs.Get().NetworkOrder)
 						ids := make([]string, len(ordered))
 						for i, n := range ordered {
 							ids[i] = n.ID
 						}
 						return ids
 					}, func(id string) string { return id }, func(id string) {
-						a.trayPanelNetworkRow(id, copiedKey, copyWithFeedback)
+						a.trayPanelNetworkRow(ts, id, copiedKey, copyWithFeedback)
 					})
 				})
 			})
@@ -297,7 +304,7 @@ func (a *App) trayPanelView() {
 				s.Padding(5, 8), s.Radius(6), s.NoShrink(true),
 				s.Hover(s.Background(s.Palette.SurfaceHover)),
 			).Tooltip(func() string {
-				if a.currentChoiceSig() == choiceBackground {
+				if currentChoiceOf(ts.prefs, ts.settings) == choiceBackground {
 					return L.TrayQuitKeep()
 				}
 				return L.TrayQuit()
@@ -313,14 +320,14 @@ func (a *App) trayPanelView() {
 // trayPanelNetworkRow renders one network inside the tray quick panel: tile
 // with state dot, name, virtual IP or state subtitle, quick IP copy button on
 // hover, and a live Connect/Disconnect switch.
-func (a *App) trayPanelNetworkRow(id string, copiedKey *ui.Signal[string], copyWithFeedback func(key, text string)) {
-	sig, k := a.sig, tok()
-	netFn := func() (localapi.NetworkStatus, bool) { return a.netStatusSig(id) }
+func (a *App) trayPanelNetworkRow(ts *trayPanelSignals, id string, copiedKey *ui.Signal[string], copyWithFeedback func(key, text string)) {
+	k := tok()
+	netFn := func() (localapi.NetworkStatus, bool) { return netStatusOf(ts.networks, id) }
 	staleFn := func() bool {
-		cn := sig.conn.Get()
+		cn := ts.conn.Get()
 		return !cn.connected || cn.stale
 	}
-	busyFn := func() bool { return sig.busy.Get()["connect-"+id] }
+	busyFn := func() bool { return ts.busy.Get()["connect-"+id] }
 	ipFn := func() string {
 		if staleFn() {
 			return ""
