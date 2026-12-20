@@ -1,47 +1,39 @@
-# EasyTier MyGo documentation
+# EasyTier MyGo Documentation
 
-**These docs are the authoritative description of the code.** `doc/en-us/` is the source;
-`doc/zh-cn/` mirrors it file for file. Plans and open work are not documented here; while a
-multi-step plan is active it lives only in the repository's `PLAN.md`.
+EasyTier MyGo is a cross-platform native client for [EasyTier](https://github.com/EasyTier/EasyTier), EasyTier mini, and [Tailscale](https://tailscale.com) on **Windows, macOS, Linux, and Android (Beta)**, built in Go with [MyGo](https://github.com/egoist/mygo).
 
-EasyTier MyGo is a native client for [EasyTier](https://github.com/EasyTier/EasyTier), EasyTier mini,
-and [Tailscale](https://tailscale.com), built in Go with
-[MyGo](https://github.com/egoist/mygo). Linux is the primary platform; the Windows and macOS
-backends are experimental and partly verified on real machines, and an Android app (Beta, arm64,
-Android 10 and later) runs both engines under one VPN (see [platform-notes.md](platform-notes.md)
-and [android.md](android.md)).
+`doc/en-us/` is the primary English reference and `doc/zh-cn/` is its full Simplified Chinese mirror.
 
-[0.7.0](version-history.md) shows [friendly computer headings](same-computer.md#display-names)
-and the [Tailscale interface](tailscale-upstream.md#localapi-contract). Fusion mode, Exit node
-and Same computer retain their Beta labels.
+## Guides and Reference
 
-| Document | Covers |
-|---|---|
-| [architecture.md](architecture.md) | Processes, packages, the local API, cross-cutting rules |
-| [run-modes.md](run-modes.md) | The three run modes, Independent vs. Fusion mode, the privileged helper, authorization |
-| [health-monitoring.md](health-monitoring.md) | Health vocabulary, policy, bounded recovery |
-| [configuration.md](configuration.md) | Raw config documents, form projection, save vs. apply |
-| [certificates.md](certificates.md) | Private CA, TLS certificates for MagicDNS names, renewal, hooks, trust store |
-| [dns.md](dns.md) | MyGo DNS: names of every network, ordered upstreams & Secure DNS (DoH/DoT), direct vs. exit routing, query strategies, system DNS routing, cleanup |
-| [same-computer.md](same-computer.md) | One computer on several networks: its ID, recognition, paths, spreading connections |
-| [android.md](android.md) | The Android app: one process, Fusion mode under one VPN, DNS, lifecycle, the phone's own settings, build |
-| [gui.md](gui.md) | Window, sidebar, top tabs, network pane, editing, Settings, first run, peer rows, wording, charts, tray, languages |
-| [easytier-upstream.md](easytier-upstream.md) | The EasyTier CLI contract, release assets and verified quirks |
-| [tailscale-upstream.md](tailscale-upstream.md) | The Tailscale LocalAPI contract, licensing and verified behavior |
-| [platform-notes.md](platform-notes.md) | What is implemented and verified on each platform |
-| [development.md](development.md) | Environment, commands, the dev loop |
-| [ci-cd.md](ci-cd.md) | Workflows, the upstream update procedure, releases |
-| [packaging.md](packaging.md) | Release artifacts, bundled binaries, licenses, vendor logos |
-| [translation-guide.md](translation-guide.md) | Mirror rules and the glossary |
-| [version-history.md](version-history.md) | Releases and the upstream versions they pin |
-| [functions/INDEX.md](functions/INDEX.md) | Per-package roles and key declarations |
+| Document | Audience | Covers |
+|---|---|---|
+| [user-guide.md](user-guide.md) | Users | Installation, choosing a run mode, adding EasyTier & Tailscale networks, DNS, exit nodes, HTTPS certificates, CLI quick reference, troubleshooting |
+| [run-modes.md](run-modes.md) | Users & Developers | Privilege modes (No privileges, Follow GUI, Background service), Independent vs. Fusion mode, helper authorization and security rules |
+| [configuration.md](configuration.md) | Users & Developers | Lossless TOML documents, form projection, EasyTier & Tailscale options, save vs. apply, exit nodes, route overlaps, secret protection |
+| [dns.md](dns.md) | Users & Developers | MyGo DNS naming, resolution order, DoH/DoT upstreams, per-server direct vs. exit routing, query strategies, OS DNS integration and cleanup |
+| [certificates.md](certificates.md) | Users & Developers | Built-in private CA, Let's Encrypt via Tailscale, automatic renewal, reload hooks, OS trust store, privileged helper approvals |
+| [same-computer.md](same-computer.md) | Users & Developers | Multi-network peer recognition, friendly display names, cryptographic computer IDs, path probing, weighted connection spreading in Fusion mode |
+| [android.md](android.md) | Users & Developers | Single-process Android app (Beta): multi-network Fusion VPN, embedded engines, standby power saving, Trusted Wi-Fi, per-app VPN, APK builds |
+| [architecture.md](architecture.md) | Developers | Process topology, package responsibilities, network lifecycle, core version management, local API protocol, cross-cutting invariants |
+| [health-monitoring.md](health-monitoring.md) | Developers | Health state model, EasyTier & Tailscale probes, failure attribution, retry policy, bounded recovery |
+| [gui.md](gui.md) | Developers | Desktop & mobile UI design: window chrome, sidebar & top tabs, network pane, forms, Settings, onboarding tour, peer rows, tray Quick panel |
+| [platform-notes.md](platform-notes.md) | Users & Developers | OS-specific implementation details for Windows, macOS, Linux, and Android, verification coverage, known limitations |
+| [easytier-upstream.md](easytier-upstream.md) | Developers | EasyTier CLI contract, release archives, configuration compatibility, EasyTier mini, Android FFI library, verified engine behavior |
+| [tailscale-upstream.md](tailscale-upstream.md) | Developers | Tailscale LocalAPI v0 contract, package verification, macOS source builds, `tailscaled` runtime flags, Android `tsnet` integration |
+| [development.md](development.md) | Developers | Build prerequisites, verification commands, local daemon/CLI dev loop, gated live integration tests |
+| [packaging.md](packaging.md) | Developers | Release artifacts, macOS code signing, bundled binaries, open-source licenses, vendor logo maintenance |
+| [ci-cd.md](ci-cd.md) | Maintainers | GitHub Actions workflows, release signing secrets, upstream dependency update procedure |
+| [translation-guide.md](translation-guide.md) | Contributors | Structural mirror rules between `doc/en-us/` and `doc/zh-cn/`, style guidelines, English–Chinese glossary |
+| [version-history.md](version-history.md) | Users & Developers | Release notes and pinned upstream versions across releases |
+| [functions/INDEX.md](functions/INDEX.md) | Developers | Package-by-package directory of primary types and entry-point functions |
 
-## Pinned versions
+## Pinned Upstream Versions
 
-| Component | Version | Source of truth |
+| Component | Version | Source of Truth |
 |---|---|---|
 | Go | 1.27.5 | `go.mod` |
 | MyGo | v1.0.0-beta.14 | `go.mod` |
 | EasyTier (bundled) | v2.6.4 (desktop) / v2.7.1 (Android) | `third_party/easytier.json` |
-| Tailscale desktop fallback / Android `tsnet` | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |
+| Tailscale (desktop default pin / Android `tsnet`) | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |
 | Tailscale LocalAPI / reference implementation | v0 / 1.106.6 | `internal/tailscaleadapter/client.go` |

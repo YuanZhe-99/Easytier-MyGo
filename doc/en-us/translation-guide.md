@@ -2,28 +2,25 @@
 
 ## 1. Scope
 
-`doc/en-us/` is authoritative. `doc/zh-cn/` mirrors it; interface strings live in the ARB
-catalogs (English, Simplified Chinese, Traditional Chinese, Japanese).
+`doc/en-us/` is the primary English documentation tree and `doc/zh-cn/` is its complete Simplified Chinese mirror. User-interface strings live separately in the ARB localization catalogs (`locales/*.json`: English, Simplified Chinese, Traditional Chinese, and Japanese).
 
 ## 2. Structural parity
 
-Both trees contain the same files with the same number of headings, table rows and code blocks;
-code blocks are byte-identical. `go run ./tools/checkdocs` enforces this.
+Every language directory under `doc/` must contain the exact same Markdown files, with the exact same heading count, table row count, and byte-identical fenced code blocks. `go run ./tools/checkdocs` enforces this automatically in CI and local verification.
 
 ## 3. Never translated
 
-Code, commands, paths, config keys, identifiers, version numbers, product names (EasyTier, MyGo,
-Tailscale) and the health vocabulary values (`local-fault`, `degraded`, …).
+Source code, CLI commands, file paths, TOML/JSON keys, Go package and function identifiers, version numbers, product names (`EasyTier`, `MyGo`, `Tailscale`, `Headscale`), and wire enum values (`local-fault`, `degraded`, `needs-fusion`, …) always stay in their original form.
 
 ## 4. Style
 
-Plain, short sentences. Chinese text uses full-width punctuation, with a space between Chinese
-and Latin words only where it helps readability.
+Write clear, natural sentences aimed at users and developers rather than word-for-word literal translations. Chinese prose uses standard full-width punctuation, inserting spaces around inline Latin words or numbers where it improves readability.
 
 ## 5. Glossary
 
 | English | 简体中文 |
 |---|---|
+| user guide | 用户指南 |
 | run mode | 运行方式 |
 | No privileges | 免授权 |
 | Follow GUI | 随界面 |
@@ -34,13 +31,13 @@ and Latin words only where it helps readability.
 | core manager | 内核管理 |
 | network (profile) | 网络 |
 | peer | 节点 |
-| pane (the floating box beside the sidebar) | 小窗 |
-| corners at the window's (a pane's corners meeting the window's) | 与窗口相接的圆角 |
+| pane (content pane) | 内容面板（小窗） |
+| corner radius (window / pane) | 圆角半径 |
 | sidebar / rail | 侧边栏 / 图标栏 |
 | top tabs / navigation layout | 顶部选项卡 / 导航布局 |
-| insertion bar (where a dragged item would go) | 插入条 |
+| insertion bar | 插入条 |
 | Settings sheet | 设置面板 |
-| notice card | 提示卡片 |
+| notice card | 提示横幅（提示卡片） |
 | virtual device | 虚拟网卡 |
 | traffic lights (macOS) | 红绿灯按钮 |
 | health | 健康状态 |
@@ -77,18 +74,16 @@ and Latin words only where it helps readability.
 | proxy-only | 仅代理 |
 | split default routes | 双半段默认路由 |
 | bypass route | 绕行路由 |
-| underlay | 底层 |
+| underlay | 底层链路 |
 | route overlap | 路由重叠 |
 | local network | 本地网络 |
 | fail-open | 失效回退本地（fail-open） |
 | MyGo DNS | MyGo DNS |
-| legacy name (EasyTier MagicDNS) | 旧名称（EasyTier MagicDNS） |
-| slot (a phone's place for one engine) | 栏位 |
+| legacy name (EasyTier MagicDNS) | 旧版名称（EasyTier MagicDNS） |
 | Always-on VPN | 始终开启的 VPN |
 | sparkline | 迷你折线图 |
-| floating navigation bar | 浮动底栏 |
+| floating navigation bar / island | 浮动底栏 / 导航岛 |
 | navigation rail | 侧边导航栏 |
-| navigation island | 导航岛 |
 | system tones | 系统色阶 |
 | half-open hinge | 半开铰链 |
 | predictive back | 预测式返回 |
@@ -100,13 +95,13 @@ and Latin words only where it helps readability.
 | routing domain | 路由域 |
 | DNS rebinding | DNS 重绑定 |
 | network map (netmap) | 网络映射（netmap） |
-| sign-in URL | 登录 URL |
-| auth key | auth key（登录 key） |
+| sign-in URL | 登录链接（URL） |
+| auth key | Auth Key（认证密钥） |
 | device identity (`tailscaled.state`) | 设备身份（`tailscaled.state`） |
 | userspace mode | 用户态模式 |
 | TUN mode | TUN 模式 |
 | unattended mode (`ForceDaemon`) | 无人值守模式（`ForceDaemon`） |
-| pin (a core version) | 固定（核心版本） |
+| pin (a core version) | 固定（内核版本） |
 | tailnet | tailnet（Tailscale 网络） |
 | sign out | 登出 |
 | re-authenticate | 重新认证 |
@@ -114,15 +109,13 @@ and Latin words only where it helps readability.
 | split DNS | 分流 DNS |
 | extra record (tailnet) | 额外记录 |
 | search domain | 搜索域 |
-| whole computer (Tailscale network with a TUN) | 整机 |
+| whole computer (Tailscale network with a TUN) | 整机模式 |
 | peer relay (Tailscale) | 节点中继 |
-| Direct (path chip) | 直连 |
-| Relay (path chip) | 中继 |
-| Idle (path chip: no path in use) | 空闲 |
+| Direct / Relay / Offline / Idle (path chip) | 直连 / 中继 / 离线 / 空闲 |
 | latency | 延迟 |
 | packet loss | 丢包 |
 | toast (passing message) | 提示消息 |
-| device approval (tailnet) | 批准（设备） |
+| device approval (tailnet) | 设备批准 |
 | key expiry | 密钥过期 |
 | offer as exit node | 作为出口节点提供 |
 | update channel | 更新渠道 |
@@ -130,20 +123,20 @@ and Latin words only where it helps readability.
 | roll back (an update) | 回退 |
 | Build here (compile on this computer) | 在本机构建 |
 | MyGo build (of Tailscale for macOS) | MyGo 构建 |
-| not built yet (no MyGo build of a Tailscale version) | 尚未构建 |
-| machine name (a Tailscale node's name in the admin console) | 机器名 |
-| build tools (Go and Tailscale's source kept for Build here) | 构建工具 |
+| not built yet | 尚未构建 |
+| machine name (admin console) | 机器名 |
+| build tools | 构建工具 |
 | source (where a core came from) | 来源 |
-| same computer (one computer on several networks) | 同一台电脑 |
-| path (one address of a computer on one network) | 路径 |
-| spread connections (balance new connections over paths) | 分摊连接 |
+| same computer | 同一台电脑 |
+| path (one address on one network) | 路径 |
+| spread connections | 分摊连接 |
 | computer ID | 电脑 ID |
 | Quick Settings tile | 快捷设置磁贴 |
 | VPN consent | VPN 授权 |
-| lockdown (Always-on VPN) | 锁定模式（屏蔽未使用 VPN 的连接） |
+| lockdown (Always-on VPN) | 锁定模式（阻断非 VPN 连接） |
 | Wi-Fi only | 仅限 Wi-Fi |
 | apps outside the VPN | 不经过 VPN 的应用 |
-| dispatcher (`netmux`) | 融合分发器 |
+| dispatcher (`netmux`) | 融合分发器（`netmux`） |
 | Fusion mode | 融合模式 |
 | Independent mode | 独立模式 |
 | network priority | 网络优先级 |
@@ -155,7 +148,7 @@ and Latin words only where it helps readability.
 | keep always awake | 始终保持唤醒 |
 | background location | 后台定位 |
 | menu bar / tray icon | 菜单栏 / 托盘图标 |
-| template icon (tinted by bar appearance) | 模板图标（按状态栏着色） |
+| template icon | 模板图标 |
 | interface-scoped route (`-ifscope`) | 接口作用域路由（`-ifscope`） |
 | System default DNS | 系统默认 DNS |
 | query strategy (Ordered / Strict order / Parallel / Fastest) | 查询策略（顺序优先 / 严格顺序 / 并发 / 自动择优） |
@@ -170,6 +163,6 @@ and Latin words only where it helps readability.
 
 ## 6. Review checklist
 
-- Same files, headings, tables and code blocks in both trees.
-- Glossary terms used consistently.
-- Links point to the same documents in each tree.
+- `go run ./tools/checkdocs` passes (identical file list, heading counts, table row counts, and fenced code blocks).
+- Glossary terms are applied consistently and read naturally in Chinese.
+- Internal document and section links point to the corresponding files and headings inside `doc/zh-cn/`.

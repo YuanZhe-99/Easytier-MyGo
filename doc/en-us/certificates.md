@@ -1,246 +1,120 @@
 # Certificates
 
-Checks wait for their turn with a cancellable context and read the current job when they start. Saving a replacement or removing a job cancels its active check. A late network response cannot write the old output or run its hook. A hook timeout is validated in seconds before conversion, with a maximum of 600 seconds.
+Virtual network names such as `laptop.et.net` or `nas.home.mygo.internal` cannot obtain certificates from public Certificate Authorities. On desktop, the daemon includes an automated certificate manager (`internal/certmanager`) supporting two certificate sources:
 
-EasyTier's MagicDNS gives every computer a name (`laptop.et.net`), but no certificate for HTTPS.
-The daemon runs a private certificate authority (`internal/certmanager`): it issues TLS server
-certificates for a network's MagicDNS name, hostname and virtual IP, writes them where a web server
-(Caddy, Nginx, a Docker container) reads them, renews them before they expire, and runs a command
-afterwards. Devices that should accept these certificates trust the CA once.
-
-A Tailscale network can instead get a publicly trusted certificate from Let's Encrypt for the
-node's own `<host>.<tailnet>.ts.net` name, through its tailscaled
-([Let's Encrypt through Tailscale](#lets-encrypt-through-tailscale)); the same jobs write it and run
-the same command.
+1. **Built-in Private Certificate Authority (CA)**: Issues TLS server certificates for a network's MagicDNS names, MyGo DNS names, hostnames, virtual IPs, and custom SANs, renews them automatically before expiration, writes them atomically to disk for Caddy, Nginx, or containers, and executes reload hooks. Client devices trust your private CA once.
+2. **Let's Encrypt through Tailscale**: Orders and renews publicly trusted TLS certificates for a signed-in Tailscale node's `<host>.<tailnet>.ts.net` domain via `tailscaled` ([Let's Encrypt through Tailscale](#lets-encrypt-through-tailscale)), writing the same output files and running the same reload hooks.
 
 ## Certificate authority
 
-- **Generate**: ECDSA P-256 by default (RSA 2048 or 4096 on request), 10 years by default (1 to
-  30). The certificate is a CA limited to issuing leaves (`IsCA`, path length 0), may sign
-  certificates and CRLs, and carries a SubjectKeyId.
-- **Import**: a PEM certificate and its private key (PKCS #8, PKCS #1 or SEC 1, unencrypted). The
-  import is refused unless the key belongs to the certificate, the certificate is a CA allowed to
-  sign certificates, and it is valid now.
-- **Replace**: generating or importing when a CA exists needs an explicit replace; the old files
-  stay as `ca.crt.old` / `ca.key.old` and every job is re-issued.
-- **Export**: the CA certificate (to install on phones and other computers), or, as a separate
-  option, the certificate with its private key to run the same CA on another computer. The key is
-  written with mode 0600 and the CLI warns that anyone holding it can issue trusted certificates.
+- **Generate**: Creates an ECDSA P-256 root CA by default (RSA 2048 and RSA 4096 are also supported) with a 10-year lifetime (configurable from 1 to 30 years), `IsCA: true`, path length `0` (leaf-issuing only), CRL signing permission, and a `SubjectKeyId`.
+- **Import**: Accepts an unencrypted PEM CA certificate and matching private key (PKCS #8, PKCS #1, or SEC 1), verifying key ownership, CA basic constraints, and current validity before saving.
+- **Replace**: Generating or importing over an existing CA requires explicit confirmation (`replace`). Previous files are preserved as `ca.crt.old` and `ca.key.old`, and all private-CA certificate jobs immediately re-issue against the new CA.
+- **Export**: Exports either the public CA certificate alone (safe to distribute to phones, browsers, and other computers) or a combined PEM bundle containing the private key (written with mode `0600` after an explicit security warning).
 
-Files live in `<state>/certs/`: `ca.crt` (0644), `ca.key` (0600), `jobs.json`, `state.json`
-(history, last hook results) and the default output directories `out/<job>/`.
+CA and job metadata live under `<state>/certs/`: `ca.crt` (`0644`), `ca.key` (`0600`), `jobs.json`, `state.json`, and default output folders `out/<job-id>/`.
 
 ## Trust store
 
-Installing the CA into the operating system's trust store changes what every program on the
-computer trusts, so the daemon never does it on a client's behalf. `easytier-mygo-ctl cert trust
-install|uninstall|status` runs in the caller's own process: elevated, it runs the platform's tool;
-otherwise it changes nothing and prints the command to run in an administrator shell. The daemon's
-status reports whether the CA is trusted and the same commands.
+Modifying the operating system's root trust store affects every application on the machine, so the background daemon never alters system trust automatically. Instead, **Settings › Certificates** shows whether the active CA is trusted and provides a one-click command to copy, while `easytier-mygo-ctl cert trust install|uninstall|status` runs directly in your terminal (executing the native OS trust tool when elevated, or printing the exact command to run otherwise).
 
-| System | Detected by | Install | Installed check |
+| Operating System | Detection | Install Command | Verification |
 |---|---|---|---|
-| Windows | — | `certutil -addstore -f Root <ca.crt>` | `certutil -store Root <SHA-1>` |
-| macOS | — | `security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain <ca.crt>` | SHA-1 in `security find-certificate -a -Z` of the System keychain |
-| Debian, Ubuntu, Alpine | `/etc/os-release`, else `update-ca-certificates` on PATH | copy to `/usr/local/share/ca-certificates/<name>.crt`, `update-ca-certificates` | the system bundle contains the CA |
-| RHEL, CentOS, Fedora | `/etc/os-release`, else `update-ca-trust` on PATH | copy to `/etc/pki/ca-trust/source/anchors/<name>.crt`, `update-ca-trust extract` | same |
-| openSUSE | `/etc/os-release` | copy to `/etc/pki/trust/anchors/<name>.crt`, `update-ca-certificates` | same |
-| Arch | `/etc/os-release`, else `trust` on PATH | `trust anchor --store <ca.crt>` | same |
+| **Windows** | Built-in | `certutil -addstore -f Root <ca.crt>` | `certutil -store Root <SHA-1>` |
+| **macOS** | Built-in | `security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain <ca.crt>` | SHA-1 present in `security find-certificate -a -Z` on System keychain |
+| **Debian, Ubuntu, Alpine** | `/etc/os-release` or `update-ca-certificates` | Copy to `/usr/local/share/ca-certificates/<name>.crt` and run `update-ca-certificates` | Present in system CA bundle |
+| **RHEL, CentOS, Fedora** | `/etc/os-release` or `update-ca-trust` | Copy to `/etc/pki/ca-trust/source/anchors/<name>.crt` and run `update-ca-trust extract` | Present in system CA bundle |
+| **openSUSE** | `/etc/os-release` | Copy to `/etc/pki/trust/anchors/<name>.crt` and run `update-ca-certificates` | Present in system CA bundle |
+| **Arch Linux** | `/etc/os-release` or `trust` | `trust anchor --store <ca.crt>` | Present in system CA bundle |
 
-`<name>` is `easytier-mygo-ca-` plus the first 8 hex digits of the CA's SHA-256, so a replaced CA
-never overwrites the old one's file. macOS asks for confirmation in a dialog even under `sudo`.
-Firefox keeps its own store unless its enterprise roots setting is on.
+Installed trust filenames use `easytier-mygo-ca-<8-hex-sha256>` so rotating a CA never overwrites an older CA entry prematurely. Note that macOS prompts for interactive confirmation even under `sudo`, and Firefox uses its own root store unless `security.enterprise_roots.enabled` is enabled.
 
 ## Jobs
 
-A job is one certificate kept current (`certmanager.Job`, stored in `jobs.json`):
+Each certificate job (`certmanager.Job` in `jobs.json`) keeps one certificate set current on disk:
 
 | Field | Default | Meaning |
 |---|---|---|
-| `issuer` | this computer's CA | `tailscale`: Let's Encrypt through the network's tailscaled (below) |
-| `network` | — | Network ID whose names the certificate carries: `<hostname>`, `<hostname>.<zone>` (when the document turns MagicDNS on), `<host>.<network>.mygo.internal` (while MyGo DNS is on, [dns.md](dns.md)) and the virtual IPv4, as its running core reports them; for a Tailscale network its hostname, MyGo name and 100.x address (not the `ts.net` name, which only Let's Encrypt can certify) |
-| `dns_names`, `ips` | — | Extra names; DNS names may start with one wildcard label (`*.et.net`) |
-| `out_dir` | `<state>/certs/out/<id>` | Absolute directory, created (0755) when missing |
-| `cert_file`, `fullchain_file`, `key_file` | `cert.pem`, `fullchain.pem`, `key.pem` | Plain file names; `-` leaves the certificate or the full chain out |
-| `cert_mode`, `key_mode` | `0644`, `0600` | Non-executable octal permissions (Unix, up to `0666`); e.g. `0640` for a container's group |
-| `validity_days` | 90 | At most 397, the longest Apple platforms and Chrome accept |
-| `renew_before_days` | 30 | Renewal window; a third of the lifetime counts too, whichever is longer |
-| `key_type` | `ecdsa-p256` | Or `rsa-2048`, `rsa-4096` |
-| `hook` | off | Command after a new certificate, see below |
+| `issuer` | Private CA (`""`) | Empty for this computer's private CA, or `"tailscale"` for Let's Encrypt via the network's `tailscaled` |
+| `network` | — | Optional bound network ID whose live names are included automatically: `<hostname>`, `<hostname>.<zone>` (when `accept_dns = true`), `<host>.<network>.mygo.internal` (when MyGo DNS is active), and its virtual IPv4 address |
+| `dns_names`, `ips` | — | Additional SAN DNS names (single leading wildcard label such as `*.laptop.et.net` supported) and IP addresses |
+| `out_dir` | `<state>/certs/out/<id>` | Absolute target directory (created with `0755` if absent) |
+| `cert_file`, `fullchain_file`, `key_file` | `cert.pem`, `fullchain.pem`, `key.pem` | Output filenames (`-` omits `cert_file` or `fullchain_file`) |
+| `cert_mode`, `key_mode` | `0644`, `0600` | Non-executable octal file permissions on Unix (up to `0666`, e.g. `0640` for service group access) |
+| `validity_days` | `90` | Certificate lifetime in days (maximum `397`, matching Apple and Chrome TLS limits) |
+| `renew_before_days` | `30` | Renewal lead window (at least one-third of `validity_days` is always honored) |
+| `key_type` | `ecdsa-p256` | Leaf key algorithm (`ecdsa-p256`, `rsa-2048`, or `rsa-4096`) |
+| `hook` | Disabled | Optional command or inline script run after writing a new certificate |
 
-Certificates carry every name in the SAN extension (`DNSNames`, `IPAddresses`); the common name
-only repeats the first one. Extended key usage is server authentication. A leaf never outlives its
-CA. `fullchain.pem` is the leaf followed by the CA.
+Leaf certificates place all names and IPs into X.509 Subject Alternative Names (`DNSNames`, `IPAddresses`), carry `ExtKeyUsageServerAuth`, never outlive their issuing CA, and write `fullchain.pem` as leaf followed by CA intermediates.
 
-Network names come only from a running core. While the network is stopped the last names seen are
-kept, so stopping a network never shrinks a certificate. A job whose network was never seen
-running waits (phase `waiting`) instead of issuing a certificate without those names; a forced
-renewal issues with the configured names alone.
+When a bound network stops temporarily, the manager retains its last observed hostnames and IPs so stopping a VPN never strips SANs from an active web server certificate. If a bound network has never run yet, the job waits in phase `waiting` until the network connects once (unless forced with `cert renew -force`).
 
 ## Renewal
 
-The manager checks every job when the daemon starts, every 6 hours after that, and within a minute
-of a network reporting other names. Requests that change a job or the CA check at once, and
-`cert.renew` checks on demand (`force` issues regardless). A check issues a new certificate when:
+The certificate manager checks jobs at daemon startup, every 6 hours while active, within 1 minute of a bound network changing its virtual IP or DNS names, immediately when a job or CA is updated, and on demand via `cert.renew`. Active checks run under a cancellable per-job context and re-read the latest job definition when starting: editing or deleting a job cancels any in-flight check immediately so a late response can never write stale files or trigger an obsolete hook.
 
-| Reason | When |
+A new certificate is written when any of the following conditions holds:
+
+| Reason | Condition |
 |---|---|
-| `missing` | the certificate, full chain or key file is absent |
-| `corrupt` | a file does not parse, the key does not match, or the two certificate files differ |
-| `ca-changed` | the certificate does not verify against the current CA |
-| `san-changed` | the wanted names differ from the certificate's |
-| `expiring` | less than the renewal window remains, or it has expired |
-| `forced` | the user asked |
-| `renewed` | Let's Encrypt only: tailscaled has a newer certificate than the files |
+| `missing` | One or more configured output files do not exist |
+| `corrupt` | An output file cannot be parsed, the private key does not match the leaf, or `cert.pem` and `fullchain.pem` disagree |
+| `ca-changed` | The existing leaf certificate no longer chains to the current private CA |
+| `san-changed` | The desired SAN DNS names or IP addresses differ from the existing certificate |
+| `expiring` | Remaining validity is within the renewal window (or already expired) |
+| `forced` | Explicit user-requested forced renewal |
+| `renewed` | Let's Encrypt jobs only: `tailscaled` holds a newer certificate than the files on disk |
 
-Otherwise nothing is written and the hook does not run (`none`). New files are written as
-temporary files in the target directory, synced, and renamed over the old ones only when all of
-them are complete, key last; a failed write leaves the old files. Renewal runs only while the
-daemon is in use: in Follow GUI mode while the app is open, in Background service mode from boot.
-The privileged helper on Windows stays running after the app closes in Follow GUI mode, and the
-helper keeps running for a while in No privileges mode, so the manager checks only while its daemon
-would let networks run (`Options.Active`); a check that came due meanwhile runs once it is in use
-again.
+If none apply (`none`), files remain untouched and the hook does not run. Outputs are staged to temporary files inside the target directory, `fsync`ed, and atomically renamed into place (`key.pem` last) so partial failures leave existing certificates intact. Automatic checks pause whenever the active run mode prevents networks from running (`Options.Active`, such as Follow GUI mode while the GUI is closed) and resume immediately when a session attaches.
 
 ## Let's Encrypt through Tailscale
 
-A job with `issuer` `tailscale` takes its certificate from the Tailscale network's own tailscaled
-(`tailscale cert`), which orders it from Let's Encrypt:
+Setting `issuer` to `"tailscale"` obtains publicly trusted certificates via the bound Tailscale network's `tailscaled` (`CertPair`):
 
-- **Names:** only the node's own `<host>.<tailnet>.ts.net`, while the tailnet offers it (HTTPS
-  certificates turned on in the Tailscale admin console; the status's `CertDomains`). Such a job
-  takes no other names or addresses, lifetime, renewal window or key type: Let's Encrypt and
-  tailscaled set them (90 days today, an ECDSA P-256 key). While HTTPS certificates are off the job
-  fails with a message saying where to turn them on.
-- **Public:** Let's Encrypt publishes every certificate in the Certificate Transparency logs, so
-  the name becomes visible to anyone. The GUI and `cert job-set` say so before the first one.
-- **Only Tailscale's own control server:** a network on a custom control server (Headscale) is
-  refused, and so is any network but a Tailscale one.
-- **Never another account's certificate:** the daemon asks only the job's network's tailscaled,
-  only for the name that network's latest status offers; the answer must carry that name and no
-  address, belong to its key, serve TLS servers and be valid now, or the files stay as they are.
-  Signing in with another account changes the name, which writes that account's certificate.
-- **Renewal is tailscaled's:** every check asks tailscaled for its cached certificate, which it
-  renews when Let's Encrypt's renewal window (ARI) opens, else after two thirds of its lifetime.
-  The files change only when the certificate does (`renewed`). Only if tailscaled is late, with less
-  than a sixth of the lifetime left, does the check ask for one valid at least a third of it,
-  which renews at once. Renew now rewrites the current certificate and runs the command, but
-  orders nothing: Let's Encrypt limits duplicates.
-- **Bounded retries:** after a failure the automatic checks wait 1 hour, then 2, 4, … up to 24
-  hours, or longer when Let's Encrypt's rate limit says so (`failures`, `retry_at` in the job's
-  status). A requested check (Renew now, `cert renew`, saving the job) tries at once. A network
-  that is stopped, or whose tailscaled is still starting or not yet signed in, is not a failure:
-  the job waits and its files stay as they are.
-- **Files:** `cert.pem` is the leaf, `fullchain.pem` the leaf and Let's Encrypt's intermediates
-  (never this computer's CA), `key.pem` the key as tailscaled made it (SEC 1). No private CA is
-  needed. Folders, permissions, the command and the helper's approvals work as for any job.
+- **Domain and requirements**: Certifies the node's `<host>.<tailnet>.ts.net` domain when HTTPS certificates are enabled in the Tailscale admin console (`CertDomains`). Only official Tailscale coordination servers are supported (custom Headscale servers are rejected because Tailscale's DNS-01 ACME responder is not involved). Custom SANs, IP addresses, validity durations, and key types are disallowed because Let's Encrypt controls leaf parameters (90-day ECDSA P-256).
+- **Certificate Transparency notice**: Because Let's Encrypt logs all issued certificates publicly in CT logs, both the GUI and `cert job-set` display a visibility notice before configuring a Let's Encrypt job.
+- **Renewal and rate-limit handling**: `tailscaled` manages ACME renewal automatically (via ACME ARI or at two-thirds lifetime). MyGo updates disk files and runs reload hooks whenever `tailscaled` returns a newer certificate, and forces an early refresh only if less than one-sixth of the lifetime remains. Manual **Renew now** rewrites current files and re-runs the hook without spamming duplicate Let's Encrypt orders. Transient failures back off exponentially from 1 hour to 24 hours (honoring `Retry-After` on HTTP 429).
 
 ## Hooks
 
-A hook runs only after a new certificate was written: either a **command** (`sh -c` on Linux and
-macOS, `cmd /C` on Windows, `powershell -NoLogo -NoProfile -NonInteractive -InputFormat None -Command`,
-or an argument list without a shell), or an **inline script** (`Hook.Script`: PowerShell on Windows,
-POSIX shell on macOS and Linux, run from a temporary script file in the user daemon or from an
-administrator-owned snapshot in the privileged helper). System shells, `powershell.exe` and `taskkill`
-are resolved strictly from OS system directories (on Windows `TrustedPATH` includes `System32`,
-`System32\WindowsPowerShell\v1.0` and `Windows`, and the helper pins `PSModulePath`, `SystemDrive`,
-`ProgramData` and `ProgramFiles` to Win32 system paths while preserving any host
-`PSModuleAnalysisCachePath` so PowerShell does not re-index system modules).
-`{{CERT_PATH}}`, `{{KEY_PATH}}`, `{{FULLCHAIN_PATH}}` and `{{OUT_DIR}}` are replaced, and the same
-values are in `EASYTIER_MYGO_CERT_PATH`, `…_KEY_PATH`, `…_FULLCHAIN_PATH` and `…_OUT_DIR` (plus
-`EASYTIER_MYGO_HOOK_ORIG_DIR` when a snapshotted user script runs). In the
-user daemon the hook runs in the output directory; in the privileged helper it runs as root/SYSTEM
-only when approved, with a sanitized system `PATH` and stripped loader/shell-startup environment
-variables, and uses a safe administrator-owned working directory whenever `out_dir` is not
-administrator-only writable (preventing Windows CWD command/DLL hijacking). It runs for at most its
-timeout (30 s by default, 600 s at most); on Unix its whole process group is killed then, on Windows
-its process tree. The last 16 KiB of its output, its exit code and whether the failure looks like
-missing rights (exit code 126, "permission denied", the Docker socket, …) are kept in the job's
-status and the daemon log. A failed hook never undoes the new certificate: the job shows a hook
-warning.
+A reload hook executes only after new certificate files are committed to disk. Hooks support either:
+- A **command** (`sh -c` on macOS/Linux, `cmd /C` or `powershell.exe` on Windows, or a direct argv array without a shell), or
+- An **inline script** (`Hook.Script`: PowerShell on Windows, POSIX shell on macOS/Linux).
+
+Placeholders `{{CERT_PATH}}`, `{{KEY_PATH}}`, `{{FULLCHAIN_PATH}}`, and `{{OUT_DIR}}` are expanded in commands, and matching environment variables (`EASYTIER_MYGO_CERT_PATH`, `EASYTIER_MYGO_KEY_PATH`, `EASYTIER_MYGO_FULLCHAIN_PATH`, `EASYTIER_MYGO_OUT_DIR`, plus `EASYTIER_MYGO_HOOK_ORIG_DIR` for snapshotted scripts) are provided. Hook timeouts are validated in whole seconds (30 s default, 600 s maximum); on timeout the entire Unix process group or Windows process tree is terminated. The last 16 KiB of combined output and exit status are recorded in job status without rolling back the newly written certificate.
 
 ## Privileged helper
 
-The helper runs as root/SYSTEM and accepts writes from the operator and the `easytier-mygo`
-group. So that an unprivileged process cannot make root/SYSTEM write arbitrary files or execute
-unauthorized commands, a job in the helper writes to a folder of its own (`out_dir`) or runs a
-command only while an administrator has approved exactly those settings; otherwise it writes to
-`<state>/certs/out/<id>/` and saving it fails with `needs-admin`.
+Because the privileged helper runs as `root` or `LocalSystem` while accepting local API requests from the unprivileged operator, custom output directories (`out_dir`) and reload hooks require explicit administrator approval so unprivileged processes cannot overwrite system files or execute arbitrary root commands:
 
-- **Approving** is `easytier-mygo-svc helper approve-cert -file JOB.json` (or `-job` with the job
-  as base64url JSON; optional `-renew` also claims the approval and force-renews the job in one
-  elevation), run with administrator rights; it refuses to run without them. It records
-  the job's ID, the folder (and where it resolves, symbolic links and Windows NTFS junctions
-  followed via `fsutil.ResolveRealPath`), the file names and non-executable permissions, the
-  command or inline script, and the canonical resolved path and SHA-256 digest of every referenced
-  hook executable or script (`Approval.Files`) in `<state>/certs/approved.json`
-  (`certmanager.Approve`). Relative or missing hook script paths and user-writable native binaries
-  (`.exe`, `.dll`, etc.) are refused. For inline scripts (`Hook.Script`) or text script files
-  living in a user-owned folder (for example under `C:\Users\...` or `$HOME`), `Approve` copies
-  the verified bytes into an immutable administrator-owned snapshot under
-  `<state>/certs/hooks/<job-id>/` (`ApprovedFile.Snapshot`) and executes only the snapshot (zero
-  TOCTOU), while still checking the original script's SHA-256 so user edits prompt re-approval
-  rather than running a stale copy. Unclaimed pending approvals expire after 15 minutes
-  (`PendingApprovalTTL`). No local API request adds an approval; removing a job or saving it
-  without `out_dir`/hook drops its approval and deletes its snapshots immediately, and
-  `easytier-mygo-svc helper revoke-cert -id JOB_ID` revokes an approval explicitly.
-- **Checked on save, before writing, and before running:** outputs are written atomically inside
-  an `os.OpenRoot` directory handle (`WriteOutputsVerified`) and inspected with
-  `ReadRegularFileLimited`, blocking symlinks and NTFS junction escapes. A changed folder, file
-  name, permission, command or script, a replaced/revoked approval, a missing bound network
-  (`ErrNetworkMissing`), a folder or script resolving elsewhere, or a modified hook script (SHA-256
-  mismatch) stops the job (it fails, nothing is written or run) until it is fixed or approved
-  again (`JobStatus.NeedsApproval`). Names and the lifetime may change without approval.
-- **Forced renewal and rate limits:** in the privileged helper, forcing renewal (`cert.renew
-  -force`) on a job with a command requires administrator rights (`needs-admin`; run elevated via
-  `easytier-mygo-svc helper renew-cert -id JOB_ID` or an elevated client). Non-admin hook runs are
-  also bounded by `DefaultHookCooldown` (1 minute) so rapid config or CA changes cannot spam
-  privileged command executions.
-- **The command runs as root/SYSTEM.** User-owned script files are snapshotted into the helper's
-  administrator-only directory on approval (use absolute paths or `EASYTIER_MYGO_HOOK_ORIG_DIR`
-  for sibling files); native binaries referenced by hooks must live in administrator-only folders.
-- **GUI:** saving such a job (or clicking Approve & renew / Renew now on a hooked job in the helper)
-  asks for administrator approval (pkexec, the macOS password, UAC; on Windows a single-use named
-  pipe `-err-pipe` returns the real error text on failure), then completes the action. **CLI:**
-  `cert job-set` writes the job to a file and prints the `approve-cert` command, then `cert job-set
-  -file` saves it.
-
-The user daemon (No privileges mode) needs no approval; its hooks run as the user.
-
-In No privileges mode the helper's certificates stay in the helper. While the helper is installed
-and holds an authority or a certificate, Settings › Certificates shows them instead of the user
-daemon's: the authority, its export and whether this computer trusts it, and each certificate's
-state. They are not renewed in this mode and cannot be changed from here; the page says so and
-points to Run mode. Exporting reads the helper's authority.
+- **Administrator approval (`helper approve-cert`)**: Saving a helper job with a custom `out_dir` or hook triggers one native elevation prompt (or prints `easytier-mygo-svc helper approve-cert -file JOB.json` in the CLI; `-renew` approves and renews in one prompt). Approval resolves symlinks and NTFS junctions (`fsutil.ResolveRealPath`), rejects user-writable native executables, SHA-256-pins referenced scripts (`Approval.Files`), and copies inline or user-folder text scripts into an immutable administrator-owned snapshot under `<state>/certs/hooks/<job-id>/` to eliminate TOCTOU modification risks. Unclaimed approvals expire after 15 minutes (`PendingApprovalTTL`), and `helper revoke-cert -id JOB_ID` revokes an approval explicitly.
+- **Continuous verification**: Output files are written through `os.OpenRoot` (`WriteOutputsVerified`) to block symlink/junction escapes. Any change to `out_dir`, filenames, file modes, hook command/script, resolved paths, or pinned script SHA-256 marks `JobStatus.NeedsApproval` and halts writes/hooks until re-approved via **Approve & renew**. SAN names and validity days can change freely without re-approval.
+- **Forced renewal & cooldowns**: Forcing renewal (`cert.renew -force`) on a hooked job in the helper requires administrator elevation (`helper renew-cert -id JOB_ID`), and automatic hook executions enforce a 1-minute cooldown (`DefaultHookCooldown`). Restricted hooks run with system-only `PATH` (`fsutil.TrustedPATH`), sanitized environment variables, and an administrator-owned working directory whenever `out_dir` is user-writable.
+- **Viewing helper certificates in No privileges mode**: In No privileges mode, user-daemon jobs run as the current user and need no approval. If an installed privileged helper already holds a CA or certificate jobs, **Settings › Certificates** displays them read-only with export and trust commands and links to **Run mode** to manage them.
 
 ## Local API and CLI
 
-All `cert.*` requests are write tier: they carry paths, hook output and, on export, the CA key.
-A Tailscale network's status reports the name Let's Encrypt can certify as
-`tailscale.cert_domain` (empty while HTTPS certificates are off or on a custom control server);
-`easytier-mygo-ctl tailscale accounts` shows whether they are on.
+All `cert.*` requests require write-tier authorization.
 
-| Request | Arguments (`Request.Cert`) | Answer |
+| Request | Arguments (`Request.Cert`) | Response |
 |---|---|---|
 | `cert.status` | — | `Response.Cert` (`certmanager.Status`) |
-| `cert.ca.generate` | `ca`, `replace` | status, after checking every job |
-| `cert.ca.import` | `cert_pem`, `key_pem`, `replace` | same |
+| `cert.ca.generate` | `ca`, `replace` | Updated status after re-checking jobs |
+| `cert.ca.import` | `cert_pem`, `key_pem`, `replace` | Updated status after re-checking jobs |
 | `cert.ca.export` | `with_key` | `Response.CertExport` |
-| `cert.job.set` | `job` (replaced by ID) | status, after checking that job |
-| `cert.job.remove` | `job_id` | status; the job's files stay |
-| `cert.renew` | `job_id` (empty: every job), `force` | status |
-
-The GUI offers the same in Settings › Certificates ([gui.md](gui.md)). `easytier-mygo-ctl cert`
-wraps them:
+| `cert.job.set` | `job` (upserted by ID) | Updated status after checking the job |
+| `cert.job.remove` | `job_id` | Updated status (existing certificate files on disk are preserved) |
+| `cert.renew` | `job_id` (empty = all jobs), `force` | Updated status |
 
 ```bash
 easytier-mygo-ctl cert ca-generate -cn "Home CA"
-easytier-mygo-ctl cert trust install          # elevated, or prints the command to run
+easytier-mygo-ctl cert trust install          # installs if elevated, else prints exact command
 easytier-mygo-ctl cert job-set -id web -network NETWORK-ID -dns '*.laptop.et.net' \
   -out "$HOME/certs/web" -hook 'caddy reload --config /etc/caddy/Caddyfile'
 easytier-mygo-ctl cert status
 easytier-mygo-ctl cert renew -force web
-easytier-mygo-ctl cert ca-export home-ca.crt  # for phones and other computers
+easytier-mygo-ctl cert ca-export home-ca.crt  # distribute to phones and other computers
 easytier-mygo-ctl cert job-set -id ts-web -issuer tailscale -network TAILSCALE-NETWORK-ID \
-  -out "$HOME/certs/ts-web"                    # Let's Encrypt; prints the public-log notice
+  -out "$HOME/certs/ts-web"                    # Let's Encrypt via Tailscale
 ```

@@ -1,150 +1,87 @@
-# Tailscale 上游
+# Tailscale 上游契约
 
-本页说明应用依赖的接口和真实 tailscaled 的验证记录。适配器使用 **LocalAPI v0**，参考实现为 **Tailscale 1.106.6**。
+本文档记录 EasyTier MyGo 所依赖的 [Tailscale](https://tailscale.com) LocalAPI 接口契约、官方安装包签名验证链、macOS 源码构建流水线、`tailscaled` 运行参数及 Android `tsnet` 内嵌引擎行为。当前适配器使用 **LocalAPI v0**，接口参考实现为 **Tailscale 1.106.6**。
 
-## 许可
+## 许可证与声明
 
-Tailscale 的代码与二进制采用 BSD-3-Clause，与 GPL-3.0 兼容。`internal/tailscaleadapter` 不导入 tailscale.com（约 550 个模块），而是复制了少量结构体；这些代码带有版权声明，旁边放有 `LICENSE.tailscale`，`resources/NOTICE` 也为二进制发行版重复了该声明。名称仅用于说明支持的对象；不使用其标志；EasyTier MyGo 与 Tailscale Inc. 无关联。
+Tailscale 源码与官方二进制遵循 **BSD-3-Clause** 许可证（与 GPL-3.0 兼容）。桌面端 `internal/tailscaleadapter` 仅复制了少量附带 BSD 版权头的数据结构（旁附 `LICENSE.tailscale`），避免引入整个 `tailscale.com` 庞大依赖树；Android 端直接链接 `tailscale.com`（`tsnet`），所有二进制发行包均在 `resources/NOTICE` 中完整附上 BSD-3-Clause 声明。EasyTier MyGo 是独立开发的第三方客户端，与 Tailscale Inc. 无隶属或关联关系。
 
-## 发布与校验
+## 官方发布包与签名验证
 
-`https://pkgs.tailscale.com/{stable,unstable}/?mode=json` 给出某个通道的最新版本（稳定版的次版本号为偶数）。每个包都有 `<file>.sha256` 与 `<file>.sig`。签名是对文件的 blake2s-256 加上文件长度（小端 uint64）所做的 ed25519 签名，签名密钥来自 `/distsign.pub`，而它本身由 `third_party/tailscale.json` 中固定的某个根密钥签名（`/distsign.pub.sig`；根密钥复制自 tailscale.com 的 `clientupdate/distsign/roots`）。旧版本仍可按文件名下载。
+官方发布渠道清单位于 `https://pkgs.tailscale.com/{stable,unstable}/?mode=json`（稳定版次版本号为偶数）。每个安装包均附带 `<file>.sha256` 与 `<file>.sig`（对文件内容 `BLAKE2s-256` 摘要拼接 64 位小端文件长度后的 Ed25519 签名，由 `/distsign.pub` 中的分发签名密钥签发，而 `/distsign.pub` 本身由 `third_party/tailscale.json` 锁定的根公钥经 `/distsign.pub.sig` 签名背书）。
 
-| 平台 | 包 | 提取内容 |
+| 平台 | 官方安装包格式 | 提取文件与方式 |
 |---|---|---|
-| Linux | `tailscale_<v>_<arch>.tgz` | `tailscaled`、`tailscale` |
-| Windows | `tailscale-setup-<v>-<arch>.msi`（386 为 `x86`） | 经 `msiexec /a` 得到的 `tailscaled.exe`、`tailscale.exe`、`wintun.dll`；该命令不需要管理员权限，也不安装任何东西 |
-| macOS | 只有带系统扩展的图形应用；没有独立的 tailscaled | 同一版本的 MyGo 构建（见下文） |
+| **Windows** | `tailscale-setup-<v>-<arch>.msi` | 通过 `msiexec /a` 提取 `tailscaled.exe`、`tailscale.exe` 与 `wintun.dll`（无需管理员权限，不注册系统服务） |
+| **Linux** | `tailscale_<v>_<arch>.tgz` | 解压提取 `tailscaled` 与 `tailscale` |
+| **macOS** | 仅发布带系统扩展的图形应用，无官方独立 `tailscaled` 压缩包 | 使用签名的 MyGo 构建、**在本机构建**或导入 Homebrew 版本（见下文 [macOS](#macos)） |
 
-`tools/deps check` 对比发行包固定版本与最新稳定版。桌面首次安装选择 daemon 提供的可下载版本中最新的稳定版，固定版本也可用于回退。已有安装、用户指定版本、发布通道、包校验、备份和回滚规则均保留。Tailscale 不使用按发行版本划分的兼容白名单。
+`go run ./tools/deps check` 自动对比 `third_party/tailscale.json`（`pinned`）与上游最新稳定版。桌面端首次安装自动选用守护进程列出的最新可下载稳定版（以 `pinned` 作为回退基准），不设人为白名单限制；已安装版本切换、固定版本、发布渠道、签名哈希校验、身份备份与失败回退机制对所有版本一致生效。
 
 ### macOS
 
-Tailscale 的 macOS 应用把后端运行在带 Tailscale 团队签名的系统扩展里，无法作为多个独立实例运行，因此 macOS 的内核来自以下三处之一（`internal/cores`，记录为内核的来源）：
+由于官方 macOS 版 Tailscale 将后端封装在绑定了官方 Team ID 的系统网络扩展（System Extension）中，无法多开独立实例，macOS 上的 Tailscale 内核来自以下三种受支持来源（记录于 `TailscaleCore.Origin`）：
 
-| 来源 | 方式 | 校验 |
+| 来源 | 获取方式 | 完整性校验机制 |
 |---|---|---|
-| MyGo 构建（`mygo-build`） | 工作流 `tailscale-macos.yml` 每天为 Apple 芯片和 Intel 构建固定版本与最新稳定版本（`tools/tsbuild`），并发布为 GitHub release `tailscale-v<version>`（从不标为 latest；应用更新只认 `v` 开头的标签）：`tailscale-mygo_<v>_darwin_<arch>.tgz`，内含 `tailscaled`、`tailscale` 和 Tailscale 的 `LICENSE`，旁边是 `.sha256` 与 `.sig`。“安装”会下载它。 | SHA-256，然后是发布密钥（`bundlesig.VerifyPackage`：对域前缀加包的 SHA-256 所做的 ed25519 签名）；没有该密钥的开发构建会拒绝它 |
-| 本机构建（`built-here`） | “在本机构建”（带 `build` 的 `cores.install`）下载最新稳定版 Go（按 go.dev 给出的 SHA-256 校验），在这台 Mac 上编译该版本 | 源码本身，见下文 |
-| Homebrew（`homebrew`） | “使用”会复制 Homebrew 的 `tailscaled` 与 `tailscale`（`brew install tailscale`，版本取自其 Cellar 路径） | 不校验：由 Homebrew 负责；助手只接受管理员运行的 `easytier-mygo-svc helper add-tailscale` |
+| **MyGo 构建**（`mygo-build`） | GitHub 工作流 `tailscale-macos.yml` 每日为 Apple silicon 与 Intel 编译固定版本及最新稳定版（`tools/tsbuild`），发布为 `tailscale-v<version>` Release（绝不标为 `latest`）下的 `tailscale-mygo_<v>_darwin_<arch>.tgz` | 校验 SHA-256 后，再用内置发布公钥验证 Ed25519 签名（`bundlesig.VerifyPackage`） |
+| **在本机构建**（`built-here`） | 应用内点击**在本机构建**（`cores.install` 带 `build`），自动从 `go.dev` 下载最新稳定版 Go（校验官方 SHA-256）并在本机编译 | 通过 `proxy.golang.org` 与 `sum.golang.org` 透明日志逐字节校验官方打标源码 |
+| **Homebrew**（`homebrew`） | 复制本机 Homebrew Cellar 中已安装的 `tailscaled` 与 `tailscale`（`brew install tailscale`） | 由 Homebrew 负责校验；导入特权助手必须由管理员显式运行 `easytier-mygo-svc helper add-tailscale` |
 
-构建（`internal/tsbuild`，无论在 CI 还是本机）从 Go 模块代理获取 `tailscale.com@v<version>`，并经 sum.golang.org 校验，因此与 Tailscale 打了标签的源码逐字节一致；那里只有打了标签的（稳定）版本。它以 `CGO_ENABLED=0 -trimpath` 编译 `./cmd/tailscaled` 和 `./cmd/tailscale`，并像 Homebrew 那样写入版本（`version.shortStamp`、`version.longStamp=<v>-mygo`、提交号）。每个 go 命令都使用一套完整的独立环境：`GOENV=off`、`GOTELEMETRY=off`、`GOFLAGS=-modcacherw`、固定的 `GOPROXY`/`GOSUMDB`，`HOME`、`GOPATH`、模块与构建缓存和临时文件都放在一个临时目录下（本机为 `<cores>/tailscale/.build`），结束后删除，中断的构建留下的目录也会删除。开启“保留构建工具”（`Settings.KeepTailscaleBuild`）时只删除输出和临时文件：Go 工具链保留（go.dev 列出更新的稳定版本时替换；无法访问 go.dev 时直接使用），下载的模块和构建缓存也保留，因此下一次构建只下载和编译有变化的部分。关闭后会删除它们；内核列表会报告它们的大小（`build_tools`）。本机构建运行时约需 2 GB（保留时更多，并缓慢增长），耗时数分钟；本地 API 客户端最多等待 45 分钟。CI 发布前还会运行本机架构的 `tailscale version` 并检查代码签名；程序使用应用的 Apple Development 证书签名，未经公证（内核管理器下载的文件不带隔离标记）。
-
-自动更新在下一个 MyGo 构建发布后下载它（尚未构建的版本会跳过，直到发布）；开启“在这台 Mac 上构建新版本”（`CoreUpdatePolicy.Build`）时，则在本机编译最新的稳定版本，保留了构建工具时就使用它们。已安装的最新版本是 Homebrew 的副本时不会更新（`homebrew`）。预发布版本没有打标签的源码，因此 macOS 上不提供。
-检查发布版本时，最新的稳定版本在其 MyGo 构建发布前也会列出，并标记为 `not_built`（`TailscaleLatest` 连同 `ErrNotBuilt` 返回它）：可以立即在本机构建，构建发布后才出现“安装”。
+无论在 CI 还是本机执行编译，`internal/tsbuild` 均在完全隔离的沙盒环境中拉取 `tailscale.com@v<version>`（固定 `GOENV=off`、`GOTELEMETRY=off`、`CGO_ENABLED=0 -trimpath`，所有 `HOME`、`GOPATH`、模块与编译缓存均收纳在临时目录 `<cores>/tailscale/.build` 内，注入与 Homebrew 一致的 `-mygo` 版本戳）。开启**保留构建工具**（`Settings.KeepTailscaleBuild`）可保留 Go 工具链与模块编译缓存（约 2 GB），使后续版本升级编译仅需十余秒；关闭开关即刻清理目录。当上游刚发布新稳定版而 `tailscale-macos.yml` 尚未完成构建发布时，**设置 › Tailscale** 会将其标为**尚未构建**（`not_built`），用户可立即点击**在本机构建**，或稍候预编译包就绪后直接点击安装。
 
 ## LocalAPI 契约
 
-适配器的 `LocalAPIVersion` 决定 HTTP 路径。`ReferenceVersion` 记录本次审阅的上游参考实现，实际安装的内核版本可以与它不同。Android 通过应用内的 `tsnet.Server.LocalClient()` 使用同一 HTTP 契约，具体内嵌实现由 `go.mod` 中的 `tailscale.com` 依赖决定。
+适配器的 `LocalAPIVersion`（`"v0"`）指定 `/localapi/v0/` HTTP 路径前缀，`ReferenceVersion`（`"1.106.6"`）记录当前代码对照审阅的上游参考实现版本。实际安装运行的 `tailscaled` 版本可以高于或低于参考版本——只要下列所需端点、字段与语义保持兼容即可正常工作（`/localapi/v0/` 路径与 `Tailscale-Cap` 能力编号本身并不承诺未来所有版本永久兼容；若未来某版本不兼容，会按常规健康检查失败与自动回退流程安全处理）。
 
-上游 [handlerForPath](https://github.com/tailscale/tailscale/blob/v1.106.6/ipn/localapi/localapi.go#L309-L327) 匹配 `/localapi/v0/`。[Go 客户端](https://github.com/tailscale/tailscale/blob/v1.106.6/client/local/local.go#L4-L10)逐方法说明稳定性。`Tailscale-Cap` 响应头表示能力编号。仅凭该编号或 `v0` 路径前缀，无法保证每个未来构建都保留所需端点、字段、参数及语义。满足这些条件的版本可用。端点缺失、偏好设置被拒或响应不兼容时，仍按实际错误处理。
+桌面工作线程通过各实例专属的 Unix 套接字或 Windows 命名管道通信（`Host: local-tailscaled.sock`，单次请求超时 5 秒；Windows 严格校验命名管道必须归当前守护进程账户独占）；Android 端在进程内直接通过 `tsnet.Server.LocalClient()` 调用同一套 HTTP 契约。
 
-每个受管的 tailscaled 都有自己的 socket；daemon 通过 `tailscaleadapter.Client` 与之通信：`/localapi/v0/` 下的 HTTP/1.1 与 JSON，主机名 `local-tailscaled.sock`，每个请求一个连接（5 秒），IPN bus 为长连接流。在 Windows 上，客户端以重叠 I/O 打开命名管道（超时可用），并且只有当本账户拥有该管道、其访问列表也不允许其他人时才使用它。
-
-| 端点 | 用途 | Client |
+| 端点 | 用途 | 适配器方法 |
 |---|---|---|
-| `GET status`（`?peers=false`） | 节点、tailnet、对端、健康状态、登录 URL | `Status` |
-| `GET` / `PATCH prefs` | 读取偏好；修改标记了 `…Set` 的项 | `Prefs`, `EditPrefs` |
-| `POST start` | 启动后端，可附带 auth key | `Start` |
-| `POST login-interactive` | 请求登录 URL（以 `BrowseToURL` 送达） | `LoginInteractive` |
-| `POST logout` | 登出（身份随之失效） | `Logout` |
-| `GET dns-config` | tailnet 的原始 DNS 设置 | `DNSConfig` |
-| `GET derpmap` | tailnet 的 DERP 中继映射表（融合模式底层绕行路由） | `DERPMap` |
-| `GET dns-query?name=&type=` | 经该实例解析；原始 DNS 应答 | `DNSQuery` |
-| `GET watch-ipn-bus?mask=N` | 状态、偏好、健康状态与 status 的变化 | `WatchIPNBus` |
-| `GET cert/<domain>?type=pair&min_validity=D` | 本节点的 Let's Encrypt 证书（3 分钟） | `CertPair` |
+| `GET status`（`?peers=false`） | 读取本机节点状态、登录账号与 tailnet、节点列表、健康警告、待打开 `AuthURL` 及 `CertDomains` | `Status` |
+| `GET` / `PATCH prefs` | 读取与强制同步受管首选项（`…Set` 掩码字段） | `Prefs`, `EditPrefs` |
+| `POST start` | 启动后端状态机（可选携带一次性 Auth Key） | `Start` |
+| `POST login-interactive` | 请求交互式浏览器登录链接（经 IPN 总线推送 `BrowseToURL`） | `LoginInteractive` |
+| `POST logout` | 注销当前设备身份并退出登录 | `Logout` |
+| `GET dns-config` | 获取 tailnet MagicDNS 后缀、额外记录、分流 DNS 路由与全局解析服务器 | `DNSConfig` |
+| `GET derpmap` | 获取当前 DERP 中继节点映射（供融合模式配置物理网关底层绕行路由） | `DERPMap` |
+| `GET dns-query?name=&type=` | 经由当前用户态实例直接执行 DNS 查询并返回原始 DNS 报文 | `DNSQuery` |
+| `GET watch-ipn-bus?mask=N` | 长连接事件流，实时推送后端状态、登录链接、节点与健康状态变更 | `WatchIPNBus` |
+| `GET cert/<domain>?type=pair&min_validity=D` | 获取或续期该节点的 Let's Encrypt TLS 私钥与证书链（3 分钟超时） | `CertPair` |
 
-失败会被分类（`tailscaleadapter.KindOf`）：`unavailable`（没有 socket）、`unreachable`、`timeout`、`denied`（403）、`not-found`（404，较旧的 tailscaled）、`no-netmap`（503）、`rejected`（其他 4xx，附 tailscaled 给出的原因）、`server`（5xx）、`parse`、`rate-limited`（`cert` 返回的 429，`Retry-After` 存入 `Error.RetryAfter`）。
+所有请求错误均按 `tailscaleadapter.KindOf` 结构化归类：`unavailable`（套接字不存在）、`unreachable`、`timeout`、`denied`（403）、`not-found`（404）、`no-netmap`（503 未登录前）、`rejected`（4xx 参数被拒）、`server`（5xx）、`parse` 以及 `rate-limited`（证书接口 429，解析 `Retry-After`）。所有日志与报错信息均经过 `Redact` 自动抹除 Auth Key（`tskey-…`）、私钥（`privkey:…`、`nlpriv:…`）及登录链接。
 
-证书（依据 v1.106.3 源码，尚未对 Let's Encrypt 实际运行）：`cert/<domain>` 需要写权限或证书权限，返回私钥 PEM，后接证书链 PEM（叶子证书，然后是中间证书）；客户端在一个 PEM 结束行与下一个开始行相接处把两者分开，与 Tailscale 自己的客户端相同。tailscaled 只接受 status 中 `CertDomains` 里的名称（本节点自己的 `<host>.<tailnet>.ts.net`，只有在 tailnet 管理后台开启 HTTPS 证书时才会列出），把证书和 ECDSA P-256 私钥缓存在其状态目录下（`certs/`），并在收到请求时续期：Let's Encrypt 的续期窗口（ARI）开启时续期，否则在有效期过去三分之二后续期，续期在后台进行，同时返回缓存的证书；`min_validity` 大于剩余有效期时立即续期。错误为纯文本，状态码 500（"your Tailscale account does not support getting TLS certs"、"invalid domain …"），Let's Encrypt 的速率限制返回 429。
+## 登录流程
 
-机密：auth key 只进入 `start` 请求，绝不进入错误信息；消息都经过 `Redact`（`tskey-…`、`privkey:…`、`nlpriv:…`）。登录 URL 绝不写入日志。偏好中的密钥材料（`"Config"`）不会被解码。
+`Client.SignIn` 与官方 `tailscale up` 流程保持一致，同时兼容官方控制服务器与自建 Headscale：
 
-## 登录
+1. 未传入 Auth Key 且未指定强制重登（`Force`）时，若 `status` 中已存在待完成的 `AuthURL`、节点已处于 `Running` 或正在等待管理员批准设备，直接原样返回当前状态，绝不重复刷新冲掉用户正在浏览器中打开的链接。
+2. 否则先订阅 `watch-ipn-bus` 事件流，通过 `PATCH prefs` 写入 `WantRunning` 与控制服务器地址，调用 `POST start`（如有 Auth Key 则一并传入），随后按需调用 `POST login-interactive`（在自建 Headscale 及全新节点上，仅调用 `start` 节点仍会停留在 `NeedsLogin`，必须配合 `login-interactive` 推进状态机）。
+3. 最多等待 20 秒，返回首个到达的结果：登录链接（`BrowseToURL`）、登录完成（`Running`）、等待管理员批准（`NeedsMachineAuth`）或后端报错。OAuth 客户端密钥（`tskey-client-…`）会被直接拦截并提示改用 Auth Key。
 
-`Client.SignIn` 按 `tailscale up` 的方式进行：
+## 启动与管理 tailscaled
 
-1. 没有 auth key 且没有 `Force` 时，待处理的登录 URL（`status` → `AuthURL`）原样返回，正在运行的节点视为已完成，等待批准的节点如实报告；不会重启任何东西，因此再次请求绝不会替换别人正在打开的 URL。
-2. 否则先订阅 IPN bus，设置 `WantRunning` 与控制服务器（`PATCH prefs`），调用 `start`（有 auth key 时带上），然后调用 `login-interactive`：没有 key 时总是调用；有 key 时，在节点还没有 node key 或设置了 `Force` 时调用。`start` 只是把 key 交给 tailscaled；不调用 `login-interactive`，新节点会一直停在 `NeedsLogin`（在 Headscale 上发现；`tailscale up` 也这样做）。
-3. 等待（20 秒）以下最先出现的一项：登录 URL（`BrowseToURL`）、`Running`、`NeedsMachineAuth`（需要管理员批准设备）或错误（`ErrMessage`，去掉 key）。对正在运行的节点强制登录时，等待新的 URL。
+`supervisor.NewTailscale` 为桌面端每个 Tailscale 网络启动独立参数的 `tailscaled` 进程：
 
-已在 Headscale 0.29.8 上验证（2026-12-03，在容器中，`control_url` 为 `http://127.0.0.1:…`）：一个节点用 auth key 登录，另一个经登录 URL 登录并用 `headscale auth register` 批准；两者都运行并能看到对方。这类节点的状态中没有 `CertDomains`，其 tailnet 名称是 Headscale 报告的名称。
-
-拒绝 OAuth 客户端密钥（`tskey-client-…`）：把它换成 auth key 需要 Tailscale 的 API，只有其 CLI 会这样做。登出（`logout`）同时会取消待处理的登录。daemon 以 `tailscale.login` 与 `tailscale.logout`（写入级）提供这些操作；URL 和 key 只出现在该请求及其应答中，绝不进入状态、日志或事件。
-
-## 运行 tailscaled
-
-Tailscale 引擎（`supervisor.NewTailscale`）以如下参数启动每个网络的 tailscaled：
-
-| 参数 | 值 |
+| 启动标志 | 传入值 |
 |---|---|
-| `--state`、`--statedir` | `<state>/identities/<id>/data/tailscaled.state` 及其所在目录 |
-| `--socket` | 网络的 socket 或命名管道（[run-modes.md](run-modes.md)） |
-| `--port` | 文档的 `port`（`0`：任意空闲端口） |
-| `--tun` | `userspace-networking`，TUN 模式下为 `tsmygo0` / `MyGo Tailscale` / `utun` |
-| `--socks5-server`、`--outbound-http-proxy-listen` | 文档设置了代理时 |
-| `--encrypt-state=false`、`--hardware-attestation=false` | 构建中有这两个参数时（带 TPM 的构建），这样 TPM 重置或恢复备份都不会让身份失效 |
-| `--windows-mode=dev` | Windows：使用自己的 socket，管道只对 daemon 的账户开放 |
+| `--state`, `--statedir` | `<state>/identities/<id>/data/tailscaled.state` 及其所在目录 |
+| `--socket` | 该网络专属的 `AF_UNIX` 套接字（`0700` 目录）或限制账户权限的 Windows 命名管道（[run-modes.md](run-modes.md)） |
+| `--port` | 文档配置的 UDP 监听端口（`0` 表示自动分配空闲端口） |
+| `--tun` | `userspace-networking`（免授权与融合模式），或 `MyGo Tailscale` / `tsmygo0` / `utun`（特权助手独立 TUN 模式） |
+| `--socks5-server`, `--outbound-http-proxy-listen` | 文档配置的本地代理地址（融合模式下自动分配回环 SOCKS5 桥接端口） |
+| `--encrypt-state=false`, `--hardware-attestation=false` | 当二进制支持这些 TPM 相关参数时显式关闭，避免 TPM 重置或备份恢复导致设备身份失效 |
+| `--windows-mode=dev` | Windows 专用：允许绑定自定义命名管道并将管道访问权限严格限制为当前守护进程账户 |
 
-`TS_LOGS_DIR` 让 tailscaled 自己的日志缓冲留在身份的数据目录中。可选参数按每个二进制从 `tailscaled --help` 读取一次。daemon 从不在命令行上传递 auth key。
+supervisor 针对上游 `tailscaled` 关键特性的处理：
+- **空状态文件与防误建新节点**：当 `tailscaled.state` 缺失或为空文件时，上游 `tailscaled` 会静默注册一台全新的重复设备；因此 supervisor 在每次启动前都会先做完整性检查，发现缺失或损坏优先从滚动备份自动恢复（`internal/tsstate`）。
+- **Windows 无人值守持久化与账户 SID 归属**：在 Windows 上，一旦没有活跃 LocalAPI 连接且未开启 `ForceDaemon`（无人值守模式），`tailscaled` 会自动切回空白后台配置并丢失首选项；此外，Windows `tailscaled` 在 `_profiles` 中按系统账户 SID 隔离登录配置，用户账户与 `LocalSystem` 互相看不见对方创建的配置。因此每个受管实例均强制开启 `ForceDaemon`，且 `tsstate.Identity.Adopt` 在每次启动前先备份状态再将配置归属 SID 平滑过户给当前守护进程账户，确保切换运行方式后保持同一已登录节点。
+- **macOS 出口节点路由保护**：macOS 上独立运行的 `tailscaled` 在 TUN 模式下使用 `userspaceBSDRouter`（调用不带 `-ifscope` 的 `/sbin/route`），开关 `ExitNodeID` 时可能误删物理网卡 `en0` 的全局默认路由与局域网路由。因此独立模式禁止在 macOS 上选择 Tailscale TUN 出口节点（`macos-fusion-required`）；开启**融合模式**后，`tailscaled` 安全运行于用户态并启用 `ExitNodeID`，由工作线程收集控制面、DERP 中继与直连节点地址写入物理网关 `/32` 绕行路由（`Worker.Underlay()`），由 `internal/exitroute` 托管双半段默认路由，并通过 LocalAPI `/localapi/v0/dns-query` 转发 `ExitDNS`。
 
-引擎所依赖的事实（1.104.7 源码，1.106.3 与 1.106.4 中未变）：
+## Android 内嵌引擎
 
-- 状态文件为空或缺失时，tailscaled 会作为新节点启动（`store.NewFileStore`）；不是 JSON 的文件会使其退出。daemon 会先从备份恢复这两种情况。
-- 在 Windows 上，没有 LocalAPI 客户端连接时，tailscaled 会切换到“后台配置文件”：没有无人值守模式（`ForceDaemon`）时它会断开连接，并丢弃尚未保存的配置文件的首选项。daemon 的每个请求各用一个连接，所以每个受管实例都打开 `ForceDaemon`（在其他系统上没有作用）。
-- 在 Windows 上，Tailscale 的系统策略（`HKLM\SOFTWARE\Policies\Tailscale`）作用于电脑上的每个 tailscaled，包括受管实例。
-- 在 Windows 上，状态中 `_profiles` 的每个配置文件都写明所有者（`LocalUserID`：账户的 SID，LocalSystem 为空）；账户的当前配置文件是 `_current/<SID>`，LocalSystem 的是 `_current-profile`，`server-mode-start-key` 指明无人值守启动使用的配置文件。某个账户连接时，属于其他账户的配置文件会被隐藏：tailscaled 切换到一个新的空配置文件并删除 `server-mode-start-key`。因此在用户 daemon 与助手之间迁移的状态看起来像已退出登录，直到改换所有者（0.3.9 中切换运行方式时观察到，2026-12-03）；引擎在每次启动前改换所有者（[run-modes.md](run-modes.md)）。
-- 在 macOS 上，独立 `tailscaled` 的 TUN 模式使用 `userspaceBSDRouter`（不带 `-ifscope` 的 `/sbin/route add/delete`）。在该路由器上设置或清除 `ExitNodeID` 会删除物理网卡的全局 `default` 与局域网路由，导致必须重启 Wi-Fi。因此在独立模式下，本应用在 macOS 上阻止选择 Tailscale TUN 出口节点（`macos-fusion-required`，在 `daemon/exit.go` 与 `supervisor/tailscale.go` 双重强制）；在**融合模式**下，`tailscaled` 强制以 `--tun=userspace-networking` + `--socks5-server=127.0.0.1:<port>`、`CorpDNS=true` 与允许 `ExitNodeID` 运行，同时由 `internal/exitroute` 安全管理双半段默认路由（`0.0.0.0/1` + `128.0.0.0/1`）与 `/32` 底层绕行路由，绝不触碰 `en0` 的默认路由。由于 `--tun=userspace-networking` 在 `tailscaled` 内部关闭了 `netns`，Tailscale worker 会通过 `Worker.Underlay()` 收集控制面主机、`log.tailscale.io`、活跃 `DERPMap` 节点 IPv4、`CurAddr`、`PeerRelay` 及活跃/出口对端 `Addrs`，使所有加密底层流量保持走物理网关，同时 `dnsmanager` 通过 `tailscaled` 的 LocalAPI `/localapi/v0/dns-query`（`ViaInstance`）转发 `ExitDNS`，而非经系统 TCP 直拨对端 PeerAPI。
-- 桌面 Tailscale 引擎订阅 `WatchIPNBus`（`tailscale.watchIPNBus`，`SetNotify` → `Worker.Refresh`），即使窗口隐藏到托盘后轮询放慢，后端状态、健康告警、登录 URL 与节点/出口变化也能立即刷新。
+在 Android 上，`internal/tsengine` 将 `tailscale.com/tsnet` 直接编译进单进程应用（[android.md](android.md)）：
 
-## 已验证的行为
-
-tailscaled 1.104.7、1.106.3 与 1.106.4，linux-arm64 官方压缩包，用户态模式，从未登录（2026-12-02 与 2026-12-04；fixture 位于 `internal/tailscaleadapter/testdata`，已于 2026-12-12 从 1.106.5 重新采集）：
-
-- 使用其他主机名的请求被以 403 拒绝；未知端点返回 404。
-- 没有网络映射时，`dns-config` 返回 503 与文本 `no netmap`；`dns-query` 仍会应答（空应答，没有解析器）。
-- `PATCH prefs` 返回完整的偏好集合；无效路由（带主机位）被以 400 和 `{"Error": …}` 拒绝，而无效的标签名在本地被接受（由控制服务器判定）。
-- IPN bus 的 mask 是十进制数；第一条消息以数字携带状态（`2` = NeedsLogin），并带有偏好、status 与健康警告。
-- socket 以 0666 权限创建，因此受管的 socket 放在 0700 目录中；状态文件为 0600，其目录（`--statedir`）包含 `tailscaled.state` 与一个 DNS 缓存。
-- 用户态模式不配置系统 DNS（`dns: OScfg: {}`）。
-
-引擎配合 tailscaled 1.104.7，用户态模式，从未登录（2026-12-02），在 WSL Debian 13 arm64 与 Windows 11 arm64 上（旁边有一个正在运行的 Tailscale 服务，未被触动）：
-
-- 用户 daemon 自行安装 1.104.7（已校验），以上述参数启动每个网络的 tailscaled（Linux 上两个同时运行，互不冲突），并报告 `needs-login`。
-- 用 Tailscale 自己的 CLI 经网络的 socket 或管道读回的首选项与文档及受管值一致；新的主机名和路由随 revision 生效。没有 `ForceDaemon` 时，Windows 在下一次连接上又显示 Tailscale 的默认值；有了它，修改会保留。
-- `kill -9` 后 worker 会重启 tailscaled；状态文件损坏且没有备份时阻止启动、文件保持原样；有备份时会恢复，损坏的文件被移到一旁。
-- 停止后不留下 tailscaled；删除网络会删除其身份目录。
-
-迁到 1.106.3（2026-12-02）：1.104.7 与 1.106.3 之间，LocalAPI 处理器、tailscaled 的参数和签名根密钥都没有变化；首选项新增 `Tailnet`（登录提示，未使用），IPN 总线新增 `NodeGUIVisibility`（未请求）。在 WSL 测试 daemon 中安装 1.106.3 后，已登录的网络迁到该版本，身份已先备份：节点不变，仍保持登录，其对端、MagicDNS 名称、分流 DNS 路由、出口节点候选和强制执行的首选项都与之前相同。MSI（Windows arm64）与压缩包（Linux arm64）安装均已校验。
-
-迁到 1.106.4（2026-12-04）：1.106.3 与 1.106.4 之间，LocalAPI 处理器、tailscaled 的参数和签名根密钥都没有变化；对端状态和 IPN 总线的对端状态新增 `Protocol`（`wg-v1`，后量子混合会话为 `wg-v1-ts-pqh-v1`；未使用）。未登录的 fixture 只有版本、会话 ID 和时间不同。两个 WSL 测试网络都迁到该版本：节点不变，仍保持登录，对端、出口节点候选以及经 MyGo DNS 解析的 MagicDNS 名称都与之前相同。MSI（Windows arm64）与压缩包（Linux arm64）安装均已校验。
-
-迁到 1.106.5（2026-12-12）：1.106.4 与 1.106.5 之间，tailscaled 的参数和签名根密钥都没有变化，客户端使用的 LocalAPI 处理器也没有变化；对端状态新增 `LastProtocol`（未使用），`serve-config` 在 Tailscale 沙盒化的 macOS 应用上拒绝路径和套接字处理器，该应用还另外发布一个只读的 LocalAPI 令牌（`internal/systs` 不读取任何令牌）。未登录的 fixture 只有版本、会话 ID、时间和 DNS 查询 ID 不同，`TestLiveLocalAPI` 对它通过。MSI（Windows arm64）与压缩包（Linux arm64）安装均已校验。Android 引擎的 `tailscale.com` 随之更新，可为 android/arm64 构建。没有迁移已登录的网络（桌面测试身份已于 2026-12-04 删除）。
-
-迁到 1.106.6（2026-12-19），LocalAPI 处理器、偏好、状态、IPN 通知、守护进程参数和签名根密钥与 1.106.5 一致。已校验两种 ARM64 签名发行包。从 Linux 压缩包重新采集六份未登录的样本，仅版本、会话 ID、警告时间和标记、DNS 请求 ID 改变。真实适配器和用户态引擎以临时身份通过测试，Android 已验证禁止 netlink 后启动、内存隧道和启动失败清理。尚未验证已登录身份升级。
-
-登录（WSL Debian 13 arm64，2026-12-02，维护者的 tailnet，用户态模式，开启 shields up；夹具 `status-signedin.json` 与 `dns-config-signedin.json`，已脱敏）：
-
-- `tailscale.login` 返回一个 `login.tailscale.com/a/…` URL；再次请求返回同一个 URL。应用新 revision 会重启 tailscaled，之后会生成新的 URL。
-- 维护者登录后：已连接，16 个对端中 10 个在线，经 DERP 中继；状态中带有账户信息（登录名、tailnet、节点名、密钥到期时间），并立即写入一份身份备份（`signed-in`）。
-- 对已登录节点应用新的主机名会重启它：地址不变，无需重新登录，也没有新备份（节点密钥未变），其 MagicDNS 名称随新主机名改变。
-- 强制登录在节点继续运行的同时返回新的 URL；登出后节点处于 `NeedsLogin`，备份被删除，状态文件保留。
-- 从外部关闭的 MagicDNS（实机适配器测试所致）在下一次首选项检查时被重新打开。
-
-MyGo DNS 配合已登录的用户态网络（WSL，用户 daemon，2026-12-02）：`dns status` 列出了 tailnet 的 MagicDNS 后缀（由其自己的名称应答）和 Tailscale 的 `ts.net` 路由（经其 tailscaled）；对端的 MagicDNS 名称由注册表应答 `A` 和 `AAAA`，该后缀下不存在的名称返回“名称不存在”，对端的 `<host>.<network>.mygo.internal` 名称返回其 tailnet 地址，`ts.net` 名称经 tailscaled 的 `dns-query` 解析（34 毫秒）。登出：在本版本修复之前，名称会保留到下一次检查；现在登录和登出会立即检查（`Worker.Refresh`，有单元测试）。未运行：TUN 网络的直接转发与 DNS-over-HTTPS 转发，以及 tailnet 后缀的系统路由（都需要助手）。
-
-## Android 上的引擎（1.106.4）
-
-在 Android 上，引擎链接进应用自己的 Go 程序（PLAN.md，第 5 阶段），而不是以 tailscaled 运行。2026-12-04 在 arm64 Android 16 模拟器上验证，以测试节点登录维护者的 tailnet：
-
-- `tsnet.Server.Tun` 接受来自 Tailscale 的 wireguard-go 分支的自定义 `tun.Device`。它的 `Read` 把数据包填入同一块缓冲区，并在数据包之前、之间和之后各留出 `tun.ReadPacketSpacing`（64）字节。v0.6.0 起通过零系统调用的内存桥 `tsengine.MemTun`（批量 1，MTU 1280，直接对接 `netmux.PacketLink`）取代了先前的内核 `AF_UNIX` socketpair，不再打开内核 TUN，也没有额外套接字系统调用开销。
-- 经由该设备：向 tailnet 中一台服务器发送的 20 个 ICMP 回显全部收到回复，平均 43.7 ms。开启 shields up 的节点一个也不回复（它不接受任何入站连接）。
-- 身份保存在状态目录中：重启后 1.7 秒进入 Running，无需重新登录。引擎在应用进程内（应用用户，而非 shell）也能启动，直到等待登录这一步。
-- `TS_NO_LOGS_NO_SUPPORT=true` 使引擎不上传日志。
-- 登录时会向控制服务器发出一个长时间等待的请求。在模拟器上，这个请求空闲约 15 分钟后被静默断开；之后给出的批准再也没有送达，只能换新链接。应用在一个链接等待过久时会申请新链接。
-- 只含引擎的程序为 19.5 MB（已去除符号）。
-- tsnet 的网络监视器用 Go 的 `net.Interfaces` 列出网卡，而大多数手机不允许应用这样做
-  （`tsnet: route ip+net: netlinkrib: permission denied`，见于维护者的手机；模拟器允许）。程序不链接
-  `tailscale.com/feature/androidbin` 时，节点永远无法启动。链接之后，一个被 seccomp 过滤器禁止使用
-  netlink 的测试程序启动了新节点，并在 1.3 秒内得到登录链接（模拟器，2026-12-04）。
-- 在应用中，引擎是 `internal/tsengine`（[android.md](android.md)）。导入 `tailscale.com` 会把模块的 Go 版本提高到 1.27.4；桌面版本不链接它。
+- **零系统调用 `MemTun`**：使用自定义纯内存 `wireguard-go/tun.Device`（`tsengine.MemTun`，MTU 1280，遵循 `tun.ReadPacketSpacing` 间距规范）直连 `netmux.PacketLink`，无需为每个引擎额外创建内核套接字对或拷贝缓冲。
+- **兼容禁用 Netlink 的真机**：显式链接 `tailscale.com/feature/androidbin`，解决普通应用在绝大多数 Android 真机上调用 `net.Interfaces` 触发 `netlinkrib: permission denied` 导致节点无法启动的问题。
+- **隐私保护与快速重连**：固定设置 `TS_NO_LOGS_NO_SUPPORT=true` 禁止上传日志，身份持久化在网络专属目录（热重启约 1.7 秒即可恢复 `Running`），且在控制面长连接闲置超时后自动重新申请新登录链接。

@@ -1,195 +1,132 @@
 # EasyTier MyGo
 
-A native client for [EasyTier](https://github.com/EasyTier/EasyTier), EasyTier mini, and
-[Tailscale](https://tailscale.com) on desktop and Android (Beta), built in Go with
-[MyGo](https://github.com/egoist/mygo). A daemon runs the network engines, watches their health,
-and recovers local faults without ever overriding what you asked for.
+**EasyTier MyGo** is a native cross-platform client for [EasyTier](https://github.com/EasyTier/EasyTier), EasyTier mini, and [Tailscale](https://tailscale.com) on **Windows, macOS, Linux, and Android (Beta)**, built in Go with [MyGo](https://github.com/egoist/mygo).
 
-> **0.7.0** · [English documentation](doc/en-us/README.md) · [中文文档](doc/zh-cn/README.md) · [Changes](doc/en-us/version-history.md)
->
-> Linux is the primary desktop platform. Windows (x64, ARM64) and macOS have CI smoke tests and
-> partial hardware coverage. [Android](doc/en-us/android.md) supports arm64 devices on Android 10
-> or later. Android, Fusion mode, Exit node and Same computer retain their Beta labels.
-> See the [platform notes](doc/en-us/platform-notes.md) for verification details.
+It lets you run multiple EasyTier and Tailscale networks side by side, manages DNS and exit nodes across engines, monitors network health with bounded automatic recovery, and keeps the graphical interface unprivileged at all times.
 
-### Tailscale compatibility
+**[English Documentation](doc/en-us/README.md)** · **[中文文档](doc/zh-cn/README.md)** · **[User Guide](doc/en-us/user-guide.md)** · **[用户指南](doc/zh-cn/user-guide.md)** · **[Changelog](doc/en-us/version-history.md)**
 
-EasyTier MyGo uses [LocalAPI v0](doc/en-us/tailscale-upstream.md#localapi-contract), based on
-the interface in **Tailscale 1.106.6**. Other versions can work when the required calls, fields
-and behavior remain compatible. The path alone gives no guarantee for future releases. Settings
-and the CLI show this reference separately from the installed version. Desktop first install
-chooses the newest downloadable stable release. Android includes `tsnet`. Package verification,
-identity backups and rollback remain in place. EasyTier and EasyTier mini keep their own version checks.
+---
 
-在 **0.7.0** 中，Tailscale 使用 [LocalAPI v0](doc/zh-cn/tailscale-upstream.md#localapi-契约)，接口参考实现为 Tailscale 1.106.6。其他版本只要保留所需调用、字段及行为也可以使用，不能仅凭路径保证未来版本兼容。设置和命令行分别显示接口依据与内核版本。“同一台电脑”优先使用已有别名或设备名，重名时附加路径地址。详见[更新记录](doc/zh-cn/version-history.md)。
+## Supported Platforms
 
-## Highlights
+| Platform | Architectures | Package Formats | Notes |
+|---|---|---|---|
+| **Windows** | x64, ARM64 | NSIS installer (`.exe`), portable `.zip` | Windows Service helper, WinTun & userspace modes, NRPT DNS routing |
+| **macOS** | Apple silicon (`arm64`), Intel (`x64`) | `.dmg` (`EasyTier MyGo.app`) | LaunchDaemon helper, `utun` & userspace modes, `/etc/resolver` DNS routing |
+| **Linux** | x64, ARM64 | `.deb`, `.tar.gz` (`install.sh`) | systemd helper, TUN & userspace modes, `systemd-resolved` DNS routing |
+| **Android (Beta)** | ARM64 (Android 10+) | `.apk` | Single-process app running multiple EasyTier and Tailscale networks under one Android VPN |
 
-- Multiple EasyTier networks, optional EasyTier mini, and **Tailscale** networks (multiple
-  tailnets and custom control servers such as Headscale) side by side, each with live traffic, nodes
-  and shared subnets.
-- **Fusion mode (Beta)**: alongside desktop **Independent mode**, merge any number of EasyTier and
-  Tailscale networks (including overlapping subnets) under one unified virtual network — a single
-  TUN in privileged desktop modes and on Android, or a single loopback SOCKS5 + HTTP CONNECT proxy in
-  No privileges mode — with per-peer host routing, user-ordered network priority, conflict notices
-  and DNS disambiguation.
-- **MyGo DNS**: one local resolver across all running networks (`<host>.<network>.mygo.internal`,
-  EasyTier `*.et.net`, Tailscale `*.ts.net`, split DNS, aliases, forwarding rules, and clean OS DNS
-  routing via `systemd-resolved`, Windows NRPT, macOS `/etc/resolver`, or the Android VPN). Optional
-  **Handle all DNS** includes pre-route and post-route reachability and loop detection (safely
-  stepping back beside other VPNs or TUN proxies), an ordered upstream list keeping dynamic
-  **System default DNS** alongside custom plain UDP/TCP, **DoT** (`tls://`) and **DoH** (`https://`)
-  servers with loop-free bootstrap, per-server **Direct** vs. independent **Exit node** routing
-  (with automatic direct fallback), and four query strategies (**Ordered**, **Strict order**,
-  **Parallel**, **Fastest**).
-- **Exit nodes (Beta)**: cross-engine exit node selection for the whole computer or phone, with OS
-  split-default routing, underlay bypass, and independent per-DNS-server exit routing.
-- **Same computer (Beta)**: automatic peer recognition across networks without pairing and weighted
-  connection spreading over working paths (in Fusion mode). Settings prefers a peer's existing
-  alias or readable device name, formats `MacBook-Pro.local` as **MacBook Pro** and distinguishes
-  computers with the same name by their path addresses. Network names and routing stay unchanged.
-- **Android (Beta)**: single-process arm64 APK for Android 10+, running any number of EasyTier and
-  Tailscale networks under one Android VPN (Fusion mode with `MemTun`), Material Design 3 phone and
-  tablet UI, MyGo DNS (`100.100.100.53`), Always-on VPN, Quick Settings tile, Trusted Wi-Fi,
-  per-network Wi-Fi only, per-app VPN routing, EasyTier default no-relay toggle, and on-demand
-  standby for low battery use.
-- **Desktop navigation & appearance**: choose between **Sidebar** and **Top tabs** navigation,
-  drag to reorder networks (shared across sidebar, rail and tabs), native macOS title-bar alignment,
-  and colored, monochrome, white or custom tray / menu-bar icons.
-- A peer list that reads like a device list: friendly names (`macbook-pro` → MacBook Pro), vendor
-  logos matched from the hostname, and one-click copy of a peer's IP address or MagicDNS name.
-- Three desktop run modes: **No privileges** (`no_tun` networks and userspace Tailscale), **Follow
-  GUI** (networks run while the app runs) and **Background service** (networks run from boot).
-  Administrator authorization happens once, when the privileged helper is installed — never when
-  the app starts.
-- A first-run tour that shows what each run mode means for this computer — the virtual device,
-  startup and sign-in, staying awake — with animated illustrations; it can be skipped and watched
-  again from Settings.
-- **Core management**: bundled stable EasyTier core, optional EasyTier mini, Tailscale cores
-  (including macOS MyGo builds, Build here, or Homebrew), custom builds, and optional per-engine
-  unattended updates with verification and rollback.
-- Lossless configuration editing (form or raw TOML) with conflict checks, backups and rollback.
-- Health monitoring that tells local faults from outages, with bounded recovery.
-- **HTTPS certificates**: private CA for MagicDNS names (renewed in a folder of your choice with
-  reload hooks) and Let's Encrypt certificates via Tailscale (`*.ts.net`).
-- Signed self-update from GitHub releases on desktop, checked daily (can be turned off) and
-  installed only when asked or configured.
-- Lives in the tray on desktop; on macOS closing the window also hides the Dock icon.
-- English, Simplified Chinese, Traditional Chinese and Japanese.
+Features currently marked **Beta**: Android client, Fusion mode, Exit nodes, and Same computer multi-path spreading.
 
-## Build
+## Key Features
 
-Requirements: Go 1.27.5; on Linux a graphical desktop and `libayatana-appindicator3-1` for the tray.
+### Multi-Engine Virtual Networking
+- **EasyTier & Tailscale side by side**: Run any number of EasyTier networks, an optional lightweight EasyTier mini network, and multiple Tailscale networks (including [Headscale](https://headscale.net) and other custom control servers) simultaneously without interfering with an existing system Tailscale installation.
+- **Lossless configuration**: Edit networks through structured forms or a raw TOML editor with line numbers. Comments, formatting, and unknown fields are preserved; saves are conflict-checked and backed up, and failed configuration changes roll back automatically.
+- **Smart health recovery**: Distinguishes local engine crashes or hangs from normal peer outages or sign-in prompts, restarting only broken local processes within a bounded retry budget and never overriding a manual disconnect.
+- **Engine version management**: Ships with a verified EasyTier core on desktop and Android, installs official EasyTier, EasyTier mini, and Tailscale releases (via [LocalAPI v0](doc/en-us/tailscale-upstream.md#localapi-contract)), and supports optional per-engine automatic updates with health confirmation and rollback.
+
+### Privilege & Network Modes
+- **Authorize once, never run the GUI as admin**: Choose between three desktop run modes in [Settings › Run mode](doc/en-us/run-modes.md):
+  - **No privileges** — Runs networks in userspace (`no_tun` / local proxy) with zero administrator prompts.
+  - **Follow GUI** — Installs a privileged system helper once; full TUN virtual adapters run only while the app is open.
+  - **Background service** — Uses the same helper to keep networks connected from system boot before sign-in.
+- **Independent & Fusion modes**:
+  - **Independent mode** (desktop default) — Each network manages its own virtual adapter or proxy.
+  - **Fusion mode (Beta)** (Android default, optional on desktop) — Merges any number of EasyTier and Tailscale networks (even with overlapping subnets) behind one unified virtual interface or one loopback SOCKS5 + HTTP CONNECT proxy (`127.0.0.1:10808`), with user-ordered network priority and conflict detection.
+
+### Unified DNS, Exit Nodes & Multi-Path Routing
+- **MyGo DNS**: One local resolver across all active networks answering `<host>.<network>.mygo.internal`, EasyTier MagicDNS (`*.et.net`), Tailscale MagicDNS (`*.ts.net`), split DNS, reverse `PTR` records, and custom aliases. Optional **Handle all DNS** adds loop-safe system routing, ordered custom upstreams (UDP, TCP, **DoT** `tls://`, and **DoH** `https://`), per-server **Direct** vs. **Exit node** routing, and four query strategies (**Ordered**, **Strict order**, **Parallel**, **Fastest**).
+- **Exit nodes (Beta)**: Route internet traffic for your computer or phone through an EasyTier or Tailscale exit peer, complete with split default routes and automatic physical-gateway bypasses.
+- **Same computer (Beta)**: Automatically recognizes another device running EasyTier MyGo across two or more shared networks without manual pairing, and spreads new outgoing connections across healthy paths in Fusion mode.
+- **Local HTTPS certificates**: Run a private Certificate Authority for internal network names (`*.et.net`, `*.mygo.internal`) or fetch public Let's Encrypt certificates through Tailscale (`*.ts.net`), with automatic renewal and server reload hooks for Caddy, Nginx, or containers.
+
+### Native Desktop & Mobile Experience
+- **Clean, readable UI**: Friendly device names (`MacBook-Pro.local` → **MacBook Pro**), automatic device vendor logos, live traffic charts, Sidebar or Top tabs navigation, drag-and-drop network ordering, and a floating tray / menu-bar Quick panel.
+- **Battery-conscious Android app**: Material Design 3 interface for phones, tablets, and foldables, Always-on VPN, Quick Settings tile, Trusted Wi-Fi auto-sleep, per-network Wi-Fi-only rules, per-app VPN routing, and zero-idle on-demand standby that wakes networks automatically on traffic or DNS queries.
+- **Four languages**: English, Simplified Chinese (简体中文), Traditional Chinese (繁體中文), and Japanese (日本語).
+
+## Installation & Quick Start
+
+Download the latest package for your platform from [GitHub Releases](https://github.com/YuanZhe-99/Easytier-MyGo/releases):
+
+- **Windows**: Run `easytier-mygo-setup-<version>-<arch>.exe`, or extract the portable `.zip` archive.
+- **macOS**: Open the `.dmg` and drag **EasyTier MyGo** to `Applications`. Because builds are signed with an Apple Development certificate rather than notarized, clear the quarantine attribute on first download if Gatekeeper blocks launch:
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/EasyTier MyGo.app"
+  ```
+- **Linux**: Install the `.deb` package (`sudo apt install ./easytier-mygo_<version>_<arch>.deb`), or extract the `.tar.gz` archive and run `./install.sh` for a rootless per-user install (`libayatana-appindicator3-1` is recommended for the system tray icon).
+- **Android (Beta)**: Install `easytier-mygo-<version>-android-arm64.apk` on an ARM64 device running Android 10 or newer.
+
+On first launch on desktop, an interactive tour helps you choose a run mode. Click **+** to join or import an EasyTier network or create and sign in to a Tailscale network. For full step-by-step setup instructions, see the **[User Guide](doc/en-us/user-guide.md)** ([中文用户指南](doc/zh-cn/user-guide.md)).
+
+### Command-Line Control (`easytier-mygo-ctl`)
+
+Desktop packages include `easytier-mygo-ctl`, a scriptable CLI client that talks to the active user daemon or privileged helper over the local API:
 
 ```bash
-scripts/build.sh               # this platform: core, daemon, control CLI, then `mygo build`
-scripts/build.sh linux/amd64 windows/amd64
-go tool mygo build -platform android/arm64 .   # Android APK (Beta; needs libeasytier_ffi.so + NDK)
+easytier-mygo-ctl list                                  # List networks, status, virtual IPs, and overlaps
+easytier-mygo-ctl create "Office" office.toml           # Create an EasyTier network from a TOML file
+easytier-mygo-ctl connect <network-id>                  # Connect or disconnect a network
+easytier-mygo-ctl tailscale create "Work"               # Create a Tailscale network
+easytier-mygo-ctl tailscale login <network-id>          # Start interactive or auth-key Tailscale sign-in
+easytier-mygo-ctl dns query nas.office.mygo.internal    # Test MyGo DNS resolution and routing
+easytier-mygo-ctl exit list                             # List available cross-engine exit nodes
+easytier-mygo-ctl fusion mode fusion                    # Switch between Independent and Fusion modes
+easytier-mygo-ctl cert status                           # Inspect private CA and TLS certificate jobs
 ```
 
-Artifacts land in `build/<goos>-<goarch>/`: on Linux a `.tar.gz` (install with `install.sh`, no
-root) and a `.deb`; on Windows an `.exe` and an installer; on macOS an `.app` and a `.dmg`; and on
-Android `build/android/easytier-mygo-<version>.apk` (published as
-`easytier-mygo-<version>-android-arm64.apk`; building `libeasytier_ffi.so` and release signing are
-documented in [doc/en-us/android.md](doc/en-us/android.md)).
+## Build from Source
 
-Development commands and the dev loop are in [doc/en-us/development.md](doc/en-us/development.md).
+### Prerequisites
 
-## Local HTTPS certificates
+- **Go 1.27.5+** (`mygo` is invoked automatically via `go tool mygo`).
+- **`upx`** on PATH when fetching Linux or Windows EasyTier archives (macOS archives are not UPX-packed).
+- **Linux GUI dependencies**: GTK 3 development headers and `libayatana-appindicator3-1`.
+- **Android builds**: JDK 17, Android SDK & NDK, and `libeasytier_ffi.so` built for `aarch64-linux-android` (see [Android build instructions](doc/en-us/android.md#build)).
 
-EasyTier's MagicDNS names (`laptop.et.net`) have no certificates of their own. The daemon can run a
-private certificate authority and keep server certificates current for them; details are in
-[doc/en-us/certificates.md](doc/en-us/certificates.md). In the app it is all in Settings ›
-Certificates; the same from a terminal:
+### Build Commands
 
 ```bash
-# 1. Create the CA (ECDSA P-256, 10 years), or import yours: cert ca-import CA.pem CA-KEY.pem
-easytier-mygo-ctl cert ca-generate -cn "Home CA"
+# Build for the current desktop OS and architecture (fetches core, builds daemon & CLI, packages app)
+scripts/build.sh
 
-# 2. Trust it on this computer; without sudo this prints the exact command to run instead
-sudo easytier-mygo-ctl cert trust install -file ~/.local/state/easytier-mygo/certs/ca.crt
-#    and export it for phones and other computers
-easytier-mygo-ctl cert ca-export home-ca.crt
+# Cross-target specific desktop platforms
+scripts/build.sh windows/amd64 windows/arm64 linux/amd64
 
-# 3. A certificate for a network's names plus extra ones, renewed automatically
-easytier-mygo-ctl list                       # the network ID
-easytier-mygo-ctl cert job-set -id web -network NETWORK-ID \
-  -dns '*.laptop.et.net' -ip 192.168.1.20 \
-  -out /srv/certs/web -hook 'caddy reload --config /etc/caddy/Caddyfile'
-easytier-mygo-ctl cert status
+# Build the Android ARM64 APK / AAB
+go tool mygo build -platform android/arm64 .
 ```
 
-The same job as JSON (`easytier-mygo-ctl cert job-set -file web.json`):
+Build outputs are written to `build/<goos>-<goarch>/` (and `build/android/` for Android). For local development workflows, testing commands, and live engine tests, see [doc/en-us/development.md](doc/en-us/development.md).
 
-```json
-{
-  "id": "web",
-  "network": "NETWORK-ID",
-  "dns_names": ["*.laptop.et.net"],
-  "ips": ["192.168.1.20"],
-  "out_dir": "/srv/certs/web",
-  "validity_days": 90,
-  "renew_before_days": 30,
-  "key_mode": "0640",
-  "hook": {
-    "enabled": true,
-    "command": "caddy reload --config /etc/caddy/Caddyfile",
-    "timeout_seconds": 30
-  }
-}
-```
+## Network Access & Privacy
 
-The folder then holds `cert.pem` (the certificate), `fullchain.pem` (certificate + CA) and
-`key.pem`. Certificates are valid for 90 days and renewed 30 days before they expire, when the
-network's name or address changes, or when the CA changes; the hook runs only after a new
-certificate was written. Use them in Caddy with:
+EasyTier MyGo makes external requests only when needed:
+- **GitHub** (`api.github.com`, `github.com`) when checking or downloading EasyTier cores and signed desktop app updates (daily update checks can be turned off in Settings).
+- **Tailscale Packages** (`pkgs.tailscale.com`) when installing Tailscale cores on Linux or Windows, and **Go Module Proxy** (`go.dev`, `proxy.golang.org`, `sum.golang.org`) only if you compile Tailscale from source on macOS.
+- **Let's Encrypt** (via `tailscaled`) only when you configure a Tailscale HTTPS certificate job.
 
-```caddyfile
-laptop.et.net, grafana.laptop.et.net {
-	tls /srv/certs/web/fullchain.pem /srv/certs/web/key.pem
-	reverse_proxy 127.0.0.1:3000
-}
-```
-
-Nginx takes the same files (`ssl_certificate .../fullchain.pem; ssl_certificate_key .../key.pem;`);
-for a container, mount the folder read-only and reload with a hook such as `docker restart caddy`.
-The hook runs with the daemon's rights. In the privileged helper (Follow GUI and Background service
-modes) it runs as administrator, so a folder of your choice and a hook need an administrator's
-approval once: the app asks when you save; `cert job-set` prints the command to run.
-
-## Network access
-
-The app itself contacts GitHub (`api.github.com` and `github.com`) when checking for or downloading
-EasyTier cores and signed app updates, `pkgs.tailscale.com` when downloading Tailscale cores (plus
-`go.dev` / `proxy.golang.org` when building Tailscale from source on macOS), and Let's Encrypt
-when issuing certificates. The daily update checks can be turned off in Settings. Vendor logos are
-bundled, never fetched. Networks you configure connect wherever their EasyTier or Tailscale
-(or custom control server) configuration says, and MyGo DNS forwards other names only to this
-computer's own DNS servers or the custom upstream servers (plain, DoT, or DoH) you configure.
+Device vendor logos are bundled offline and never fetched over the network. Network secrets, private keys, and sign-in links are scrubbed from logs, status snapshots, and diagnostic exports.
 
 ## Documentation
 
-- [English documentation](doc/en-us/README.md) · [中文文档](doc/zh-cn/README.md)
-- [Architecture](doc/en-us/architecture.md) · [Run modes](doc/en-us/run-modes.md) ·
-  [MyGo DNS](doc/en-us/dns.md) · [Android (Beta)](doc/en-us/android.md) ·
-  [Platform notes](doc/en-us/platform-notes.md) · [Version history](doc/en-us/version-history.md)
+- **For Users**: [User Guide](doc/en-us/user-guide.md) · [Run Modes](doc/en-us/run-modes.md) · [Configuration](doc/en-us/configuration.md) · [MyGo DNS](doc/en-us/dns.md) · [HTTPS Certificates](doc/en-us/certificates.md) · [Same Computer](doc/en-us/same-computer.md) · [Android](doc/en-us/android.md)
+- **For Developers**: [Architecture](doc/en-us/architecture.md) · [Package & Function Index](doc/en-us/functions/INDEX.md) · [Health Monitoring](doc/en-us/health-monitoring.md) · [GUI Design](doc/en-us/gui.md) · [Platform Notes](doc/en-us/platform-notes.md) · [Development](doc/en-us/development.md) · [Packaging](doc/en-us/packaging.md) · [CI/CD](doc/en-us/ci-cd.md)
+- **Upstream References**: [EasyTier Upstream](doc/en-us/easytier-upstream.md) · [Tailscale Upstream](doc/en-us/tailscale-upstream.md) · [Version History](doc/en-us/version-history.md)
+- **中文文档**: [文档首页](doc/zh-cn/README.md) · [用户指南](doc/zh-cn/user-guide.md) · [架构设计](doc/zh-cn/architecture.md) · [开发指南](doc/zh-cn/development.md)
 
 ## Acknowledgements
 
-- **[EasyTier](https://github.com/EasyTier/EasyTier)** provides the networking core, CLI, and Android FFI library.
-- **[Tailscale](https://tailscale.com)** provides the Tailscale engine and packages (`tsnet` on Android, `tailscaled` on desktop; BSD-3-Clause). EasyTier MyGo is not affiliated with Tailscale Inc.
-- **[MyGo](https://github.com/egoist/mygo)** provides the native Go UI framework and tooling.
-- **[EasyTier-iOS](https://github.com/EasyTier/EasyTier-iOS)** inspired the interface design; the app
-  icon uses its artwork (see [resources/NOTICE](resources/NOTICE)).
-- **[Arion](https://github.com/AstraFoundry/Arion)** inspired the first-run tour: its onboarding's
-  layout of an illustration beside each step. No code is taken from it.
-- **[Lucide](https://lucide.dev)** provides the interface icons (ISC).
-- **Vendor logos** come mostly from [Simple Icons](https://simpleicons.org/) (CC0) and Wikimedia
-  Commons; each is a trademark of its owner, used only to identify a device's maker (see
-  [SOURCES.md](internal/gui/assets/logos/SOURCES.md)).
+- **[EasyTier](https://github.com/EasyTier/EasyTier)** — Core mesh networking engine, CLI, and Android FFI library (LGPL-3.0).
+- **[Tailscale](https://tailscale.com)** — Tailscale daemon and embedded `tsnet` engine (BSD-3-Clause). EasyTier MyGo is an independent client and is not affiliated with Tailscale Inc.
+- **[MyGo](https://github.com/egoist/mygo)** — Native Go UI framework and build toolchain.
+- **[EasyTier-iOS](https://github.com/EasyTier/EasyTier-iOS)** — UI design inspiration and application icon artwork (see [resources/NOTICE](resources/NOTICE)).
+- **[Arion](https://github.com/AstraFoundry/Arion)** — Layout inspiration for the first-run onboarding tour (no code copied).
+- **[Lucide](https://lucide.dev)** — Interface icons (ISC).
+- **Vendor logos** — Sourced primarily from [Simple Icons](https://simpleicons.org/) (CC0) and Wikimedia Commons to identify device manufacturers (see [SOURCES.md](internal/gui/assets/logos/SOURCES.md)).
 
 ## License
 
-EasyTier MyGo is licensed under [GPL-3.0](LICENSE). The bundled EasyTier binaries (and `libeasytier_ffi.so`
-in the Android APK) are LGPL-3.0, and the Tailscale engine (`tsnet`) embedded in the Android APK is
-BSD-3-Clause; distributions include their license text and source location.
+EasyTier MyGo is licensed under [GPL-3.0](LICENSE). Bundled EasyTier binaries and `libeasytier_ffi.so` are licensed under LGPL-3.0, and the Tailscale engine (`tsnet`) linked into the Android APK is licensed under BSD-3-Clause; binary distributions include their license texts and source locations in [resources/NOTICE](resources/NOTICE).

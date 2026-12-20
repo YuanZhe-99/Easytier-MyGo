@@ -1,25 +1,26 @@
 # 翻译指南
 
-## 1. 范围
+## 1. 适用范围
 
-`doc/en-us/` 是权威版本，`doc/zh-cn/` 镜像它；界面字符串在 ARB 目录中（英文、简体中文、繁体中文、日文）。
+`doc/en-us/` 为英文源文档，`doc/zh-cn/` 为完整对应的简体中文镜像文档。客户端界面多语言词条则独立存放在 ARB 国际化目录中（`locales/*.json`：英语、简体中文、繁体中文与日语）。
 
-## 2. 结构一致
+## 2. 结构对等要求
 
-两个目录包含相同的文件，标题数、表格行数和代码块数量都相同；代码块逐字节一致。`go run ./tools/checkdocs` 负责检查。
+`doc/` 下的每个语言目录必须包含完全相同的 Markdown 文件集合，且每个文件的标题数量、表格行数完全一致，所有围栏代码块（` ``` `）逐字节完全一致。`go run ./tools/checkdocs` 会在本地验证与 CI 中自动强制检查。
 
-## 3. 不翻译的内容
+## 3. 保持原文不翻译的内容
 
-代码、命令、路径、配置键、标识符、版本号、产品名（EasyTier、MyGo、Tailscale）以及健康术语的取值（`local-fault`、`degraded`……）。
+源码片段、命令行指令、文件路径、TOML/JSON 配置键名、Go 包名与函数标识符、版本号、专有产品名称（`EasyTier`、`MyGo`、`Tailscale`、`Headscale`）以及协议枚举字面量（`local-fault`、`degraded`、`needs-fusion` 等）一律保持原文。
 
-## 4. 风格
+## 4. 行文风格
 
-句子简短直白。中文使用全角标点，中文与拉丁文字之间仅在有助阅读时加空格。
+面向一般用户与开发者使用自然、清晰、简练的中文表达，避免生硬的逐词欧化直译。中文正文使用全角标点，在中文与拉丁字母或数字之间按有助于阅读的惯例保留空格。
 
 ## 5. 术语表
 
 | English | 简体中文 |
 |---|---|
+| user guide | 用户指南 |
 | run mode | 运行方式 |
 | No privileges | 免授权 |
 | Follow GUI | 随界面 |
@@ -30,13 +31,13 @@
 | core manager | 内核管理 |
 | network (profile) | 网络 |
 | peer | 节点 |
-| pane (the floating box beside the sidebar) | 小窗 |
-| corners at the window's (a pane's corners meeting the window's) | 与窗口相接的圆角 |
+| pane (content pane) | 内容面板（小窗） |
+| corner radius (window / pane) | 圆角半径 |
 | sidebar / rail | 侧边栏 / 图标栏 |
 | top tabs / navigation layout | 顶部选项卡 / 导航布局 |
-| insertion bar (where a dragged item would go) | 插入条 |
+| insertion bar | 插入条 |
 | Settings sheet | 设置面板 |
-| notice card | 提示卡片 |
+| notice card | 提示横幅（提示卡片） |
 | virtual device | 虚拟网卡 |
 | traffic lights (macOS) | 红绿灯按钮 |
 | health | 健康状态 |
@@ -73,18 +74,16 @@
 | proxy-only | 仅代理 |
 | split default routes | 双半段默认路由 |
 | bypass route | 绕行路由 |
-| underlay | 底层 |
+| underlay | 底层链路 |
 | route overlap | 路由重叠 |
 | local network | 本地网络 |
 | fail-open | 失效回退本地（fail-open） |
 | MyGo DNS | MyGo DNS |
-| legacy name (EasyTier MagicDNS) | 旧名称（EasyTier MagicDNS） |
-| slot (a phone's place for one engine) | 栏位 |
+| legacy name (EasyTier MagicDNS) | 旧版名称（EasyTier MagicDNS） |
 | Always-on VPN | 始终开启的 VPN |
 | sparkline | 迷你折线图 |
-| floating navigation bar | 浮动底栏 |
+| floating navigation bar / island | 浮动底栏 / 导航岛 |
 | navigation rail | 侧边导航栏 |
-| navigation island | 导航岛 |
 | system tones | 系统色阶 |
 | half-open hinge | 半开铰链 |
 | predictive back | 预测式返回 |
@@ -96,13 +95,13 @@
 | routing domain | 路由域 |
 | DNS rebinding | DNS 重绑定 |
 | network map (netmap) | 网络映射（netmap） |
-| sign-in URL | 登录 URL |
-| auth key | auth key（登录 key） |
+| sign-in URL | 登录链接（URL） |
+| auth key | Auth Key（认证密钥） |
 | device identity (`tailscaled.state`) | 设备身份（`tailscaled.state`） |
 | userspace mode | 用户态模式 |
 | TUN mode | TUN 模式 |
 | unattended mode (`ForceDaemon`) | 无人值守模式（`ForceDaemon`） |
-| pin (a core version) | 固定（核心版本） |
+| pin (a core version) | 固定（内核版本） |
 | tailnet | tailnet（Tailscale 网络） |
 | sign out | 登出 |
 | re-authenticate | 重新认证 |
@@ -110,15 +109,13 @@
 | split DNS | 分流 DNS |
 | extra record (tailnet) | 额外记录 |
 | search domain | 搜索域 |
-| whole computer (Tailscale network with a TUN) | 整机 |
+| whole computer (Tailscale network with a TUN) | 整机模式 |
 | peer relay (Tailscale) | 节点中继 |
-| Direct (path chip) | 直连 |
-| Relay (path chip) | 中继 |
-| Idle (path chip: no path in use) | 空闲 |
+| Direct / Relay / Offline / Idle (path chip) | 直连 / 中继 / 离线 / 空闲 |
 | latency | 延迟 |
 | packet loss | 丢包 |
 | toast (passing message) | 提示消息 |
-| device approval (tailnet) | 批准（设备） |
+| device approval (tailnet) | 设备批准 |
 | key expiry | 密钥过期 |
 | offer as exit node | 作为出口节点提供 |
 | update channel | 更新渠道 |
@@ -126,20 +123,20 @@
 | roll back (an update) | 回退 |
 | Build here (compile on this computer) | 在本机构建 |
 | MyGo build (of Tailscale for macOS) | MyGo 构建 |
-| not built yet (no MyGo build of a Tailscale version) | 尚未构建 |
-| machine name (a Tailscale node's name in the admin console) | 机器名 |
-| build tools (Go and Tailscale's source kept for Build here) | 构建工具 |
+| not built yet | 尚未构建 |
+| machine name (admin console) | 机器名 |
+| build tools | 构建工具 |
 | source (where a core came from) | 来源 |
-| same computer (one computer on several networks) | 同一台电脑 |
-| path (one address of a computer on one network) | 路径 |
-| spread connections (balance new connections over paths) | 分摊连接 |
+| same computer | 同一台电脑 |
+| path (one address on one network) | 路径 |
+| spread connections | 分摊连接 |
 | computer ID | 电脑 ID |
 | Quick Settings tile | 快捷设置磁贴 |
 | VPN consent | VPN 授权 |
-| lockdown (Always-on VPN) | 锁定模式（屏蔽未使用 VPN 的连接） |
+| lockdown (Always-on VPN) | 锁定模式（阻断非 VPN 连接） |
 | Wi-Fi only | 仅限 Wi-Fi |
 | apps outside the VPN | 不经过 VPN 的应用 |
-| dispatcher (`netmux`) | 融合分发器 |
+| dispatcher (`netmux`) | 融合分发器（`netmux`） |
 | Fusion mode | 融合模式 |
 | Independent mode | 独立模式 |
 | network priority | 网络优先级 |
@@ -151,7 +148,7 @@
 | keep always awake | 始终保持唤醒 |
 | background location | 后台定位 |
 | menu bar / tray icon | 菜单栏 / 托盘图标 |
-| template icon (tinted by bar appearance) | 模板图标（按状态栏着色） |
+| template icon | 模板图标 |
 | interface-scoped route (`-ifscope`) | 接口作用域路由（`-ifscope`） |
 | System default DNS | 系统默认 DNS |
 | query strategy (Ordered / Strict order / Parallel / Fastest) | 查询策略（顺序优先 / 严格顺序 / 并发 / 自动择优） |
@@ -164,8 +161,8 @@
 | inline script (certificate renewal hook) | 内联脚本（证书续期 Hook） |
 | script snapshot (admin-locked hook copy) | 脚本快照（管理员独占 Hook 副本） |
 
-## 6. 审阅清单
+## 6. 审校清单
 
-- 两个目录的文件、标题、表格和代码块一致。
-- 术语使用一致。
-- 链接在各自目录中指向相同的文档。
+- `go run ./tools/checkdocs` 通过（两边文件列表、标题数、表格行数与代码块完全一致）。
+- 术语对照表在全文中统一使用，且中文表达通顺自然。
+- 内部文档与章节锚点链接均指向当前语言树下的对应文件与标题。

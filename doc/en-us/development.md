@@ -1,90 +1,79 @@
 # Development
 
+EasyTier MyGo builds and runs natively on **Windows**, **macOS**, and **Linux** development machines, and cross-builds for **Android (ARM64)**.
+
 ## Requirements
 
-- Go 1.27.5 (`go.mod`); MyGo is a Go tool dependency (`go tool mygo …`).
-- Linux desktop for the GUI; `libayatana-appindicator3-1` for the tray. macOS hosts build and run
-  the app too; install Go there with Homebrew (`brew install go`).
-- `upx` to unpack the bundled EasyTier binaries on Linux and Windows (see
-  [easytier-upstream.md](easytier-upstream.md)); macOS release binaries are not packed.
+- **Go 1.27.5+** (`go.mod`). MyGo is declared as a Go tool dependency and invoked via `go tool mygo …` (no separate global CLI install required).
+- **`upx`** on `PATH` when fetching bundled EasyTier binaries for Windows or Linux (`tools/deps fetch`; macOS EasyTier archives are not UPX-packed).
+- **Platform GUI prerequisites**:
+  - **Windows** (x64 / ARM64): No C compiler required for standard `CGO_ENABLED=0` daemon/CLI builds or `mygo` builds; install NSIS (`makensis`) only when packaging the standalone `.exe` setup installer.
+  - **macOS** (Apple silicon / Intel): Xcode Command Line Tools (`xcode-select --install`).
+  - **Linux** (x64 / ARM64): Graphical session, GTK 3 development headers, and `libayatana-appindicator3-1` for system tray support.
+  - **Android** (ARM64): JDK 17, Android SDK, Android NDK, and `libeasytier_ffi.so` ([android.md](android.md#build)).
 
-## Commands
+## Verification commands
+
+Run the full local verification gate from the repository root before submitting changes:
 
 ```bash
-go run ./tools/deps check          # upstream pins and Tailscale interface reference
-go run ./tools/deps fetch          # bundled core into resources/<goos>-<goarch>/bin
+go run ./tools/deps check          # check MyGo, EasyTier, and Tailscale upstream pins
+go run ./tools/deps fetch          # fetch & unpack bundled EasyTier core for this host
 gofmt -l cmd internal tools third_party
 go vet ./...
 go test ./...
 CGO_ENABLED=0 go test ./...
 go tool mygo vet .
 go tool mygo i18n check -generated
-go run ./tools/checkdocs           # doc/en-us and doc/zh-cn mirror each other
+go run ./tools/checkdocs           # verify doc/en-us and doc/zh-cn structural parity
 ```
 
-The Android app's build and its EasyTier library are in [android.md](android.md) (Build). Android
-SDK, NDK and JDK 17 are needed; Android-only packages are vetted with the NDK's compiler
-(`GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC=<NDK>/aarch64-linux-android29-clang`). The
-emulator's quirks with any VPN are in [platform-notes.md](platform-notes.md).
-
-For Android changes include `internal/daemon` in the NDK vet pass. `mode_shared_test.go`
-keeps mode validation and underlay retention available on Android. Desktop Fusion tests in
-`mode_test.go` use the desktop TUN and exit-route manager. A fixture that starts a supervisor
-worker must cancel it and wait for `Worker.Done()` before closing its server or logger.
-
-## Dev loop
-
-Run the daemon against a private socket, state directory and explicit ports, then point the GUI at
-it:
+When modifying Android-reachable packages (`internal/androidvpn`, `internal/etffi`, `internal/tsengine`, `internal/phonehost`, `internal/netmux`, or `internal/daemon`), also run `go vet` against the Android NDK toolchain:
 
 ```bash
-go build -o build/easytier-mygo-svc ./cmd/easytier-mygo-svc
-go build -o build/easytier-mygo-ctl ./cmd/easytier-mygo-ctl
-cp resources/linux-amd64/bin/easytier-* build/
-build/easytier-mygo-svc run --host user --rpc-base 25888 \
-  --socket "$PWD/.dev/session/ctl.sock" --state-dir "$PWD/.dev/session/state" &
-C="build/easytier-mygo-ctl -socket $PWD/.dev/session/ctl.sock"
-$C create "Dev" .dev/dev-network.toml
-$C connect <ID>
-$C watch <ID>      # networks run while a session is attached
+GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC=<NDK>/toolchains/llvm/prebuilt/<host>/bin/aarch64-linux-android29-clang \
+  go vet ./internal/daemon ./internal/phonehost ./internal/netmux ./internal/etffi ./internal/tsengine
 ```
 
-The dev network config needs explicit, unused listener ports (`listeners = ["tcp://0.0.0.0:21110"]`)
-and `[flags] no_tun = true` unless the privileged path is being tested. A second local core must
-dial the machine's interface address, not `127.0.0.1`. Keep the socket path short: macOS accepts at
-most 103 bytes (Linux 107), and `Listen` refuses a longer one.
+## Local dev loop
 
-## Live adapter test
+To test daemon changes without touching an installed system helper or your personal VPN profiles, run `easytier-mygo-svc` against a private socket, state directory, and high RPC port base:
 
-The gated test runs only when `EASYTIER_CLI` (path to `easytier-cli`) and `EASYTIER_RPC` (an
-isolated dev core's portal) are set. Re-capture `internal/coreadapter/testdata` from a real core
-when the bundled EasyTier version moves.
+```bash
+go run ./tools/deps fetch
+go build -o build/easytier-mygo-svc ./cmd/easytier-mygo-svc
+go build -o build/easytier-mygo-ctl ./cmd/easytier-mygo-ctl
+cp "resources/$(go env GOOS)-$(go env GOARCH)/bin/"easytier-* build/
 
-`TestLiveTailscaleEngine` on Linux takes `MYGO_TEST_TAILSCALED` pointing to a verified
-executable. It checks startup with a private userspace socket, the signed-out verdict and
-duplicate instance rejection, then shuts down and removes the temporary state.
+build/easytier-mygo-svc run --host user --rpc-base 25888 \
+  --socket "$PWD/.dev/ctl.sock" --state-dir "$PWD/.dev/state" &
 
-Point `TAILSCALE_LOCALAPI` at a disposable `tailscaled` socket for `TestLiveLocalAPI`. It
-changes DNS and update preferences. On Windows ARM64, set `MYGO_TEST_CORE_DIR` to the
-directory containing a matching official EasyTier core and CLI and run `TestLiveOperator`
-as an ordinary user. This exercises a separate helper process without registering a service.
-The same operator must be denied helper shutdown and Android-only requests before continuing
-to manage the test network.
+CTL="build/easytier-mygo-ctl -socket $PWD/.dev/ctl.sock"
+$CTL create "Dev" .dev/dev-network.toml
+$CTL connect <ID>
+$CTL watch <ID>      # in user / Follow GUI mode, networks run while a session is attached
+```
 
-To repeat the [dual-engine experiment](platform-notes.md), use two disposable network namespaces
-joined by a veth pair with no default route. Put the unprivileged user daemon, a counted UDP DNS
-responder and an upstream Tailscale `testcontrol` server with private DERP/STUN in one namespace.
-Use loopback for the daemon's test control URL and the veth address for the peer. In the other
-namespace run a matching `no_tun` EasyTier peer and a userspace Tailscale peer, each with a
-different HTTP response body. Keep reading every `session.attach` push for the entire test.
-Check both response bodies through Fusion CONNECT before and after dropping and restoring the
-peer link. Compare worker PIDs, the Tailscale node ID, forwarded queries and the IPv4 route table.
+Development tips:
+- Use explicit, unused listener ports (`listeners = ["tcp://0.0.0.0:21110"]`) and `[flags] no_tun = true` in `.dev/dev-network.toml` unless testing privileged TUN adapters.
+- Two local `easytier-core` processes on the same host must dial a host interface IP (`tcp://<lan-ip>:<port>`) rather than `127.0.0.1` ([easytier-upstream.md](easytier-upstream.md)).
+- Keep Unix socket paths under **103 bytes** (macOS `sockaddr_un` limit; Linux allows 107 bytes).
+- Test fixtures that launch a `supervisor.Worker` must cancel its context and wait on `<-Worker.Done()` before closing temporary servers or loggers.
 
-On Linux, `ET_TEST_PRIVATE_NETNS=1` enables `TestPrivateNetlinkRecovery` and
-`TestLinuxDNSOwnership`. They need `unshare`, unprivileged user and network namespaces,
-`iproute2` and dummy interface support. Each creates its own network namespace. Netlink
-changes are real. The DNS test substitutes the `resolvectl` command. The standby DNS tests
-use a loopback responder and a simulated wake timeout. Run from the app root.
+## Gated live integration tests
+
+Unit tests run offline in under a minute without external binaries or root access. Real-engine and namespace integration suites are opt-in via environment variables:
+
+| Environment Variable(s) | Package / Test | Exercises |
+|---|---|---|
+| `EASYTIER_CLI` + `EASYTIER_RPC` | `internal/coreadapter` (`TestLiveCore`) | Real `easytier-cli` queries (`node`, `peer`, `-v peer`, `route`) against a live isolated core |
+| `TAILSCALE_LOCALAPI` | `internal/tailscaleadapter` (`TestLiveLocalAPI`) | Real `/localapi/v0/` status, preference enforcement, and DNS queries against a disposable `tailscaled` socket |
+| `MYGO_TEST_TAILSCALED` | `internal/supervisor` (`TestLiveTailscaleEngine`) | Full Tailscale worker startup on a private userspace socket, signed-out health verdict, duplicate-instance rejection, and teardown |
+| `TAILSCALE_PKGS_LIVE=1` | `internal/cores` (`TestLiveTailscaleInstall`) | Official `pkgs.tailscale.com` download, SHA-256 + distribution signature verification, and archive/MSI extraction |
+| `MYGO_TEST_CORE_DIR` | `internal/daemon` (`TestLiveOperator`) | End-to-end client-to-helper authorization, profile lifecycle, mode switches, and privilege denials against real EasyTier binaries |
+| `ET_TEST_PRIVATE_NETNS=1` | `internal/exitroute`, `internal/dnsmanager` | Unprivileged Linux user/network namespace route crash recovery (`TestPrivateNetlinkRecovery`) and `etmdns` interface ownership (`TestLinuxDNSOwnership`) |
+
+Example namespace & standby verification run on Linux:
 
 ```sh
 ET_TEST_PRIVATE_NETNS=1 go test -race -count=2 -run '^Test(RouteRecovery|PrivateNetlinkRecovery|LinuxDNSOwnership|DNSCleanupRecovery|SettledLinkPolicy|StandbyDNSPrivacy|StandbyDNSTimeout)$' ./internal/exitroute ./internal/dnsmanager ./internal/phonehost ./internal/netmux
@@ -92,6 +81,6 @@ ET_TEST_PRIVATE_NETNS=1 go test -race -count=2 -run '^Test(RouteRecovery|Private
 
 ## Testing principles
 
-Tests protect product contracts and error-prone logic, preferably table-driven; every fixed bug
-gets a regression test. No tests for wording, internal state details or evidence collection.
-`go test ./...` stays under a minute.
+- Write table-driven tests that verify observable contracts, security boundaries, state machines, and edge-case parsing.
+- Every bug fix includes a regression test reproducing the failure mode.
+- Do not write brittle tests asserting exact UI prose strings or unexported implementation details (`go tool mygo i18n check` validates localization catalogs).

@@ -28,7 +28,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
 
 ## 0.6.7 (2026-12-14)
 
-- **Windows elevated helper peer identity** ([run-modes.md](run-modes.md#what-the-helper-allows),
+- **Windows elevated helper peer identity** ([run-modes.md](run-modes.md#authorization),
   [certificates.md](certificates.md#privileged-helper)): fixed `localapi` peer credential lookup on
   Windows (`internal/localapi/peercred_windows.go`) where calling `CheckTokenMembership`
   (`tok.IsMember`) on a primary process token failed with `ERROR_NO_IMPERSONATION_TOKEN` and caused

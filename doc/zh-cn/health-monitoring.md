@@ -1,64 +1,64 @@
 # 健康监测
 
-服务显示“运行中”时，内核可能已经卡死，或者内核进程还活着但网络实例已退出（EasyTier 的 `--daemon` 守护会让进程在没有运行实例时继续存活；已在 v2.6.4 验证）。只看进程无法发现这些情况。Daemon 按组件判定健康、记录证据，只恢复那些能明确归因于本机的故障。
+虚拟网络内核进程在操作系统进程表中处于“运行中”，并不代表隧道真正可用——其管理 RPC 可能已经卡死，或者后台守护壳进程尚在而内部网络实例早已退出；反之，若一味盲目重启进程，又会打断正常的等待登录流程或安静的单节点网络。EasyTier MyGo 按组件分层采集证据、精准归因，**仅在证据确凿表明本机发生本地故障时**才执行有限度的自动恢复。
 
-## 模型
+## 状态模型
 
-| 术语 | 取值 | 含义 |
+| 维度 | 取值 | 含义 |
 |---|---|---|
-| Desired | `run`、`stop` | 用户意图。停止优先于一切，恢复绝不违背它。 |
-| Lifecycle | `starting`、`running`、`stopping`、`stopped`、`unknown` | Daemon 观察到的进程状态。 |
-| Level | `unknown`、`healthy`、`degraded`、`failed` | 经确认阈值后的判定。 |
-| Cause | `none`、`local-fault`、`unresponsive`、`external`、`collector`、`awaiting` | 归因。只有 `local-fault` 与 `unresponsive` 可以触发恢复。 |
-| Recovery | `idle`、`scheduled`、`running`、`exhausted` | 恢复流程所处阶段。 |
+| **Desired**（期望意图） | `run`, `stop` | 用户的显式意图。`stop` 拥有最高优先级，自动恢复绝不会违背手动停止。 |
+| **Lifecycle**（生命周期） | `starting`, `running`, `stopping`, `stopped`, `unknown` | 守护进程观测到的引擎工作线程运行阶段。 |
+| **Level**（健康等级） | `unknown`, `healthy`, `degraded`, `failed` | 经过连续确认阈值判定后的稳定健康结论。 |
+| **Cause**（故障归因） | `none`, `local-fault`, `unresponsive`, `external`, `collector`, `awaiting` | 责任归因。**只有 `local-fault`（本地故障）和 `unresponsive`（无响应）允许触发自动恢复。** |
+| **Recovery**（恢复阶段） | `idle`, `scheduled`, `running`, `exhausted` | 有限自动恢复流水线当前所处阶段。 |
 
-## 每次检查观察什么
+## 检查观察项
 
-1. **内核进程**——进程已退出为 `failed`/`local-fault`。
-2. **内核响应**（`easytier-cli node`，有超时上限）：
-   - 超时 → `failed`/`unresponsive`；
-   - 连接被拒绝或 “no running instances found” → `failed`/`local-fault`；
-   - 缺少二进制、输出无法解析 → `unknown`/`collector`：不归咎于内核，也不重启任何东西。
-3. **网络实例**——运行且有地址 → `healthy`；尚无地址或没有节点 → `degraded`/`awaiting`。安静的单节点网络绝不会导致重启。
+对于 **EasyTier** 网络，每轮健康检查依次核验三个层次：
 
-只有能明确归因于本机的观察才会推进失败计数。
+1. **内核进程**：受管子进程意外退出，立即判定为 `failed` / `local-fault`。
+2. **管理 RPC 响应**（带超时限制的 `easytier-cli node`，Android 上为 FFI `collect_network_infos`）：
+   - 查询超时 → `failed` / `unresponsive`；
+   - 连接被拒绝或返回 `"no running instances found"` → `failed` / `local-fault`；
+   - CLI 二进制缺失或返回内容无法解析 → `unknown` / `collector`（归因为采集器异常，绝不误杀正常工作的内核）。
+3. **网络实例状态**：正常运行且已获得虚拟 IPv4（或静态无 IP 配置且已有连接节点）→ `healthy`；尚在等待 DHCP 分配地址或当前在线对端数为零 → `degraded` / `awaiting`（安静的单节点网络绝不会触发重启）。
+
+连续失败计数器仅在确认属于本机故障（`local-fault` 与 `unresponsive`）时才会递增。
 
 ## Tailscale 网络
 
-内核组件是网络自己的 tailscaled 及其 LocalAPI（`status`，5 s）：
+对于 **Tailscale** 网络，检查探针查询该实例专属的 LocalAPI（`status`，5 秒超时）：
 
-- 没有 socket 或连接被拒绝 → `failed`/`local-fault`（启动窗口内：启动中）；超时 → `failed`/`unresponsive`；其他失败 → `unknown`/`collector`；
-- tailscaled 拒绝的首选项 → `failed`/`local-fault`，因此新 revision 会回滚。
+- **引擎组件**：在启动宽限期外缺少套接字或连接被拒绝 → `failed` / `local-fault`；LocalAPI 超时 → `failed` / `unresponsive`；其他非预期解析异常 → `unknown` / `collector`。若 `tailscaled` 拒绝某项受管首选项则记为 `failed` / `local-fault`，从而自动触发配置回滚。
+- **tailnet 节点状态**：`Running` 且至少有一个在线节点 → `healthy`；等待用户登录（`needs-login`）、等待管理员批准设备（`needs-approval`）、密钥已过期（`key-expired`）、尚无在线对端（`no-peers`）或正在握手连接中 → `degraded` / `awaiting`；Windows 下系统 Tailscale 被其他桌面用户占用 → `degraded` / `external`。上述等待用户操作或外部条件的状态均不会触发任何进程重启。
 
-实例是节点在其 tailnet 中的状态：已连接且至少有一个在线对端 → `healthy`；登录中（`needs-login`）、等待管理员批准（`needs-approval`）、密钥过期（`key-expired`）、没有在线对端（`no-peers`）和连接中 → `degraded`/`awaiting`；电脑上的 Tailscale 正被另一个 Windows 用户使用 → `degraded`/`external`。这些都不会重启任何东西。
+## 恢复策略参数
 
-## 策略
+`internal/health.Policy` 集中定义了所有确认阈值与恢复预算：
 
-`internal/health.Policy` 是这些数字的唯一出处（产品决策，不是上游默认值）：
-
-| 参数 | 默认值 | 作用 |
+| 参数 | 默认值 | 作用说明 |
 |---|---|---|
-| FailThreshold | 3 | 连续多少次可归因失败后判为 `failed`。 |
-| OKThreshold | 2 | 连续多少次健康观察后清除故障。 |
-| GracePeriod | 15 s | 主动启动/应用/唤醒后，失败仍会显示但不安排恢复。 |
-| BackoffBase / Max | 5 s / 60 s | 每次重试延迟翻倍，有上限，±20 % 抖动。 |
-| MaxAttempts / Window | 3 / 10 min | 每组件的滑动预算，跨恢复轮次、跨 daemon 重启累计。 |
-| RecoveryEnabled | true | 只监控模式会关闭所有自动恢复。 |
+| `FailThreshold` | `3` | 连续观测到本地故障多少次后才判定为 `failed` |
+| `OKThreshold` | `2` | 连续观测到正常多少次后才清除既有故障状态 |
+| `GracePeriod` | `15 s` | 主动启动、应用配置或待机唤醒后的宽限期：期间如实展示状态，但不安排恢复重启 |
+| `BackoffBase` / `Max` | `5 s` / `60 s` | 指数退避延迟（每次尝试翻倍，封顶 60 秒，附带 ±20 % 随机抖动） |
+| `MaxAttempts` / `Window` | `3` / `10 min` | 每个组件在滑动时间窗口内的最大重启预算，跨恢复周期与守护进程重启持久化累计 |
+| `RecoveryEnabled` | `true` | 是否开启自动故障恢复（关闭后仅监测不重启） |
 
-## 恢复规则
+## 有限恢复规则
 
-工作线程必须先收到引擎的停止确认，才能启动新实例、更换二进制或恢复身份。休眠失败时网络仍处于唤醒状态。断开失败时保留停止意愿并报告错误，下次核对运行状态时重试。
+在启动替代实例、切换引擎二进制版本或恢复 Tailscale 身份备份之前，supervisor 必须先确认旧引擎实例已经彻底停止。被拒绝的休眠请求会保持网络清醒；若断开操作失败，用户的 `stop` 意图会持续保留，交由下一轮协调继续重试停止。
 
-1. 判为 `failed` 的组件一次只安排一个动作，在退避延迟后执行。若组件在计时器触发前恢复为 `healthy`，已安排的动作会被取消，且 `BeginRecovery` 会拒绝非 `scheduled` 或非 `failed` 状态。
-2. 动作开始即消耗预算；之后的观察决定它是否有效——“启动命令返回了”不算成功。
-3. 重启后组件进入宽限期，启动过程中的瞬态不会再被惩罚。
-4. 预算按时间窗口计算而非按故障轮次，并且会持久化，所以崩溃循环或 daemon 重启都不能无限重启。手动启动会重新授权恢复；手动停止绝不会被覆盖。
-5. 预算耗尽时停止自动恢复并记录事件；监测继续。
+1. **单次排队与自愈取消**：处于 `failed` 的组件同一时间最多安排一个退避恢复定时器；若定时器触发前探针已重新观测到 `healthy`，待执行的恢复动作立即自动取消（`BeginRecovery` 拒绝非 `scheduled` 或非 `failed` 的组件）。
+2. **以实测结果为准**：恢复动作一旦启动即扣除一次预算；只有后续探针重新确认达到 `healthy` 才算恢复成功，“启动命令已返回”本身绝不算成功。
+3. **重启宽限保护**：每次重启后均重新赋予 `GracePeriod` 宽限期，避免正常初始化耗时被误判为再次故障。
+4. **跨进程持久化滑动预算**：重启记录持久化在磁盘上，防止崩溃死循环或守护进程自身重启导致无限重启。用户手动点击**连接**或**重试**会重置并重新授权恢复预算；用户的手动**断开**绝不会被自动覆盖。
+5. **预算耗尽优雅停手**：滑动窗口内达到 `MaxAttempts` 上限后，自动恢复停止（进入 `exhausted` 状态）并记录事件，但被动健康监测继续运行——若网络随后自行恢复，或用户点击界面上的**重试**，即可立即恢复正常。
 
-## 事件
+## 事件记录
 
-级别变化、恢复的安排/开始/结束以及预算耗尽都会成为事件，包含时间、组件、级别、归因、原因、脱敏后的详情和尝试次数。事件会持久化，之后打开的 GUI 也能看到它关闭期间发生了什么。到在多个网络上出现的同一台电脑的一条路径无响应、恢复或消失，也是事件（kind `computer`，`path-changed`，[same-computer.md](same-computer.md)）；它从不触发恢复。
+健康等级变化、恢复任务安排/启动/完成、恢复预算耗尽，以及多网络同一台电脑的路径变化（`computer` / `path-changed`），都会以结构化事件持久化落盘（包含时间戳、组件、前后等级、归因、原因码、尝试次数与脱敏详情）。即使故障发生时图形界面处于关闭状态，稍后打开**活动**页面也能完整查看期间经过。
 
-## 呈现
+## 界面呈现原则
 
-GUI 使用面向用户的状态说明。内部原因码、策略数字和 revision hash 只出现在诊断包和日志详情里，不出现在主界面。陈旧或已断开的数据总会被标出；绿色状态绝不会比证据活得更久。已停止的网络不发布结论（level 为 `unknown`，lifecycle 为 `stopped`，没有原因），重新启动时从无证据开始，因此在新的检查之前绝不会显示为已连接。
+图形界面使用通俗易懂的自然语言展示连接状态。内部原因码、策略参数与修订哈希仅出现在导出的诊断包与日志折叠详情中，绝不直接暴露在主界面状态胶囊上。一旦守护进程采样过期或会话中断，界面会立即标为**未知**，绝不让绿色的“已连接”状态超出真实证据的有效期；已停止的网络不发布健康结论（生命周期 `stopped`，等级 `unknown`），重启中的网络也从零证据开始重新确认。

@@ -1,39 +1,51 @@
-# 打包
+# 打包与分发
 
-`scripts/build.sh [goos/goarch …]` 获取内核，把 daemon 与控制 CLI 构建进平台资源目录，在设置了 `EASYTIER_MYGO_SIGNING_KEY` 时为构建包签名，运行 `go tool mygo build`。`mygo.json` 把 `linux.webview` 设为 `false`，因此 `.deb` 与 `install.sh` 只需要 GTK 与托盘库，不需要 WebKitGTK。`go tool mygo build` 生成各平台产物：Linux 上是 `.tar.gz`（附 `install.sh`，按用户安装）和 `.deb`；Windows 上是 `.exe` 与 NSIS 安装包；macOS 上是 `.app` 与 `.dmg`（需要 macOS 主机）；Android（Beta）上是 arm64 `.apk`（`easytier-mygo-<version>-android-arm64.apk`，[android.md](android.md)）。设置了 `MYGO_UPDATER_PRIVATE_KEY` 时，还会写出各平台签名的更新文件（[ci-cd.md](ci-cd.md)）；其更新说明取自 `doc/en-us/version-history.md` 中该版本的一节。
+`scripts/build.sh [goos/goarch …]` 串联执行桌面端完整发布构建流水线：
+
+1. 运行 `go run ./tools/deps fetch -platform <goos>-<goarch>` 下载、校验 SHA-256 并解压锁定的 EasyTier 内核与 CLI（Windows 和 Linux 下连同 `upx`）至 `resources/<goos>-<goarch>/bin/`。
+2. 以 `CGO_ENABLED=0 -trimpath` 交叉编译 `easytier-mygo-svc` 与 `easytier-mygo-ctl` 到 `resources/<goos>-<goarch>/bin/`。
+3. 当设置了 `EASYTIER_MYGO_SIGNING_KEY` 时，向 `easytier-mygo-svc` 注入 `bundlesig.RequireSigned()` 并生成签名的 `bundle.json` + `bundle.sig`（`tools/sign`），供已安装的特权助手无弹窗校验安装与自更新。
+4. 调用 `go tool mygo build` 在 `build/<goos>-<goarch>/` 下生成各平台原生分发包：
+   - **Windows**（`amd64`、`arm64`）：独立 `.exe` 程序、NSIS 安装向导（`easytier-mygo-setup-<version>-<arch>.exe`）与便携版 `.zip`。
+   - **macOS**（`arm64`、`amd64`，需在 macOS 主机上打包）：签名的 `EasyTier MyGo.app` 应用包与 `.dmg` 磁盘镜像。
+   - **Linux**（`amd64`、`arm64`）：`.deb` 安装包与免 root 的 `.tar.gz` 压缩包（含 `install.sh`；`mygo.json` 设置了 `linux.webview: false`，因此安装包仅依赖 GTK 3 与系统托盘库 `libayatana-appindicator3-1`，不依赖 WebKitGTK）。
+   - **Android（Beta）**（`arm64`，通过 `go tool mygo build -platform android/arm64 .` 构建）：`easytier-mygo-<version>-android-arm64.apk`（[android.md](android.md#构建说明)）。
+
+当设置了 `MYGO_UPDATER_PRIVATE_KEY` 时，`mygo build` 还会自动从 `doc/en-us/version-history.md` 提取对应版本的更新说明，生成签名的在线更新包、增量差分包与 `update-<target>.json` 清单（[ci-cd.md](ci-cd.md)）。
 
 ## macOS 代码签名
 
-macOS 应用用维护者的 Apple Development 证书（Team ID `982C6JDNCS`）签名，维护者的所有 macOS 应用共用这张证书。`scripts/build.sh` 把 `MYGO_SIGN` 传给 `mygo build -sign`，由它以 hardened runtime 和安全时间戳为应用、其资源中的每个可执行文件以及磁盘映像签名：
+macOS 发布包使用 Apple Development 证书（`TeamIdentifier=982C6JDNCS`）统一签名。将证书 SHA-1 通过 `MYGO_SIGN` 传给 `scripts/build.sh`，脚本会向 `mygo build -sign` 透传签名参数，对 `.app` 本体、`Contents/Resources` 下的所有二进制及 `.dmg` 镜像启用强化运行时（Hardened Runtime）与可信时间戳签名：
 
 ```bash
 MYGO_SIGN=<certificate SHA-1> scripts/build.sh darwin/arm64
 codesign -dvv "build/darwin-arm64/EasyTier MyGo.app"   # TeamIdentifier=982C6JDNCS
 ```
 
-签名身份用证书的 SHA-1 指定（`security find-identity -p codesigning`）；签名用的 Mac 的钥匙串里还需要 Apple 的 WWDR G3 中间证书。有了 Team ID，应用的指定要求（designated requirement：标识符、Apple 根证书、证书）在每次构建中都相同，macOS 因此在重新构建和更新后保留隐私授权；ad hoc 签名（不设 `MYGO_SIGN`）只绑定某一次构建的哈希。应用不需要任何 entitlement：它的可执行文件是 Go 和 Rust 程序，不加载 macOS 以外的库，库验证没有可拒绝的对象。应用没有经过公证，因此下载的副本会被 Gatekeeper 拦截，直到移除其隔离属性（[platform-notes.md](platform-notes.md)）。
+使用固定 Team ID 签名后，每次发布都具有一致的指定要求（designated requirement），macOS 在应用升级后会自动保留已授予的系统隐私权限；同时因为 `codesign` 会在打包阶段改写二进制文件，macOS 特权助手不依赖打包前计算的 `bundle.sig`，而是直接通过 `/usr/bin/codesign --verify --strict` 严格校验新二进制是否满足已安装副本的指定要求来完成自更新。未设置 `MYGO_SIGN` 的本地临时（ad-hoc）构建签名仅绑定单次二进制哈希，因此更新助手时会请求一次管理员授权。由于应用未提交 Apple 公证，首次打开浏览器下载的副本前需执行一次 `xattr -dr com.apple.quarantine "/Applications/EasyTier MyGo.app"` 移除隔离属性。
 
-macOS 签名会改写附带的可执行文件，因此特权助手的构建包清单（`EASYTIER_MYGO_SIGNING_KEY`，在 `mygo build` 之前根据文件生成）与它们不再一致。因此在 macOS 上助手改为按代码签名自更新：每个新的可执行文件都必须满足已安装副本的指定要求（相同的标识符和证书）。从 ad hoc 构建安装的助手，其指定要求是它自身的哈希，因此更新它需要一次管理员批准。
+## 内置二进制资源
 
-## 附带的二进制
+暂存在 `resources/<goos>-<goarch>/` 下的二进制文件会随应用一起打包，并在运行期通过 `mygo.App.Path(mygo.PathResources)` 定位。该目录属于构建期生成的临时输入，严禁提交到 Git 仓库。
 
-`resources/<goos>-<goarch>/` 下的文件随应用一起分发，运行时通过 `mygo.App.Path(mygo.PathResources)` 找到。`go run ./tools/deps fetch -platform <goos>-<goarch>` 下载固定的 EasyTier 压缩包、校验 SHA-256，并把内核与 CLI（去掉 UPX）解压到 `resources/<goos>-<goarch>/bin`，同时放入固定版本的 `upx`（`third_party/upx.json`；仅 Linux 与 Windows），供内核管理处理下载的内核。这些目录是构建输入，不提交到仓库。
+## 开源许可证合规
 
-## 许可证
-
-应用使用 MIT 许可的 MyGo-UI 和 MyGo-Helper。Android 安装包还使用 Apache-2.0 许可的 AndroidX Window 1.4.0 检测折叠姿态。分发应用时保留各模块的许可声明。
-
-EasyTier MyGo 采用 GPL-3.0。内置的 EasyTier 二进制（以及 Android APK 中的 `libeasytier_ffi.so`）为 LGPL-3.0：每个分发包都附带其许可证文本和 `third_party/easytier.json` 中记录的源码地址。图标来自 EasyTier-iOS（GPL-3.0-or-later）；见 `resources/NOTICE`。内置的 `upx` 为 GPL-2.0-or-later 并带 UPX 例外条款，其许可证以 `upx-COPYING` 随附。`internal/tailscaleadapter` 中有少量结构体复制自 Tailscale（BSD-3-Clause，`LICENSE.tailscale`），Android APK 也内嵌了 Tailscale 引擎（`tsnet`，BSD-3-Clause）；该声明在 `resources/NOTICE` 中重复（EasyTier MyGo 与 Tailscale Inc. 无关）。界面图标来自 Lucide（ISC）。厂商标志不属于 GPL-3.0 源码；见下文。
+- **EasyTier MyGo 本体**：采用 **GPL-3.0** 许可证（`LICENSE`）。
+- **共用 MyGo 基础模块**：链接 **MIT** 许可的 `MyGo-UI` 与 `MyGo-Helper`；Android 安装包另包含用于折叠屏姿态检测的 AndroidX Window 1.4.0（**Apache-2.0**）。
+- **EasyTier**：随桌面端附带的可执行文件与 Android APK 内置的 `libeasytier_ffi.so` 均遵循 **LGPL-3.0**，所有发行包均附带其许可证全文及 `third_party/easytier.json` 记录的源码地址。
+- **Tailscale**：`internal/tailscaleadapter` 中复制的少量协议结构（`LICENSE.tailscale`）以及 Android APK 内嵌的 `tsnet` 引擎均遵循 **BSD-3-Clause**。EasyTier MyGo 与 Tailscale Inc. 无关联关系。
+- **内置 `upx`**（仅 Windows 与 Linux）：遵循带 UPX 例外条款的 **GPL-2.0-or-later**（`upx-COPYING`）。
+- **图标与美术资源**：应用主图标源自 [EasyTier-iOS](https://github.com/EasyTier/EasyTier-iOS)（**GPL-3.0-or-later**）；界面线性图标来自 [Lucide](https://lucide.dev)（**ISC**）。所有第三方版权声明汇总于 `resources/NOTICE`。
 
 ## 厂商标志
 
-节点列表中的厂商标志（[gui.md](gui.md) 的“节点行”）是 `internal/gui/assets/logos/` 下的 SVG 文件，构建时嵌入界面程序；应用从不下载它们。该目录中的 `SOURCES.md` 列出每个文件的品牌、来源、许可证和商标所有者，`resources/NOTICE` 为分发包作了概述。大多数文件来自 [Simple Icons](https://simpleicons.org/)（CC0 1.0），其余来自 Wikimedia Commons（公有领域的文字或简单几何标志），或来源未记录，`SOURCES.md` 中如实注明。
+节点列表中展示的设备厂商与系统标志（[gui.md](gui.md#节点行)）均为存放在 `internal/gui/assets/logos/` 下的单色 SVG 矢量文件，在编译期直接嵌入程序（运行期绝不联网拉取）。每个文件的品牌、出处链接、许可证（主要来自 [Simple Icons](https://simpleicons.org/) CC0 1.0 及维基共享资源公有领域简单几何图形）和商标持有人均登记在 `internal/gui/assets/logos/SOURCES.md`，并在 `resources/NOTICE` 中汇总说明。
 
-添加或更新标志：
+新增或更新厂商标志的步骤：
 
-1. 从固定版本的 `simple-icons` npm 包下载 `icons/<slug>.svg`，例如 `https://cdn.jsdelivr.net/npm/simple-icons@<version>/icons/<slug>.svg`，或从 Wikimedia Commons 下载公有领域文件。优先使用 Simple Icons：其文件为 CC0、单色、24 × 24 视框中的单一路径。
-2. 保存为 `internal/gui/assets/logos/<slug>.svg`（小写品牌名，无分隔符）。只能包含单色图形：不含文字、嵌入图片或滤镜（`ui.ParseSVG`）；颜色由所在行决定。
-3. 在 `SOURCES.md` 中添加一行（文件、品牌、来源链接、许可证、商标所有者）。
-4. 在 `internal/gui/vendorlogo.go` 的 `vendorKeywords` 中加入该品牌的主机名词语，并在 `TestVendorLogoName` 中添加用例。文件无法解析、或关键词对应的标志缺失时，`TestVendorLogosParse` 会失败。
+1. 从锁定版本的 `simple-icons` 发布包或公有领域来源获取 `24 × 24` 画布、仅含纯几何路径的单色 SVG（`ui.ParseSVG` 禁止 `<text>`、内嵌位图或滤镜元素，颜色由节点行动态着色）。
+2. 保存为 `internal/gui/assets/logos/<slug>.svg`（全小写字母数字文件名，不含分隔符）。
+3. 在 `internal/gui/assets/logos/SOURCES.md` 中补充文件名、品牌名、来源链接、许可证与商标持有人。
+4. 在 `internal/gui/vendorlogo.go` 的 `vendorKeywords` 中登记完整主机名词元映射，并在 `TestVendorLogoName` 中补充用例（`TestVendorLogosParse` 会自动校验所有 SVG 可解析性及词元映射完整性）。
 
-商标所有者要求时，相应标志会被移除。
+所有商标仅用于指代识别设备制造商；若商标权利人提出移除要求，将立即予以移除。

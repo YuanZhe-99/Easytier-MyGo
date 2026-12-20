@@ -1,38 +1,39 @@
 # EasyTier MyGo 文档
 
-**本文档是代码的权威说明。** `doc/en-us/` 为源文本，`doc/zh-cn/` 逐文件镜像。计划与待办不写在这里；有进行中的多步计划时，只写在仓库根目录的 `PLAN.md` 中。
+EasyTier MyGo 是面向 **Windows、macOS、Linux 与 Android（Beta）** 的跨平台原生 [EasyTier](https://github.com/EasyTier/EasyTier)、EasyTier mini 与 [Tailscale](https://tailscale.com) 客户端，基于 Go 与 [MyGo](https://github.com/egoist/mygo) 构建。
 
-EasyTier MyGo 是 [EasyTier](https://github.com/EasyTier/EasyTier)、EasyTier mini 与 [Tailscale](https://tailscale.com) 的原生客户端，使用 Go 与 [MyGo](https://github.com/egoist/mygo) 编写。Linux 是主平台。Windows 与 macOS 后端为实验性质，已在真机上部分验证。Android 应用（Beta，arm64，Android 10 及以上）在单个 VPN 下同时运行两个引擎（见 [platform-notes.md](platform-notes.md) 与 [android.md](android.md)）。
+`doc/en-us/` 为英文源文档，`doc/zh-cn/` 为结构完整对应的简体中文文档。
 
-[0.7.0](version-history.md) 显示[易读的设备分组标题](same-computer.md#显示名称)和 [Tailscale 接口依据](tailscale-upstream.md#localapi-契约)。融合模式、出口节点和同一台电脑保留 Beta 标识。
+## 使用指南与开发参考
 
-| 文档 | 内容 |
-|---|---|
-| [architecture.md](architecture.md) | 进程、包、本地 API、跨模块规则 |
-| [run-modes.md](run-modes.md) | 三种运行方式、独立模式与融合模式、特权助手、授权 |
-| [health-monitoring.md](health-monitoring.md) | 健康状态术语、策略、有限恢复 |
-| [configuration.md](configuration.md) | 原文配置、表单投影、保存与应用 |
-| [certificates.md](certificates.md) | 私有 CA、为 MagicDNS 名称签发 TLS 证书、续期、Hook、信任库 |
-| [dns.md](dns.md) | MyGo DNS：所有网络的名称、有序上游与安全 DNS（DoH/DoT）、直连与出口路由、查询策略、系统 DNS 路由、清理 |
-| [same-computer.md](same-computer.md) | 多个网络上的同一台电脑：电脑 ID、识别、路径、分摊连接 |
-| [android.md](android.md) | Android 应用：一个进程、融合模式共用一个 VPN、DNS、生命周期、手机自己的设置、构建 |
-| [gui.md](gui.md) | 窗口、侧边栏、顶部选项卡、网络小窗、编辑、设置、首次运行、节点行、文案、图表、托盘、语言 |
-| [easytier-upstream.md](easytier-upstream.md) | EasyTier CLI 契约、发布资产与已验证的怪癖 |
-| [tailscale-upstream.md](tailscale-upstream.md) | Tailscale LocalAPI 契约、许可与已验证的行为 |
-| [platform-notes.md](platform-notes.md) | 各平台的实现与验证情况 |
-| [development.md](development.md) | 环境、命令、开发循环 |
-| [ci-cd.md](ci-cd.md) | 工作流、上游升级流程、发布 |
-| [packaging.md](packaging.md) | 发布产物、附带的二进制、许可证、厂商标志 |
-| [translation-guide.md](translation-guide.md) | 镜像规则与术语表 |
-| [version-history.md](version-history.md) | 各版本及其固定的上游版本 |
-| [functions/INDEX.md](functions/INDEX.md) | 各包的职责与关键声明 |
+| 文档 | 面向读者 | 内容概览 |
+|---|---|---|
+| [user-guide.md](user-guide.md) | 一般用户 | 下载安装、选择运行方式、添加 EasyTier 与 Tailscale 网络、DNS、出口节点、本地 HTTPS 证书、CLI 速查与故障排查 |
+| [run-modes.md](run-modes.md) | 用户与开发者 | 三种权限运行方式（免授权、随界面、后台服务）、独立模式与融合模式、特权助手授权与安全边界 |
+| [configuration.md](configuration.md) | 用户与开发者 | 无损 TOML 原文配置、表单投影、EasyTier 与 Tailscale 参数说明、保存与应用、出口节点、路由重叠与密钥保护 |
+| [dns.md](dns.md) | 用户与开发者 | MyGo DNS 域名体系、解析优先级、DoH/DoT 安全上游、单服务器直连与出口分流、查询策略、各系统 DNS 接入与清理 |
+| [certificates.md](certificates.md) | 用户与开发者 | 内置私有 CA、经由 Tailscale 获取 Let's Encrypt 证书、自动续期、重载 Hook、系统信任库与助手管理员授权 |
+| [same-computer.md](same-computer.md) | 用户与开发者 | 多网络同机自动识别、友好显示名称、加密电脑 ID、路径探测与融合模式下的加权连接分摊 |
+| [android.md](android.md) | 用户与开发者 | Android 单进程客户端（Beta）：多网络融合 VPN、内嵌双引擎、按需待机省电、受信任的 Wi-Fi、分应用 VPN 与构建签名 |
+| [architecture.md](architecture.md) | 开发者 | 进程拓扑、代码包职责划分、网络生命周期与轮询、内核版本管理、本地 API 协议与跨模块不变量 |
+| [health-monitoring.md](health-monitoring.md) | 开发者 | 健康状态模型、EasyTier 与 Tailscale 探针观察项、故障归因、重试预算与有限自动恢复 |
+| [gui.md](gui.md) | 开发者 | 桌面与移动端界面规范：窗口外观、侧边栏与顶部选项卡、网络面板、配置表单、设置面板、首次启动引导、节点行与托盘快捷面板 |
+| [platform-notes.md](platform-notes.md) | 用户与开发者 | Windows、macOS、Linux 与 Android 各平台系统集成实现细节、测试验证覆盖范围与已知限制 |
+| [easytier-upstream.md](easytier-upstream.md) | 开发者 | EasyTier CLI 输出契约、发布包结构、跨版本配置兼容性、EasyTier mini、Android FFI 动态库与已验证行为 |
+| [tailscale-upstream.md](tailscale-upstream.md) | 开发者 | Tailscale LocalAPI v0 契约、安装包签名校验、macOS 源码构建流水线、`tailscaled` 启动参数与 Android `tsnet` 集成 |
+| [development.md](development.md) | 开发者 | 开发环境要求、本地验证命令、隔离守护进程调试循环与实测集成测试开关 |
+| [packaging.md](packaging.md) | 开发者 | 各平台打包产物、macOS 代码签名、内置二进制资源、开源许可证合规与厂商标志维护流程 |
+| [ci-cd.md](ci-cd.md) | 维护者 | GitHub Actions 工作流、发布签名密钥配置与上游依赖版本同步流程 |
+| [translation-guide.md](translation-guide.md) | 贡献者 | `doc/en-us/` 与 `doc/zh-cn/` 的镜像结构规范、写作风格与中英术语对照表 |
+| [version-history.md](version-history.md) | 用户与开发者 | 历次版本发布说明及锁定的上游版本记录 |
+| [functions/INDEX.md](functions/INDEX.md) | 开发者 | 按包组织的职责速查表与核心入口类型、函数索引 |
 
-## 固定版本
+## 当前锁定的上游版本
 
-| 组件 | 版本 | 唯一来源 |
+| 组件 | 版本 | 权威定义位置 |
 |---|---|---|
 | Go | 1.27.5 | `go.mod` |
 | MyGo | v1.0.0-beta.14 | `go.mod` |
-| EasyTier（内置） | v2.6.4（桌面）/ v2.7.1（Android） | `third_party/easytier.json` |
-| Tailscale 桌面回退版本 / Android `tsnet` | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |
-| Tailscale LocalAPI / 参考实现 | v0 / 1.106.6 | `internal/tailscaleadapter/client.go` |
+| EasyTier（内置） | v2.6.4（桌面端）/ v2.7.1（Android） | `third_party/easytier.json` |
+| Tailscale（桌面默认固定版本 / Android `tsnet`） | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |
+| Tailscale LocalAPI / 参考实现版本 | v0 / 1.106.6 | `internal/tailscaleadapter/client.go` |

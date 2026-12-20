@@ -1,91 +1,64 @@
 # Health monitoring
 
-A service can be "running" while the core is hung, or while the core process is alive but its
-network instance has exited (EasyTier's `--daemon` guard keeps the process alive with no running
-instances; verified with v2.6.4). Process supervision alone cannot see that. The daemon judges
-health per component, records evidence, and recovers only what is attributably broken on this
-machine.
+A virtual network process can remain alive in the OS process table while its RPC portal is deadlocked or its internal network instance has exited. Process-exit supervision alone misses silent hangs, whereas blind restart loops disrupt intentional sign-in states or harmless single-node networks. EasyTier MyGo evaluates health per component, attributes faults precisely, and restarts an engine **only** when evidence proves a local failure on this device.
 
 ## Model
 
-| Word | Values | Meaning |
+| Dimension | Values | Meaning |
 |---|---|---|
-| Desired | `run`, `stop` | The user's intent. A stop wins over everything; recovery never runs against it. |
-| Lifecycle | `starting`, `running`, `stopping`, `stopped`, `unknown` | What the process is doing, as observed by the daemon. |
-| Level | `unknown`, `healthy`, `degraded`, `failed` | The settled verdict after confirmation thresholds. |
-| Cause | `none`, `local-fault`, `unresponsive`, `external`, `collector`, `awaiting` | Who is at fault. Only `local-fault` and `unresponsive` may trigger recovery. |
-| Recovery | `idle`, `scheduled`, `running`, `exhausted` | Where the recovery pipeline stands. |
+| **Desired** | `run`, `stop` | User intent. `stop` overrides everything; automatic recovery never starts a stopped network. |
+| **Lifecycle** | `starting`, `running`, `stopping`, `stopped`, `unknown` | Observed runtime state of the managed engine worker. |
+| **Level** | `unknown`, `healthy`, `degraded`, `failed` | Settled health verdict after applying confirmation thresholds. |
+| **Cause** | `none`, `local-fault`, `unresponsive`, `external`, `collector`, `awaiting` | Fault attribution. **Only `local-fault` and `unresponsive` can trigger automatic recovery.** |
+| **Recovery** | `idle`, `scheduled`, `running`, `exhausted` | Current stage of the bounded automatic recovery pipeline. |
 
 ## What a check observes
 
-1. **Core process** — a dead process is `failed`/`local-fault`.
-2. **Core response** (`easytier-cli node`, bounded by a timeout):
-   - timeout → `failed`/`unresponsive`;
-   - connection refused or "no running instances found" → `failed`/`local-fault`;
-   - missing binary, unparsable output → `unknown`/`collector`: nothing is blamed on the core and
-     nothing restarts.
-3. **Network instance** — running with an address → `healthy`; no address yet or zero peers →
-   `degraded`/`awaiting`. A quiet single-node network never causes a restart.
+For **EasyTier** networks, each check evaluates three layers:
 
-Failure counters move only on attributably local observations.
+1. **Engine process**: An unexpected process exit classifies immediately as `failed` / `local-fault`.
+2. **Management RPC response** (`easytier-cli node` or Android FFI `collect_network_infos`, bounded by timeout):
+   - Query timeout → `failed` / `unresponsive`.
+   - Connection refused or `"no running instances found"` → `failed` / `local-fault`.
+   - Missing CLI binary or unparsable output → `unknown` / `collector` (blames the observer rather than restarting a working tunnel).
+3. **Network instance**: Running with an assigned virtual IPv4 (or static/no-IP setup with peers) → `healthy`. Still waiting for DHCP address assignment or zero online peers → `degraded` / `awaiting` (a quiet single-node network never triggers restarts).
+
+Consecutive failure counters increment solely on attributably local faults (`local-fault` and `unresponsive`).
 
 ## Tailscale networks
 
-The core component is the network's tailscaled and its LocalAPI (`status`, 5 s):
+For **Tailscale** networks, checks query the instance's LocalAPI (`status`, 5-second deadline):
 
-- no socket or a refused connection → `failed`/`local-fault` (inside the startup window:
-  starting); a timeout → `failed`/`unresponsive`; any other failure → `unknown`/`collector`;
-- a preference tailscaled refuses → `failed`/`local-fault`, so a new revision rolls back.
-
-The instance is the node in its tailnet: connected with at least one online peer → `healthy`;
-signing in (`needs-login`), waiting for an administrator's approval (`needs-approval`), an
-expired key (`key-expired`), no online peer (`no-peers`) and connecting → `degraded`/`awaiting`;
-the computer's Tailscale in use by another Windows user → `degraded`/`external`. None of these
-restarts anything.
+- **Engine component**: Missing socket or refused connection outside the initial startup grace window → `failed` / `local-fault`; LocalAPI timeout → `failed` / `unresponsive`; unexpected parse/observer error → `unknown` / `collector`. A preference rejected by `tailscaled` classifies as `failed` / `local-fault` so bad configuration revisions roll back automatically.
+- **Tailnet node state**: `Running` with at least one online peer → `healthy`. Waiting for interactive login (`needs-login`), device approval (`needs-approval`), key renewal (`key-expired`), initial handshake, or peers (`no-peers`) → `degraded` / `awaiting`. System TUN conflict with another Windows user session → `degraded` / `external`. None of these external or user-action states ever triggers process restarts.
 
 ## Policy
 
-`internal/health.Policy` is the single place for the numbers (product decisions, not upstream
-defaults):
+`internal/health.Policy` defines the confirmation and recovery bounds:
 
 | Parameter | Default | Effect |
 |---|---|---|
-| FailThreshold | 3 | Consecutive attributable failures before `failed`. |
-| OKThreshold | 2 | Consecutive healthy observations before a fault clears. |
-| GracePeriod | 15 s | After a deliberate start/apply/wake, failures show but no recovery is scheduled. |
-| BackoffBase / Max | 5 s / 60 s | Retry delay doubles per attempt, capped, ±20 % jitter. |
-| MaxAttempts / Window | 3 / 10 min | Sliding budget per component, counted across recovery episodes and daemon restarts. |
-| RecoveryEnabled | true | Monitor-only operation turns all automatic recovery off. |
+| `FailThreshold` | `3` | Consecutive local failure observations required before transitioning to `failed` |
+| `OKThreshold` | `2` | Consecutive healthy observations required to clear a fault |
+| `GracePeriod` | `15 s` | Post-start / post-apply / post-wake window where faults are visible in telemetry but recovery is withheld |
+| `BackoffBase` / `Max` | `5 s` / `60 s` | Exponential retry delay (`2×` per attempt, capped at 60 s, with ±20 % jitter) |
+| `MaxAttempts` / `Window` | `3` / `10 min` | Sliding restart budget per component, persisted across recovery episodes and daemon restarts |
+| `RecoveryEnabled` | `true` | Enables bounded automatic restarts (can be disabled for monitor-only operation) |
 
 ## Recovery rules
 
-An engine must acknowledge a stop before the worker starts another instance, changes binaries
-or restores an identity. A rejected sleep leaves the network awake. A rejected disconnect
-keeps the stop request in effect and reports the error. The next reconciliation retries it.
+Before starting a replacement instance, swapping engine binaries, or restoring a Tailscale identity backup, the supervisor requires confirmed shutdown of the previous engine instance. Rejected sleep requests leave the network awake, and a failed disconnect keeps user `stop` intent active so the next reconciliation retries stopping cleanly.
 
-1. A `failed` component schedules one action at a time; it runs after its backoff delay. If the
-   component recovers to `healthy` before the timer fires, the scheduled action is cancelled and
-   `BeginRecovery` refuses non-`scheduled` or non-`failed` components.
-2. Starting an action consumes budget; the next observations decide whether it helped — "the start
-   command returned" is not success.
-3. After a restart the component gets grace, so startup transients are not punished.
-4. The budget is per window, not per episode, and it is persisted, so a crash loop or a daemon
-   restart cannot restart forever. A manual start re-authorizes recovery; a manual stop is never
-   overridden.
-5. Exhaustion stops automatic recovery and records an event; monitoring continues.
+1. **Single scheduled action with self-cancellation**: A `failed` component schedules at most one recovery timer. If subsequent probes observe `healthy` before the backoff timer fires, the scheduled restart is cancelled (`BeginRecovery` refuses components that are no longer `failed` and `scheduled`).
+2. **Evidence-based confirmation**: Launching a restart consumes one attempt from the sliding budget immediately; recovery counts as successful only when subsequent probes reach `healthy`, never merely because a process spawned.
+3. **Startup grace**: Every restarted instance receives `GracePeriod` so normal initialization transients do not consume additional budget.
+4. **Persisted sliding window**: Restart timestamps are persisted on disk so crash loops or daemon restarts cannot restart indefinitely. A manual **Connect** or **Try again** resets and re-authorizes the recovery budget; a manual **Disconnect** is never overridden.
+5. **Graceful exhaustion**: Once `MaxAttempts` within `Window` is exhausted, automatic restarts stop (`exhausted`), a clear event is logged, and passive health monitoring continues so the network recovers automatically if it self-heals or when the user clicks **Try again**.
 
 ## Events
 
-Level changes, recovery schedule/start/finish and exhaustion are events with time, component,
-levels, cause, reason, scrubbed detail and attempt number. They are persisted, so a GUI opened
-later sees what happened while it was closed. A path to a computer seen on several networks
-going down, up or away is an event too (kind `computer`, `path-changed`,
-[same-computer.md](same-computer.md)); it never triggers recovery.
+Health level transitions, recovery scheduling/execution, budget exhaustion, and multi-network peer path changes (`computer` / `path-changed`) are persisted as structured events carrying timestamp, component, old/new level, cause, reason code, attempt count, and secret-scrubbed details. Opening the GUI later displays the complete history of events that occurred while the window was closed.
 
 ## Presentation
 
-The GUI shows plain-language states. Internal reason codes, policy numbers and revision hashes
-belong in diagnostics and the log details, not in the main interface. Stale or disconnected data is
-always marked; green never outlives its evidence. A stopped network publishes no verdict (level
-`unknown`, lifecycle `stopped`, no reason), and a restart starts from no evidence, so it never
-shows as connected before a new check.
+The GUI translates health states into clear everyday language. Internal reason codes, policy thresholds, and revision hashes appear only in diagnostic bundles and expandable log details — never in primary status pills. If daemon telemetry becomes stale or disconnects, the UI marks the status `Unknown` immediately so a green connected badge never outlives live evidence. Stopped networks publish lifecycle `stopped` with level `unknown`, and newly started networks begin without stale metrics until the first fresh probe completes.
