@@ -20,10 +20,10 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // helperGroup is the group whose members may control the helper.

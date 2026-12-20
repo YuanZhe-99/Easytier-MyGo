@@ -2,6 +2,7 @@ package gui
 
 import (
 	"fmt"
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -20,11 +21,12 @@ var macTitleBar = ui.TitleBar{Height: 67, Left: 80, Bottom: 33}
 // macLights is the lights' centre line in macTitleBar.
 const macLights = 33 - 7
 
-// withOwnButtons sets ownWindowButtons for one test.
+// withOwnButtons can hide the app controls to model an inset. A zero inset
+// on macOS still leaves caption buttons to AppKit, including in full screen.
 func withOwnButtons(t *testing.T, own bool) {
 	t.Helper()
 	prev := ownWindowButtons
-	ownWindowButtons = own
+	ownWindowButtons = own && prev
 	t.Cleanup(func() { ownWindowButtons = prev })
 }
 
@@ -152,7 +154,7 @@ func TestTopTabsBarWindowDragRegions(t *testing.T) {
 		mac  bool
 		midY float32
 	}{
-		{"windows-linux", false, topBarH / 2},
+		{"no-inset", false, topBarH / 2},
 		{"macos", true, macLights},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -208,7 +210,11 @@ func TestTopTabsBarWindowDragRegions(t *testing.T) {
 			if tt.DragRegionAt(add.Center()) {
 				t.Fatal("+ moves the window")
 			}
-			if want := map[bool]int{false: 1, true: 0}[tc.mac]; countText(tt, L.WindowClose()) != want {
+			want := 0
+			if !tc.mac && (runtime.GOOS == "windows" || runtime.GOOS == "linux") {
+				want = 1
+			}
+			if countText(tt, L.WindowClose()) != want {
 				t.Fatalf("%d Close buttons, want %d (the bar's only)", countText(tt, L.WindowClose()), want)
 			}
 			assertCleanUI(t, tt)

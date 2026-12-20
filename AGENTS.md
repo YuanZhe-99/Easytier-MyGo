@@ -41,6 +41,41 @@ about to change, verify against the code, then fix the docs in the same commit.
 | Workflows, upstream update procedure, releases | `doc/en-us/ci-cd.md`, `doc/en-us/packaging.md` |
 | English→Chinese terminology | `doc/en-us/translation-guide.md` |
 | Past releases and pinned upstream versions | `doc/en-us/version-history.md` |
+| Shared UI and daemon utilities | [Working with shared Go modules](#working-with-shared-go-modules), `doc/en-us/gui.md`, `doc/en-us/run-modes.md` |
+
+## Working with shared Go modules
+
+Resolve `github.com/YuanZhe-99/MyGo-UI` and `github.com/YuanZhe-99/MyGo-Helper` through `go.mod`.
+Read each module's `doc/en-us/architecture.md` and `doc/en-us/functions/INDEX.md` in the directory
+reported below. Import public packages and keep shared implementation in the owning repository.
+
+- **MyGo-UI**. Follow `internal/gui/shell.go` for `chrome.DesktopShell` and `forms.ToastManager`,
+  `signals.go` for reactive bindings and `phone.go` for mobile navigation. Reuse `theme`, `tray`,
+  `tour` and test helpers in `uitest`. Keep catalogs, network actions, VPN consent, desired state
+  and foreground-service notifications in this application.
+- **MyGo-Helper**. Use `localipc` through `internal/localapi` for peer checks, `service` through
+  `internal/helper` for verified replacement, and `fsutil` for protected paths. Pass this product's
+  file list and keys through `internal/bundlesig` and `tools/sign`. Keep request scopes, certificate
+  approvals, explicit uninstall, Tailscale identity, route and DNS ownership, and restart policy here.
+  A missing app path alone never authorizes cleanup.
+
+Run from a clean checkout. For an upgrade, set `GOWORK=off`, clear `GOFLAGS`, run
+`go get github.com/YuanZhe-99/MyGo-Helper@vX.Y.Z` or the equivalent for `MyGo-UI` with the chosen
+published tag, then `go mod tidy`. Inspect the `go.mod` and `go.sum` changes together.
+
+```bash
+export GOWORK=off GOFLAGS=
+go mod download
+go mod verify
+go list -m -f '{{.Path}} {{.Version}} {{.Dir}} {{.Replace}}' github.com/YuanZhe-99/MyGo-UI github.com/YuanZhe-99/MyGo-Helper
+go test -mod=readonly -count=1 ./internal/gui ./internal/localapi ./internal/helper ./internal/exitroute ./internal/netmux ./internal/phonehost
+```
+
+Use a sibling checkout and an external `go.work` for joint development. Never edit the module
+cache or commit a local replacement. Test fixes in the dependency first. With release authorization,
+publish it on both remotes and verify branch and tag CI before recording the app update. Confirm
+both replacements are `<nil>`, run [Verification](#verification) and the affected engine or Android
+checks. Keep the MIT texts in `resources/NOTICE`.
 
 ## Required workflow
 
@@ -147,7 +182,9 @@ Do not change these without the user explicitly deciding to:
   unattended install (off by default, per engine, with its own channel). An unattended install
   verifies like a manual one, confirms every network it restarts and rolls back binary and
   Tailscale identity when one fails. `easytier-core` and `easytier-cli` always come from the same
-  release. Untested versions are labeled; a failed `--check-config` blocks activation.
+  release. Keep the tested labels and `--check-config` activation checks for EasyTier.
+  Describe Tailscale by the LocalAPI contract the adapter uses and its reference implementation.
+  Never rank, label or block Tailscale versions by membership in a tested-release list.
 - **`internal/localapi` is versioned.** Enums cross the socket as names; changing a field's meaning
   bumps `ProtocolVersion`.
 - **One instance per core.** Multi-instance output is reported (`ErrMultiInstance`), never
@@ -161,9 +198,11 @@ everything together in one commit, following `doc/en-us/ci-cd.md`: `tools/deps u
 `go tool mygo migrate-ui` (review by hand), `tools/deps fetch`, re-captured adapter fixtures, the
 live adapter tests, the full local gate, and a `version-history.md` line naming all three
 versions. Record "checked, unchanged" too. Add an EasyTier tag to `tested` only after its live
-checks pass. Tailscale is never bundled: `tools/deps update` pins its latest stable release as the
-version installed by default (`third_party/tailscale.json` → `pinned`), and that version joins
-`tested` only after the adapter and engine live checks pass with it.
+checks pass. `tools/deps update` records the stable Tailscale distribution pin in
+`third_party/tailscale.json`. Android links `tailscale.com` from `go.mod`. Review the handlers,
+fields and flags in `doc/en-us/tailscale-upstream.md` and run the live checks. Update the
+adapter's reference version only after that review. The LocalAPI path version changes only
+when the actual interface path changes. Keep verification results in the platform notes.
 
 ## Verification
 

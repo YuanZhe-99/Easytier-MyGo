@@ -18,6 +18,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+	"github.com/YuanZhe-99/MyGo-UI/forms"
 )
 
 // Certificates (doc/en-us/gui.md, "Settings"; doc/en-us/certificates.md):
@@ -237,7 +238,7 @@ func (a *App) certsPage() {
 			// Without an authority only Let's Encrypt, through a Tailscale
 			// network, can issue.
 			tailnet := slices.ContainsFunc(nets, letsEncryptNetwork)
-			r.section("cert-jobs", L.SectionCerts(), func() {
+			r.Section("cert-jobs", L.SectionCerts(), func() {
 				ui.Button(L.ActionAddCert()).Key("cert-add").Disabled(busy || ro || st.CA == nil && !tailnet).OnClick(func() {
 					a.openCertJob(nil)
 				})
@@ -250,7 +251,7 @@ func (a *App) certsPage() {
 					case st.CA == nil:
 						about = L.CertNeedsCA()
 					}
-					r.row("cert-none", iconLock, L.CertNone(), about, nil)
+					r.Row("cert-none", iconLock, L.CertNone(), about, nil)
 				}
 				for _, j := range st.Jobs {
 					a.certJobRow(r, j, nets, ro, busy || ro || st.CA == nil && j.Job.Issuer != certmanager.IssuerTailscale)
@@ -265,9 +266,9 @@ func (a *App) certsPage() {
 func (a *App) caSection(r *rows, st *certmanager.Status, busy bool) {
 	c := ui.Current()
 	k := tok()
-	r.section("cert-ca", L.SectionCertAuthority(), nil, func(r *rows) {
+	r.Section("cert-ca", L.SectionCertAuthority(), nil, func(r *rows) {
 		if st.CA == nil {
-			r.row("ca-none", iconShieldCheck, L.CertCANone(), L.CertCANoneAbout(), func() {
+			r.Row("ca-none", iconShieldCheck, L.CertCANone(), L.CertCANoneAbout(), func() {
 				ui.Button(L.ActionImportCA()).Key("ca-import").Disabled(busy).OnClick(func() {
 					a.openCA(1, false)
 				})
@@ -286,12 +287,12 @@ func (a *App) caSection(r *rows, st *certmanager.Status, busy bool) {
 		if name == "" {
 			name = L.SectionCertAuthority()
 		}
-		r.rowIn("ca", iconShieldCheck, name, about, col, func() {
+		r.RowIn("ca", iconShieldCheck, name, about, col, func() {
 			ui.Button(L.ActionReplaceCA()).Key("ca-replace").Disabled(busy).OnClick(func() {
 				a.openCA(0, true)
 			})
 		})
-		r.row("ca-export", iconUpload, L.CertExportTitle(), L.CertExportAbout(), func() {
+		r.Row("ca-export", iconUpload, L.CertExportTitle(), L.CertExportAbout(), func() {
 			ui.Button(L.ActionExportCA()).Key("ca-export-cert").Disabled(busy || !ca.Usable).OnClick(func() {
 				a.exportCA(false)
 			})
@@ -302,17 +303,17 @@ func (a *App) caSection(r *rows, st *certmanager.Status, busy bool) {
 		tr := st.Trust
 		switch {
 		case tr.Installed:
-			r.row("ca-trust", iconCheck, L.CertTrusted(), L.CertTrustedAbout(), nil)
+			r.Row("ca-trust", iconCheck, L.CertTrusted(), L.CertTrustedAbout(), nil)
 		case !tr.Supported || tr.InstallCommand == "":
-			r.row("ca-trust", iconShield, L.CertNotTrusted(), L.CertTrustUnsupported(), nil)
+			r.Row("ca-trust", iconShield, L.CertNotTrusted(), L.CertTrustUnsupported(), nil)
 		default:
-			r.rowIn("ca-trust", iconShield, L.CertNotTrusted(), L.CertNotTrustedAbout(), k.warn, func() {
+			r.RowIn("ca-trust", iconShield, L.CertNotTrusted(), L.CertNotTrustedAbout(), k.warn, func() {
 				ui.Button(L.ActionCopyCommand()).Key("ca-trust-copy").OnClick(func() {
 					c.WriteClipboard(tr.InstallCommand)
 					a.update(func() { a.setToast(L.ToastCommandCopied(), false) })
 				})
 			})
-			r.block("ca-trust-cmd", func() {
+			r.Block("ca-trust-cmd", func() {
 				ui.Text(tr.InstallCommand).Style(style.Font("monospace"), style.FontSize(sizeSmall), style.Padding(8, 10), style.Radius(8), style.Background(tileBackground()), style.Width(style.Fill)).Selectable()
 			})
 		}
@@ -333,7 +334,7 @@ func (a *App) certJobRow(r *rows, j certmanager.JobStatus, nets []localapi.Netwo
 	if j.Phase == certmanager.PhaseFailed {
 		col = k.bad
 	}
-	r.rowIn("job-"+id, iconLock, certTitle(j, nets), about, col, func() {
+	r.RowIn("job-"+id, iconLock, certTitle(j, nets), about, col, func() {
 		if j.HookWarning {
 			pill(L.CertHookPill(), k.warn)
 		}
@@ -356,7 +357,7 @@ func (a *App) certJobRow(r *rows, j certmanager.JobStatus, nets []localapi.Netwo
 	if j.Cert != nil {
 		names = j.Cert.SANs.All()
 	}
-	r.block("job-"+id+"-more", func() {
+	r.Block("job-"+id+"-more", func() {
 		muted := func(s string) {
 			ui.Text(s).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted)).Selectable()
 		}
@@ -760,8 +761,8 @@ func (a *App) certJobDialogView() {
 				}
 				return L.CertJobAbout()
 			}).Style(style.TextColor(style.Palette.TextMuted), style.Margin(12, 0, 14, 0))
-			r.list("cj-fields", func(r *rows) {
-				r.row("cj-name", nil, L.FieldDisplayName(), L.CertNameAbout(), func() {
+			r.List("cj-fields", func(r *rows) {
+				r.Row("cj-name", nil, L.FieldDisplayName(), L.CertNameAbout(), func() {
 					field("cj-name-in", ds.name, &d.job.Name, "").AutoFocus()
 				})
 				ui.DynamicOn(func() bool {
@@ -772,8 +773,8 @@ func (a *App) certJobDialogView() {
 					if tsNet {
 						netAbout = L.CertNetworkAboutTailscale()
 					}
-					subR := rows{n: 1}
-					subR.row("cj-net", nil, L.FieldCertNetwork(), netAbout, func() {
+					subR := rows{Count: 1}
+					subR.Row("cj-net", nil, L.FieldCertNetwork(), netAbout, func() {
 						ui.Select(ds.network, netOptsFn).Key("cj-net-sel").Style(style.Width(rowControlW)).Label(L.FieldCertNetwork()).OnChange(func() {
 							d.network = ds.network.Peek()
 						})
@@ -783,8 +784,8 @@ func (a *App) certJobDialogView() {
 					net, ok := netFn()
 					return ok && letsEncryptNetwork(net)
 				}, func() {
-					subR := rows{n: 1}
-					subR.row("cj-issuer", nil, L.FieldCertIssuer(), L.CertIssuerAbout(), func() {
+					subR := rows{Count: 1}
+					subR.Row("cj-issuer", nil, L.FieldCertIssuer(), L.CertIssuerAbout(), func() {
 						ui.Select(ds.issuer, issuerOptsFn).Key("cj-issuer-sel").Style(style.Width(rowControlW)).Label(L.FieldCertIssuer()).OnChange(func() {
 							d.issuer = ds.issuer.Peek()
 						})
@@ -795,28 +796,28 @@ func (a *App) certJobDialogView() {
 					// lifetime: the dialog shows the name and offers nothing else.
 					ui.Dynamic(func() {
 						net, _ := netFn()
-						subR := rows{n: 1}
+						subR := rows{Count: 1}
 						switch acct := net.Tailscale; {
 						case acct != nil && acct.CertDomain != "":
-							subR.row("cj-le-name", nil, L.FieldCertLEName(), L.CertLENameAbout(), func() {
+							subR.Row("cj-le-name", nil, L.FieldCertLEName(), L.CertLENameAbout(), func() {
 								ui.Text(acct.CertDomain).Selectable()
 							})
 						case acct != nil && acct.State == "Running":
-							subR.rowIn("cj-le-name", nil, L.FieldCertLEName(), L.CertLEOff(), k.warn, nil)
+							subR.RowIn("cj-le-name", nil, L.FieldCertLEName(), L.CertLEOff(), k.warn, nil)
 						default:
-							subR.row("cj-le-name", nil, L.FieldCertLEName(), L.CertLENotRunning(), nil)
+							subR.Row("cj-le-name", nil, L.FieldCertLEName(), L.CertLENotRunning(), nil)
 						}
 					})
 				})
 				ui.Show(func() bool { return !leFn() }, func() {
-					subR := rows{n: 1}
-					subR.row("cj-dns", nil, L.FieldCertDNS(), L.CertDNSAbout(), func() {
+					subR := rows{Count: 1}
+					subR.Row("cj-dns", nil, L.FieldCertDNS(), L.CertDNSAbout(), func() {
 						field("cj-dns-in", ds.dns, &d.dns, "*.laptop.et.net")
 					})
-					subR.row("cj-ips", nil, L.FieldCertIPs(), L.CertIPsAbout(), func() {
+					subR.Row("cj-ips", nil, L.FieldCertIPs(), L.CertIPsAbout(), func() {
 						field("cj-ips-in", ds.ips, &d.ips, "192.168.1.20")
 					})
-					subR.row("cj-days", nil, L.FieldCertDays(), L.CertDaysAbout(), func() {
+					subR.Row("cj-days", nil, L.FieldCertDays(), L.CertDaysAbout(), func() {
 						ui.Select(ds.days, dayOptsFn).Key("cj-days-sel").Style(style.Width(rowControlW)).Label(L.FieldCertDays()).OnChange(func() {
 							d.days = ds.days.Peek()
 						})
@@ -829,20 +830,20 @@ func (a *App) certJobDialogView() {
 					if restricted {
 						folderAbout, hookAbout = L.CertFolderHelper(), L.CertHookHelper()
 					}
-					subR := rows{n: 1}
-					subR.row("cj-dir", nil, L.FieldCertFolder(), folderAbout, func() {
+					subR := rows{Count: 1}
+					subR.Row("cj-dir", nil, L.FieldCertFolder(), folderAbout, func() {
 						in := ui.TextInput(ds.outDir).OnChange(func() { d.job.OutDir = ds.outDir.Peek() })
 						in.Key("cj-dir-in").Style(style.Width(rowControlW - 80))
 						ui.Button(L.ActionChooseFolder()).Key("cj-dir-pick").OnClick(func() {
 							a.chooseCertFolder(d)
 						})
 					})
-					subR.row("cj-hook", nil, L.FieldCertHook(), hookAbout, func() {
+					subR.Row("cj-hook", nil, L.FieldCertHook(), hookAbout, func() {
 						ui.Segmented(ds.hookMode, L.CertHookModeCommand(), hookScriptLabel()).Key("cj-hook-mode").Label(L.FieldCertHook()).OnChange(func() {
 							d.hookMode = ds.hookMode.Peek()
 						})
 					})
-					subR.block("cj-hook-body", func() {
+					subR.Block("cj-hook-body", func() {
 						ui.Show(func() bool { return ds.hookMode.Get() == 0 }, func() {
 							in := ui.TextInput(ds.hook).Placeholder(hookExample()).OnChange(func() {
 								d.hook = ds.hook.Peek()
@@ -1126,17 +1127,17 @@ func (a *App) caDialogView() {
 				callout("ca-replace-warn", k.warn, iconAlert, L.CertReplaceWarn(), nil)
 			}
 			ui.Show(func() bool { return ds.tab.Get() == 0 }, func() {
-				r.section("ca-new", L.CertCAModeCreate(), nil, func(r *rows) {
-					r.row("ca-name", nil, L.FieldDisplayName(), L.CertCANameAbout(), func() {
+				r.Section("ca-new", L.CertCAModeCreate(), nil, func(r *rows) {
+					r.Row("ca-name", nil, L.FieldDisplayName(), L.CertCANameAbout(), func() {
 						in := ui.TextInput(ds.name).Placeholder(certmanager.DefaultCACommonName).OnChange(func() { d.name = ds.name.Peek() })
 						in.Key("ca-name-in").Style(style.Width(rowControlW))
 					})
-					r.row("ca-key", nil, L.FieldCAKeyType(), L.CertKeyAbout(), func() {
+					r.Row("ca-key", nil, L.FieldCAKeyType(), L.CertKeyAbout(), func() {
 						ui.Select(ds.key, keyLabels).Key("ca-key-sel").Style(style.Width(rowControlW)).Label(L.FieldCAKeyType()).OnChange(func() {
 							d.key = ds.key.Peek()
 						})
 					})
-					r.row("ca-years", nil, L.FieldCertDays(), L.CertYearsAbout(), func() {
+					r.Row("ca-years", nil, L.FieldCertDays(), L.CertYearsAbout(), func() {
 						ui.Select(ds.years, yearOptions).Key("ca-years-sel").Style(style.Width(rowControlW)).Label(L.FieldCertDays()).OnChange(func() {
 							d.years = ds.years.Peek()
 						})
@@ -1144,14 +1145,14 @@ func (a *App) caDialogView() {
 				})
 			})
 			ui.Show(func() bool { return ds.tab.Get() == 1 }, func() {
-				r.section("ca-in", L.CertCAModeImport(), nil, func(r *rows) {
+				r.Section("ca-in", L.CertCAModeImport(), nil, func(r *rows) {
 					pem := func(key, title, about string, v *ui.Signal[string], dst *string, placeholder string) {
-						r.row(key, nil, title, about, func() {
+						r.Row(key, nil, title, about, func() {
 							ui.Button(L.ActionChooseFile()).Key(key + "-pick").OnClick(func() {
 								a.readPEMInto(d, dst, title)
 							})
 						})
-						r.block(key+"-text", func() {
+						r.Block(key+"-text", func() {
 							ta := ui.TextArea(v).Placeholder(placeholder)
 							ta.Key(key+"-in").Style(style.Width(style.Fill), style.MinHeight(72), style.Font("monospace"), style.FontSize(sizeSmall)).OnChange(func() {
 								*dst = v.Peek()
@@ -1315,23 +1316,7 @@ func (a *App) exportCA(withKey bool) {
 // Notes: mirrors DialogBase's structure (a modal backdrop in an overlay,
 // a dialog panel inside it); fn styles both and builds the panel.
 func formDialogBase(open *ui.Signal[bool], onClose func(), fn func(back, panel ui.Element)) {
-	ui.Show(open, func() {
-		ui.Overlay(func() {
-			back := ui.Box().Style(
-				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
-				style.Align(style.Center), style.Justify(style.Center),
-			).Modal()
-			back.OverlayShortcut(0, ui.KeyEscape, func() {
-				if onClose != nil {
-					onClose()
-				}
-			})
-			back.Children(func() {
-				panel := ui.Box().Role(ui.RoleDialog)
-				panel.Children(func() { fn(back, panel) })
-			})
-		})
-	})
+	forms.FormDialog(open, onClose, fn)
 }
 
 // dialog is a dialog over the dimmed window like Add network: a title

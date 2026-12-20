@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Cadences of the background loop.
@@ -127,7 +127,9 @@ type Manager struct {
 	trustT time.Time
 	trustF string
 
-	runMu sync.Mutex
+	run         chan struct{} // one active check, including its hook, with cancellable waiters
+	checking    string        // guarded by mu
+	cancelCheck context.CancelFunc
 }
 
 // New opens (and creates) the manager's directory.
@@ -149,7 +151,7 @@ func New(opts Options) (*Manager, error) {
 	if err := os.MkdirAll(opts.Dir, 0o700); err != nil {
 		return nil, err
 	}
-	m := &Manager{opts: opts, state: map[string]*JobState{}}
+	m := &Manager{opts: opts, state: map[string]*JobState{}, run: make(chan struct{}, 1)}
 	if _, err := fsutil.ReadJSON(m.path("jobs.json"), &m.jobs); err != nil {
 		return nil, fmt.Errorf("certificate jobs: %w", err)
 	}
@@ -304,6 +306,9 @@ func (m *Manager) SetJob(j Job) (Job, error) {
 		return Job{}, err
 	}
 	m.jobs = jobs
+	if m.checking == j.ID {
+		m.cancelCheck()
+	}
 	return j, nil
 }
 
@@ -320,6 +325,9 @@ func (m *Manager) RemoveJob(id string) error {
 		return err
 	}
 	m.jobs = jobs
+	if m.checking == id {
+		m.cancelCheck()
+	}
 	delete(m.state, id)
 	m.saveStateLocked()
 	if m.opts.Restricted {
@@ -406,9 +414,7 @@ func (m *Manager) CheckAllAs(ctx context.Context, force, admin bool) {
 		if ctx.Err() != nil {
 			return
 		}
-		m.runMu.Lock()
-		m.checkJob(ctx, j, force, false, admin)
-		m.runMu.Unlock()
+		_ = m.checkAs(ctx, j.ID, force, false, admin)
 	}
 }
 
@@ -435,23 +441,37 @@ func (m *Manager) check(ctx context.Context, id string, force, manual bool) erro
 
 // checkAs checks one job; manual ignores a Let's Encrypt job's backoff.
 func (m *Manager) checkAs(ctx context.Context, id string, force, manual, admin bool) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case m.run <- struct{}{}:
+	}
+	defer func() { <-m.run }()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	i := slices.IndexFunc(m.jobs, func(o Job) bool { return o.ID == id })
-	var j Job
-	if i >= 0 {
-		j = m.jobs[i]
-	}
-	m.mu.Unlock()
 	if i < 0 {
+		m.mu.Unlock()
 		return ErrJobNotFound
 	}
-	if m.opts.Restricted && j.Hook.Enabled && force && !admin {
+	j := m.jobs[i]
+	if manual && m.opts.Restricted && j.Hook.Enabled && force && !admin {
+		m.mu.Unlock()
 		return fmt.Errorf("%w: forcing renewal of a certificate with a command requires administrator rights", ErrNeedsApproval)
 	}
-	m.runMu.Lock()
-	defer m.runMu.Unlock()
+	ctx, cancel := context.WithCancel(ctx)
+	m.checking, m.cancelCheck = id, cancel
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.checking, m.cancelCheck = "", nil
+		m.mu.Unlock()
+		cancel()
+	}()
 	m.checkJob(ctx, j, force, manual, admin)
-	return nil
+	return ctx.Err()
 }
 
 // namesChanged lists jobs whose network now reports other names than the
@@ -527,10 +547,14 @@ func (m *Manager) networkNames(j Job) (NetworkNames, bool) {
 }
 
 // checkJob decides, issues, writes and runs the hook for one job; the
-// outcome is recorded in its state. Callers hold runMu.
+// outcome is recorded in its state. Callers hold the check slot.
 func (m *Manager) checkJob(ctx context.Context, j Job, force, manual, admin bool) {
 	now := m.opts.Now()
 	m.mu.Lock()
+	if ctx.Err() != nil {
+		m.mu.Unlock()
+		return
+	}
 	st := m.state[j.ID]
 	if st == nil {
 		st = &JobState{}
@@ -545,6 +569,10 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual, admin bool
 
 	record := func(fn func()) {
 		m.mu.Lock()
+		if ctx.Err() != nil {
+			m.mu.Unlock()
+			return
+		}
 		fn()
 		st.LastCheck = now
 		m.saveStateLocked()
@@ -566,6 +594,10 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual, admin bool
 
 	nn, nnOK := m.networkNames(j)
 	m.mu.Lock()
+	if ctx.Err() != nil {
+		m.mu.Unlock()
+		return
+	}
 	want, known, err := wantedNames(j, st, nn, nnOK)
 	m.mu.Unlock()
 	if err != nil {
@@ -651,7 +683,15 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual, admin bool
 	if m.opts.Restricted && j.OutDir != "" {
 		expectedDir = appr.Resolved
 	}
-	if err := WriteOutputsVerified(files, leaf, ca, certMode, keyMode, expectedDir); err != nil {
+	// Serialize only the final commit with edits. Network requests and hooks run outside mu.
+	m.mu.Lock()
+	if ctx.Err() != nil || !tailscale && m.ca != ca {
+		m.mu.Unlock()
+		return
+	}
+	err = WriteOutputsVerified(files, leaf, ca, certMode, keyMode, expectedDir)
+	m.mu.Unlock()
+	if err != nil {
 		fail(fmt.Errorf("write certificate: %w", err))
 		return
 	}
@@ -661,7 +701,7 @@ func (m *Manager) checkJob(ctx context.Context, j Job, force, manual, admin bool
 		st.LastIssued, st.LastReason, st.LastError, st.Hook = now, reason, "", nil
 		st.Failures, st.RetryAt = 0, time.Time{}
 	})
-	if !j.Hook.Enabled {
+	if !j.Hook.Enabled || ctx.Err() != nil {
 		return
 	}
 	execHook := j.Hook

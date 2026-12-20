@@ -18,6 +18,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
+	"github.com/YuanZhe-99/MyGo-UI/forms"
 )
 
 // appName is the product's name, a brand that is not translated.
@@ -295,30 +296,17 @@ func (a *App) settingsNav() {
 type settingsFocus struct {
 	title string
 	until time.Time
-	shown bool
 }
 
 // focusTime is how long a setting found by search stays tinted.
 const focusTime = 2 * time.Second
 
-// focused reports whether a row or section is the one a search hit leads
-// to and still tinted, and whether it is to scroll into view in this frame
-// (only once).
-func (a *App) focused(title string) (tint, scroll bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	f := &a.settingsFocus
-	if f.title == "" || f.title != title {
-		return false, false
-	}
-	scroll = !f.shown
-	f.shown = true
-	return time.Now().Before(f.until), scroll
-}
-
 // settingsRows is a page's rows, tinting what a search leads to.
 func (a *App) settingsRows() *rows {
-	return &rows{focus: a.sig.settingsFocus}
+	target := a.sig.settingsFocus
+	return &rows{Focus: func(el ui.Element, title string, tint bool) {
+		forms.BindFocus(el, target, func(f settingsFocus) bool { return f.title == title && time.Now().Before(f.until) }, tint)
+	}}
 }
 
 // settingsHit is a setting search finds: the page it is on, its title (a
@@ -383,23 +371,7 @@ func settingsHits() []settingsHit {
 // searchSettings lists the settings whose title or words hold every word of
 // q, ignoring case, titles that match first.
 func searchSettings(all []settingsHit, q string) []settingsHit {
-	words := strings.Fields(strings.ToLower(q))
-	var byTitle, byWords []settingsHit
-	for _, h := range all {
-		title, more := strings.ToLower(h.title), strings.ToLower(h.words)
-		inTitle, inAny := true, true
-		for _, w := range words {
-			inTitle = inTitle && strings.Contains(title, w)
-			inAny = inAny && (strings.Contains(title, w) || strings.Contains(more, w))
-		}
-		switch {
-		case inTitle:
-			byTitle = append(byTitle, h)
-		case inAny:
-			byWords = append(byWords, h)
-		}
-	}
-	return slices.Concat(byTitle, byWords)
+	return forms.Search(all, q, func(h settingsHit) (string, string) { return h.title, h.words })
 }
 
 // languageSelect picks the interface language: the system's, or one of the
@@ -464,11 +436,11 @@ func (a *App) generalPage() {
 	r := a.settingsRows()
 	pageColumn("set-general", pageColumnW, func() {
 		pageIntro(L.SettingsGeneral(), L.SettingsGeneralAbout())
-		r.section("look", L.SectionLook(), nil, func(r *rows) {
-			r.row("lang", iconLanguage, L.SettingsLanguage(), L.SettingsLanguageAbout(), func() {
+		r.Section("look", L.SectionLook(), nil, func(r *rows) {
+			r.Row("lang", iconLanguage, L.SettingsLanguage(), L.SettingsLanguageAbout(), func() {
 				a.languageSelect("lang-select", traySelectW)
 			})
-			r.row("theme", iconSunMoon, L.SettingsTheme(), L.SettingsThemeAbout(), func() {
+			r.Row("theme", iconSunMoon, L.SettingsTheme(), L.SettingsThemeAbout(), func() {
 				syncSegmented(func() int {
 					return max(slices.Index([]string{"system", "light", "dark"}, sig.prefs.Get().Theme), 0)
 				}, func(idx int) {
@@ -476,7 +448,7 @@ func (a *App) generalPage() {
 				}, L.ThemeSystem(), L.ThemeLight(), L.ThemeDark()).Key("theme-seg")
 			})
 			navLayouts := []string{navSidebar, navTop}
-			r.row("nav-layout", iconSidebar, L.SettingsNavLayout(), L.SettingsNavLayoutAbout(), func() {
+			r.Row("nav-layout", iconSidebar, L.SettingsNavLayout(), L.SettingsNavLayoutAbout(), func() {
 				syncSegmented(func() int {
 					return max(slices.Index(navLayouts, a.navLayout()), 0)
 				}, func(idx int) {
@@ -485,7 +457,7 @@ func (a *App) generalPage() {
 			})
 			trayValues := []string{TrayIconColor, TrayIconMonochrome, TrayIconWhite, TrayIconCustom}
 			trayLabels := []string{L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom()}
-			r.row("tray-icon", iconTray, trayIconTitle(), L.SettingsTrayIconAbout(), func() {
+			r.Row("tray-icon", iconTray, trayIconTitle(), L.SettingsTrayIconAbout(), func() {
 				syncSelect(func() string {
 					return trayLabels[max(slices.Index(trayValues, sig.prefs.Get().TrayIcon), 0)]
 				}, trayLabels, func(curTray string) {
@@ -502,12 +474,12 @@ func (a *App) generalPage() {
 					customPNG := a.customTrayPNG
 					customBmp := a.customTrayBmp
 					a.mu.Unlock()
-					subR := rows{n: 1, focus: r.focus}
+					subR := rows{Count: 1, Focus: r.Focus}
 					about := L.TrayIconCustomNone()
 					if len(customPNG) > 0 {
 						about = L.TrayIconCustomSet()
 					}
-					subR.row("tray-custom", iconUpload, L.SettingsTrayIconFile(), about, func() {
+					subR.Row("tray-custom", iconUpload, L.SettingsTrayIconFile(), about, func() {
 						ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 							if customBmp != nil {
 								ui.Box().Style(mygostyle.Width(trayPreviewTile), mygostyle.Height(trayPreviewTile), mygostyle.NoShrink(true), mygostyle.Radius(6), mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.Palette.Border), mygostyle.Background(trayPreviewBg), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
@@ -525,7 +497,7 @@ func (a *App) generalPage() {
 						})
 					})
 					tpl := ui.NewSignal(p.TrayIconTemplate)
-					subR.row("tray-template", iconSunMoon, L.SettingsTrayIconTemplate(), L.SettingsTrayIconTemplateAbout(), func() {
+					subR.Row("tray-template", iconSunMoon, L.SettingsTrayIconTemplate(), L.SettingsTrayIconTemplateAbout(), func() {
 						ui.Switch(tpl, "").Key("tray-template-sw").Label(L.SettingsTrayIconTemplate()).OnChange(func() {
 							a.setTrayIconTemplate(tpl.Peek())
 						})
@@ -533,20 +505,20 @@ func (a *App) generalPage() {
 				})
 			})
 		})
-		r.section("start", L.SectionStart(), nil, func(r *rows) {
-			r.row("login", iconPower, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint(), func() {
+		r.Section("start", L.SectionStart(), nil, func(r *rows) {
+			r.Row("login", iconPower, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint(), func() {
 				syncSwitch(sig.openAtLogin.Get, "", func(on bool) {
 					a.setOpenAtLogin(on)
 				}).Key("login-sw").Label(L.SettingsLaunchAtLogin())
 			})
-			r.row("hidden", iconTray, L.SettingsStartHidden(), L.SettingsStartHiddenAbout(), func() {
+			r.Row("hidden", iconTray, L.SettingsStartHidden(), L.SettingsStartHiddenAbout(), func() {
 				syncSwitch(func() bool { return sig.prefs.Get().StartHidden }, "", func(on bool) {
 					p := sig.prefs.Peek()
 					p.StartHidden = on
 					a.setPrefs(p)
 				}).Key("hidden-sw").Label(L.SettingsStartHidden())
 			})
-			r.row("close", iconXSquare, L.SettingsCloseButton(), L.SettingsCloseAbout(), func() {
+			r.Row("close", iconXSquare, L.SettingsCloseButton(), L.SettingsCloseAbout(), func() {
 				syncSegmented(func() int {
 					if sig.prefs.Get().CloseQuits {
 						return 1
@@ -560,8 +532,8 @@ func (a *App) generalPage() {
 			})
 			if runtime.GOOS == "darwin" {
 				ui.Show(func() bool { return !sig.prefs.Get().CloseQuits }, func() {
-					dr := rows{n: 1, focus: r.focus}
-					dr.row("dock", iconDock, L.SettingsHideDock(), L.SettingsHideDockHint(), func() {
+					dr := rows{Count: 1, Focus: r.Focus}
+					dr.Row("dock", iconDock, L.SettingsHideDock(), L.SettingsHideDockHint(), func() {
 						syncSwitch(func() bool { return sig.prefs.Get().HideDock }, "", func(on bool) {
 							p := sig.prefs.Peek()
 							p.HideDock = on
@@ -571,8 +543,8 @@ func (a *App) generalPage() {
 				})
 			}
 		})
-		r.section("notify", L.SettingsNotifications(), nil, func(r *rows) {
-			r.row("notify", iconBell, L.NotifyConnections(), L.NotifyConnectionsAbout(), func() {
+		r.Section("notify", L.SettingsNotifications(), nil, func(r *rows) {
+			r.Row("notify", iconBell, L.NotifyConnections(), L.NotifyConnectionsAbout(), func() {
 				syncSwitch(func() bool { return sig.prefs.Get().Notify }, "", func(on bool) {
 					p := sig.prefs.Peek()
 					p.Notify = on
@@ -740,26 +712,22 @@ func (a *App) runModePage() {
 				}
 			}
 			st, outdated, modeErr := cn.helperSt, cn.helperOutdated, cn.modeErr
-			subR := rows{focus: r.focus}
-			subR.section("modes", L.SectionRunModes(), nil, func(r *rows) {
-				for _, m := range runModes() {
-					m := m
-					r.row("mode-"+strconv.Itoa(int(m.choice)), m.icon, m.title, m.body+" "+m.need, func() {
-						if m.choice == current {
-							pill(L.ModeCurrent(), mygostyle.Palette.Accent)
-							return
-						}
-						ui.Button(L.ActionSwitch()).Key("mode-switch-" + strconv.Itoa(int(m.choice))).Disabled(busy).OnClick(func() {
-							a.chooseMode(m.choice)
-						})
-					})
-				}
-				r.row("mode-tour", iconPlay, L.TourRewatchTitle(), L.TourRewatchAbout(), func() {
+			subR := rows{Focus: r.Focus}
+			var modes []forms.ModeChoice[runChoice]
+			for _, m := range runModes() {
+				modes = append(modes, forms.ModeChoice[runChoice]{Value: m.choice, Key: "mode-" + strconv.Itoa(int(m.choice)), Icon: m.icon, Title: m.title, Description: m.body + " " + m.need})
+			}
+			forms.RunModeSection(&subR, "modes", L.SectionRunModes(), modes, current, func(runChoice) {
+				pill(L.ModeCurrent(), desktopAccentInk)
+			}, func(choice runChoice) {
+				ui.Button(L.ActionSwitch()).Key("mode-switch-" + strconv.Itoa(int(choice))).Disabled(busy).OnClick(func() { a.chooseMode(choice) })
+			}, func(r *rows) {
+				r.Row("mode-tour", iconPlay, L.TourRewatchTitle(), L.TourRewatchAbout(), func() {
 					ui.Button(L.TourRewatch()).Key("mode-tour-go").Disabled(busy).OnClick(func() {
 						a.openTour()
 					})
 				})
-			})
+			}, nil)
 			ui.Row().Key("mode-note").Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center), mygostyle.Margin(10, 4, 0, 4)).Children(func() {
 				if busy {
 					ui.Spinner()
@@ -772,12 +740,12 @@ func (a *App) runModePage() {
 				}
 				ui.Text(L.RunModeSwitchNote()).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted))
 			})
-			subR.section("helper", L.SectionHelper(), nil, func(r *rows) {
+			subR.Section("helper", L.SectionHelper(), nil, func(r *rows) {
 				if !st.Installed {
-					r.row("helper", iconShield, L.HelperNotInstalled(), L.HelperNotInstalledAbout(), nil)
+					r.Row("helper", iconShield, L.HelperNotInstalled(), L.HelperNotInstalledAbout(), nil)
 					return
 				}
-				r.row("helper", iconShield, L.HelperInstalled(st.Version), L.HelperAbout(), func() {
+				r.Row("helper", iconShield, L.HelperInstalled(st.Version), L.HelperAbout(), func() {
 					if outdated {
 						ui.PrimaryButton(L.ActionUpdateHelper()).Key("helper-update").Disabled(busy).OnClick(func() {
 							a.reinstallHelper()
@@ -800,8 +768,8 @@ func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSna
 	k := tok()
 	fusionOn := stSet.NetworkMode == localapi.ModeFusion
 	fusionSt := cn.info.Fusion
-	r.section("network-mode", L.SectionNetworkMode(), nil, func(r *rows) {
-		r.row("net-mode", iconSplit, L.NetworkModeLabel(), L.NetworkModeAbout(), func() {
+	r.Section("network-mode", L.SectionNetworkMode(), nil, func(r *rows) {
+		r.Row("net-mode", iconSplit, L.NetworkModeLabel(), L.NetworkModeAbout(), func() {
 			idx := 0
 			if fusionOn {
 				idx = 1
@@ -818,11 +786,11 @@ func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSna
 		if fusionOn && fusionSt != nil {
 			switch {
 			case fusionSt.Error != "":
-				r.row("fusion-err", iconAlert, L.NetworkModeFusion(), fusionSt.Error, nil)
+				r.Row("fusion-err", iconAlert, L.NetworkModeFusion(), fusionSt.Error, nil)
 			case fusionSt.Ingress == "tun" && fusionSt.Device != "":
-				r.row("fusion-ing", iconNetwork, L.FusionIngressTun(fusionSt.Device), "", nil)
+				r.Row("fusion-ing", iconNetwork, L.FusionIngressTun(fusionSt.Device), "", nil)
 			case fusionSt.Ingress == "proxy" && fusionSt.ProxyAddr != "":
-				r.row("fusion-ing", iconGlobe, L.FusionIngressProxy(fusionSt.ProxyAddr), "", nil)
+				r.Row("fusion-ing", iconGlobe, L.FusionIngressProxy(fusionSt.ProxyAddr), "", nil)
 			}
 		}
 		if fusionOn && !cn.info.Privileged {
@@ -831,7 +799,7 @@ func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSna
 				proxyVal = "127.0.0.1:10808"
 			}
 			proxySig := ui.NewSignal(proxyVal)
-			r.row("fusion-proxy", iconGlobe, L.FusionProxyLabel(), L.FusionProxyAbout(), func() {
+			r.Row("fusion-proxy", iconGlobe, L.FusionProxyLabel(), L.FusionProxyAbout(), func() {
 				ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 					ui.TextInput(proxySig).Placeholder("127.0.0.1:10808").Key("fusion-proxy-in").Style(mygostyle.Width(160))
 					ui.Button(L.ActionSave()).Key("fusion-proxy-save").Disabled(busy || !cn.connected).OnClick(func() {
@@ -846,7 +814,7 @@ func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSna
 		return
 	}
 	if fusionSt != nil && len(fusionSt.Conflicts) > 0 {
-		r.section("fusion-conflicts", L.FusionConflictsSection(), nil, func(r *rows) {
+		r.Section("fusion-conflicts", L.FusionConflictsSection(), nil, func(r *rows) {
 			for _, cf := range fusionSt.Conflicts {
 				winner := cf.WinnerName
 				if winner == "" {
@@ -856,7 +824,7 @@ func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSna
 				if shadowed == "" {
 					shadowed = strings.Join(cf.Shadowed, ", ")
 				}
-				r.row("conflict-"+cf.Target, iconAlert, cf.Target, L.FusionConflictDetail(winner, shadowed), func() {
+				r.Row("conflict-"+cf.Target, iconAlert, cf.Target, L.FusionConflictDetail(winner, shadowed), func() {
 					pill(winner, k.warn)
 				})
 			}
@@ -864,7 +832,7 @@ func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSna
 	}
 	if len(nets) >= 2 {
 		ordered := orderedPriorityNetworks(nets, stSet.NetworkPriority)
-		r.section("fusion-priority", L.FusionPrioritySection(), nil, func(r *rows) {
+		r.Section("fusion-priority", L.FusionPrioritySection(), nil, func(r *rows) {
 			for i, n := range ordered {
 				i, n := i, n
 				sub := "EasyTier"
@@ -876,7 +844,7 @@ func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSna
 				} else if extra := networkSub(n); extra != "" {
 					sub += " · " + extra
 				}
-				r.row("prio-"+n.ID, engineIcon(engineOf(n)), strconv.Itoa(i+1)+". "+n.Name, sub, func() {
+				r.Row("prio-"+n.ID, engineIcon(engineOf(n)), strconv.Itoa(i+1)+". "+n.Name, sub, func() {
 					ui.Row().Style(mygostyle.Gap(6)).Children(func() {
 						ui.Button(L.FusionPriorityMoveUp()).Key("prio-up-" + n.ID).Disabled(busy || i == 0).OnClick(func() {
 							next := swapPriorityOrder(ordered, i, i-1)
@@ -971,16 +939,16 @@ func (a *App) corePage() {
 				callout("core-update", mygostyle.Palette.Accent, iconArrowUp, L.CoreUpdateFound(sig.appUpd.Get().coreUpdate), nil)
 			})
 		})
-		r.section("installed", L.SectionInstalled(), nil, func(r *rows) {
+		r.Section("installed", L.SectionInstalled(), nil, func(r *rows) {
 			ui.Dynamic(func() {
 				_ = sig.coresVer.Get()
 				busy := sig.busy.Get()["cores"]
 				a.mu.Lock()
 				cs := a.coresView
 				a.mu.Unlock()
-				subR := rows{focus: r.focus}
+				subR := rows{Focus: r.Focus}
 				if len(cs.cores) == 0 {
-					subR.row("cores-none", iconCPU, L.CoresWorking(), "", nil)
+					subR.Row("cores-none", iconCPU, L.CoresWorking(), "", nil)
 				}
 				for _, core := range cs.cores {
 					core := core
@@ -991,8 +959,8 @@ func (a *App) corePage() {
 					case core.Mini:
 						about = L.CoreMiniAbout()
 					}
-					subR.row("core-"+core.Tag, iconCPU, core.Tag, about, func() {
-						if core.Tested {
+					subR.Row("core-"+core.Tag, iconCPU, core.Tag, about, func() {
+						if core.IsTested() {
 							pill(L.CoreTested(), k.good)
 						} else {
 							pill(L.CoreUntested(), k.warn)
@@ -1021,8 +989,8 @@ func (a *App) corePage() {
 				}
 			})
 		})
-		r.section("core-updates", L.SectionUpdates(), nil, func(r *rows) {
-			r.row("core-auto", iconRefresh, L.SettingsCheckUpdates(), L.SettingsCheckUpdatesHint(), func() {
+		r.Section("core-updates", L.SectionUpdates(), nil, func(r *rows) {
+			r.Row("core-auto", iconRefresh, L.SettingsCheckUpdates(), L.SettingsCheckUpdatesHint(), func() {
 				syncSwitch(func() bool { return sig.prefs.Get().CheckCoreUpdates }, "", func(on bool) {
 					p := sig.prefs.Peek()
 					p.CheckCoreUpdates = on
@@ -1031,7 +999,7 @@ func (a *App) corePage() {
 			})
 			a.coreUpdateRows(r, "easytier", "EasyTier")
 		})
-		r.section("releases", L.CoresAvailable(), func() {
+		r.Section("releases", L.CoresAvailable(), func() {
 			ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 				syncSwitch(func() bool { return sig.prefs.Get().ShowPrereleases }, "", func(on bool) {
 					p := sig.prefs.Peek()
@@ -1053,25 +1021,25 @@ func (a *App) corePage() {
 				a.mu.Lock()
 				cs := a.coresView
 				a.mu.Unlock()
-				subR := rows{focus: r.focus}
+				subR := rows{Focus: r.Focus}
 				switch {
 				case busy:
-					subR.row("rel-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner() })
+					subR.Row("rel-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner() })
 				case !cs.checked:
-					subR.row("rel-unchecked", iconDownload, L.CoresUnchecked(), "", nil)
+					subR.Row("rel-unchecked", iconDownload, L.CoresUnchecked(), "", nil)
 				case len(cs.releases) == 0:
-					subR.row("rel-none", iconDownload, L.CoresNone(), "", nil)
+					subR.Row("rel-none", iconDownload, L.CoresNone(), "", nil)
 				}
 				if !cs.checked {
 					return
 				}
 				for _, rel := range cs.releases {
 					rel := rel
-					subR.row("rel-"+rel.Tag, iconDownload, rel.Tag, L.CorePublished(rel.Published.Format("2006-01-02")), func() {
+					subR.Row("rel-"+rel.Tag, iconDownload, rel.Tag, L.CorePublished(rel.Published.Format("2006-01-02")), func() {
 						if rel.Prerelease {
 							pill(L.CorePrerelease(), k.relay)
 						}
-						if rel.Tested {
+						if rel.IsTested() {
 							pill(L.CoreTested(), k.good)
 						}
 						if rel.Installed {
@@ -1094,34 +1062,34 @@ func (a *App) corePage() {
 // pre-releases) with Download.
 func (a *App) miniReleases(r *rows) {
 	sig, k := a.sig, tok()
-	r.section("mini", L.CoreMini(), func() {
+	r.Section("mini", L.CoreMini(), func() {
 		ui.Button(L.ActionCheckReleases()).Key("mini-check").Disabled(func() bool {
 			return sig.busy.Get()["cores"] || !sig.conn.Get().connected
 		}).OnClick(func() {
 			a.loadMini()
 		})
 	}, func(r *rows) {
-		r.row("mini-about", iconInfo, L.CoresMiniTitle(), L.CoresMiniAbout(), nil)
+		r.Row("mini-about", iconInfo, L.CoresMiniTitle(), L.CoresMiniAbout(), nil)
 		ui.Dynamic(func() {
 			_ = sig.coresVer.Get()
 			busy := sig.busy.Get()["cores"]
 			a.mu.Lock()
 			cs := a.coresView
 			a.mu.Unlock()
-			subR := rows{n: 1, focus: r.focus}
+			subR := rows{Count: 1, Focus: r.Focus}
 			if busy && !cs.miniChecked {
-				subR.row("mini-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner() })
+				subR.Row("mini-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner() })
 			}
 			if cs.miniChecked && len(cs.mini) == 0 {
-				subR.row("mini-none", iconDownload, L.CoresNone(), "", nil)
+				subR.Row("mini-none", iconDownload, L.CoresNone(), "", nil)
 			}
 			for _, rel := range cs.mini {
 				rel := rel
-				subR.row("mini-rel-"+rel.Tag, iconDownload, rel.Tag, L.CorePublished(rel.Published.Format("2006-01-02")), func() {
+				subR.Row("mini-rel-"+rel.Tag, iconDownload, rel.Tag, L.CorePublished(rel.Published.Format("2006-01-02")), func() {
 					if rel.Prerelease {
 						pill(L.CorePrerelease(), k.relay)
 					}
-					if rel.Tested {
+					if rel.IsTested() {
 						pill(L.CoreTested(), k.good)
 					}
 					if rel.Installed {
@@ -1218,20 +1186,20 @@ func (a *App) aboutPage() {
 	}
 	pageColumn("set-about", pageColumnW, func() {
 		pageIntro(L.SettingsAboutTitle(), L.SettingsAboutAbout())
-		r.section("app", appName, nil, func(r *rows) {
-			r.row("version", iconNetwork, L.AboutVersion(version.Version), L.AboutVersions(man.Bundled),
+		r.Section("app", appName, nil, func(r *rows) {
+			r.Row("version", iconNetwork, L.AboutVersion(version.Version), L.AboutVersions(man.Bundled),
 				link("src", L.AboutSource(), "https://github.com/YuanZhe-99/Easytier-MyGo"))
-			r.row("license", iconFile, L.AboutLicenseTitle(), L.AboutLicense(), link("et-src", L.AboutEasyTierSource(), man.Source))
-			r.row("design", iconHeart, L.AboutDesignTitle(), L.AboutDesign(), link("ios", "EasyTier-iOS", "https://github.com/EasyTier/EasyTier-iOS"))
+			r.Row("license", iconFile, L.AboutLicenseTitle(), L.AboutLicense(), link("et-src", L.AboutEasyTierSource(), man.Source))
+			r.Row("design", iconHeart, L.AboutDesignTitle(), L.AboutDesign(), link("ios", "EasyTier-iOS", "https://github.com/EasyTier/EasyTier-iOS"))
 		})
-		r.section("updates", L.SectionUpdates(), nil, func(r *rows) { a.appUpdateRows(r) })
-		r.section("diag", L.SectionDiagnostics(), nil, func(r *rows) {
-			r.row("diag-file", iconPulse, L.DiagFile(), L.SettingsAdvancedHint(), func() {
+		r.Section("updates", L.SectionUpdates(), nil, func(r *rows) { a.appUpdateRows(r) })
+		r.Section("diag", L.SectionDiagnostics(), nil, func(r *rows) {
+			r.Row("diag-file", iconPulse, L.DiagFile(), L.SettingsAdvancedHint(), func() {
 				ui.Button(L.ActionExportDiagnostics()).Key("diag-export").OnClick(func() {
 					a.exportDiagnostics()
 				})
 			})
-			r.row("diag-logs", iconFolder, L.DiagLogs(), L.DiagLogsAbout(), func() {
+			r.Row("diag-logs", iconFolder, L.DiagLogs(), L.DiagLogsAbout(), func() {
 				ui.Button(L.ActionOpenLogs()).Key("diag-open").OnClick(func() {
 					dir := userStateDir()
 					go func() { _ = mygo.Shell.OpenPath(dir) }()

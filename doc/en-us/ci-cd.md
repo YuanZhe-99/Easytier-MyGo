@@ -11,6 +11,10 @@ so a push there is checked only by the local gate.
 | `tailscale-macos.yml` | daily, pushes changing the Tailscale pin or the builder, manual | Builds Tailscale's pinned and newest stable version for macOS (`tools/tsbuild`, both architectures), signs them (Apple Development certificate, release key) and publishes the missing ones as `tailscale-v<version>` releases, never marked latest ([tailscale-upstream.md](tailscale-upstream.md)). |
 | `dependabot.yml` | weekly | Action and Go module updates. |
 
+The Windows build collects `easytier-mygo-setup-<version>-<arch>.exe` for both `amd64` and
+`arm64` by its exact name. Each portable ZIP excludes its installer. Publication requires both
+standalone installers and both portable archives after merging the build artifacts.
+
 `release.yml` (tag `v*`, or manual) runs `scripts/build.sh` per platform: Linux and Windows on
 Ubuntu (NSIS for the installers), macOS on a macOS runner, and an `android` job (Android Beta,
 `ubuntu-latest`) that builds and caches `libeasytier_ffi.so` from `third_party/easytier.json`
@@ -51,13 +55,13 @@ marked as pre-release on GitHub, an explicit `-easytier <tag>` pin is used (`too
 reports `ahead of latest` without failing `-strict`). Pre-releases are otherwise tried through the
 in-app core manager.
 
-Tailscale follows its stable releases the same way, though it is never bundled:
-`tools/deps check` compares `third_party/tailscale.json` → `pinned` (the version a network
-installs by default) with the latest stable release, and a newer one fails `-strict`.
-`tools/deps update` pins it (or `-tailscale <version>`); the same commit compares the upstream
-source the adapter copies or relies on (LocalAPI handlers, preferences, status, the IPN bus,
-tailscaled's flags, the signing root keys), re-captures the signed-out fixtures in
-`internal/tailscaleadapter/testdata` from a throwaway tailscaled, runs `TestLiveLocalAPI`
-(`TAILSCALE_LOCALAPI`) and `TestLiveTailscaleInstall` (`TAILSCALE_PKGS_LIVE`, Linux and Windows),
-moves a signed-in test network to it and checks it, and only then adds it to `tested`
-([tailscale-upstream.md](tailscale-upstream.md)).
+For Tailscale, `tools/deps check` prints the adapter's LocalAPI version and reference separately
+from the stable package pin. A newer stable release fails `-strict`. `tools/deps update` changes
+the desktop fallback in `third_party/tailscale.json` (`pinned`, optionally `-tailscale <version>`).
+Review the [contract](tailscale-upstream.md#localapi-contract), including the handlers, preferences,
+status, IPN bus, daemon flags and signing roots. Update the Android `tailscale.com` module separately.
+Recapture the signed-out fixtures from a disposable daemon. Run `TestLiveLocalAPI` (`TAILSCALE_LOCALAPI`),
+`TestLiveTailscaleEngine` (`MYGO_TEST_TAILSCALED`) and `TestLiveTailscaleInstall` (`TAILSCALE_PKGS_LIVE`,
+Linux and Windows). Record signed-in upgrade and rollback results separately. Advance the adapter's
+`ReferenceVersion` after reviewing the implementation. Change `LocalAPIVersion` only for a real path
+change. Compatibility follows the required operations, independently of the release pin.

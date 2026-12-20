@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // ErrNotFound reports an unknown network ID.
@@ -248,8 +248,10 @@ func (s *Store) Delete(id string) error {
 	if i < 0 {
 		return ErrNotFound
 	}
-	s.metas = slices.Delete(s.metas, i, i+1)
+	old := s.metas
+	s.metas = slices.Delete(slices.Clone(old), i, i+1)
 	if err := s.saveLocked(); err != nil {
+		s.metas = old
 		return err
 	}
 	_ = s.docs.Delete(id)

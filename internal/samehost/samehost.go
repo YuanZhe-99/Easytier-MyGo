@@ -19,7 +19,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Port is the TCP port every MyGo daemon answers on, on each of its

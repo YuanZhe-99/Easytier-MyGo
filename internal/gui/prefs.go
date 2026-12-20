@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Mode is the run mode the user chose (doc/en-us/run-modes.md). Follow GUI

@@ -31,10 +31,10 @@ func TestAuthorizer(t *testing.T) {
 		p    Peer
 		want Access
 	}{
-		{Peer{SID: "S-1-5-18", Known: true}, AccessWrite},
-		{Peer{SID: "S-1-5-21-1-1000", Known: true}, AccessWrite},
-		{Peer{SID: "S-1-5-21-1-1001", Admin: true, Known: true}, AccessWrite},
-		{Peer{SID: "S-1-5-21-1-1002", Known: true}, AccessDenied},
+		{Peer{SID: "S-1-5-18", Elevated: true, ElevationChecked: true, IntegrityLevel: 0x4000, Known: true}, AccessWrite},
+		{Peer{SID: "S-1-5-21-1-1000", ElevationChecked: true, IntegrityLevel: IntegrityMedium, Known: true}, AccessWrite},
+		{Peer{SID: "S-1-5-21-1-1001", Admin: true, Elevated: true, ElevationChecked: true, IntegrityLevel: 0x3000, Known: true}, AccessWrite},
+		{Peer{SID: "S-1-5-21-1-1002", ElevationChecked: true, IntegrityLevel: IntegrityMedium, Known: true}, AccessDenied},
 	} {
 		if got := win.Access(tc.p); got != tc.want {
 			t.Errorf("windows %+v: %v, want %v", tc.p, got, tc.want)

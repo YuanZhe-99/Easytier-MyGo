@@ -22,17 +22,18 @@ const (
 // network inside Mux. Hot-path readers never touch this struct under Mux.mu;
 // instead they read immutable BackendRef snapshots from Mux.table.
 type backend struct {
-	id        string
-	spec      BackendSpec
-	link      PacketLink
-	state     backendState
-	wokeAt    time.Time
-	pending   [][]byte
-	lastWake  time.Time
-	lastAct   atomic.Int64
-	nat       *natTable
-	flows     *flowTracker
-	natLogged atomic.Bool
+	id         string
+	spec       BackendSpec
+	link       PacketLink
+	attachment uint64
+	state      backendState
+	wokeAt     time.Time
+	pending    [][]byte
+	lastWake   time.Time
+	lastAct    atomic.Int64
+	nat        *natTable
+	flows      *flowTracker
+	natLogged  atomic.Bool
 }
 
 // Mux is EasyTier-MyGo's unified Fusion Mode network multiplexer.
@@ -47,22 +48,23 @@ type Mux struct {
 	// ingress is the host-side L3 PacketLink (Android VpnService or Desktop TUN).
 	ingress atomic.Pointer[PacketLink]
 
-	mu          sync.Mutex
-	backends    map[string]*backend
-	priority    []string
-	exitID      string
-	computers   []ComputerTarget
-	cursors     map[string]*atomic.Uint64
-	zones       map[string][]string
-	dnsUpdates  chan struct{}
-	dnsReady    map[string]bool
-	dnsTo       string
-	search      []string
-	dnsOff      bool
-	fallbackDNS func() []netip.AddrPort
-	onChange    func(Config)
-	onWake      func(id, reason, target string)
-	lastCfg     Config
+	mu             sync.Mutex
+	nextAttachment uint64 // monotonic even when a backend ID is removed and reused
+	backends       map[string]*backend
+	priority       []string
+	exitID         string
+	computers      []ComputerTarget
+	cursors        map[string]*atomic.Uint64
+	zones          map[string][]string
+	dnsUpdates     chan struct{}
+	dnsReady       map[string]bool
+	dnsTo          string
+	search         []string
+	dnsOff         bool
+	fallbackDNS    func() []netip.AddrPort
+	onChange       func(Config)
+	onWake         func(id, reason, target string)
+	lastCfg        Config
 
 	in, out, dns, dropped atomic.Uint64
 }
@@ -259,6 +261,9 @@ func (m *Mux) AttachLink(id string, link PacketLink) {
 		b.link = link
 		b.state = stateActive
 	}
+	m.nextAttachment++
+	attachment := m.nextAttachment
+	b.attachment = attachment
 	b.lastAct.Store(nowNS)
 	m.rebuildLocked()
 	fn, cfg := m.changedLocked()
@@ -270,7 +275,7 @@ func (m *Mux) AttachLink(id string, link PacketLink) {
 		fn(cfg)
 	}
 	if link != nil {
-		go m.fromBackend(b, link)
+		go m.fromBackend(b, link, attachment)
 	}
 }
 
@@ -367,6 +372,7 @@ func (m *Mux) Sleep(id string) {
 	}
 	oldLink := b.link
 	b.link = nil
+	b.attachment = 0
 	b.state = stateSleeping
 	b.wokeAt = time.Time{}
 	b.lastWake = time.Time{}
@@ -400,6 +406,7 @@ func (m *Mux) Ready(id string) {
 	pend := b.pending
 	b.pending = nil
 	link := b.link
+	attachment := b.attachment
 	addrs := b.spec.Addrs
 	routes := b.spec.Routes
 	v4, v6 := b.spec.SelfV4, b.spec.SelfV6
@@ -410,6 +417,12 @@ func (m *Mux) Ready(id string) {
 	m.mu.Unlock()
 
 	for _, pkt := range pend {
+		// Never redirect an already queued payload to a different peer sharing the same IP.
+		dst, ok := destination(pkt)
+		if current := m.table.Load().LookupPacket(dst); !ok || current == nil || current.attachment != attachment {
+			m.dropped.Add(1)
+			continue
+		}
 		if m.trackActivity {
 			if fk, active, teardown := classifyOutbound(pkt, addrs, routes); active {
 				b.flows.RecordOutbound(fk, nowNS)
@@ -493,7 +506,7 @@ func (m *Mux) SetIngress(link PacketLink) {
 	}
 	old := m.ingress.Swap(ptr)
 	if link != nil {
-		go m.fromIngress(link)
+		go m.fromIngress(ptr)
 	}
 	if old != nil && *old != nil {
 		_ = (*old).Close()
@@ -528,11 +541,16 @@ func (m *Mux) toIngress(p []byte) {
 }
 
 // fromIngress reads raw IP packets from the host-side L3 interface until closed.
-func (m *Mux) fromIngress(link PacketLink) {
+func (m *Mux) fromIngress(ptr *PacketLink) {
+	link := *ptr
 	buf := make([]byte, 65536)
 	for {
 		k, err := link.ReadPacket(buf)
 		if err != nil {
+			return
+		}
+		if m.ingress.Load() != ptr {
+			m.dropped.Add(1)
 			return
 		}
 		m.Dispatch(buf[:k])
@@ -541,11 +559,16 @@ func (m *Mux) fromIngress(link PacketLink) {
 
 // fromBackend copies inbound packets from a backend PacketLink to the host
 // ingress interface, rewriting dst selfIP -> FusionIPv4/FusionIPv6 statelessly.
-func (m *Mux) fromBackend(b *backend, link PacketLink) {
+func (m *Mux) fromBackend(b *backend, link PacketLink, attachment uint64) {
 	buf := make([]byte, 65536)
 	for {
 		k, err := link.ReadPacket(buf)
 		if err != nil {
+			return
+		}
+		ref := m.table.Load().Backend(b.id)
+		if ref == nil || ref.attachment != attachment {
+			m.dropped.Add(1)
 			return
 		}
 		pkt := buf[:k]
@@ -556,10 +579,7 @@ func (m *Mux) fromBackend(b *backend, link PacketLink) {
 				b.lastAct.Store(now.UnixNano())
 			}
 		}
-		ref := m.table.Load().Backend(b.id)
-		if ref != nil {
-			b.nat.Inbound(pkt, ref.SelfV4, ref.SelfV6, true, now)
-		}
+		b.nat.Inbound(pkt, ref.SelfV4, ref.SelfV6, true, now)
 		m.toIngress(pkt)
 	}
 }
@@ -738,6 +758,7 @@ func (m *Mux) rebuildLocked() {
 			Addrs:         b.spec.Addrs,
 			Routes:        b.spec.Routes,
 			Link:          b.link,
+			attachment:    b.attachment,
 			State:         b.state,
 			TrackActivity: m.trackActivity,
 			nat:           b.nat,

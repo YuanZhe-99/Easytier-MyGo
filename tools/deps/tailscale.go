@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
+	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
 )
 
@@ -40,6 +41,7 @@ func tailscaleCheck() bool {
 		fmt.Printf("%-9s %v\n", "Tailscale", err)
 		return false
 	}
+	fmt.Printf("Adapter   LocalAPI %s (Tailscale %s reference)\n", ts.LocalAPIVersion, ts.ReferenceVersion)
 	latest, err := tailscaleLatest()
 	if err != nil {
 		fmt.Printf("%-9s pinned %-10s latest unknown (%v)\n", "Tailscale", m.Pinned, err)
@@ -58,8 +60,7 @@ func tailscaleCheck() bool {
 
 // tailscaleUpdate pins version (latest stable when "") in
 // third_party/tailscale.json.
-// Side effects: rewrites the manifest; "tested" and the root keys are kept
-// (a version joins "tested" only after its live checks pass).
+// Side effects: updates only the distribution pin, retaining the root keys.
 func tailscaleUpdate(version string) error {
 	m, err := third_party.Tailscale()
 	if err != nil {
@@ -81,6 +82,6 @@ func tailscaleUpdate(version string) error {
 	if err := os.WriteFile(tailscaleManifestPath, buf.Bytes(), 0o644); err != nil {
 		return err
 	}
-	fmt.Printf("Tailscale pinned to %s (tested: %v)\n", m.Pinned, m.Tested)
+	fmt.Printf("Tailscale pinned to %s (LocalAPI %s, reference %s)\n", m.Pinned, ts.LocalAPIVersion, ts.ReferenceVersion)
 	return nil
 }

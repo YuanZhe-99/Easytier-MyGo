@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsstate"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // errPurgeDeclined stops a purge that was not confirmed; nothing was

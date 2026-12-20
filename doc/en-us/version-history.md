@@ -3,6 +3,17 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.7.0 (2026-12-19)
+
+- [Same computer](same-computer.md) prefers a peer's existing alias or readable device name. Machine names such as `Mac-mini.local` and `MacBook-Pro.local` display as **Mac mini** and **MacBook Pro**. A path address distinguishes namesakes. Recognition and routing are unchanged.
+- Tailscale graduates from Beta. Settings, Android About and the CLI identify [LocalAPI v0](tailscale-upstream.md#localapi-contract) and its reference implementation, Tailscale 1.106.6. Desktop first install picks the newest downloadable stable release. Compatibility depends on the required calls and behavior. EasyTier and mini retain their version labels.
+- Shared controls and local service utilities use MyGo-UI and MyGo-Helper v0.1.0 with Go 1.27.5. EasyTier keeps its authorization, recovery, routing and VPN policies.
+- Checked 2026-12-19. MyGo moved to v1.0.0-beta.14 and Tailscale to 1.106.6 for desktop installs and the Android engine. EasyTier stayed at v2.6.4 for desktop and v2.7.1 for Android.
+- [Exit routes](architecture.md) now move peer bypasses in the same check after a gateway or adapter change. A pre-existing single half of a split default raises a conflict. Replacing a TUN retires its old route record even when the new TUN is already configured. Linux cleanup keeps parallel routes with different metrics.
+- [Android standby DNS](android.md#dns) keeps `mygo.internal` and matching network names off the underlying network if the local listener cannot resume. Other names can still resolve through the phone's DNS.
+- [MyGo DNS](dns.md) retries incomplete cleanup and checks ownership before changing an interface or resolver file. Fusion discards late packets from retired links and queued packets whose destination changed networks. [Certificate renewal](certificates.md) checks for cancellation and job replacement before publishing results.
+- [Android](android.md) checks saved intent, consent and link policy before restoring a VPN after boot, app replacement or process loss. Manual stops take priority. Hiding network names keeps the foreground service and its Disconnect action.
+
 ## 0.6.8 (2026-12-14)
 
 - **Main window responsiveness after tray Quick panel** ([gui.md](gui.md#tray)): fixed a bug

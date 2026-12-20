@@ -10,6 +10,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+	sharedtray "github.com/YuanZhe-99/MyGo-UI/tray"
 )
 
 // trayPanelSurface returns the root container style for the desktop tray quick
@@ -17,14 +18,7 @@ import (
 // (where DWM draws rounded corners, hairline border and shadow), and a rounded
 // bordered surface elsewhere (Linux and view tests).
 func trayPanelSurface(vibrant bool, goos string) s.Attr {
-	base := s.Of(s.Width(trayPanelW), s.Padding(trayPanelPad), s.Gap(10))
-	switch {
-	case vibrant:
-		return base
-	case goos == "windows":
-		return s.Of(base, s.Background(s.Palette.Surface))
-	}
-	return s.Of(base, s.Background(s.Palette.Surface), s.Radius(trayPanelRadius), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	return sharedtray.TrayPanelSurface(vibrant, goos, trayPanelW, trayPanelPad, trayPanelRadius)
 }
 
 // trayPanelView renders the desktop tray quick panel (doc/en-us/gui.md, "Tray"):
@@ -32,6 +26,7 @@ func trayPanelSurface(vibrant bool, goos string) s.Attr {
 // per-network toggles and one-click IP copy, and Open/Disconnect/Quit actions.
 func (a *App) trayPanelView() {
 	ts := a.initTraySignals()
+	ui.Current().SetThemes(desktopLightTheme, desktopDarkTheme)
 	c := ui.Current()
 	k := tok()
 	c.Root().Style(s.Background(s.Transparent))

@@ -16,6 +16,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+	sharedtray "github.com/YuanZhe-99/MyGo-UI/tray"
 )
 
 func decodePNGImage(t *testing.T, data []byte) *image.NRGBA {
@@ -83,17 +84,17 @@ func TestRenderTrayIcons(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			set := renderTrayIcons(tc.style, tc.custom, tc.tpl, tc.dark)
-			if set.template != tc.wantTpl {
-				t.Fatalf("template = %v, want %v", set.template, tc.wantTpl)
+			if set.Template != tc.wantTpl {
+				t.Fatalf("template = %v, want %v", set.Template, tc.wantTpl)
 			}
 			for _, st := range []trayState{trayOff, trayOn, trayWarn} {
-				if len(set.icons[st]) == 0 {
+				if len(set.Icons[st]) == 0 {
 					t.Fatalf("missing icon bytes for state %d", st)
 				}
 			}
-			off := decodePNGImage(t, set.icons[trayOff])
-			on := decodePNGImage(t, set.icons[trayOn])
-			warn := decodePNGImage(t, set.icons[trayWarn])
+			off := decodePNGImage(t, set.Icons[trayOff])
+			on := decodePNGImage(t, set.Icons[trayOn])
+			warn := decodePNGImage(t, set.Icons[trayWarn])
 
 			if tc.wantRGB != nil {
 				for _, img := range []*image.NRGBA{off, on} {
@@ -110,7 +111,7 @@ func TestRenderTrayIcons(t *testing.T) {
 					t.Fatalf("off alpha %d not dimmed below on alpha %d", maxAlpha(off), maxAlpha(on))
 				}
 			}
-			if bytes.Equal(set.icons[trayOn], set.icons[trayWarn]) {
+			if bytes.Equal(set.Icons[trayOn], set.Icons[trayWarn]) {
 				t.Fatalf("warn icon did not render badge over on icon")
 			}
 			if tc.style == TrayIconCustom && !tc.tpl && !tc.wantFallback {
@@ -124,7 +125,7 @@ func TestRenderTrayIcons(t *testing.T) {
 			}
 			if tc.wantFallback {
 				ref := renderTrayIcons(TrayIconColor, nil, false, tc.dark)
-				if !bytes.Equal(set.icons[trayOn], ref.icons[trayOn]) {
+				if !bytes.Equal(set.Icons[trayOn], ref.Icons[trayOn]) {
 					t.Fatalf("expected fallback to color tray icon")
 				}
 			}
@@ -216,18 +217,10 @@ func TestTrayClickRouter(t *testing.T) {
 	open := false
 	opens, closes, focuses := 0, 0, 0
 
-	r := &trayClickRouter{
-		window: 250 * time.Millisecond,
-		now:    func() time.Time { return now },
-		after: func(_ time.Duration, fn func()) func() {
-			pending = fn
-			return func() { pending = nil }
-		},
-		isOpen:      func() bool { return open },
-		openPanel:   func() { open = true; opens++ },
-		closePanel:  func() { open = false; closes++ },
-		focusWindow: func() { focuses++ },
-	}
+	r := sharedtray.NewScheduledRouter(
+		func() { open = true; opens++ }, func() { open = false; closes++ }, func() { focuses++ }, func() bool { return open }, func() time.Time { return now },
+		func(_ time.Duration, fn func()) func() { pending = fn; return func() { pending = nil } },
+	)
 	fireTimer := func() {
 		if pending != nil {
 			fn := pending
@@ -297,6 +290,17 @@ func TestTrayClickRouter(t *testing.T) {
 	r.RightClick()
 	if pending != nil {
 		t.Fatal("right click did not cancel pending timer")
+	}
+
+	// A blocked event loop can deliver both clicks before the first timer.
+	now = now.Add(time.Second)
+	r.Click()
+	stale := pending
+	now = now.Add(400 * time.Millisecond)
+	r.Click()
+	stale()
+	if focuses != 3 || open {
+		t.Fatalf("two separate clicks focused the main window or left the panel open: focus=%d open=%v", focuses, open)
 	}
 }
 
@@ -416,7 +420,7 @@ func TestTrayPanelPreservesMainWindowSignals(t *testing.T) {
 	trayTT.Close()
 	a.mu.Lock()
 	sigAlive := a.sig != nil && a.uiCtx != nil
-	trayCount := len(a.traySigs)
+	trayCount := len(a.traySigs.Snapshot())
 	a.mu.Unlock()
 	if !sigAlive || trayCount != 0 {
 		t.Fatalf("after tray panel close: sigAlive=%v trayCount=%d, want true and 0", sigAlive, trayCount)

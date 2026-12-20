@@ -191,7 +191,7 @@ func TestExitMacOSGuard(t *testing.T) {
 		Logf:              t.Logf,
 	})
 	wctx, wcancel := context.WithCancel(context.Background())
-	defer wcancel()
+	defer stopTestWorker(w, wcancel)
 	go w.Run(wctx)
 	if err := w.Connect(wctx, revPath, "r1"); err != nil {
 		t.Fatal(err)

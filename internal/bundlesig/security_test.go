@@ -2,8 +2,10 @@ package bundlesig
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -144,4 +146,14 @@ func TestVerifyExecutablePlatform(t *testing.T) {
 			}
 		})
 	}
+}
+
+// fileHash returns the hex SHA-256 of the file at p for a manually assembled test manifest.
+func fileHash(p string) (string, error) {
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
 }

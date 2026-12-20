@@ -2,12 +2,27 @@ package daemon
 
 import (
 	"errors"
+	"os"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 )
+
+// TestTailscaleUpdateHistory upgrades older state without losing rollout or EasyTier evidence.
+func TestTailscaleUpdateHistory(t *testing.T) {
+	d := &Daemon{opts: Options{StateDir: t.TempDir(), Logf: t.Logf}}
+	if err := os.WriteFile(d.updatesPath(), []byte(`{"easytier":{"untested":true,"installed":"v2.7.1"},"tailscale":{"untested":true,"installed":"1.106.6","failed":"1.107.2"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.loadUpdates()
+	status := d.coreUpdates()
+	if !status[0].Untested || status[1].Untested || status[1].Installed != "1.106.6" || status[1].Failed != "1.107.2" {
+		t.Fatalf("unexpected migrated status: %+v", status)
+	}
+}
 
 // An unattended update installs only a newer release of the channel, never
 // a downgrade, and never the version it last rolled back until a newer
@@ -55,6 +70,9 @@ func TestUpVerdict(t *testing.T) {
 		{"connected on the new core", localapi.NetworkStatus{Run: true, State: localapi.StateConnected, StartedAt: after}, true, false},
 		{"waiting for a sign-in", localapi.NetworkStatus{Run: true, State: localapi.StateConnecting, StartedAt: after}, true, false},
 		{"degraded from outside", localapi.NetworkStatus{Run: true, State: localapi.StateDegraded, StartedAt: after}, true, false},
+		{"local failure", localapi.NetworkStatus{Run: true, State: localapi.StateDegraded, Cause: health.CauseLocalFault, StartedAt: after}, false, false},
+		{"collector failure", localapi.NetworkStatus{Run: true, State: localapi.StateDegraded, Cause: health.CauseCollector, StartedAt: after}, false, false},
+		{"unresponsive", localapi.NetworkStatus{Run: true, State: localapi.StateDegraded, Cause: health.CauseUnresponsive, StartedAt: after}, false, false},
 		{"still the old core", localapi.NetworkStatus{Run: true, State: localapi.StateConnected, StartedAt: before}, false, false},
 		{"starting", localapi.NetworkStatus{Run: true, State: localapi.StateStarting, StartedAt: after}, false, false},
 		{"failed", localapi.NetworkStatus{Run: true, State: localapi.StateFailed, StartedAt: after, Error: "check-config failed"}, false, true},
@@ -106,13 +124,26 @@ func TestRollout(t *testing.T) {
 					}
 					return nil
 				},
-				undo: func() { log = append(log, "undo "+name) },
+				undo: func() error { log = append(log, "undo "+name); return nil },
 			})
 		}
 		err := rollout(steps)
 		if (err != nil) != tc.wantErr || !slices.Equal(log, tc.wantLog) {
 			t.Errorf("%s: err %v, log %v; want %v", tc.name, err, log, tc.wantLog)
 		}
+	}
+}
+
+// TestRolloutUndoFailure verifies that the caller can distinguish incomplete recovery.
+func TestRolloutUndoFailure(t *testing.T) {
+	applyErr, restoreErr := errors.New("new process failed"), errors.New("identity unavailable")
+	var restored bool
+	err := rollout([]step{
+		{apply: func() error { return nil }, undo: func() error { restored = true; return nil }},
+		{apply: func() error { return applyErr }, undo: func() error { return restoreErr }},
+	})
+	if !restored || !errors.Is(err, applyErr) || !errors.Is(err, restoreErr) || !errors.Is(err, errRollback) {
+		t.Errorf("undo error lost: %v", err)
 	}
 }
 

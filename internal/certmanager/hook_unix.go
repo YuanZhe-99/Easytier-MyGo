@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"syscall"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // restrictedHookPlatformEnv builds the sanitized OS environment for hooks

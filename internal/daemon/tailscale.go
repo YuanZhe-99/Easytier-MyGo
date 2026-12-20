@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
+	"strings"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
@@ -57,10 +57,34 @@ func (d *Daemon) tailscaleCore(p profiles.Profile) (cores.TailscaleCore, bool) {
 		return d.opts.Cores.FindTailscale(p.TailscaleCore)
 	}
 	all := d.opts.Cores.TailscaleCores()
-	if len(all) == 0 {
+	d.upd.mu.Lock()
+	failed := d.upd.state.Tailscale.Failed
+	d.upd.mu.Unlock()
+	for _, c := range all {
+		if c.Version != failed {
+			return c, true
+		}
+	}
+	return cores.TailscaleCore{}, false
+}
+
+// workerTailscale resolves the installed version actually selected by this worker.
+func (d *Daemon) workerTailscale(id string) (cores.TailscaleCore, bool) {
+	if d.opts.Cores == nil {
 		return cores.TailscaleCore{}, false
 	}
-	return all[0], true
+	d.mu.Lock()
+	e := d.workers[id]
+	d.mu.Unlock()
+	if e != nil {
+		bin := e.w.Binary()
+		for _, c := range d.opts.Cores.TailscaleCores() {
+			if path, _ := c.Binaries(); bin == path {
+				return c, true
+			}
+		}
+	}
+	return cores.TailscaleCore{}, false
 }
 
 // tailscaleEngine builds the engine of a Tailscale network.
@@ -317,6 +341,7 @@ func (d *Daemon) tailscaleCoreList() []localapi.CoreInfo {
 		return nil
 	}
 	inUse := map[string]bool{}
+	binaries := d.workerBinaries()
 	for _, p := range d.store.List() {
 		if p.EngineKind() == profiles.EngineTailscale {
 			if c, ok := d.tailscaleCore(p); ok {
@@ -326,8 +351,9 @@ func (d *Daemon) tailscaleCoreList() []localapi.CoreInfo {
 	}
 	var out []localapi.CoreInfo
 	for _, c := range d.opts.Cores.TailscaleCores() {
-		out = append(out, localapi.CoreInfo{Tag: c.Version, Source: string(c.Origin()), Tested: c.Tested,
-			Pre: c.Track == cores.TrackUnstable, InUse: inUse[c.Version], Engine: string(profiles.EngineTailscale)})
+		bin, _ := c.Binaries()
+		out = append(out, localapi.CoreInfo{Tag: c.Version, Source: string(c.Origin()),
+			Pre: c.Track == cores.TrackUnstable, InUse: inUse[c.Version] || binaries[bin], Engine: string(profiles.EngineTailscale)})
 	}
 	return out
 }
@@ -342,9 +368,12 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 		return localapi.Fail("", "core management is not available")
 	}
 	m := d.opts.Cores
+	installedCores := func() localapi.Response {
+		return localapi.Response{OK: true, Cores: d.tailscaleCoreList(), TailscaleAPI: localapi.TailscaleContract(), BuildTools: m.BuildToolsSize()}
+	}
 	switch req.Type {
 	case localapi.RequestCores:
-		return localapi.Response{OK: true, Cores: d.tailscaleCoreList(), BuildTools: m.BuildToolsSize()}
+		return installedCores()
 	case localapi.RequestReleases:
 		man, _ := third_party.Tailscale()
 		tracks := []string{cores.TrackStable}
@@ -360,7 +389,7 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 			seen[v] = true
 			_, installed := m.FindTailscale(v)
 			out = append(out, localapi.ReleaseInfo{Tag: v, Prerelease: cores.TrackOf(v) == cores.TrackUnstable,
-				Installed: installed, Tested: slices.Contains(man.Tested, v), Engine: string(profiles.EngineTailscale),
+				Installed: installed, Engine: string(profiles.EngineTailscale),
 				NotBuilt: notBuilt})
 		}
 		for _, tr := range tracks {
@@ -382,7 +411,7 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 		if man.Pinned != "" {
 			add(man.Pinned, false)
 		}
-		return localapi.Response{OK: true, Releases: out}
+		return localapi.Response{OK: true, Releases: out, TailscaleAPI: localapi.TailscaleContract()}
 	case localapi.RequestCoreInstall:
 		if req.Build {
 			d.mu.Lock()
@@ -391,8 +420,10 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 			if _, err := m.BuildTailscale(ctx, req.Tag, keep, func(f string, a ...any) { d.opts.Logf("Tailscale build: "+f, a...) }); err != nil {
 				return failOf(err)
 			}
-			d.moveTailscale(ctx)
-			return localapi.Response{OK: true, Cores: d.tailscaleCoreList()}
+			if err := d.moveTailscale(ctx); err != nil {
+				return failOf(err)
+			}
+			return installedCores()
 		}
 		r, err := m.TailscaleReleaseOf(req.Tag)
 		if err != nil {
@@ -401,8 +432,10 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 		if _, err := m.InstallTailscale(ctx, r); err != nil {
 			return failOf(err)
 		}
-		d.moveTailscale(ctx)
-		return localapi.Response{OK: true, Cores: d.tailscaleCoreList()}
+		if err := d.moveTailscale(ctx); err != nil {
+			return failOf(err)
+		}
+		return installedCores()
 	case localapi.RequestCoreAdd:
 		if d.opts.Host == localapi.HostHelper {
 			// Root must not take a binary from a user-writable directory without
@@ -412,18 +445,20 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 		if _, err := m.AddHomebrewTailscale(); err != nil {
 			return failOf(err)
 		}
-		d.moveTailscale(ctx)
-		return localapi.Response{OK: true, Cores: d.tailscaleCoreList()}
+		if err := d.moveTailscale(ctx); err != nil {
+			return failOf(err)
+		}
+		return installedCores()
 	case localapi.RequestCoreRemove:
 		for _, c := range d.tailscaleCoreList() {
-			if c.Tag == req.Tag && c.InUse {
+			if c.Tag == strings.TrimPrefix(req.Tag, "v") && c.InUse {
 				return localapi.Fail(localapi.CodeBusy, "a Tailscale network runs on or is pinned to this version; change it first")
 			}
 		}
 		if err := m.RemoveTailscale(req.Tag); err != nil {
 			return failOf(err)
 		}
-		return localapi.Response{OK: true, Cores: d.tailscaleCoreList()}
+		return installedCores()
 	}
 	return localapi.Fail("", "unknown request %q", req.Type)
 }
@@ -432,6 +467,11 @@ func (d *Daemon) handleTailscaleCores(ctx context.Context, req localapi.Request)
 // newest installed one); a running network restarts on it, its identity
 // backed up first.
 func (d *Daemon) pinTailscale(ctx context.Context, id, version string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	d.lifecycle.Lock()
+	defer d.lifecycle.Unlock()
 	e, p, fail := d.lookup(id)
 	if fail != nil {
 		return errors.New(fail.Error)
@@ -447,20 +487,33 @@ func (d *Daemon) pinTailscale(ctx context.Context, id, version string) error {
 			return fmt.Errorf("Tailscale %s is not installed", version)
 		}
 	}
-	p, err := d.store.SetTailscaleCore(id, version)
-	if err != nil {
-		return err
+	old, hadOld := d.workerTailscale(id)
+	p.TailscaleCore = version
+	next, ok := d.tailscaleCore(p)
+	if !ok {
+		return errors.New("no Tailscale version is available")
 	}
-	if c, ok := d.tailscaleCore(p); ok {
-		daemon, cli := c.Binaries()
-		return e.w.SetBinaries(ctx, daemon, cli)
+	daemon, cli := next.Binaries()
+	err := e.w.SetBinaries(ctx, daemon, cli)
+	if err == nil {
+		_, err = d.store.SetTailscaleCore(id, version)
+	}
+	if err != nil {
+		var oldDaemon, oldCLI string
+		if hadOld {
+			oldDaemon, oldCLI = old.Binaries()
+		}
+		return errors.Join(err, restoreTailscale(ctx, e.w, oldDaemon, oldCLI))
 	}
 	return nil
 }
 
 // moveTailscale moves every unpinned Tailscale network to the newest
 // installed version, one at a time (each running one restarts).
-func (d *Daemon) moveTailscale(ctx context.Context) {
+func (d *Daemon) moveTailscale(ctx context.Context) error {
+	d.lifecycle.Lock()
+	defer d.lifecycle.Unlock()
+	var failures error
 	for _, p := range d.store.List() {
 		if p.EngineKind() != profiles.EngineTailscale || p.TailscaleCore != "" {
 			continue
@@ -475,9 +528,11 @@ func (d *Daemon) moveTailscale(ctx context.Context) {
 		daemon, cli := c.Binaries()
 		if err := e.w.SetBinaries(ctx, daemon, cli); err != nil {
 			d.opts.Logf("network %s: move to Tailscale %s: %v", p.ID, c.Version, err)
+			failures = errors.Join(failures, err)
 		}
 	}
 	d.notify()
+	return failures
 }
 
 // decorateTailscale adds a Tailscale network's document facts and core.

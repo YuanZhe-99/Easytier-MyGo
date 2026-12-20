@@ -15,7 +15,7 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Settings are the user's DNS choices (persisted in <state>/dns/settings.json).
@@ -239,7 +239,8 @@ type Manager struct {
 	fwd  *Forwarder
 	wake chan struct{}
 	// syncMu serializes sync (system changes run one at a time).
-	syncMu sync.Mutex
+	syncMu         sync.Mutex
+	cleanupPending bool // guarded by syncMu, also covers a partly prepared OS adapter
 
 	mu       sync.Mutex
 	settings Settings
@@ -489,11 +490,9 @@ func (m *Manager) poke() {
 // stops serving.
 // Side effects: at start, clears what an earlier daemon may have left.
 func (m *Manager) Run(ctx context.Context) {
-	if m.opts.System != nil {
-		if err := m.opts.System.Clear(); err != nil {
-			m.opts.Logf("dns: clean up: %v", err)
-		}
-	}
+	m.syncMu.Lock()
+	m.cleanupPending = m.opts.System != nil
+	m.syncMu.Unlock()
 	m.sync()
 	var retryTimer *time.Timer
 	var retryC <-chan time.Time
@@ -562,32 +561,34 @@ func (m *Manager) sync() {
 	m.syncMu.Lock()
 	defer m.syncMu.Unlock()
 	m.syncCount.Add(1)
+	if m.cleanupPending {
+		m.stop()
+		if m.cleanupPending {
+			return
+		}
+	}
 	s := m.Settings()
 	t := m.reg.Table()
 	running := len(m.reg.Sources()) > 0
 	switch {
 	case s.Off:
-		m.stop()
-		m.setState(StateOff, "")
+		m.stopAs(StateOff, "")
 		return
 	case m.opts.System == nil:
-		m.stop()
-		m.setState(StateUnavailable, "")
+		m.stopAs(StateUnavailable, "")
 		return
 	}
 	if err := m.supported(false); err != nil {
-		m.stop()
-		m.setState(StateUnsupported, err.Error())
+		m.stopAs(StateUnsupported, err.Error())
 		return
 	}
 	if !running {
-		m.stop()
-		m.setState(StateIdle, "")
+		m.stopAs(StateIdle, "")
 		return
 	}
 	if err := m.serve(); err != nil {
-		m.stop()
-		m.setState(StateFailed, err.Error())
+		m.cleanupPending = true
+		m.stopAs(StateFailed, err.Error())
 		return
 	}
 	m.mu.Lock()
@@ -601,8 +602,7 @@ func (m *Manager) sync() {
 	// catch-all that is not answered would take the whole computer's DNS
 	// with it.
 	if err := m.route(listen, t.Zones, allOn); err != nil {
-		m.stop()
-		m.setState(StateFailed, err.Error())
+		m.stopAs(StateFailed, err.Error())
 		return
 	}
 	if s.All && due {
@@ -612,22 +612,19 @@ func (m *Manager) sync() {
 			m.allPaused = PauseNone
 			m.mu.Unlock()
 			if err := m.route(listen, t.Zones, true); err != nil {
-				m.stop()
-				m.setState(StateFailed, err.Error())
+				m.stopAs(StateFailed, err.Error())
 				return
 			}
 			pause = m.checkAllPost()
 			if pause != PauseNone {
 				if err := m.route(listen, t.Zones, false); err != nil {
-					m.stop()
-					m.setState(StateFailed, err.Error())
+					m.stopAs(StateFailed, err.Error())
 					return
 				}
 			}
 		} else if allOn {
 			if err := m.route(listen, t.Zones, false); err != nil {
-				m.stop()
-				m.setState(StateFailed, err.Error())
+				m.stopAs(StateFailed, err.Error())
 				return
 			}
 		}
@@ -836,6 +833,14 @@ func (m *Manager) serve() error {
 	return nil
 }
 
+// stopAs reports the requested state only once the system adapter has confirmed cleanup.
+func (m *Manager) stopAs(state State, detail string) {
+	m.stop()
+	if !m.cleanupPending {
+		m.setState(state, detail)
+	}
+}
+
 // stop removes the routing and stops the server; the catch-all is checked
 // again before it is routed next time.
 func (m *Manager) stop() {
@@ -844,11 +849,12 @@ func (m *Manager) stop() {
 	m.server, m.routed, m.listen = nil, "", ""
 	m.allOK, m.allDue, m.allPaused, m.failStreak = false, true, PauseNone, 0
 	m.mu.Unlock()
-	if routed != "" || srv != nil {
-		if m.opts.System != nil {
-			if err := m.opts.System.Clear(); err != nil {
-				m.opts.Logf("dns: clear: %v", err)
-			}
+	if (routed != "" || srv != nil || m.cleanupPending) && m.opts.System != nil {
+		err := m.opts.System.Clear()
+		m.cleanupPending = err != nil
+		if err != nil {
+			m.opts.Logf("dns: clear: %v", err)
+			m.setState(StateFailed, err.Error())
 		}
 	}
 	if srv != nil {

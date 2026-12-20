@@ -9,20 +9,17 @@ import (
 //go:embed tailscale.json
 var tailscaleJSON []byte
 
-// TailscaleManifest pins what this build knows about Tailscale cores, which
-// are never bundled: the distribution server, the version installed by
-// default, the versions verified with this build, and the root keys that
-// sign the server's signing keys (copied from tailscale.com, BSD-3-Clause).
+// TailscaleManifest records the desktop distribution server, stable fallback
+// version and roots that sign the server's signing keys (BSD-3-Clause).
 type TailscaleManifest struct {
 	Repository string `json:"repository"`
 	License    string `json:"license"`
 	Pkgs       string `json:"pkgs"`
 	// MacOSBuilds is where release CI publishes MyGo's macOS builds of
 	// tailscaled (PLAN.md D1): <MacOSBuilds>/tailscale-v<version>/<package>.
-	MacOSBuilds string   `json:"macos_builds"`
-	Pinned      string   `json:"pinned"`
-	Tested      []string `json:"tested"`
-	RootsSource string   `json:"roots_source"`
+	MacOSBuilds string `json:"macos_builds"`
+	Pinned      string `json:"pinned"`
+	RootsSource string `json:"roots_source"`
 	// Roots are PEM "ROOT PUBLIC KEY" blocks (ed25519).
 	Roots []string `json:"roots"`
 }

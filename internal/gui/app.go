@@ -24,6 +24,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
+	sharedtray "github.com/YuanZhe-99/MyGo-UI/tray"
 )
 
 // trafficKeep is how many traffic points the GUI keeps per network
@@ -88,8 +89,9 @@ type App struct {
 	// compView is Settings › Same computer.
 	compView computersState
 	// phone is the phone layout's state (phone.go).
-	phone   phoneState
-	signDlg *signIn
+	phone    phoneState
+	policyIO phonePolicyIO
+	signDlg  *signIn
 	// updView is what the daemon's unattended core updates last did.
 	updView updatesState
 	// summaries are the disconnected networks' configuration summaries,
@@ -134,7 +136,7 @@ type App struct {
 	// and domain change counters.
 	uiCtx                                                       *ui.Context
 	sig                                                         *appSignals
-	traySigs                                                    []*trayPanelSignals
+	traySigs                                                    sharedtray.FlyoutHost[trayPanelSignals]
 	trafficVer, detailsVer, eventsVer                           uint64
 	summariesVer, exitTestsVer, expandedVer                     uint64
 	createVer, editorVer                                        uint64
@@ -171,7 +173,8 @@ func New() *App {
 		customBmp, _ = ui.DecodeBitmap(customPNG)
 	}
 	a := &App{
-		prefs: loadPrefs(), traffic: map[string][]localapi.TrafficPoint{}, details: map[string]*localapi.NetworkDetail{},
+		policyIO: phonePolicyIO{read: phonehost.GetPolicy, write: phonehost.SetPolicy, begin: phonehost.BeginManual, consent: phonehost.Consent, stopAll: phonehost.StopAll},
+		prefs:    loadPrefs(), traffic: map[string][]localapi.TrafficPoint{}, details: map[string]*localapi.NetworkDetail{},
 		settings:      localapi.Settings{NoBalance: true},
 		customTrayPNG: customPNG, customTrayBmp: customBmp,
 		summaries: map[string]netSummary{},
@@ -214,9 +217,10 @@ func (a *App) update(fn func()) {
 	fn()
 	w, tr, vis, panel, uiCtx := a.window, a.tray, a.visible, a.trayPanel, a.uiCtx
 	var trayCtxs []*ui.Context
-	if w == nil && len(a.traySigs) > 0 {
-		trayCtxs = make([]*ui.Context, 0, len(a.traySigs))
-		for _, ts := range a.traySigs {
+	if w == nil {
+		trays := a.traySigs.Snapshot()
+		trayCtxs = make([]*ui.Context, 0, len(trays))
+		for _, ts := range trays {
 			if ts.ctx != nil {
 				trayCtxs = append(trayCtxs, ts.ctx)
 			}
@@ -237,7 +241,7 @@ func (a *App) update(fn func()) {
 		w.Update(func() {
 			tr.Refresh()
 		})
-	} else if w == nil {
+	} else if w == nil && (vis || !a.phoneLayout()) {
 		if uiCtx != nil {
 			uiCtx.Post(a.syncSignals)
 		}
@@ -251,8 +255,10 @@ func (a *App) update(fn func()) {
 func (a *App) postMain(fn func()) {
 	a.mu.Lock()
 	w, uiCtx := a.window, a.uiCtx
-	if uiCtx == nil && len(a.traySigs) > 0 {
-		uiCtx = a.traySigs[0].ctx
+	if uiCtx == nil {
+		if trays := a.traySigs.Snapshot(); len(trays) > 0 {
+			uiCtx = trays[0].ctx
+		}
 	}
 	a.mu.Unlock()
 	if w != nil {

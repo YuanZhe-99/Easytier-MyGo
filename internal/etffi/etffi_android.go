@@ -146,20 +146,42 @@ func (x *Lib) SetTunFD(name string, fd int) error {
 }
 
 // Collect returns each running instance's info as JSON, by name.
+// Notes: a full buffer may be truncated. Never return a partial snapshot.
 func (x *Lib) Collect() (map[string]string, error) {
 	if x == nil || x.l == nil {
 		return nil, ErrNotLoaded
 	}
-	out := make([]C.etffi_kv, 16)
-	n := int(C.etffi_collect(x.l.collect, &out[0], C.size_t(len(out))))
-	if n < 0 {
-		return nil, x.l.lastError("collect")
+	for size := 16; size <= 1<<16; size *= 2 {
+		out := make([]C.etffi_kv, size)
+		n := int(C.etffi_collect(x.l.collect, &out[0], C.size_t(size)))
+		var snapshot map[string]string
+		if n >= 0 && n < size {
+			snapshot = make(map[string]string, n)
+		}
+		// Even a failed serialization can leave an allocated prefix.
+		for _, kv := range out {
+			if kv.key == nil && kv.value == nil {
+				break
+			}
+			if snapshot != nil {
+				snapshot[C.GoString(kv.key)] = C.GoString(kv.value)
+			}
+			if kv.key != nil {
+				C.etffi_free(x.l.free, kv.key)
+			}
+			if kv.value != nil {
+				C.etffi_free(x.l.free, kv.value)
+			}
+		}
+		if n < 0 {
+			return nil, x.l.lastError("collect")
+		}
+		if snapshot != nil {
+			if len(snapshot) != n {
+				return nil, errors.New("inconsistent native network snapshot")
+			}
+			return snapshot, nil
+		}
 	}
-	m := make(map[string]string, n)
-	for i := 0; i < n; i++ {
-		m[C.GoString(out[i].key)] = C.GoString(out[i].value)
-		C.etffi_free(x.l.free, out[i].key)
-		C.etffi_free(x.l.free, out[i].value)
-	}
-	return m, nil
+	return nil, errors.New("native network snapshot too large")
 }

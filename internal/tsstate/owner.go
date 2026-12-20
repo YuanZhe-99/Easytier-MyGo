@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Keys of a tailscaled state on Windows, where tailscaled keeps a profile

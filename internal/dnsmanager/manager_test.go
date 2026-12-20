@@ -26,6 +26,78 @@ type fakeSystem struct {
 	addr     string // where Route last pointed
 }
 
+// transientSystem holds a routing change until the simulated system accepts cleanup.
+type transientSystem struct {
+	fakeSystem
+	dirty, refuse, partial bool
+}
+
+// Prepare creates a resource before a possible bind failure.
+func (s *transientSystem) Prepare() (string, error) {
+	s.dirty = true
+	if s.partial {
+		return "", errors.New("bind failed")
+	}
+	return s.fakeSystem.Prepare()
+}
+
+// Clear leaves the resource behind on a failed platform call.
+func (s *transientSystem) Clear() error {
+	if s.refuse {
+		return errors.New("system busy")
+	}
+	s.dirty = false
+	return s.fakeSystem.Clear()
+}
+
+// TestDNSCleanupRecovery exercises a partial prepare and an unsuccessful final rule removal.
+func TestDNSCleanupRecovery(t *testing.T) {
+	for _, mode := range []string{"off", "idle", "prepare"} {
+		t.Run(mode, func(t *testing.T) {
+			s := &transientSystem{partial: mode == "prepare"}
+			m := New(Options{System: s})
+			defer m.stop()
+			m.Registry().Set(Source{Network: "n1", Label: "home", LegacyZone: "et.net"})
+			m.sync()
+			if s.partial {
+				if s.dirty || m.Status().State != StateFailed {
+					t.Fatal("left a partial DNS interface", s.dirty, m.Status().State)
+				}
+				s.partial = false
+				m.sync()
+			}
+			if m.Status().State != StateActive || !s.dirty {
+				t.Fatal("initial route failed", m.Status().State)
+			}
+			s.refuse = true
+			if mode == "off" {
+				if e := m.SetSettings(Settings{Off: true}); e != nil {
+					t.Fatal(e)
+				}
+			} else {
+				m.Registry().Remove("n1")
+				m.sync()
+			}
+			if !m.needsRetry() || m.Status().State != StateFailed {
+				t.Fatal("reported clean while system rules remain", m.Status().State)
+			}
+			s.refuse = false
+			m.sync()
+			if s.dirty || m.needsRetry() {
+				t.Fatal("cleanup never retried")
+			}
+			if e := m.SetSettings(Settings{}); e != nil {
+				t.Fatal(e)
+			}
+			m.Registry().Set(Source{Network: "n1", Label: "home", LegacyZone: "et.net"})
+			m.sync()
+			if m.Status().State != StateActive {
+				t.Fatal("normal DNS did not resume")
+			}
+		})
+	}
+}
+
 func (f *fakeSystem) Name() string { return "fake" }
 func (f *fakeSystem) Supported() error {
 	f.mu.Lock()

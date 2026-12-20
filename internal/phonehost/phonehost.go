@@ -6,7 +6,13 @@
 // events. On other platforms Start reports errors.ErrUnsupported.
 package phonehost
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
+
+// controlSocket locates the in-process daemon's control endpoint inside Android app storage.
+func controlSocket(home string) string { return filepath.Join(home, "run", "ctl.sock") }
 
 // Session is the VPN's name in Android's settings.
 const Session = "EasyTier MyGo"

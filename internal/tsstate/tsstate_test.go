@@ -111,6 +111,49 @@ func TestBackupKeepsNewest(t *testing.T) {
 	}
 }
 
+// TestBackupRepeatedTime keeps the order and contents after a clock correction.
+func TestBackupRepeatedTime(t *testing.T) {
+	id := Identity{Root: t.TempDir()}
+	if err := id.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1234, 0)
+	for _, state := range []string{keysA, keysB} {
+		write(t, id.StateFile(), state)
+		if _, err := id.Backup("before-upgrade", now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names, err := id.Backups()
+	if err != nil || len(names) != 2 || read(t, filepath.Join(id.backupDir(), names[1])) != keysA {
+		t.Errorf("backup overwritten: %v %v", names, err)
+	}
+}
+
+// TestRestorePreservesPriorFiles checks two restores under a repeated clock reading.
+func TestRestorePreservesPriorFiles(t *testing.T) {
+	now := time.Unix(1234, 0)
+	id := Identity{Root: t.TempDir()}
+	if err := id.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	write(t, id.StateFile(), keysA)
+	name, err := id.Backup("signed-in", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{keysB, `{"new":"eA=="}`} {
+		write(t, id.StateFile(), state)
+		if err := id.Restore(name, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := filepath.Glob(filepath.Join(id.Root, "replaced-*.state"))
+	if err != nil || len(files) != 2 {
+		t.Fatalf("replaced files lost: %v %v", files, err)
+	}
+}
+
 // A rollback puts the chosen backup back and keeps the file it replaces;
 // it never restores something that is not an identity, nor a path outside
 // the backups.

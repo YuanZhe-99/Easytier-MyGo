@@ -13,7 +13,7 @@
 ## 授权
 
 - 安装或卸载助手时询问一次：pkexec（Linux）、管理员密码（macOS）、UAC（Windows）。执行安装的用户成为 **operator**。
-- 助手的 socket 接受 operator 及 `easytier-mygo` 组成员（含附属组；Linux 上读取 `/proc/<pid>/status` 时会核验真实与有效 UID/GID 与 `SO_PEERCRED` 一致，防止 PID 复用伪造附属组）的写入，拒绝其他用户。在 Windows 上，助手 socket 的 DACL 通过 Win32 `SetNamedSecurityInfo` 原生设置（仅授予 `SYSTEM`、`Administrators` 与 operator SID），且 daemon 会拒绝受限令牌、AppContainer 沙箱、低于 Medium 完整性级别的令牌以及未提权的管理员，即使其用户 SID 与 operator 相同。只有 Linux 安装程序会创建该组；在 macOS 上，管理员自行创建后才生效。
+- 助手的 socket 接受 operator 及 `easytier-mygo` 组成员的写入。Linux 使用内核在连接时记录的 `SO_PEERCRED` 和 `SO_PEERGROUPS`，无法核实附属组时不给附属组权限。Windows 通过 Win32 `SetNamedSecurityInfo` 设置 DACL，仅授予 `SYSTEM`、`Administrators` 与 operator SID。拒绝受限令牌、AppContainer 沙箱、低于 Medium 完整性级别及信息不全的令牌。普通 operator 凭用户 SID 工作，管理员操作另需提权。对端进程创建时间不得晚于接受连接的时间。只有 Linux 安装程序会创建该组，macOS 上管理员自行创建后才生效。
 - 本地 API 采用默认拒绝的操作白名单（`localapi.IsKnownRequest`、`Access.Allows`）：未知或未登记的请求类型绝不进入处理逻辑。停止特权助手（`shutdown`）要求 root、`SYSTEM` 或已提权管理员；会话监听更新绑定到创建该会话的账户。
 - 只有以下情况会弹出授权：安装或卸载助手、安装自定义内核二进制、用未签名构建更新助手、批准或撤销证书自选的文件夹或命令，以及对带命令的证书执行强制续期（[certificates.md](certificates.md)）。启动 GUI 时绝不弹出。特权助手已安装时，GUI 提权优先运行已安装的管理员所有副本（`helper.SvcPath()`），而非用户可写的应用包副本。
 
@@ -33,7 +33,9 @@ GUI 与助手保持一条长连接会话。会话关闭且当前为随界面方�
 - macOS 上的 Tailscale 内核是用发布密钥校验的 MyGo 构建，或由助手自己用经 sum.golang.org 校验的 Tailscale 源码构建（[tailscale-upstream.md](tailscale-upstream.md)）；Homebrew 的 tailscaled 只能由管理员运行 `easytier-mygo-svc helper add-tailscale` 复制进来；
 - 自定义内核二进制每次都需要管理员授权；
 - 证书只有在管理员的批准恰好涵盖其设置，且所引用脚本/可执行文件的固定 SHA-256 摘要保持未篡改且仅管理员可写时，才会写入自选文件夹或（以 root/SYSTEM 身份）运行命令；批准只能通过 `easytier-mygo-svc helper approve-cert` 给出，绝不经由 API；非特权调用对带命令证书的强制续期会被拒绝，且 Hook 执行受冷却间隔限速；助手从不修改系统信任库（[certificates.md](certificates.md)）；
-- 助手二进制位于 root/管理员拥有的位置；首次 `helper install` 与自更新均校验发布完整性：发布构建写出 `bundle.json`（涵盖 `easytier-mygo-svc`、内核、CLI、`upx` 以及 Windows 驱动/DLL 配套文件的 SHA-256）和 `bundle.sig`（ed25519，`internal/bundlesig`），并链接 `bundlesig.RequireSigned()`，使剥离签名无法将发布构建降级为未签名安装（未签名开发构建需显式传入 `--allow-unsigned`）。自更新时，助手串行化更新请求，通过 `os.OpenRoot` 对每个普通文件只读一次，用内嵌公钥（`internal/bundlesig/release.pub`）校验签名，按文件名白名单校验每个哈希，验证可执行文件平台/架构头与本机匹配（`bundlesig.VerifyExecutablePlatform`），并要求严格更新的 SemVer 版本（`version.Newer`，阻止降级与同版本重放），随后写入已校验字节（Windows 上部分失败时自动回滚已替换文件）并重启。macOS 上，带签名的 `Install` 与 `SelfUpdate` 都会先暂存到 root 所有的 `BinDir` 中，再用 `/usr/bin/codesign --verify --strict` 对照指定要求校验。未签名的（开发）构建回退为一次管理员授权。
+- 助手二进制位于 root 或管理员拥有的位置，首次 `helper install` 与自更新均校验发布完整性。发布构建写出 `bundle.json`（涵盖 `easytier-mygo-svc`、内核、CLI、`upx` 以及 Windows 驱动和 DLL 配套文件的 SHA-256）和 `bundle.sig`（Ed25519，`internal/bundlesig`），并链接 `bundlesig.RequireSigned()`，使剥离签名无法将发布构建降级为未签名安装。未签名开发构建需显式传入 `--allow-unsigned`。自更新时串行处理，通过 `os.OpenRoot` 对每个普通文件只读一次，用内嵌公钥（`internal/bundlesig/release.pub`）校验签名，按文件名白名单校验每个哈希，匹配本机平台架构（`bundlesig.VerifyExecutablePlatform`），并要求严格更新的 SemVer 版本（`service.CheckVersion`，阻止降级与同版本重放）。助手暂存全部已校验字节，失败时倒序回滚，成功后重启。macOS 上，带签名的 `Install` 与 `SelfUpdate` 都会先暂存到 root 所有的 `BinDir` 中，再用 `/usr/bin/codesign --verify --strict` 对照指定要求校验。未签名开发构建回退为一次管理员授权。
+- `MyGo-Helper` 提供文件、套接字、令牌和安装校验。仅在连接明确被拒且原套接字未被替换时清理残留。新安装将 `app_dir` 写入 `helper.json`，旧安装或临时挂载才可另指定本地目录进行签名更新。移动应用不会删除身份或停用助手。Windows 通过 SCM 探测服务状态，不启动控制台程序。
+- 两把信任公钥均归本应用独立管理。`release.pqpub` 默认为空，配置后同一清单还必须通过 ML-DSA-65 验签。`tools/sign` 排他创建密钥文件，可通过 `-pq-out` 创建可选种子，签名时由 `EASYTIER_MYGO_SIGNING_PQ_KEY` 提供。私钥均存放在仓库外。
 
 ## Tailscale 网络
 

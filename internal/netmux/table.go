@@ -26,6 +26,7 @@ type BackendRef struct {
 	Addrs         []netip.Prefix
 	Routes        []netip.Prefix
 	Link          PacketLink
+	attachment    uint64
 	State         backendState
 	TrackActivity bool
 	nat           *natTable

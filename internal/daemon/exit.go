@@ -12,9 +12,9 @@ import (
 	"sync"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // exitState is the computer's one exit node (PLAN.md D7).

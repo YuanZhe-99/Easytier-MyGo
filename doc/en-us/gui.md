@@ -6,6 +6,8 @@ screenshots (`SCREENSHOT_DIR`).
 
 ## Window
 
+`MyGo-UI` supplies the window shell, caption controls, settings rows, overlays, tray, tour geometry and mobile controls. EasyTier owns the navigation order, network state, actions, icons and translations. Each flyout registers an independent signal set. A late second click after 250 ms counts as a separate click even if the first timer is still queued.
+
 - The window has no system title bar (`TitleBarOptions`): the navigation — a sidebar, or a bar of
   top tabs ([Top tabs](#top-tabs)) — on the window's material — Mica on Windows 11, the sidebar
   material on macOS, a shade off the pane elsewhere (`windowBase`) — and with it one pane, a
@@ -163,8 +165,8 @@ screenshots (`SCREENSHOT_DIR`).
   then for EasyTier name, network name, secret, first peer and the virtual device as rows, then
   Import file…, Cancel and Create. For Tailscale: name, device name and Whole computer (off and
   explained without the privileged helper), a note that Create downloads Tailscale when it is
-  not installed yet, Cancel and Create. Create installs a stable tested Tailscale version first
-  when none is (showing its progress), creates the network, connects it and opens Sign in
+  not installed yet, Cancel and Create. With no installed core, Create installs the newest
+  downloadable stable version, shows progress, creates the network, connects it and opens Sign in
   (`createTailscale`).
 - **Activity** (`logsView`, the sidebar's clock): every network's events, newest 100, by day
   (Today, Yesterday, else the date), each with its time, the state's dot, the sentence with its
@@ -202,7 +204,7 @@ screenshots (`SCREENSHOT_DIR`).
   sides, 48 from its top and 32 from its bottom, over the window dimmed. Its header says Settings
   with ×; Escape, a click outside or × closes it.
 - On the left a search field and the sections (`settingsGroups`): Preferences › General; This
-  computer › Run mode, EasyTier, Tailscale (Beta), Exit node (Beta), Certificates, DNS, Same computer (Beta); EasyTier MyGo › About & updates. While the search holds
+  computer › Run mode, EasyTier, Tailscale, Exit node (Beta), Certificates, DNS, Same computer (Beta); EasyTier MyGo › About & updates. While the search holds
   words, the settings whose title or words hold every one of them, ignoring case, replace the
   sections, titles that match first, each with its page (`settingsHits`, `searchSettings`; every
   hit shows on its page, `TestSettingsHitsShow`); choosing one opens its page scrolled to it and
@@ -232,7 +234,7 @@ screenshots (`SCREENSHOT_DIR`).
   EasyTier mini, optional (`miniReleases`): what it is, Check for releases, and its releases, all
   of them since mini marks most as pre-releases. An installed mini core shows In use when mini
   copies run on it and has no Use: it is never the selected core.
-- **Tailscale (Beta)** (`tailscalePage`): Accounts — each Tailscale network with its account (login,
+- **Tailscale** (`tailscalePage`) lists each Tailscale network with its account (login,
   tailnet, node name, or not signed in or not connected), Proxy only or Whole computer, and
   Connect, Sign in or Sign out; its control server and its key's expiry as rows under it (the
   advice to turn key expiry off only for a key that expires); Add
@@ -241,8 +243,9 @@ screenshots (`SCREENSHOT_DIR`).
   runs and has its own network device, and that a Whole computer network cannot start beside it
   while it does. Updates — the daily check for a newer Tailscale (only while a version is
   installed), the channel, Install updates automatically and the last automatic update, as on the
-  EasyTier core page. Versions — what installing does, the versions installed (Tested, In use,
-  Remove) and the releases from pkgs.tailscale.com with Install, Show pre-releases and Check for
+  EasyTier core page. Versions shows the adapter's LocalAPI version and reference implementation
+  once for all releases. It explains installation, lists installed versions (In use, Remove)
+  and offers releases from pkgs.tailscale.com with Install, Show pre-releases and Check for
   releases. A release older than the version in use states the limit of a downgrade: an older
   tailscaled may not read an identity a newer one wrote, and a network that does not come up
   again goes back to the backup taken before the move. On macOS (`tsView.mac`) each installed version
@@ -312,8 +315,9 @@ screenshots (`SCREENSHOT_DIR`).
 - **Same computer (Beta)** (`computersPage`, [same-computer.md](same-computer.md)): a callout when
   connections are not spread (needs Fusion mode, needs the privileged helper, not available on this
   system, could not start with the reason); Spreading connections — the switch for every computer; then each computer
-  seen on two or more networks, titled by its name with Spreading while its connections are spread:
-  each path as a row (its network; address, working with the round trip or not responding, direct
+  seen on two or more networks. The heading uses an alias, a readable device name or a formatted
+  hostname. A path address distinguishes duplicate headings. Spreading marks active balancing.
+  Each path has a row (its network, address, working with the round trip or not responding, direct
   or relayed, connections) and the switch for that computer. With none, a row says the other
   computer needs EasyTier MyGo and both networks running here. The page
   reads the daemon's list every 5 seconds.
@@ -356,7 +360,7 @@ screenshots (`SCREENSHOT_DIR`).
   cancelled prompt, a failed install) is said beside the buttons until the next attempt.
 - The illustrations (`tourart.go`) are drawn, not pictures: this computer, seen from the front
   left above, as the system it runs on — a Windows Dev Kit, a Mac mini, a mini PC on Linux —
-  with the system's logo on its top (`computerModel`, the logos of `assets/logos`); the network's
+  with the system's logo on its top (`tour.ComputerModel`, the logos of `assets/logos`); the network's
   devices with data moving as dashes; the run modes as layers of the computer, the running
   network on the one that runs it; the startup timeline with the stretch that is online; the
   computer awake and asleep in turn. With Reduce Motion nothing moves by itself.
@@ -443,7 +447,7 @@ screenshots (`SCREENSHOT_DIR`).
 
 ## Tray
 
-- **Clicks and Quick panel (`App.trayPanelView`, `trayClickRouter`):**
+- **Clicks and Quick panel (`App.trayPanelView`, `tray.ClickRouter`):**
   - On Windows and macOS, a **single click** toggles a native floating Quick panel anchored to the
     tray icon (`mygo.NewFlyout`, `NSPopover` on macOS with system vibrancy, DWM-rounded flyout
     above the taskbar on Windows 11): header with run mode, Fusion tag, Open and Settings buttons;
@@ -460,7 +464,7 @@ screenshots (`SCREENSHOT_DIR`).
   - A **right click** (or Control-click on macOS) opens the native context menu: status line, one
     toggle per network, Show, Settings, and Quit.
   - On Linux, the StatusNotifierItem keeps its native menu attached (with an extra Quick panel
-    entry) and routes `Activate` through `trayClickRouter` (so KDE/Waybar clicks toggle the panel
+    entry) and routes `Activate` through `tray.ClickRouter` (so KDE/Waybar clicks toggle the panel
     or focus the window on double-click).
 - Quit wording follows the run mode: in No privileges and Follow GUI it disconnects every network;
   in Background service the networks keep running, with a separate "Disconnect all and quit".
@@ -477,14 +481,15 @@ screenshots (`SCREENSHOT_DIR`).
 
 ## Phones
 
+MyGo already insets the root for the keyboard and system bars. Reserve 92 dp inside it for the navigation island, 20 dp beside the rail and 16 dp when the bottom inset reaches 120 dp. Hide the island while typing. Full-screen pages without navigation retain their own padding.
+
 The Android client's screens (`phone.go`, `phone_theme.go`, `phone_vpn.go`, `phone_pages.go`; the app itself is in
 [android.md](android.md)). They follow Material Design 3 Expressive as the My Apps family does
 ([MyApps UI](https://github.com/YuanZhe-99/MyApps-UI); Kyokai's Android client is the model
 for MyGo). A phone runs in Fusion mode by default, allowing arbitrary concurrent EasyTier and
 Tailscale networks under one VPN.
 
-- **Colour and shape** (`m3Scheme`, `m3Theme`): a Material 3 scheme from the seed `#0061A4`,
-  replaced by Android 12's dynamic colours once the VPN module reports them. MyGo's theme takes
+- **Colour and shape** (`m3Scheme`, `m3Theme`): the shared display module reads system tones on Android 12 and newer at window mount. The static Material 3 palette uses seed `#0061A4` when system tones are unavailable. Text on plain surfaces has its own contrast check. MyGo's theme takes
   the scheme's colours, so views shared with the desktop (node rows, the traffic chart, notes)
   match. Cards round 20 dp, tiles 16 dp, chips 12 dp; buttons are stadiums that square to 12 dp
   while pressed (`m3Morph`); titles are emphasized.
@@ -495,8 +500,11 @@ Tailscale networks under one VPN.
   a tooltip. Settings › App › Navigation position chooses Bottom, Side on wide or Side
   (`Prefs.PhoneNav`); Side navigation position puts the rail (`App.phoneRail`) on the left or the
   right (`Prefs.PhoneRailRight`). Content scrolls under the floating bar and ends clear of it.
+  A vertical half-open hinge can enable two panes from 520 dp. Without it, require at least 600 by 480 dp and a width-to-height ratio of 0.82 or greater. Window-local scroll positions follow each page and network independently.
 - **Back** (`App.phoneBack`): closes a sheet, a sign-in, the editor, a full screen page, Add
-  network, a network, then returns to Networks.
+  network, a network, then returns to Networks. The window's `BackRouter.FollowStack` previews
+  the previous page during Android predictive back. Only a completed gesture changes the host's
+  selection. At Networks the system handles Back. Resuming a hidden window shows the latest state.
 - **Sheets**: each sheet's open state is a `ui.Signal[bool]` in `appSignals.phoneSheets`
   (mirrored with `phoneSheets` and closed via `phoneSheetOverlay` / `phoneActionSheetOverlay`) so
   `mobile.Sheet` and `mobile.ActionSheet` preserve dismissal and animation state across updates.
@@ -546,8 +554,8 @@ Tailscale networks under one VPN.
   browser or an auth key; then the link with Open in browser and Copy link; then the account.
 - **Editing** (`App.phoneEdit`): Form or TOML in a segmented button, the desktop's rows, and
   Save and Save and apply at the bottom. Below a 600 px wide window a row's control wraps under
-  its words when it does not fit beside them (`rows.rowIn`).
-- **Wide screens** (600 px and wider): Networks shows its list in a 372 px pane beside the
+  its words when it does not fit beside them (`forms.Rows.RowIn`).
+- **Wide screens** (at least 600 by 480 dp and width divided by height of at least 0.82) show the Networks list in a 372 dp pane beside the
   chosen network.
 - `TestPhoneRender` draws every screen at 412 × 915, and the wide layout at 904 × 1060 with the
   bottom bar and both rails, in the four languages and in dark; with `SCREENSHOT_DIR` set it

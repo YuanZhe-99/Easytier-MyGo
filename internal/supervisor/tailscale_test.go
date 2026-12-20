@@ -450,8 +450,8 @@ func TestTailscaleRollBackRestoresIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if !e.SetBinaries("/new/tailscaled", "/new/tailscale") {
-			t.Fatal("the binaries did not change")
+		if err := e.SetBinaries("/new/tailscaled", "/new/tailscale"); err != nil {
+			t.Fatal(err)
 		}
 		// The new version rewrites the state.
 		os.WriteFile(e.ident.StateFile(), []byte(`{"_machinekey":"YQ==","profile-1":"Yg==","new":"eA=="}`), 0o600)
@@ -469,6 +469,115 @@ func TestTailscaleRollBackRestoresIdentity(t *testing.T) {
 		if m, _ := e.ident.Backups(); len(m) != len(n) {
 			t.Fatalf("a rollback wrote a backup: %v", m)
 		}
+	}
+}
+
+// finalWriteRunner simulates tailscaled persisting its final state as it exits.
+type finalWriteRunner struct {
+	*fakeStandbyRunner
+	write func()
+}
+
+// Stop persists a last revision only on a successful stop.
+func (r finalWriteRunner) Stop(time.Duration) error { r.write(); return nil }
+
+// TestTailscaleUpgradeIOFailure rejects an unprotected upgrade and retries a failed restore.
+func TestTailscaleUpgradeIOFailure(t *testing.T) {
+	for _, phase := range []string{"backup", "restore", "same-state", "unchanged", "failed-stop", "invalid", "exit-write"} {
+		t.Run(phase, func(t *testing.T) {
+			e := newTestTailscale(t, "")
+			w := New(Config{ID: "n1", Dir: t.TempDir(), Engine: e, Logf: t.Logf})
+			if err := e.ident.Ensure(); err != nil {
+				t.Fatal(err)
+			}
+			before := `{"profile-1":"Yg=="}`
+			after := `{"profile-1":"Yw=="}`
+			write := func(data string) {
+				t.Helper()
+				if err := os.WriteFile(e.ident.StateFile(), []byte(data), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(before)
+			dir := filepath.Join(e.ident.Root, "backups")
+			block := func() {
+				t.Helper()
+				if err := os.Rename(dir, dir+".saved"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(dir, nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if phase == "backup" {
+				block()
+			}
+			old := command{kind: "rollback", core: e.daemon, cli: e.cli}
+			next := command{kind: "binaries", core: "next", cli: "next-cli"}
+			if phase == "failed-stop" {
+				original := w.proc
+				w.proc = failedStopRunner{&fakeStandbyRunner{running: true}}
+				if err := w.handle(t.Context(), next); !errors.Is(err, os.ErrPermission) {
+					t.Fatal(err)
+				}
+				w.proc = original
+				before = `{"profile-1":"ZA=="}`
+				write(before)
+			}
+			if phase == "invalid" {
+				write("{broken")
+			}
+			if phase == "exit-write" {
+				before = `{"profile-1":"ZA=="}`
+				w.proc = finalWriteRunner{&fakeStandbyRunner{running: true}, func() { write(before) }}
+			}
+			err := w.handle(t.Context(), next)
+			if phase == "backup" || phase == "invalid" {
+				if err == nil || e.daemon != old.core {
+					t.Fatal("changed version after failed backup")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if phase == "same-state" {
+				if err := w.handle(t.Context(), old); err != nil {
+					t.Fatal(err)
+				}
+				if b, err := os.ReadFile(e.ident.StateFile()); err != nil || string(b) != before {
+					t.Fatal("same-state rollback changed the identity")
+				}
+				return
+			}
+			write(after)
+			if phase == "unchanged" {
+				next.kind = "rollback"
+				if err := w.handle(t.Context(), next); err != nil {
+					t.Fatal(err)
+				}
+				if b, err := os.ReadFile(e.ident.StateFile()); err != nil || string(b) != after {
+					t.Fatal("no-op rollback restored an unrelated backup")
+				}
+				return
+			}
+			block()
+			if err := w.handle(t.Context(), old); err == nil || e.daemon != next.core {
+				t.Error("failed restore reported success or changed binaries")
+			}
+			if err := os.Remove(dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(dir+".saved", dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.handle(t.Context(), old); err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(e.ident.StateFile()); err != nil || string(b) != before {
+				t.Fatal("retry lost the original identity")
+			}
+		})
 	}
 }
 

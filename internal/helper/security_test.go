@@ -9,13 +9,37 @@ import (
 	"testing"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/bundlesig"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/service"
 )
 
-// TestReadInstallBundleSecurity verifies initial helper install integrity
-// checks: valid signed bundles succeed, tampered or signature-stripped bundles
-// fail even with allowUnsigned=true, and release builds (requireSigned=true)
-// unconditionally refuse unsigned directories.
+// verifyExecPlatform substitutes a native format check for synthetic bundles only in tests.
+var verifyExecPlatform = bundlesig.VerifyExecutablePlatform
+
+// readInstallBundleWithKey exercises the common install policy with a temporary test key.
+func readInstallBundleWithKey(dir string, allow, require bool, key ed25519.PublicKey, keyErr error) (bundlesig.Bundle, bool, error) {
+	s := helperSpec()
+	s.Verifier.Key = key
+	b, signed, err := s.Verifier.ReadInstall(dir, allow, require, keyErr)
+	if err == nil && signed {
+		err = s.ValidateWith(b, verifyExecPlatform)
+	}
+	return b, signed, err
+}
+
+// verifiedBundleWithKey checks the shared version and host policies with a temporary test key.
+func verifiedBundleWithKey(dir, running string, key ed25519.PublicKey) (bundlesig.Bundle, error) {
+	b, err := bundlesig.Read(dir, key)
+	if err != nil {
+		return b, err
+	}
+	if err := service.CheckVersion(b.Version, running, false, "", ""); err != nil {
+		return b, err
+	}
+	return b, helperSpec().ValidateWith(b, verifyExecPlatform)
+}
+
+// TestReadInstallBundleSecurity verifies signed install and explicit development policies.
 func TestReadInstallBundleSecurity(t *testing.T) {
 	origVerify := verifyExecPlatform
 	verifyExecPlatform = func([]byte, string, string) error { return nil }

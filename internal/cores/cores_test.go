@@ -162,10 +162,16 @@ func TestTamperedDownloadIsRefused(t *testing.T) {
 
 func TestRemoveRefusesBundledAndPaths(t *testing.T) {
 	m := &Manager{Dir: t.TempDir()}
-	for _, tag := range []string{"", BundledTag, "../x", ".."} {
+	if err := os.Mkdir(filepath.Join(m.Dir, TailscaleDir), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []string{"", BundledTag, "../x", "..", "Tailscale", "tailscale.", "BUNDLED"} {
 		if err := m.Remove(tag); err == nil {
 			t.Errorf("Remove(%q) accepted", tag)
 		}
+	}
+	if _, err := os.Stat(filepath.Join(m.Dir, TailscaleDir)); err != nil {
+		t.Error("removing an EasyTier core deleted the Tailscale directory")
 	}
 }
 

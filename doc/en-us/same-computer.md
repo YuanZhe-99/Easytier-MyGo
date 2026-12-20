@@ -6,6 +6,16 @@ once, and spreads this computer's new connections to any of its addresses over a
 networks. Nothing is paired or confirmed: an address belongs to a computer when that computer
 proves it ([Recognition](#recognition)).
 
+## Display names
+
+Settings uses a name already supplied by a recognized peer, preferring a tailnet rename or a
+readable device name. It keeps custom spelling. For machine names it formats a single local
+hostname such as `MacBook-Pro.local` as **MacBook Pro** and `Mac-mini.local` as **Mac mini**.
+Other domain names stay intact. Computers with the same title are distinguished by a path
+address. Only the heading changes. The signed proof, computer ID, original name, DNS names,
+routes and the ID used by the exclusion switch stay unchanged. No additional name is requested
+from the remote operating system or sent in the recognition protocol.
+
 ## Computer ID
 
 - Each daemon has an Ed25519 key in `<state>/computer.json` (`samehost.LoadIdentity`), made on

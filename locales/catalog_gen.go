@@ -40,7 +40,7 @@ func In(locale string) Messages { return Messages{locale} }
 // AboutEasyTierSource says "EasyTier source code"
 // in the language the app shows.
 func AboutEasyTierSource() string {
-	return i18n.Say(func(l string) string { return In(l).AboutEasyTierSource() })
+	return Catalog.Say("AboutEasyTierSource", nil)
 }
 
 // AboutEasyTierSource says "EasyTier source code"
@@ -52,7 +52,7 @@ func (msgs Messages) AboutEasyTierSource() string {
 // AboutLicense says "GPL-3.0. Bundles EasyTier (LGPL-3.0) and upx (GPL-2.0 or later)."
 // in the language the app shows.
 func AboutLicense() string {
-	return i18n.Say(func(l string) string { return In(l).AboutLicense() })
+	return Catalog.Say("AboutLicense", nil)
 }
 
 // AboutLicense says "GPL-3.0. Bundles EasyTier (LGPL-3.0) and upx (GPL-2.0 or later)."
@@ -64,7 +64,7 @@ func (msgs Messages) AboutLicense() string {
 // AboutSource says "Source code"
 // in the language the app shows.
 func AboutSource() string {
-	return i18n.Say(func(l string) string { return In(l).AboutSource() })
+	return Catalog.Say("AboutSource", nil)
 }
 
 // AboutSource says "Source code"
@@ -76,7 +76,7 @@ func (msgs Messages) AboutSource() string {
 // AboutVersions says "Bundled EasyTier {core}"
 // in the language the app shows.
 func AboutVersions(core string) string {
-	return i18n.Say(func(l string) string { return In(l).AboutVersions(core) })
+	return Catalog.Say("AboutVersions", map[string]any{"core": core})
 }
 
 // AboutVersions says "Bundled EasyTier {core}"
@@ -88,7 +88,7 @@ func (msgs Messages) AboutVersions(core string) string {
 // ActionAddNetwork says "Add network"
 // in the language the app shows.
 func ActionAddNetwork() string {
-	return i18n.Say(func(l string) string { return In(l).ActionAddNetwork() })
+	return Catalog.Say("ActionAddNetwork", nil)
 }
 
 // ActionAddNetwork says "Add network"
@@ -100,7 +100,7 @@ func (msgs Messages) ActionAddNetwork() string {
 // ActionApplyNow says "Apply now"
 // in the language the app shows.
 func ActionApplyNow() string {
-	return i18n.Say(func(l string) string { return In(l).ActionApplyNow() })
+	return Catalog.Say("ActionApplyNow", nil)
 }
 
 // ActionApplyNow says "Apply now"
@@ -112,7 +112,7 @@ func (msgs Messages) ActionApplyNow() string {
 // ActionCancel says "Cancel"
 // in the language the app shows.
 func ActionCancel() string {
-	return i18n.Say(func(l string) string { return In(l).ActionCancel() })
+	return Catalog.Say("ActionCancel", nil)
 }
 
 // ActionCancel says "Cancel"
@@ -124,7 +124,7 @@ func (msgs Messages) ActionCancel() string {
 // ActionCheckReleases says "Check for releases"
 // in the language the app shows.
 func ActionCheckReleases() string {
-	return i18n.Say(func(l string) string { return In(l).ActionCheckReleases() })
+	return Catalog.Say("ActionCheckReleases", nil)
 }
 
 // ActionCheckReleases says "Check for releases"
@@ -136,7 +136,7 @@ func (msgs Messages) ActionCheckReleases() string {
 // ActionConnect says "Connect"
 // in the language the app shows.
 func ActionConnect() string {
-	return i18n.Say(func(l string) string { return In(l).ActionConnect() })
+	return Catalog.Say("ActionConnect", nil)
 }
 
 // ActionConnect says "Connect"
@@ -148,7 +148,7 @@ func (msgs Messages) ActionConnect() string {
 // ActionNewInstanceID says "Generate new"
 // in the language the app shows.
 func ActionNewInstanceID() string {
-	return i18n.Say(func(l string) string { return In(l).ActionNewInstanceID() })
+	return Catalog.Say("ActionNewInstanceID", nil)
 }
 
 // ActionNewInstanceID says "Generate new"
@@ -160,7 +160,7 @@ func (msgs Messages) ActionNewInstanceID() string {
 // ActionCreate says "Create"
 // in the language the app shows.
 func ActionCreate() string {
-	return i18n.Say(func(l string) string { return In(l).ActionCreate() })
+	return Catalog.Say("ActionCreate", nil)
 }
 
 // ActionCreate says "Create"
@@ -172,7 +172,7 @@ func (msgs Messages) ActionCreate() string {
 // ActionDeleteNetwork says "Delete network"
 // in the language the app shows.
 func ActionDeleteNetwork() string {
-	return i18n.Say(func(l string) string { return In(l).ActionDeleteNetwork() })
+	return Catalog.Say("ActionDeleteNetwork", nil)
 }
 
 // ActionDeleteNetwork says "Delete network"
@@ -184,7 +184,7 @@ func (msgs Messages) ActionDeleteNetwork() string {
 // ActionDisconnect says "Disconnect"
 // in the language the app shows.
 func ActionDisconnect() string {
-	return i18n.Say(func(l string) string { return In(l).ActionDisconnect() })
+	return Catalog.Say("ActionDisconnect", nil)
 }
 
 // ActionDisconnect says "Disconnect"
@@ -196,7 +196,7 @@ func (msgs Messages) ActionDisconnect() string {
 // ActionDismiss says "Dismiss"
 // in the language the app shows.
 func ActionDismiss() string {
-	return i18n.Say(func(l string) string { return In(l).ActionDismiss() })
+	return Catalog.Say("ActionDismiss", nil)
 }
 
 // ActionDismiss says "Dismiss"
@@ -208,7 +208,7 @@ func (msgs Messages) ActionDismiss() string {
 // ActionDownload says "Download ({size})"
 // in the language the app shows.
 func ActionDownload(size string) string {
-	return i18n.Say(func(l string) string { return In(l).ActionDownload(size) })
+	return Catalog.Say("ActionDownload", map[string]any{"size": size})
 }
 
 // ActionDownload says "Download ({size})"
@@ -220,7 +220,7 @@ func (msgs Messages) ActionDownload(size string) string {
 // ActionExportDiagnostics says "Export diagnostics…"
 // in the language the app shows.
 func ActionExportDiagnostics() string {
-	return i18n.Say(func(l string) string { return In(l).ActionExportDiagnostics() })
+	return Catalog.Say("ActionExportDiagnostics", nil)
 }
 
 // ActionExportDiagnostics says "Export diagnostics…"
@@ -232,7 +232,7 @@ func (msgs Messages) ActionExportDiagnostics() string {
 // ActionHide says "Hide"
 // in the language the app shows.
 func ActionHide() string {
-	return i18n.Say(func(l string) string { return In(l).ActionHide() })
+	return Catalog.Say("ActionHide", nil)
 }
 
 // ActionHide says "Hide"
@@ -244,7 +244,7 @@ func (msgs Messages) ActionHide() string {
 // ActionImport says "Import file…"
 // in the language the app shows.
 func ActionImport() string {
-	return i18n.Say(func(l string) string { return In(l).ActionImport() })
+	return Catalog.Say("ActionImport", nil)
 }
 
 // ActionImport says "Import file…"
@@ -256,7 +256,7 @@ func (msgs Messages) ActionImport() string {
 // ActionOpenLogs says "Open log folder"
 // in the language the app shows.
 func ActionOpenLogs() string {
-	return i18n.Say(func(l string) string { return In(l).ActionOpenLogs() })
+	return Catalog.Say("ActionOpenLogs", nil)
 }
 
 // ActionOpenLogs says "Open log folder"
@@ -268,7 +268,7 @@ func (msgs Messages) ActionOpenLogs() string {
 // ActionOpenRunMode says "Run mode settings"
 // in the language the app shows.
 func ActionOpenRunMode() string {
-	return i18n.Say(func(l string) string { return In(l).ActionOpenRunMode() })
+	return Catalog.Say("ActionOpenRunMode", nil)
 }
 
 // ActionOpenRunMode says "Run mode settings"
@@ -280,7 +280,7 @@ func (msgs Messages) ActionOpenRunMode() string {
 // ActionStartHelper says "Start helper"
 // in the language the app shows.
 func ActionStartHelper() string {
-	return i18n.Say(func(l string) string { return In(l).ActionStartHelper() })
+	return Catalog.Say("ActionStartHelper", nil)
 }
 
 // ActionStartHelper says "Start helper"
@@ -292,7 +292,7 @@ func (msgs Messages) ActionStartHelper() string {
 // ActionRemove says "Remove"
 // in the language the app shows.
 func ActionRemove() string {
-	return i18n.Say(func(l string) string { return In(l).ActionRemove() })
+	return Catalog.Say("ActionRemove", nil)
 }
 
 // ActionRemove says "Remove"
@@ -304,7 +304,7 @@ func (msgs Messages) ActionRemove() string {
 // ActionRetry says "Try again"
 // in the language the app shows.
 func ActionRetry() string {
-	return i18n.Say(func(l string) string { return In(l).ActionRetry() })
+	return Catalog.Say("ActionRetry", nil)
 }
 
 // ActionRetry says "Try again"
@@ -316,7 +316,7 @@ func (msgs Messages) ActionRetry() string {
 // ActionSave says "Save"
 // in the language the app shows.
 func ActionSave() string {
-	return i18n.Say(func(l string) string { return In(l).ActionSave() })
+	return Catalog.Say("ActionSave", nil)
 }
 
 // ActionSave says "Save"
@@ -328,7 +328,7 @@ func (msgs Messages) ActionSave() string {
 // ActionSaveApply says "Save and apply"
 // in the language the app shows.
 func ActionSaveApply() string {
-	return i18n.Say(func(l string) string { return In(l).ActionSaveApply() })
+	return Catalog.Say("ActionSaveApply", nil)
 }
 
 // ActionSaveApply says "Save and apply"
@@ -340,7 +340,7 @@ func (msgs Messages) ActionSaveApply() string {
 // ActionShow says "Show"
 // in the language the app shows.
 func ActionShow() string {
-	return i18n.Say(func(l string) string { return In(l).ActionShow() })
+	return Catalog.Say("ActionShow", nil)
 }
 
 // ActionShow says "Show"
@@ -352,7 +352,7 @@ func (msgs Messages) ActionShow() string {
 // ActionUninstallHelper says "Remove helper"
 // in the language the app shows.
 func ActionUninstallHelper() string {
-	return i18n.Say(func(l string) string { return In(l).ActionUninstallHelper() })
+	return Catalog.Say("ActionUninstallHelper", nil)
 }
 
 // ActionUninstallHelper says "Remove helper"
@@ -364,7 +364,7 @@ func (msgs Messages) ActionUninstallHelper() string {
 // ActionUpdateHelper says "Update helper"
 // in the language the app shows.
 func ActionUpdateHelper() string {
-	return i18n.Say(func(l string) string { return In(l).ActionUpdateHelper() })
+	return Catalog.Say("ActionUpdateHelper", nil)
 }
 
 // ActionUpdateHelper says "Update helper"
@@ -376,7 +376,7 @@ func (msgs Messages) ActionUpdateHelper() string {
 // ActionUseCore says "Use"
 // in the language the app shows.
 func ActionUseCore() string {
-	return i18n.Say(func(l string) string { return In(l).ActionUseCore() })
+	return Catalog.Say("ActionUseCore", nil)
 }
 
 // ActionUseCore says "Use"
@@ -388,7 +388,7 @@ func (msgs Messages) ActionUseCore() string {
 // ActionCheckAppUpdate says "Check for updates"
 // in the language the app shows.
 func ActionCheckAppUpdate() string {
-	return i18n.Say(func(l string) string { return In(l).ActionCheckAppUpdate() })
+	return Catalog.Say("ActionCheckAppUpdate", nil)
 }
 
 // ActionCheckAppUpdate says "Check for updates"
@@ -400,7 +400,7 @@ func (msgs Messages) ActionCheckAppUpdate() string {
 // ActionInstallUpdate says "Install and restart"
 // in the language the app shows.
 func ActionInstallUpdate() string {
-	return i18n.Say(func(l string) string { return In(l).ActionInstallUpdate() })
+	return Catalog.Say("ActionInstallUpdate", nil)
 }
 
 // ActionInstallUpdate says "Install and restart"
@@ -412,7 +412,7 @@ func (msgs Messages) ActionInstallUpdate() string {
 // AppUpToDate says "EasyTier MyGo is up to date."
 // in the language the app shows.
 func AppUpToDate() string {
-	return i18n.Say(func(l string) string { return In(l).AppUpToDate() })
+	return Catalog.Say("AppUpToDate", nil)
 }
 
 // AppUpToDate says "EasyTier MyGo is up to date."
@@ -424,7 +424,7 @@ func (msgs Messages) AppUpToDate() string {
 // AppUpdateAvailable says "EasyTier MyGo {version} is available."
 // in the language the app shows.
 func AppUpdateAvailable(version string) string {
-	return i18n.Say(func(l string) string { return In(l).AppUpdateAvailable(version) })
+	return Catalog.Say("AppUpdateAvailable", map[string]any{"version": version})
 }
 
 // AppUpdateAvailable says "EasyTier MyGo {version} is available."
@@ -436,7 +436,7 @@ func (msgs Messages) AppUpdateAvailable(version string) string {
 // AppUpdateCheckFailed says "Could not check for updates. Check the connection and try again."
 // in the language the app shows.
 func AppUpdateCheckFailed() string {
-	return i18n.Say(func(l string) string { return In(l).AppUpdateCheckFailed() })
+	return Catalog.Say("AppUpdateCheckFailed", nil)
 }
 
 // AppUpdateCheckFailed says "Could not check for updates. Check the connection and try again."
@@ -448,7 +448,7 @@ func (msgs Messages) AppUpdateCheckFailed() string {
 // AppUpdateInstallFailed says "The update could not be installed. The current version keeps running."
 // in the language the app shows.
 func AppUpdateInstallFailed() string {
-	return i18n.Say(func(l string) string { return In(l).AppUpdateInstallFailed() })
+	return Catalog.Say("AppUpdateInstallFailed", nil)
 }
 
 // AppUpdateInstallFailed says "The update could not be installed. The current version keeps running."
@@ -460,7 +460,7 @@ func (msgs Messages) AppUpdateInstallFailed() string {
 // AppUpdateInstalling says "Downloading the update… {percent}%"
 // in the language the app shows.
 func AppUpdateInstalling(percent int) string {
-	return i18n.Say(func(l string) string { return In(l).AppUpdateInstalling(percent) })
+	return Catalog.Say("AppUpdateInstalling", map[string]any{"percent": percent})
 }
 
 // AppUpdateInstalling says "Downloading the update… {percent}%"
@@ -472,7 +472,7 @@ func (msgs Messages) AppUpdateInstalling(percent int) string {
 // AppUpdateUnavailable says "This copy cannot update itself: it is updated by its package manager, or it is a development build."
 // in the language the app shows.
 func AppUpdateUnavailable() string {
-	return i18n.Say(func(l string) string { return In(l).AppUpdateUnavailable() })
+	return Catalog.Say("AppUpdateUnavailable", nil)
 }
 
 // AppUpdateUnavailable says "This copy cannot update itself: it is updated by its package manager, or it is a development build."
@@ -484,7 +484,7 @@ func (msgs Messages) AppUpdateUnavailable() string {
 // NotifyAppUpdateTitle says "EasyTier MyGo update"
 // in the language the app shows.
 func NotifyAppUpdateTitle() string {
-	return i18n.Say(func(l string) string { return In(l).NotifyAppUpdateTitle() })
+	return Catalog.Say("NotifyAppUpdateTitle", nil)
 }
 
 // NotifyAppUpdateTitle says "EasyTier MyGo update"
@@ -496,7 +496,7 @@ func (msgs Messages) NotifyAppUpdateTitle() string {
 // SettingsCheckAppUpdates says "Check for app updates daily"
 // in the language the app shows.
 func SettingsCheckAppUpdates() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCheckAppUpdates() })
+	return Catalog.Say("SettingsCheckAppUpdates", nil)
 }
 
 // SettingsCheckAppUpdates says "Check for app updates daily"
@@ -508,7 +508,7 @@ func (msgs Messages) SettingsCheckAppUpdates() string {
 // SettingsCheckAppUpdatesHint says "Reads the latest release from GitHub. Updates are signed, and installed only when you choose or when you let them ins…"
 // in the language the app shows.
 func SettingsCheckAppUpdatesHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCheckAppUpdatesHint() })
+	return Catalog.Say("SettingsCheckAppUpdatesHint", nil)
 }
 
 // SettingsCheckAppUpdatesHint says "Reads the latest release from GitHub. Updates are signed, and installed only when you choose or when you let them ins…"
@@ -520,7 +520,7 @@ func (msgs Messages) SettingsCheckAppUpdatesHint() string {
 // SettingsAutoInstall says "Install updates automatically"
 // in the language the app shows.
 func SettingsAutoInstall() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsAutoInstall() })
+	return Catalog.Say("SettingsAutoInstall", nil)
 }
 
 // SettingsAutoInstall says "Install updates automatically"
@@ -532,7 +532,7 @@ func (msgs Messages) SettingsAutoInstall() string {
 // SettingsAutoInstallAbout says "Installs a found version and restarts the app without asking: when idle (15 minutes without keyboard or mouse), or da…"
 // in the language the app shows.
 func SettingsAutoInstallAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsAutoInstallAbout() })
+	return Catalog.Say("SettingsAutoInstallAbout", nil)
 }
 
 // SettingsAutoInstallAbout says "Installs a found version and restarts the app without asking: when idle (15 minutes without keyboard or mouse), or da…"
@@ -544,7 +544,7 @@ func (msgs Messages) SettingsAutoInstallAbout() string {
 // AutoInstallOff says "Off"
 // in the language the app shows.
 func AutoInstallOff() string {
-	return i18n.Say(func(l string) string { return In(l).AutoInstallOff() })
+	return Catalog.Say("AutoInstallOff", nil)
 }
 
 // AutoInstallOff says "Off"
@@ -556,7 +556,7 @@ func (msgs Messages) AutoInstallOff() string {
 // AutoInstallIdle says "When idle"
 // in the language the app shows.
 func AutoInstallIdle() string {
-	return i18n.Say(func(l string) string { return In(l).AutoInstallIdle() })
+	return Catalog.Say("AutoInstallIdle", nil)
 }
 
 // AutoInstallIdle says "When idle"
@@ -568,7 +568,7 @@ func (msgs Messages) AutoInstallIdle() string {
 // AutoInstallDaily says "Daily"
 // in the language the app shows.
 func AutoInstallDaily() string {
-	return i18n.Say(func(l string) string { return In(l).AutoInstallDaily() })
+	return Catalog.Say("AutoInstallDaily", nil)
 }
 
 // AutoInstallDaily says "Daily"
@@ -580,7 +580,7 @@ func (msgs Messages) AutoInstallDaily() string {
 // SettingsAutoInstallTime says "Install at"
 // in the language the app shows.
 func SettingsAutoInstallTime() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsAutoInstallTime() })
+	return Catalog.Say("SettingsAutoInstallTime", nil)
 }
 
 // SettingsAutoInstallTime says "Install at"
@@ -592,7 +592,7 @@ func (msgs Messages) SettingsAutoInstallTime() string {
 // SettingsAutoInstallTimeAbout says "Updates install within this hour, local time, while the app runs."
 // in the language the app shows.
 func SettingsAutoInstallTimeAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsAutoInstallTimeAbout() })
+	return Catalog.Say("SettingsAutoInstallTimeAbout", nil)
 }
 
 // SettingsAutoInstallTimeAbout says "Updates install within this hour, local time, while the app runs."
@@ -604,7 +604,7 @@ func (msgs Messages) SettingsAutoInstallTimeAbout() string {
 // BannerConnecting says "Connecting to the background service…"
 // in the language the app shows.
 func BannerConnecting() string {
-	return i18n.Say(func(l string) string { return In(l).BannerConnecting() })
+	return Catalog.Say("BannerConnecting", nil)
 }
 
 // BannerConnecting says "Connecting to the background service…"
@@ -616,7 +616,7 @@ func (msgs Messages) BannerConnecting() string {
 // BannerDisconnected says "Not connected: {error}"
 // in the language the app shows.
 func BannerDisconnected(error string) string {
-	return i18n.Say(func(l string) string { return In(l).BannerDisconnected(error) })
+	return Catalog.Say("BannerDisconnected", map[string]any{"error": error})
 }
 
 // BannerDisconnected says "Not connected: {error}"
@@ -628,7 +628,7 @@ func (msgs Messages) BannerDisconnected(error string) string {
 // BannerHelperMissing says "The privileged helper is not installed. Choose a run mode in Settings."
 // in the language the app shows.
 func BannerHelperMissing() string {
-	return i18n.Say(func(l string) string { return In(l).BannerHelperMissing() })
+	return Catalog.Say("BannerHelperMissing", nil)
 }
 
 // BannerHelperMissing says "The privileged helper is not installed. Choose a run mode in Settings."
@@ -640,7 +640,7 @@ func (msgs Messages) BannerHelperMissing() string {
 // BannerHelperOutdated says "The privileged helper is older than this app. Updating it needs administrator approval once."
 // in the language the app shows.
 func BannerHelperOutdated() string {
-	return i18n.Say(func(l string) string { return In(l).BannerHelperOutdated() })
+	return Catalog.Say("BannerHelperOutdated", nil)
 }
 
 // BannerHelperOutdated says "The privileged helper is older than this app. Updating it needs administrator approval once."
@@ -652,7 +652,7 @@ func (msgs Messages) BannerHelperOutdated() string {
 // BannerHelperStopped says "The privileged helper is installed but not running. Starting it needs administrator approval."
 // in the language the app shows.
 func BannerHelperStopped() string {
-	return i18n.Say(func(l string) string { return In(l).BannerHelperStopped() })
+	return Catalog.Say("BannerHelperStopped", nil)
 }
 
 // BannerHelperStopped says "The privileged helper is installed but not running. Starting it needs administrator approval."
@@ -664,7 +664,7 @@ func (msgs Messages) BannerHelperStopped() string {
 // BannerStale says "No updates for a few seconds; the values below may be out of date."
 // in the language the app shows.
 func BannerStale() string {
-	return i18n.Say(func(l string) string { return In(l).BannerStale() })
+	return Catalog.Say("BannerStale", nil)
 }
 
 // BannerStale says "No updates for a few seconds; the values below may be out of date."
@@ -676,7 +676,7 @@ func (msgs Messages) BannerStale() string {
 // ChartGap says "{time}: no measurement"
 // in the language the app shows.
 func ChartGap(time_ string) string {
-	return i18n.Say(func(l string) string { return In(l).ChartGap(time_) })
+	return Catalog.Say("ChartGap", map[string]any{"time": time_})
 }
 
 // ChartGap says "{time}: no measurement"
@@ -688,7 +688,7 @@ func (msgs Messages) ChartGap(time_ string) string {
 // ChartHint says "Point at the chart to read a moment."
 // in the language the app shows.
 func ChartHint() string {
-	return i18n.Say(func(l string) string { return In(l).ChartHint() })
+	return Catalog.Say("ChartHint", nil)
 }
 
 // ChartHint says "Point at the chart to read a moment."
@@ -700,7 +700,7 @@ func (msgs Messages) ChartHint() string {
 // ChartLabel says "Traffic"
 // in the language the app shows.
 func ChartLabel() string {
-	return i18n.Say(func(l string) string { return In(l).ChartLabel() })
+	return Catalog.Say("ChartLabel", nil)
 }
 
 // ChartLabel says "Traffic"
@@ -712,7 +712,7 @@ func (msgs Messages) ChartLabel() string {
 // ChartPoint says "{time}: ↓ {download}  ↑ {upload}"
 // in the language the app shows.
 func ChartPoint(time_ string, download string, upload string) string {
-	return i18n.Say(func(l string) string { return In(l).ChartPoint(time_, download, upload) })
+	return Catalog.Say("ChartPoint", map[string]any{"time": time_, "download": download, "upload": upload})
 }
 
 // ChartPoint says "{time}: ↓ {download}  ↑ {upload}"
@@ -724,7 +724,7 @@ func (msgs Messages) ChartPoint(time_ string, download string, upload string) st
 // ChartWindow15m says "15 min"
 // in the language the app shows.
 func ChartWindow15m() string {
-	return i18n.Say(func(l string) string { return In(l).ChartWindow15m() })
+	return Catalog.Say("ChartWindow15m", nil)
 }
 
 // ChartWindow15m says "15 min"
@@ -736,7 +736,7 @@ func (msgs Messages) ChartWindow15m() string {
 // ChartWindow1m says "1 min"
 // in the language the app shows.
 func ChartWindow1m() string {
-	return i18n.Say(func(l string) string { return In(l).ChartWindow1m() })
+	return Catalog.Say("ChartWindow1m", nil)
 }
 
 // ChartWindow1m says "1 min"
@@ -748,7 +748,7 @@ func (msgs Messages) ChartWindow1m() string {
 // ChartWindow5m says "5 min"
 // in the language the app shows.
 func ChartWindow5m() string {
-	return i18n.Say(func(l string) string { return In(l).ChartWindow5m() })
+	return Catalog.Say("ChartWindow5m", nil)
 }
 
 // ChartWindow5m says "5 min"
@@ -760,7 +760,7 @@ func (msgs Messages) ChartWindow5m() string {
 // ChartWindowLabel says "Time span"
 // in the language the app shows.
 func ChartWindowLabel() string {
-	return i18n.Say(func(l string) string { return In(l).ChartWindowLabel() })
+	return Catalog.Say("ChartWindowLabel", nil)
 }
 
 // ChartWindowLabel says "Time span"
@@ -772,7 +772,7 @@ func (msgs Messages) ChartWindowLabel() string {
 // CloseHide says "Hide to tray"
 // in the language the app shows.
 func CloseHide() string {
-	return i18n.Say(func(l string) string { return In(l).CloseHide() })
+	return Catalog.Say("CloseHide", nil)
 }
 
 // CloseHide says "Hide to tray"
@@ -784,7 +784,7 @@ func (msgs Messages) CloseHide() string {
 // CloseQuit says "Quit"
 // in the language the app shows.
 func CloseQuit() string {
-	return i18n.Say(func(l string) string { return In(l).CloseQuit() })
+	return Catalog.Say("CloseQuit", nil)
 }
 
 // CloseQuit says "Quit"
@@ -796,7 +796,7 @@ func (msgs Messages) CloseQuit() string {
 // Copied says "Copied {text}"
 // in the language the app shows.
 func Copied(text string) string {
-	return i18n.Say(func(l string) string { return In(l).Copied(text) })
+	return Catalog.Say("Copied", map[string]any{"text": text})
 }
 
 // Copied says "Copied {text}"
@@ -808,7 +808,7 @@ func (msgs Messages) Copied(text string) string {
 // CoreBundled says "Bundled"
 // in the language the app shows.
 func CoreBundled() string {
-	return i18n.Say(func(l string) string { return In(l).CoreBundled() })
+	return Catalog.Say("CoreBundled", nil)
 }
 
 // CoreBundled says "Bundled"
@@ -820,7 +820,7 @@ func (msgs Messages) CoreBundled() string {
 // CoreInUse says "In use"
 // in the language the app shows.
 func CoreInUse() string {
-	return i18n.Say(func(l string) string { return In(l).CoreInUse() })
+	return Catalog.Say("CoreInUse", nil)
 }
 
 // CoreInUse says "In use"
@@ -832,7 +832,7 @@ func (msgs Messages) CoreInUse() string {
 // CoreInstalled says "Installed"
 // in the language the app shows.
 func CoreInstalled() string {
-	return i18n.Say(func(l string) string { return In(l).CoreInstalled() })
+	return Catalog.Say("CoreInstalled", nil)
 }
 
 // CoreInstalled says "Installed"
@@ -844,7 +844,7 @@ func (msgs Messages) CoreInstalled() string {
 // CorePrerelease says "Pre-release"
 // in the language the app shows.
 func CorePrerelease() string {
-	return i18n.Say(func(l string) string { return In(l).CorePrerelease() })
+	return Catalog.Say("CorePrerelease", nil)
 }
 
 // CorePrerelease says "Pre-release"
@@ -856,7 +856,7 @@ func (msgs Messages) CorePrerelease() string {
 // CoreTested says "Tested"
 // in the language the app shows.
 func CoreTested() string {
-	return i18n.Say(func(l string) string { return In(l).CoreTested() })
+	return Catalog.Say("CoreTested", nil)
 }
 
 // CoreTested says "Tested"
@@ -868,7 +868,7 @@ func (msgs Messages) CoreTested() string {
 // CoreUntested says "Untested"
 // in the language the app shows.
 func CoreUntested() string {
-	return i18n.Say(func(l string) string { return In(l).CoreUntested() })
+	return Catalog.Say("CoreUntested", nil)
 }
 
 // CoreUntested says "Untested"
@@ -880,7 +880,7 @@ func (msgs Messages) CoreUntested() string {
 // CoreUpdateAvailable says "EasyTier {tag} is available. Download it in Settings → EasyTier."
 // in the language the app shows.
 func CoreUpdateAvailable(tag string) string {
-	return i18n.Say(func(l string) string { return In(l).CoreUpdateAvailable(tag) })
+	return Catalog.Say("CoreUpdateAvailable", map[string]any{"tag": tag})
 }
 
 // CoreUpdateAvailable says "EasyTier {tag} is available. Download it in Settings → EasyTier."
@@ -892,7 +892,7 @@ func (msgs Messages) CoreUpdateAvailable(tag string) string {
 // CoresAvailable says "Official releases"
 // in the language the app shows.
 func CoresAvailable() string {
-	return i18n.Say(func(l string) string { return In(l).CoresAvailable() })
+	return Catalog.Say("CoresAvailable", nil)
 }
 
 // CoresAvailable says "Official releases"
@@ -904,7 +904,7 @@ func (msgs Messages) CoresAvailable() string {
 // CoresNone says "No releases for this platform."
 // in the language the app shows.
 func CoresNone() string {
-	return i18n.Say(func(l string) string { return In(l).CoresNone() })
+	return Catalog.Say("CoresNone", nil)
 }
 
 // CoresNone says "No releases for this platform."
@@ -916,7 +916,7 @@ func (msgs Messages) CoresNone() string {
 // CoresShowPre says "Show pre-releases"
 // in the language the app shows.
 func CoresShowPre() string {
-	return i18n.Say(func(l string) string { return In(l).CoresShowPre() })
+	return Catalog.Say("CoresShowPre", nil)
 }
 
 // CoresShowPre says "Show pre-releases"
@@ -928,7 +928,7 @@ func (msgs Messages) CoresShowPre() string {
 // CoresWorking says "Working…"
 // in the language the app shows.
 func CoresWorking() string {
-	return i18n.Say(func(l string) string { return In(l).CoresWorking() })
+	return Catalog.Say("CoresWorking", nil)
 }
 
 // CoresWorking says "Working…"
@@ -940,7 +940,7 @@ func (msgs Messages) CoresWorking() string {
 // CreateBody says "Enter the details your network's other members use, or import an EasyTier TOML file."
 // in the language the app shows.
 func CreateBody() string {
-	return i18n.Say(func(l string) string { return In(l).CreateBody() })
+	return Catalog.Say("CreateBody", nil)
 }
 
 // CreateBody says "Enter the details your network's other members use, or import an EasyTier TOML file."
@@ -952,7 +952,7 @@ func (msgs Messages) CreateBody() string {
 // CreateMissing says "Enter a name and a network name."
 // in the language the app shows.
 func CreateMissing() string {
-	return i18n.Say(func(l string) string { return In(l).CreateMissing() })
+	return Catalog.Say("CreateMissing", nil)
 }
 
 // CreateMissing says "Enter a name and a network name."
@@ -964,7 +964,7 @@ func (msgs Messages) CreateMissing() string {
 // CreateMissingName says "Enter a name."
 // in the language the app shows.
 func CreateMissingName() string {
-	return i18n.Say(func(l string) string { return In(l).CreateMissingName() })
+	return Catalog.Say("CreateMissingName", nil)
 }
 
 // CreateMissingName says "Enter a name."
@@ -976,7 +976,7 @@ func (msgs Messages) CreateMissingName() string {
 // CreateNamePlaceholder says "Home"
 // in the language the app shows.
 func CreateNamePlaceholder() string {
-	return i18n.Say(func(l string) string { return In(l).CreateNamePlaceholder() })
+	return Catalog.Say("CreateNamePlaceholder", nil)
 }
 
 // CreateNamePlaceholder says "Home"
@@ -988,7 +988,7 @@ func (msgs Messages) CreateNamePlaceholder() string {
 // CreatePeer says "First peer (optional)"
 // in the language the app shows.
 func CreatePeer() string {
-	return i18n.Say(func(l string) string { return In(l).CreatePeer() })
+	return Catalog.Say("CreatePeer", nil)
 }
 
 // CreatePeer says "First peer (optional)"
@@ -1000,7 +1000,7 @@ func (msgs Messages) CreatePeer() string {
 // CreateTitle says "Add a network"
 // in the language the app shows.
 func CreateTitle() string {
-	return i18n.Say(func(l string) string { return In(l).CreateTitle() })
+	return Catalog.Say("CreateTitle", nil)
 }
 
 // CreateTitle says "Add a network"
@@ -1012,7 +1012,7 @@ func (msgs Messages) CreateTitle() string {
 // DeleteConfirmBody says "The network is disconnected and its configuration deleted. This cannot be undone."
 // in the language the app shows.
 func DeleteConfirmBody() string {
-	return i18n.Say(func(l string) string { return In(l).DeleteConfirmBody() })
+	return Catalog.Say("DeleteConfirmBody", nil)
 }
 
 // DeleteConfirmBody says "The network is disconnected and its configuration deleted. This cannot be undone."
@@ -1024,7 +1024,7 @@ func (msgs Messages) DeleteConfirmBody() string {
 // DeleteConfirmTitle says "Delete “{name}”?"
 // in the language the app shows.
 func DeleteConfirmTitle(name string) string {
-	return i18n.Say(func(l string) string { return In(l).DeleteConfirmTitle(name) })
+	return Catalog.Say("DeleteConfirmTitle", map[string]any{"name": name})
 }
 
 // DeleteConfirmTitle says "Delete “{name}”?"
@@ -1036,7 +1036,7 @@ func (msgs Messages) DeleteConfirmTitle(name string) string {
 // DetailAwaitingAddress says "Waiting for a virtual IP address from the network."
 // in the language the app shows.
 func DetailAwaitingAddress() string {
-	return i18n.Say(func(l string) string { return In(l).DetailAwaitingAddress() })
+	return Catalog.Say("DetailAwaitingAddress", nil)
 }
 
 // DetailAwaitingAddress says "Waiting for a virtual IP address from the network."
@@ -1048,7 +1048,7 @@ func (msgs Messages) DetailAwaitingAddress() string {
 // DetailCollector says "The connection status cannot be read right now. The network itself may still work."
 // in the language the app shows.
 func DetailCollector() string {
-	return i18n.Say(func(l string) string { return In(l).DetailCollector() })
+	return Catalog.Say("DetailCollector", nil)
 }
 
 // DetailCollector says "The connection status cannot be read right now. The network itself may still work."
@@ -1060,7 +1060,7 @@ func (msgs Messages) DetailCollector() string {
 // DetailFailed says "The network stopped working on this device. It is being restarted."
 // in the language the app shows.
 func DetailFailed() string {
-	return i18n.Say(func(l string) string { return In(l).DetailFailed() })
+	return Catalog.Say("DetailFailed", nil)
 }
 
 // DetailFailed says "The network stopped working on this device. It is being restarted."
@@ -1072,7 +1072,7 @@ func (msgs Messages) DetailFailed() string {
 // DetailNoPeers says "Connected, but no other node is online yet."
 // in the language the app shows.
 func DetailNoPeers() string {
-	return i18n.Say(func(l string) string { return In(l).DetailNoPeers() })
+	return Catalog.Say("DetailNoPeers", nil)
 }
 
 // DetailNoPeers says "Connected, but no other node is online yet."
@@ -1084,7 +1084,7 @@ func (msgs Messages) DetailNoPeers() string {
 // DetailRecoveryExhausted says "Automatic restarts stopped after repeated failures."
 // in the language the app shows.
 func DetailRecoveryExhausted() string {
-	return i18n.Say(func(l string) string { return In(l).DetailRecoveryExhausted() })
+	return Catalog.Say("DetailRecoveryExhausted", nil)
 }
 
 // DetailRecoveryExhausted says "Automatic restarts stopped after repeated failures."
@@ -1096,7 +1096,7 @@ func (msgs Messages) DetailRecoveryExhausted() string {
 // DurationDays says "{days, plural, one {# day} other {# days}}"
 // in the language the app shows.
 func DurationDays(days int) string {
-	return i18n.Say(func(l string) string { return In(l).DurationDays(days) })
+	return Catalog.Say("DurationDays", map[string]any{"days": days})
 }
 
 // DurationDays says "{days, plural, one {# day} other {# days}}"
@@ -1108,7 +1108,7 @@ func (msgs Messages) DurationDays(days int) string {
 // DurationHours says "{hours} h {minutes} min"
 // in the language the app shows.
 func DurationHours(hours int, minutes int) string {
-	return i18n.Say(func(l string) string { return In(l).DurationHours(hours, minutes) })
+	return Catalog.Say("DurationHours", map[string]any{"hours": hours, "minutes": minutes})
 }
 
 // DurationHours says "{hours} h {minutes} min"
@@ -1120,7 +1120,7 @@ func (msgs Messages) DurationHours(hours int, minutes int) string {
 // DurationMinutes says "{minutes} min"
 // in the language the app shows.
 func DurationMinutes(minutes int) string {
-	return i18n.Say(func(l string) string { return In(l).DurationMinutes(minutes) })
+	return Catalog.Say("DurationMinutes", map[string]any{"minutes": minutes})
 }
 
 // DurationMinutes says "{minutes} min"
@@ -1132,7 +1132,7 @@ func (msgs Messages) DurationMinutes(minutes int) string {
 // DurationSeconds says "{seconds} s"
 // in the language the app shows.
 func DurationSeconds(seconds int) string {
-	return i18n.Say(func(l string) string { return In(l).DurationSeconds(seconds) })
+	return Catalog.Say("DurationSeconds", map[string]any{"seconds": seconds})
 }
 
 // DurationSeconds says "{seconds} s"
@@ -1144,7 +1144,7 @@ func (msgs Messages) DurationSeconds(seconds int) string {
 // EditAdvancedHint says "Routing preferences, protocols and the virtual device."
 // in the language the app shows.
 func EditAdvancedHint() string {
-	return i18n.Say(func(l string) string { return In(l).EditAdvancedHint() })
+	return Catalog.Say("EditAdvancedHint", nil)
 }
 
 // EditAdvancedHint says "Routing preferences, protocols and the virtual device."
@@ -1156,7 +1156,7 @@ func (msgs Messages) EditAdvancedHint() string {
 // EditBadMTU says "MTU must be a number."
 // in the language the app shows.
 func EditBadMTU() string {
-	return i18n.Say(func(l string) string { return In(l).EditBadMTU() })
+	return Catalog.Say("EditBadMTU", nil)
 }
 
 // EditBadMTU says "MTU must be a number."
@@ -1168,7 +1168,7 @@ func (msgs Messages) EditBadMTU() string {
 // EditConflict says "This configuration changed since you opened it. Close the editor and open it again."
 // in the language the app shows.
 func EditConflict() string {
-	return i18n.Say(func(l string) string { return In(l).EditConflict() })
+	return Catalog.Say("EditConflict", nil)
 }
 
 // EditConflict says "This configuration changed since you opened it. Close the editor and open it again."
@@ -1180,7 +1180,7 @@ func (msgs Messages) EditConflict() string {
 // EditFormUnavailable says "This configuration has parts the form cannot show; edit it as TOML."
 // in the language the app shows.
 func EditFormUnavailable() string {
-	return i18n.Say(func(l string) string { return In(l).EditFormUnavailable() })
+	return Catalog.Say("EditFormUnavailable", nil)
 }
 
 // EditFormUnavailable says "This configuration has parts the form cannot show; edit it as TOML."
@@ -1192,7 +1192,7 @@ func (msgs Messages) EditFormUnavailable() string {
 // EditSectionAdvanced says "Advanced"
 // in the language the app shows.
 func EditSectionAdvanced() string {
-	return i18n.Say(func(l string) string { return In(l).EditSectionAdvanced() })
+	return Catalog.Say("EditSectionAdvanced", nil)
 }
 
 // EditSectionAdvanced says "Advanced"
@@ -1204,7 +1204,7 @@ func (msgs Messages) EditSectionAdvanced() string {
 // EditSectionBasic says "Network"
 // in the language the app shows.
 func EditSectionBasic() string {
-	return i18n.Say(func(l string) string { return In(l).EditSectionBasic() })
+	return Catalog.Say("EditSectionBasic", nil)
 }
 
 // EditSectionBasic says "Network"
@@ -1216,7 +1216,7 @@ func (msgs Messages) EditSectionBasic() string {
 // EditSectionConnect says "Connections"
 // in the language the app shows.
 func EditSectionConnect() string {
-	return i18n.Say(func(l string) string { return In(l).EditSectionConnect() })
+	return Catalog.Say("EditSectionConnect", nil)
 }
 
 // EditSectionConnect says "Connections"
@@ -1228,7 +1228,7 @@ func (msgs Messages) EditSectionConnect() string {
 // EditSectionRouting says "Routing"
 // in the language the app shows.
 func EditSectionRouting() string {
-	return i18n.Say(func(l string) string { return In(l).EditSectionRouting() })
+	return Catalog.Say("EditSectionRouting", nil)
 }
 
 // EditSectionRouting says "Routing"
@@ -1240,7 +1240,7 @@ func (msgs Messages) EditSectionRouting() string {
 // EditTabForm says "Form"
 // in the language the app shows.
 func EditTabForm() string {
-	return i18n.Say(func(l string) string { return In(l).EditTabForm() })
+	return Catalog.Say("EditTabForm", nil)
 }
 
 // EditTabForm says "Form"
@@ -1252,7 +1252,7 @@ func (msgs Messages) EditTabForm() string {
 // EditTabToml says "TOML"
 // in the language the app shows.
 func EditTabToml() string {
-	return i18n.Say(func(l string) string { return In(l).EditTabToml() })
+	return Catalog.Say("EditTabToml", nil)
 }
 
 // EditTabToml says "TOML"
@@ -1264,7 +1264,7 @@ func (msgs Messages) EditTabToml() string {
 // EditTomlHint says "Comments and options the form does not show are kept as written."
 // in the language the app shows.
 func EditTomlHint() string {
-	return i18n.Say(func(l string) string { return In(l).EditTomlHint() })
+	return Catalog.Say("EditTomlHint", nil)
 }
 
 // EditTomlHint says "Comments and options the form does not show are kept as written."
@@ -1276,7 +1276,7 @@ func (msgs Messages) EditTomlHint() string {
 // EditTomlLabel says "Network configuration (TOML)"
 // in the language the app shows.
 func EditTomlLabel() string {
-	return i18n.Say(func(l string) string { return In(l).EditTomlLabel() })
+	return Catalog.Say("EditTomlLabel", nil)
 }
 
 // EditTomlLabel says "Network configuration (TOML)"
@@ -1288,7 +1288,7 @@ func (msgs Messages) EditTomlLabel() string {
 // EmptyBody says "Create a network or import an EasyTier configuration to get started."
 // in the language the app shows.
 func EmptyBody() string {
-	return i18n.Say(func(l string) string { return In(l).EmptyBody() })
+	return Catalog.Say("EmptyBody", nil)
 }
 
 // EmptyBody says "Create a network or import an EasyTier configuration to get started."
@@ -1300,7 +1300,7 @@ func (msgs Messages) EmptyBody() string {
 // EmptyTitle says "No networks yet"
 // in the language the app shows.
 func EmptyTitle() string {
-	return i18n.Say(func(l string) string { return In(l).EmptyTitle() })
+	return Catalog.Say("EmptyTitle", nil)
 }
 
 // EmptyTitle says "No networks yet"
@@ -1312,7 +1312,7 @@ func (msgs Messages) EmptyTitle() string {
 // ErrorAuthCancelled says "Authorization was cancelled."
 // in the language the app shows.
 func ErrorAuthCancelled() string {
-	return i18n.Say(func(l string) string { return In(l).ErrorAuthCancelled() })
+	return Catalog.Say("ErrorAuthCancelled", nil)
 }
 
 // ErrorAuthCancelled says "Authorization was cancelled."
@@ -1324,7 +1324,7 @@ func (msgs Messages) ErrorAuthCancelled() string {
 // ErrorInvalidConfig says "The configuration was rejected: {detail}"
 // in the language the app shows.
 func ErrorInvalidConfig(detail string) string {
-	return i18n.Say(func(l string) string { return In(l).ErrorInvalidConfig(detail) })
+	return Catalog.Say("ErrorInvalidConfig", map[string]any{"detail": detail})
 }
 
 // ErrorInvalidConfig says "The configuration was rejected: {detail}"
@@ -1336,7 +1336,7 @@ func (msgs Messages) ErrorInvalidConfig(detail string) string {
 // ErrorNeedsAdmin says "This needs administrator approval."
 // in the language the app shows.
 func ErrorNeedsAdmin() string {
-	return i18n.Say(func(l string) string { return In(l).ErrorNeedsAdmin() })
+	return Catalog.Say("ErrorNeedsAdmin", nil)
 }
 
 // ErrorNeedsAdmin says "This needs administrator approval."
@@ -1348,7 +1348,7 @@ func (msgs Messages) ErrorNeedsAdmin() string {
 // ErrorNeedsHelper says "This network creates a virtual network device, which needs the privileged helper. Choose Follow GUI or Background ser…"
 // in the language the app shows.
 func ErrorNeedsHelper() string {
-	return i18n.Say(func(l string) string { return In(l).ErrorNeedsHelper() })
+	return Catalog.Say("ErrorNeedsHelper", nil)
 }
 
 // ErrorNeedsHelper says "This network creates a virtual network device, which needs the privileged helper. Choose Follow GUI or Background ser…"
@@ -1360,7 +1360,7 @@ func (msgs Messages) ErrorNeedsHelper() string {
 // ErrorNoPkexec says "pkexec is not available, so administrator approval cannot be requested."
 // in the language the app shows.
 func ErrorNoPkexec() string {
-	return i18n.Say(func(l string) string { return In(l).ErrorNoPkexec() })
+	return Catalog.Say("ErrorNoPkexec", nil)
 }
 
 // ErrorNoPkexec says "pkexec is not available, so administrator approval cannot be requested."
@@ -1372,7 +1372,7 @@ func (msgs Messages) ErrorNoPkexec() string {
 // EventConfigApplied says "New configuration is running"
 // in the language the app shows.
 func EventConfigApplied() string {
-	return i18n.Say(func(l string) string { return In(l).EventConfigApplied() })
+	return Catalog.Say("EventConfigApplied", nil)
 }
 
 // EventConfigApplied says "New configuration is running"
@@ -1384,7 +1384,7 @@ func (msgs Messages) EventConfigApplied() string {
 // EventConfigRollback says "New configuration failed; returned to the previous one"
 // in the language the app shows.
 func EventConfigRollback() string {
-	return i18n.Say(func(l string) string { return In(l).EventConfigRollback() })
+	return Catalog.Say("EventConfigRollback", nil)
 }
 
 // EventConfigRollback says "New configuration failed; returned to the previous one"
@@ -1396,7 +1396,7 @@ func (msgs Messages) EventConfigRollback() string {
 // EventConnected says "Connected"
 // in the language the app shows.
 func EventConnected() string {
-	return i18n.Say(func(l string) string { return In(l).EventConnected() })
+	return Catalog.Say("EventConnected", nil)
 }
 
 // EventConnected says "Connected"
@@ -1408,7 +1408,7 @@ func (msgs Messages) EventConnected() string {
 // EventCoreHealthy says "EasyTier is running"
 // in the language the app shows.
 func EventCoreHealthy() string {
-	return i18n.Say(func(l string) string { return In(l).EventCoreHealthy() })
+	return Catalog.Say("EventCoreHealthy", nil)
 }
 
 // EventCoreHealthy says "EasyTier is running"
@@ -1420,7 +1420,7 @@ func (msgs Messages) EventCoreHealthy() string {
 // EventDegraded says "Limited: {reason}"
 // in the language the app shows.
 func EventDegraded(reason string) string {
-	return i18n.Say(func(l string) string { return In(l).EventDegraded(reason) })
+	return Catalog.Say("EventDegraded", map[string]any{"reason": reason})
 }
 
 // EventDegraded says "Limited: {reason}"
@@ -1432,7 +1432,7 @@ func (msgs Messages) EventDegraded(reason string) string {
 // EventFailed says "Problem: {reason}"
 // in the language the app shows.
 func EventFailed(reason string) string {
-	return i18n.Say(func(l string) string { return In(l).EventFailed(reason) })
+	return Catalog.Say("EventFailed", map[string]any{"reason": reason})
 }
 
 // EventFailed says "Problem: {reason}"
@@ -1444,7 +1444,7 @@ func (msgs Messages) EventFailed(reason string) string {
 // EventRecoveryExhausted says "Automatic restarts stopped"
 // in the language the app shows.
 func EventRecoveryExhausted() string {
-	return i18n.Say(func(l string) string { return In(l).EventRecoveryExhausted() })
+	return Catalog.Say("EventRecoveryExhausted", nil)
 }
 
 // EventRecoveryExhausted says "Automatic restarts stopped"
@@ -1456,7 +1456,7 @@ func (msgs Messages) EventRecoveryExhausted() string {
 // EventRecoveryFinished says "Restarted"
 // in the language the app shows.
 func EventRecoveryFinished() string {
-	return i18n.Say(func(l string) string { return In(l).EventRecoveryFinished() })
+	return Catalog.Say("EventRecoveryFinished", nil)
 }
 
 // EventRecoveryFinished says "Restarted"
@@ -1468,7 +1468,7 @@ func (msgs Messages) EventRecoveryFinished() string {
 // EventRecoveryScheduled says "Restart scheduled"
 // in the language the app shows.
 func EventRecoveryScheduled() string {
-	return i18n.Say(func(l string) string { return In(l).EventRecoveryScheduled() })
+	return Catalog.Say("EventRecoveryScheduled", nil)
 }
 
 // EventRecoveryScheduled says "Restart scheduled"
@@ -1480,7 +1480,7 @@ func (msgs Messages) EventRecoveryScheduled() string {
 // EventRecoveryStarted says "Restarting (attempt {attempt})"
 // in the language the app shows.
 func EventRecoveryStarted(attempt int) string {
-	return i18n.Say(func(l string) string { return In(l).EventRecoveryStarted(attempt) })
+	return Catalog.Say("EventRecoveryStarted", map[string]any{"attempt": attempt})
 }
 
 // EventRecoveryStarted says "Restarting (attempt {attempt})"
@@ -1492,7 +1492,7 @@ func (msgs Messages) EventRecoveryStarted(attempt int) string {
 // EventUnknown says "Status unknown: {reason}"
 // in the language the app shows.
 func EventUnknown(reason string) string {
-	return i18n.Say(func(l string) string { return In(l).EventUnknown(reason) })
+	return Catalog.Say("EventUnknown", map[string]any{"reason": reason})
 }
 
 // EventUnknown says "Status unknown: {reason}"
@@ -1504,7 +1504,7 @@ func (msgs Messages) EventUnknown(reason string) string {
 // EventsEmpty says "Nothing has happened yet."
 // in the language the app shows.
 func EventsEmpty() string {
-	return i18n.Say(func(l string) string { return In(l).EventsEmpty() })
+	return Catalog.Say("EventsEmpty", nil)
 }
 
 // EventsEmpty says "Nothing has happened yet."
@@ -1516,7 +1516,7 @@ func (msgs Messages) EventsEmpty() string {
 // FieldDHCP says "Get a virtual IP address automatically"
 // in the language the app shows.
 func FieldDHCP() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDHCP() })
+	return Catalog.Say("FieldDHCP", nil)
 }
 
 // FieldDHCP says "Get a virtual IP address automatically"
@@ -1528,7 +1528,7 @@ func (msgs Messages) FieldDHCP() string {
 // FieldDevName says "Virtual device name"
 // in the language the app shows.
 func FieldDevName() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDevName() })
+	return Catalog.Say("FieldDevName", nil)
 }
 
 // FieldDevName says "Virtual device name"
@@ -1540,7 +1540,7 @@ func (msgs Messages) FieldDevName() string {
 // FieldDisplayName says "Name"
 // in the language the app shows.
 func FieldDisplayName() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDisplayName() })
+	return Catalog.Say("FieldDisplayName", nil)
 }
 
 // FieldDisplayName says "Name"
@@ -1552,7 +1552,7 @@ func (msgs Messages) FieldDisplayName() string {
 // FieldExitNodes says "Exit nodes"
 // in the language the app shows.
 func FieldExitNodes() string {
-	return i18n.Say(func(l string) string { return In(l).FieldExitNodes() })
+	return Catalog.Say("FieldExitNodes", nil)
 }
 
 // FieldExitNodes says "Exit nodes"
@@ -1564,7 +1564,7 @@ func (msgs Messages) FieldExitNodes() string {
 // FieldExitNodesHint says "Virtual IPs of nodes that route your internet traffic, one per line. Each peer must turn on “Act as exit node”, a…"
 // in the language the app shows.
 func FieldExitNodesHint() string {
-	return i18n.Say(func(l string) string { return In(l).FieldExitNodesHint() })
+	return Catalog.Say("FieldExitNodesHint", nil)
 }
 
 // FieldExitNodesHint says "Virtual IPs of nodes that route your internet traffic, one per line. Each peer must turn on “Act as exit node”, a…"
@@ -1576,7 +1576,7 @@ func (msgs Messages) FieldExitNodesHint() string {
 // FieldExitAutoRoute says "Route internet traffic automatically"
 // in the language the app shows.
 func FieldExitAutoRoute() string {
-	return i18n.Say(func(l string) string { return In(l).FieldExitAutoRoute() })
+	return Catalog.Say("FieldExitAutoRoute", nil)
 }
 
 // FieldExitAutoRoute says "Route internet traffic automatically"
@@ -1588,7 +1588,7 @@ func (msgs Messages) FieldExitAutoRoute() string {
 // FieldExitAutoRouteHint says "Send default IPv4 traffic through the active exit node and restore your local connection if it disconnects. Turn off …"
 // in the language the app shows.
 func FieldExitAutoRouteHint() string {
-	return i18n.Say(func(l string) string { return In(l).FieldExitAutoRouteHint() })
+	return Catalog.Say("FieldExitAutoRouteHint", nil)
 }
 
 // FieldExitAutoRouteHint says "Send default IPv4 traffic through the active exit node and restore your local connection if it disconnects. Turn off …"
@@ -1600,7 +1600,7 @@ func (msgs Messages) FieldExitAutoRouteHint() string {
 // EditExitBadIP says "Enter bare IP addresses without a subnet mask (for example 10.144.144.2)."
 // in the language the app shows.
 func EditExitBadIP() string {
-	return i18n.Say(func(l string) string { return In(l).EditExitBadIP() })
+	return Catalog.Say("EditExitBadIP", nil)
 }
 
 // EditExitBadIP says "Enter bare IP addresses without a subnet mask (for example 10.144.144.2)."
@@ -1612,7 +1612,7 @@ func (msgs Messages) EditExitBadIP() string {
 // EditExitNoTunWarn says "The virtual device is off, so exit nodes cannot route this computer's internet traffic."
 // in the language the app shows.
 func EditExitNoTunWarn() string {
-	return i18n.Say(func(l string) string { return In(l).EditExitNoTunWarn() })
+	return Catalog.Say("EditExitNoTunWarn", nil)
 }
 
 // EditExitNoTunWarn says "The virtual device is off, so exit nodes cannot route this computer's internet traffic."
@@ -1624,7 +1624,7 @@ func (msgs Messages) EditExitNoTunWarn() string {
 // EditExitSelfWarn says "This address matches this computer's own virtual IP."
 // in the language the app shows.
 func EditExitSelfWarn() string {
-	return i18n.Say(func(l string) string { return In(l).EditExitSelfWarn() })
+	return Catalog.Say("EditExitSelfWarn", nil)
 }
 
 // EditExitSelfWarn says "This address matches this computer's own virtual IP."
@@ -1636,7 +1636,7 @@ func (msgs Messages) EditExitSelfWarn() string {
 // FieldHostname says "Device name in the network"
 // in the language the app shows.
 func FieldHostname() string {
-	return i18n.Say(func(l string) string { return In(l).FieldHostname() })
+	return Catalog.Say("FieldHostname", nil)
 }
 
 // FieldHostname says "Device name in the network"
@@ -1648,7 +1648,7 @@ func (msgs Messages) FieldHostname() string {
 // FieldHostnamePlaceholder says "This computer's name"
 // in the language the app shows.
 func FieldHostnamePlaceholder() string {
-	return i18n.Say(func(l string) string { return In(l).FieldHostnamePlaceholder() })
+	return Catalog.Say("FieldHostnamePlaceholder", nil)
 }
 
 // FieldHostnamePlaceholder says "This computer's name"
@@ -1660,7 +1660,7 @@ func (msgs Messages) FieldHostnamePlaceholder() string {
 // FieldIPv4 says "Virtual IPv4 address"
 // in the language the app shows.
 func FieldIPv4() string {
-	return i18n.Say(func(l string) string { return In(l).FieldIPv4() })
+	return Catalog.Say("FieldIPv4", nil)
 }
 
 // FieldIPv4 says "Virtual IPv4 address"
@@ -1672,7 +1672,7 @@ func (msgs Messages) FieldIPv4() string {
 // FieldInstanceID says "Instance ID"
 // in the language the app shows.
 func FieldInstanceID() string {
-	return i18n.Say(func(l string) string { return In(l).FieldInstanceID() })
+	return Catalog.Say("FieldInstanceID", nil)
 }
 
 // FieldInstanceID says "Instance ID"
@@ -1684,7 +1684,7 @@ func (msgs Messages) FieldInstanceID() string {
 // FieldInstanceIDHint says "How EasyTier tells this device apart. A new one is filled in when it is empty."
 // in the language the app shows.
 func FieldInstanceIDHint() string {
-	return i18n.Say(func(l string) string { return In(l).FieldInstanceIDHint() })
+	return Catalog.Say("FieldInstanceIDHint", nil)
 }
 
 // FieldInstanceIDHint says "How EasyTier tells this device apart. A new one is filled in when it is empty."
@@ -1696,7 +1696,7 @@ func (msgs Messages) FieldInstanceIDHint() string {
 // FieldListeners says "Listening addresses"
 // in the language the app shows.
 func FieldListeners() string {
-	return i18n.Say(func(l string) string { return In(l).FieldListeners() })
+	return Catalog.Say("FieldListeners", nil)
 }
 
 // FieldListeners says "Listening addresses"
@@ -1708,7 +1708,7 @@ func (msgs Messages) FieldListeners() string {
 // FieldListenersHint says "Where other nodes can reach this device, one per line. Leave empty to only connect out."
 // in the language the app shows.
 func FieldListenersHint() string {
-	return i18n.Say(func(l string) string { return In(l).FieldListenersHint() })
+	return Catalog.Say("FieldListenersHint", nil)
 }
 
 // FieldListenersHint says "Where other nodes can reach this device, one per line. Leave empty to only connect out."
@@ -1720,7 +1720,7 @@ func (msgs Messages) FieldListenersHint() string {
 // FieldMTU says "MTU"
 // in the language the app shows.
 func FieldMTU() string {
-	return i18n.Say(func(l string) string { return In(l).FieldMTU() })
+	return Catalog.Say("FieldMTU", nil)
 }
 
 // FieldMTU says "MTU"
@@ -1732,7 +1732,7 @@ func (msgs Messages) FieldMTU() string {
 // FieldNetworkName says "Network name"
 // in the language the app shows.
 func FieldNetworkName() string {
-	return i18n.Say(func(l string) string { return In(l).FieldNetworkName() })
+	return Catalog.Say("FieldNetworkName", nil)
 }
 
 // FieldNetworkName says "Network name"
@@ -1744,7 +1744,7 @@ func (msgs Messages) FieldNetworkName() string {
 // FieldNetworkSecret says "Network secret"
 // in the language the app shows.
 func FieldNetworkSecret() string {
-	return i18n.Say(func(l string) string { return In(l).FieldNetworkSecret() })
+	return Catalog.Say("FieldNetworkSecret", nil)
 }
 
 // FieldNetworkSecret says "Network secret"
@@ -1756,7 +1756,7 @@ func (msgs Messages) FieldNetworkSecret() string {
 // FieldNoTunHint says "Works without privileges. Other nodes can reach this device, but this device cannot open connections to them."
 // in the language the app shows.
 func FieldNoTunHint() string {
-	return i18n.Say(func(l string) string { return In(l).FieldNoTunHint() })
+	return Catalog.Say("FieldNoTunHint", nil)
 }
 
 // FieldNoTunHint says "Works without privileges. Other nodes can reach this device, but this device cannot open connections to them."
@@ -1768,7 +1768,7 @@ func (msgs Messages) FieldNoTunHint() string {
 // FieldPeers says "Peers"
 // in the language the app shows.
 func FieldPeers() string {
-	return i18n.Say(func(l string) string { return In(l).FieldPeers() })
+	return Catalog.Say("FieldPeers", nil)
 }
 
 // FieldPeers says "Peers"
@@ -1780,7 +1780,7 @@ func (msgs Messages) FieldPeers() string {
 // FieldPeersHint says "Addresses of nodes to connect to, one per line, such as a public server."
 // in the language the app shows.
 func FieldPeersHint() string {
-	return i18n.Say(func(l string) string { return In(l).FieldPeersHint() })
+	return Catalog.Say("FieldPeersHint", nil)
 }
 
 // FieldPeersHint says "Addresses of nodes to connect to, one per line, such as a public server."
@@ -1792,7 +1792,7 @@ func (msgs Messages) FieldPeersHint() string {
 // FieldProxies says "Subnets to share"
 // in the language the app shows.
 func FieldProxies() string {
-	return i18n.Say(func(l string) string { return In(l).FieldProxies() })
+	return Catalog.Say("FieldProxies", nil)
 }
 
 // FieldProxies says "Subnets to share"
@@ -1804,7 +1804,7 @@ func (msgs Messages) FieldProxies() string {
 // FieldProxiesHint says "Local networks other nodes can reach through this device, one per line."
 // in the language the app shows.
 func FieldProxiesHint() string {
-	return i18n.Say(func(l string) string { return In(l).FieldProxiesHint() })
+	return Catalog.Say("FieldProxiesHint", nil)
 }
 
 // FieldProxiesHint says "Local networks other nodes can reach through this device, one per line."
@@ -1816,7 +1816,7 @@ func (msgs Messages) FieldProxiesHint() string {
 // FieldSecretHint says "Everyone in the network uses the same name and secret."
 // in the language the app shows.
 func FieldSecretHint() string {
-	return i18n.Say(func(l string) string { return In(l).FieldSecretHint() })
+	return Catalog.Say("FieldSecretHint", nil)
 }
 
 // FieldSecretHint says "Everyone in the network uses the same name and secret."
@@ -1828,7 +1828,7 @@ func (msgs Messages) FieldSecretHint() string {
 // FieldShowSecret says "Show"
 // in the language the app shows.
 func FieldShowSecret() string {
-	return i18n.Say(func(l string) string { return In(l).FieldShowSecret() })
+	return Catalog.Say("FieldShowSecret", nil)
 }
 
 // FieldShowSecret says "Show"
@@ -1840,7 +1840,7 @@ func (msgs Messages) FieldShowSecret() string {
 // FlagDisableP2P says "Relay only"
 // in the language the app shows.
 func FlagDisableP2P() string {
-	return i18n.Say(func(l string) string { return In(l).FlagDisableP2P() })
+	return Catalog.Say("FlagDisableP2P", nil)
 }
 
 // FlagDisableP2P says "Relay only"
@@ -1852,7 +1852,7 @@ func (msgs Messages) FlagDisableP2P() string {
 // FlagDisableP2PHint says "Never connect directly to other nodes."
 // in the language the app shows.
 func FlagDisableP2PHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagDisableP2PHint() })
+	return Catalog.Say("FlagDisableP2PHint", nil)
 }
 
 // FlagDisableP2PHint says "Never connect directly to other nodes."
@@ -1864,7 +1864,7 @@ func (msgs Messages) FlagDisableP2PHint() string {
 // FlagEncryption says "Encryption"
 // in the language the app shows.
 func FlagEncryption() string {
-	return i18n.Say(func(l string) string { return In(l).FlagEncryption() })
+	return Catalog.Say("FlagEncryption", nil)
 }
 
 // FlagEncryption says "Encryption"
@@ -1876,7 +1876,7 @@ func (msgs Messages) FlagEncryption() string {
 // FlagEncryptionHint says "Encrypt traffic between nodes (all nodes must agree)."
 // in the language the app shows.
 func FlagEncryptionHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagEncryptionHint() })
+	return Catalog.Say("FlagEncryptionHint", nil)
 }
 
 // FlagEncryptionHint says "Encrypt traffic between nodes (all nodes must agree)."
@@ -1888,7 +1888,7 @@ func (msgs Messages) FlagEncryptionHint() string {
 // FlagExitNode says "Act as exit node"
 // in the language the app shows.
 func FlagExitNode() string {
-	return i18n.Say(func(l string) string { return In(l).FlagExitNode() })
+	return Catalog.Say("FlagExitNode", nil)
 }
 
 // FlagExitNode says "Act as exit node"
@@ -1900,7 +1900,7 @@ func (msgs Messages) FlagExitNode() string {
 // FlagExitNodeHint says "Let other nodes route internet traffic through this device."
 // in the language the app shows.
 func FlagExitNodeHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagExitNodeHint() })
+	return Catalog.Say("FlagExitNodeHint", nil)
 }
 
 // FlagExitNodeHint says "Let other nodes route internet traffic through this device."
@@ -1912,7 +1912,7 @@ func (msgs Messages) FlagExitNodeHint() string {
 // FlagIPv6 says "IPv6"
 // in the language the app shows.
 func FlagIPv6() string {
-	return i18n.Say(func(l string) string { return In(l).FlagIPv6() })
+	return Catalog.Say("FlagIPv6", nil)
 }
 
 // FlagIPv6 says "IPv6"
@@ -1924,7 +1924,7 @@ func (msgs Messages) FlagIPv6() string {
 // FlagIPv6Hint says "Use IPv6 to reach other nodes."
 // in the language the app shows.
 func FlagIPv6Hint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagIPv6Hint() })
+	return Catalog.Say("FlagIPv6Hint", nil)
 }
 
 // FlagIPv6Hint says "Use IPv6 to reach other nodes."
@@ -1936,7 +1936,7 @@ func (msgs Messages) FlagIPv6Hint() string {
 // FlagKCP says "KCP acceleration"
 // in the language the app shows.
 func FlagKCP() string {
-	return i18n.Say(func(l string) string { return In(l).FlagKCP() })
+	return Catalog.Say("FlagKCP", nil)
 }
 
 // FlagKCP says "KCP acceleration"
@@ -1948,7 +1948,7 @@ func (msgs Messages) FlagKCP() string {
 // FlagKCPHint says "Carry TCP over KCP for lossy links."
 // in the language the app shows.
 func FlagKCPHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagKCPHint() })
+	return Catalog.Say("FlagKCPHint", nil)
 }
 
 // FlagKCPHint says "Carry TCP over KCP for lossy links."
@@ -1960,7 +1960,7 @@ func (msgs Messages) FlagKCPHint() string {
 // FlagLatencyFirst says "Prefer low latency"
 // in the language the app shows.
 func FlagLatencyFirst() string {
-	return i18n.Say(func(l string) string { return In(l).FlagLatencyFirst() })
+	return Catalog.Say("FlagLatencyFirst", nil)
 }
 
 // FlagLatencyFirst says "Prefer low latency"
@@ -1972,7 +1972,7 @@ func (msgs Messages) FlagLatencyFirst() string {
 // FlagLatencyFirstHint says "Choose routes by latency instead of hop count."
 // in the language the app shows.
 func FlagLatencyFirstHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagLatencyFirstHint() })
+	return Catalog.Say("FlagLatencyFirstHint", nil)
 }
 
 // FlagLatencyFirstHint says "Choose routes by latency instead of hop count."
@@ -1984,7 +1984,7 @@ func (msgs Messages) FlagLatencyFirstHint() string {
 // FlagLazyP2P says "Connect directly on demand"
 // in the language the app shows.
 func FlagLazyP2P() string {
-	return i18n.Say(func(l string) string { return In(l).FlagLazyP2P() })
+	return Catalog.Say("FlagLazyP2P", nil)
 }
 
 // FlagLazyP2P says "Connect directly on demand"
@@ -1996,7 +1996,7 @@ func (msgs Messages) FlagLazyP2P() string {
 // FlagLazyP2PHint says "Open direct connections only when traffic needs them."
 // in the language the app shows.
 func FlagLazyP2PHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagLazyP2PHint() })
+	return Catalog.Say("FlagLazyP2PHint", nil)
 }
 
 // FlagLazyP2PHint says "Open direct connections only when traffic needs them."
@@ -2008,7 +2008,7 @@ func (msgs Messages) FlagLazyP2PHint() string {
 // FlagMagicDNS says "Magic DNS"
 // in the language the app shows.
 func FlagMagicDNS() string {
-	return i18n.Say(func(l string) string { return In(l).FlagMagicDNS() })
+	return Catalog.Say("FlagMagicDNS", nil)
 }
 
 // FlagMagicDNS says "Magic DNS"
@@ -2020,7 +2020,7 @@ func (msgs Messages) FlagMagicDNS() string {
 // FlagMagicDNSHint says "Resolve node names in the network."
 // in the language the app shows.
 func FlagMagicDNSHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagMagicDNSHint() })
+	return Catalog.Say("FlagMagicDNSHint", nil)
 }
 
 // FlagMagicDNSHint says "Resolve node names in the network."
@@ -2032,7 +2032,7 @@ func (msgs Messages) FlagMagicDNSHint() string {
 // FlagMultiThread says "Multiple threads"
 // in the language the app shows.
 func FlagMultiThread() string {
-	return i18n.Say(func(l string) string { return In(l).FlagMultiThread() })
+	return Catalog.Say("FlagMultiThread", nil)
 }
 
 // FlagMultiThread says "Multiple threads"
@@ -2044,7 +2044,7 @@ func (msgs Messages) FlagMultiThread() string {
 // FlagMultiThreadHint says "Use several CPU threads for traffic."
 // in the language the app shows.
 func FlagMultiThreadHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagMultiThreadHint() })
+	return Catalog.Say("FlagMultiThreadHint", nil)
 }
 
 // FlagMultiThreadHint says "Use several CPU threads for traffic."
@@ -2056,7 +2056,7 @@ func (msgs Messages) FlagMultiThreadHint() string {
 // FlagP2POnly says "Direct connections only"
 // in the language the app shows.
 func FlagP2POnly() string {
-	return i18n.Say(func(l string) string { return In(l).FlagP2POnly() })
+	return Catalog.Say("FlagP2POnly", nil)
 }
 
 // FlagP2POnly says "Direct connections only"
@@ -2068,7 +2068,7 @@ func (msgs Messages) FlagP2POnly() string {
 // FlagP2POnlyHint says "Never relay traffic through other nodes."
 // in the language the app shows.
 func FlagP2POnlyHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagP2POnlyHint() })
+	return Catalog.Say("FlagP2POnlyHint", nil)
 }
 
 // FlagP2POnlyHint says "Never relay traffic through other nodes."
@@ -2080,7 +2080,7 @@ func (msgs Messages) FlagP2POnlyHint() string {
 // FlagPrivate says "Private mode"
 // in the language the app shows.
 func FlagPrivate() string {
-	return i18n.Say(func(l string) string { return In(l).FlagPrivate() })
+	return Catalog.Say("FlagPrivate", nil)
 }
 
 // FlagPrivate says "Private mode"
@@ -2092,7 +2092,7 @@ func (msgs Messages) FlagPrivate() string {
 // FlagPrivateHint says "Do not relay traffic of other networks."
 // in the language the app shows.
 func FlagPrivateHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagPrivateHint() })
+	return Catalog.Say("FlagPrivateHint", nil)
 }
 
 // FlagPrivateHint says "Do not relay traffic of other networks."
@@ -2104,7 +2104,7 @@ func (msgs Messages) FlagPrivateHint() string {
 // FlagQUIC says "QUIC acceleration"
 // in the language the app shows.
 func FlagQUIC() string {
-	return i18n.Say(func(l string) string { return In(l).FlagQUIC() })
+	return Catalog.Say("FlagQUIC", nil)
 }
 
 // FlagQUIC says "QUIC acceleration"
@@ -2116,7 +2116,7 @@ func (msgs Messages) FlagQUIC() string {
 // FlagQUICHint says "Carry TCP over QUIC."
 // in the language the app shows.
 func FlagQUICHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagQUICHint() })
+	return Catalog.Say("FlagQUICHint", nil)
 }
 
 // FlagQUICHint says "Carry TCP over QUIC."
@@ -2128,7 +2128,7 @@ func (msgs Messages) FlagQUICHint() string {
 // HeaderNoTun says "No virtual device"
 // in the language the app shows.
 func HeaderNoTun() string {
-	return i18n.Say(func(l string) string { return In(l).HeaderNoTun() })
+	return Catalog.Say("HeaderNoTun", nil)
 }
 
 // HeaderNoTun says "No virtual device"
@@ -2140,7 +2140,7 @@ func (msgs Messages) HeaderNoTun() string {
 // HeaderPendingChanges says "Saved changes are not applied yet."
 // in the language the app shows.
 func HeaderPendingChanges() string {
-	return i18n.Say(func(l string) string { return In(l).HeaderPendingChanges() })
+	return Catalog.Say("HeaderPendingChanges", nil)
 }
 
 // HeaderPendingChanges says "Saved changes are not applied yet."
@@ -2152,7 +2152,7 @@ func (msgs Messages) HeaderPendingChanges() string {
 // HelperInstalled says "Privileged helper {version} installed"
 // in the language the app shows.
 func HelperInstalled(version string) string {
-	return i18n.Say(func(l string) string { return In(l).HelperInstalled(version) })
+	return Catalog.Say("HelperInstalled", map[string]any{"version": version})
 }
 
 // HelperInstalled says "Privileged helper {version} installed"
@@ -2164,7 +2164,7 @@ func (msgs Messages) HelperInstalled(version string) string {
 // ImportTitle says "Import an EasyTier configuration"
 // in the language the app shows.
 func ImportTitle() string {
-	return i18n.Say(func(l string) string { return In(l).ImportTitle() })
+	return Catalog.Say("ImportTitle", nil)
 }
 
 // ImportTitle says "Import an EasyTier configuration"
@@ -2176,7 +2176,7 @@ func (msgs Messages) ImportTitle() string {
 // LanguageSystem says "System language"
 // in the language the app shows.
 func LanguageSystem() string {
-	return i18n.Say(func(l string) string { return In(l).LanguageSystem() })
+	return Catalog.Say("LanguageSystem", nil)
 }
 
 // LanguageSystem says "System language"
@@ -2188,7 +2188,7 @@ func (msgs Messages) LanguageSystem() string {
 // ModeBackgroundBody says "Networks run from startup, even when this window is closed or nobody is logged in."
 // in the language the app shows.
 func ModeBackgroundBody() string {
-	return i18n.Say(func(l string) string { return In(l).ModeBackgroundBody() })
+	return Catalog.Say("ModeBackgroundBody", nil)
 }
 
 // ModeBackgroundBody says "Networks run from startup, even when this window is closed or nobody is logged in."
@@ -2200,7 +2200,7 @@ func (msgs Messages) ModeBackgroundBody() string {
 // ModeBackgroundNeed says "Administrator approval once."
 // in the language the app shows.
 func ModeBackgroundNeed() string {
-	return i18n.Say(func(l string) string { return In(l).ModeBackgroundNeed() })
+	return Catalog.Say("ModeBackgroundNeed", nil)
 }
 
 // ModeBackgroundNeed says "Administrator approval once."
@@ -2212,7 +2212,7 @@ func (msgs Messages) ModeBackgroundNeed() string {
 // ModeBackgroundTitle says "Background service"
 // in the language the app shows.
 func ModeBackgroundTitle() string {
-	return i18n.Say(func(l string) string { return In(l).ModeBackgroundTitle() })
+	return Catalog.Say("ModeBackgroundTitle", nil)
 }
 
 // ModeBackgroundTitle says "Background service"
@@ -2224,7 +2224,7 @@ func (msgs Messages) ModeBackgroundTitle() string {
 // ModeCopyFailed says "Could not move your networks"
 // in the language the app shows.
 func ModeCopyFailed() string {
-	return i18n.Say(func(l string) string { return In(l).ModeCopyFailed() })
+	return Catalog.Say("ModeCopyFailed", nil)
 }
 
 // ModeCopyFailed says "Could not move your networks"
@@ -2236,7 +2236,7 @@ func (msgs Messages) ModeCopyFailed() string {
 // ModeCurrent says "Current"
 // in the language the app shows.
 func ModeCurrent() string {
-	return i18n.Say(func(l string) string { return In(l).ModeCurrent() })
+	return Catalog.Say("ModeCurrent", nil)
 }
 
 // ModeCurrent says "Current"
@@ -2248,7 +2248,7 @@ func (msgs Messages) ModeCurrent() string {
 // ModeFollowBody says "Networks run while EasyTier MyGo is open (including in the tray) and stop when you quit."
 // in the language the app shows.
 func ModeFollowBody() string {
-	return i18n.Say(func(l string) string { return In(l).ModeFollowBody() })
+	return Catalog.Say("ModeFollowBody", nil)
 }
 
 // ModeFollowBody says "Networks run while EasyTier MyGo is open (including in the tray) and stop when you quit."
@@ -2260,7 +2260,7 @@ func (msgs Messages) ModeFollowBody() string {
 // ModeFollowNeed says "Administrator approval once; never again on start."
 // in the language the app shows.
 func ModeFollowNeed() string {
-	return i18n.Say(func(l string) string { return In(l).ModeFollowNeed() })
+	return Catalog.Say("ModeFollowNeed", nil)
 }
 
 // ModeFollowNeed says "Administrator approval once; never again on start."
@@ -2272,7 +2272,7 @@ func (msgs Messages) ModeFollowNeed() string {
 // ModeFollowTitle says "Follow GUI"
 // in the language the app shows.
 func ModeFollowTitle() string {
-	return i18n.Say(func(l string) string { return In(l).ModeFollowTitle() })
+	return Catalog.Say("ModeFollowTitle", nil)
 }
 
 // ModeFollowTitle says "Follow GUI"
@@ -2284,7 +2284,7 @@ func (msgs Messages) ModeFollowTitle() string {
 // ModeSwitching says "Switching run mode…"
 // in the language the app shows.
 func ModeSwitching() string {
-	return i18n.Say(func(l string) string { return In(l).ModeSwitching() })
+	return Catalog.Say("ModeSwitching", nil)
 }
 
 // ModeSwitching says "Switching run mode…"
@@ -2296,7 +2296,7 @@ func (msgs Messages) ModeSwitching() string {
 // ModeUserBody says "Networks without a virtual device run while the app is open. Nothing is installed."
 // in the language the app shows.
 func ModeUserBody() string {
-	return i18n.Say(func(l string) string { return In(l).ModeUserBody() })
+	return Catalog.Say("ModeUserBody", nil)
 }
 
 // ModeUserBody says "Networks without a virtual device run while the app is open. Nothing is installed."
@@ -2308,7 +2308,7 @@ func (msgs Messages) ModeUserBody() string {
 // ModeUserNeed says "No permissions needed."
 // in the language the app shows.
 func ModeUserNeed() string {
-	return i18n.Say(func(l string) string { return In(l).ModeUserNeed() })
+	return Catalog.Say("ModeUserNeed", nil)
 }
 
 // ModeUserNeed says "No permissions needed."
@@ -2320,7 +2320,7 @@ func (msgs Messages) ModeUserNeed() string {
 // ModeUserTitle says "No privileges"
 // in the language the app shows.
 func ModeUserTitle() string {
-	return i18n.Say(func(l string) string { return In(l).ModeUserTitle() })
+	return Catalog.Say("ModeUserTitle", nil)
 }
 
 // ModeUserTitle says "No privileges"
@@ -2332,7 +2332,7 @@ func (msgs Messages) ModeUserTitle() string {
 // NatFullCone says "Full cone"
 // in the language the app shows.
 func NatFullCone() string {
-	return i18n.Say(func(l string) string { return In(l).NatFullCone() })
+	return Catalog.Say("NatFullCone", nil)
 }
 
 // NatFullCone says "Full cone"
@@ -2344,7 +2344,7 @@ func (msgs Messages) NatFullCone() string {
 // NatNoPAT says "No port translation"
 // in the language the app shows.
 func NatNoPAT() string {
-	return i18n.Say(func(l string) string { return In(l).NatNoPAT() })
+	return Catalog.Say("NatNoPAT", nil)
 }
 
 // NatNoPAT says "No port translation"
@@ -2356,7 +2356,7 @@ func (msgs Messages) NatNoPAT() string {
 // NatOpen says "Open internet"
 // in the language the app shows.
 func NatOpen() string {
-	return i18n.Say(func(l string) string { return In(l).NatOpen() })
+	return Catalog.Say("NatOpen", nil)
 }
 
 // NatOpen says "Open internet"
@@ -2368,7 +2368,7 @@ func (msgs Messages) NatOpen() string {
 // NatPortRestricted says "Port restricted"
 // in the language the app shows.
 func NatPortRestricted() string {
-	return i18n.Say(func(l string) string { return In(l).NatPortRestricted() })
+	return Catalog.Say("NatPortRestricted", nil)
 }
 
 // NatPortRestricted says "Port restricted"
@@ -2380,7 +2380,7 @@ func (msgs Messages) NatPortRestricted() string {
 // NatRestricted says "Restricted"
 // in the language the app shows.
 func NatRestricted() string {
-	return i18n.Say(func(l string) string { return In(l).NatRestricted() })
+	return Catalog.Say("NatRestricted", nil)
 }
 
 // NatRestricted says "Restricted"
@@ -2392,7 +2392,7 @@ func (msgs Messages) NatRestricted() string {
 // NatSymmetric says "Symmetric"
 // in the language the app shows.
 func NatSymmetric() string {
-	return i18n.Say(func(l string) string { return In(l).NatSymmetric() })
+	return Catalog.Say("NatSymmetric", nil)
 }
 
 // NatSymmetric says "Symmetric"
@@ -2404,7 +2404,7 @@ func (msgs Messages) NatSymmetric() string {
 // NatUnknown says "Unknown"
 // in the language the app shows.
 func NatUnknown() string {
-	return i18n.Say(func(l string) string { return In(l).NatUnknown() })
+	return Catalog.Say("NatUnknown", nil)
 }
 
 // NatUnknown says "Unknown"
@@ -2416,7 +2416,7 @@ func (msgs Messages) NatUnknown() string {
 // NetworkNoneSelected says "Choose a network on the left."
 // in the language the app shows.
 func NetworkNoneSelected() string {
-	return i18n.Say(func(l string) string { return In(l).NetworkNoneSelected() })
+	return Catalog.Say("NetworkNoneSelected", nil)
 }
 
 // NetworkNoneSelected says "Choose a network on the left."
@@ -2428,7 +2428,7 @@ func (msgs Messages) NetworkNoneSelected() string {
 // NotifyConnected says "Connected"
 // in the language the app shows.
 func NotifyConnected() string {
-	return i18n.Say(func(l string) string { return In(l).NotifyConnected() })
+	return Catalog.Say("NotifyConnected", nil)
 }
 
 // NotifyConnected says "Connected"
@@ -2440,7 +2440,7 @@ func (msgs Messages) NotifyConnected() string {
 // NotifyCoreUpdateTitle says "EasyTier update"
 // in the language the app shows.
 func NotifyCoreUpdateTitle() string {
-	return i18n.Say(func(l string) string { return In(l).NotifyCoreUpdateTitle() })
+	return Catalog.Say("NotifyCoreUpdateTitle", nil)
 }
 
 // NotifyCoreUpdateTitle says "EasyTier update"
@@ -2452,7 +2452,7 @@ func (msgs Messages) NotifyCoreUpdateTitle() string {
 // NotifyFailed says "The network has a problem and is being restarted."
 // in the language the app shows.
 func NotifyFailed() string {
-	return i18n.Say(func(l string) string { return In(l).NotifyFailed() })
+	return Catalog.Say("NotifyFailed", nil)
 }
 
 // NotifyFailed says "The network has a problem and is being restarted."
@@ -2464,7 +2464,7 @@ func (msgs Messages) NotifyFailed() string {
 // NotifyStillRunningBody says "EasyTier MyGo keeps running in the tray. Quit it from the tray menu."
 // in the language the app shows.
 func NotifyStillRunningBody() string {
-	return i18n.Say(func(l string) string { return In(l).NotifyStillRunningBody() })
+	return Catalog.Say("NotifyStillRunningBody", nil)
 }
 
 // NotifyStillRunningBody says "EasyTier MyGo keeps running in the tray. Quit it from the tray menu."
@@ -2476,7 +2476,7 @@ func (msgs Messages) NotifyStillRunningBody() string {
 // NotifyStillRunningTitle says "Still running"
 // in the language the app shows.
 func NotifyStillRunningTitle() string {
-	return i18n.Say(func(l string) string { return In(l).NotifyStillRunningTitle() })
+	return Catalog.Say("NotifyStillRunningTitle", nil)
 }
 
 // NotifyStillRunningTitle says "Still running"
@@ -2488,7 +2488,7 @@ func (msgs Messages) NotifyStillRunningTitle() string {
 // PageLogs says "Activity"
 // in the language the app shows.
 func PageLogs() string {
-	return i18n.Say(func(l string) string { return In(l).PageLogs() })
+	return Catalog.Say("PageLogs", nil)
 }
 
 // PageLogs says "Activity"
@@ -2500,7 +2500,7 @@ func (msgs Messages) PageLogs() string {
 // PageSettings says "Settings"
 // in the language the app shows.
 func PageSettings() string {
-	return i18n.Say(func(l string) string { return In(l).PageSettings() })
+	return Catalog.Say("PageSettings", nil)
 }
 
 // PageSettings says "Settings"
@@ -2512,7 +2512,7 @@ func (msgs Messages) PageSettings() string {
 // PeerConnections says "{count, plural, one {# connection} other {# connections}}"
 // in the language the app shows.
 func PeerConnections(count int) string {
-	return i18n.Say(func(l string) string { return In(l).PeerConnections(count) })
+	return Catalog.Say("PeerConnections", map[string]any{"count": count})
 }
 
 // PeerConnections says "{count, plural, one {# connection} other {# connections}}"
@@ -2524,7 +2524,7 @@ func (msgs Messages) PeerConnections(count int) string {
 // PeerCopyDNS says "Copy MagicDNS name"
 // in the language the app shows.
 func PeerCopyDNS() string {
-	return i18n.Say(func(l string) string { return In(l).PeerCopyDNS() })
+	return Catalog.Say("PeerCopyDNS", nil)
 }
 
 // PeerCopyDNS says "Copy MagicDNS name"
@@ -2536,7 +2536,7 @@ func (msgs Messages) PeerCopyDNS() string {
 // PeerCopyHostname says "Copy hostname"
 // in the language the app shows.
 func PeerCopyHostname() string {
-	return i18n.Say(func(l string) string { return In(l).PeerCopyHostname() })
+	return Catalog.Say("PeerCopyHostname", nil)
 }
 
 // PeerCopyHostname says "Copy hostname"
@@ -2548,7 +2548,7 @@ func (msgs Messages) PeerCopyHostname() string {
 // PeerCopyIP says "Copy IP address"
 // in the language the app shows.
 func PeerCopyIP() string {
-	return i18n.Say(func(l string) string { return In(l).PeerCopyIP() })
+	return Catalog.Say("PeerCopyIP", nil)
 }
 
 // PeerCopyIP says "Copy IP address"
@@ -2560,7 +2560,7 @@ func (msgs Messages) PeerCopyIP() string {
 // PeerDirect says "Direct"
 // in the language the app shows.
 func PeerDirect() string {
-	return i18n.Say(func(l string) string { return In(l).PeerDirect() })
+	return Catalog.Say("PeerDirect", nil)
 }
 
 // PeerDirect says "Direct"
@@ -2572,7 +2572,7 @@ func (msgs Messages) PeerDirect() string {
 // PeerPublicServer says "Public server"
 // in the language the app shows.
 func PeerPublicServer() string {
-	return i18n.Say(func(l string) string { return In(l).PeerPublicServer() })
+	return Catalog.Say("PeerPublicServer", nil)
 }
 
 // PeerPublicServer says "Public server"
@@ -2584,7 +2584,7 @@ func (msgs Messages) PeerPublicServer() string {
 // PeerPathRelay says "Relay"
 // in the language the app shows.
 func PeerPathRelay() string {
-	return i18n.Say(func(l string) string { return In(l).PeerPathRelay() })
+	return Catalog.Say("PeerPathRelay", nil)
 }
 
 // PeerPathRelay says "Relay"
@@ -2596,7 +2596,7 @@ func (msgs Messages) PeerPathRelay() string {
 // PeerPathIdle says "Idle"
 // in the language the app shows.
 func PeerPathIdle() string {
-	return i18n.Say(func(l string) string { return In(l).PeerPathIdle() })
+	return Catalog.Say("PeerPathIdle", nil)
 }
 
 // PeerPathIdle says "Idle"
@@ -2608,7 +2608,7 @@ func (msgs Messages) PeerPathIdle() string {
 // PeerPathDirectHint says "Connected directly, without a relay."
 // in the language the app shows.
 func PeerPathDirectHint() string {
-	return i18n.Say(func(l string) string { return In(l).PeerPathDirectHint() })
+	return Catalog.Say("PeerPathDirectHint", nil)
 }
 
 // PeerPathDirectHint says "Connected directly, without a relay."
@@ -2620,7 +2620,7 @@ func (msgs Messages) PeerPathDirectHint() string {
 // PeerPathRelayHint says "{hops, plural, one {Relayed through another node.} other {Relayed, # hops away.}}"
 // in the language the app shows.
 func PeerPathRelayHint(hops int) string {
-	return i18n.Say(func(l string) string { return In(l).PeerPathRelayHint(hops) })
+	return Catalog.Say("PeerPathRelayHint", map[string]any{"hops": hops})
 }
 
 // PeerPathRelayHint says "{hops, plural, one {Relayed through another node.} other {Relayed, # hops away.}}"
@@ -2632,7 +2632,7 @@ func (msgs Messages) PeerPathRelayHint(hops int) string {
 // PeerPathIdleHint says "No path in use now; one is set up when traffic flows."
 // in the language the app shows.
 func PeerPathIdleHint() string {
-	return i18n.Say(func(l string) string { return In(l).PeerPathIdleHint() })
+	return Catalog.Say("PeerPathIdleHint", nil)
 }
 
 // PeerPathIdleHint says "No path in use now; one is set up when traffic flows."
@@ -2644,7 +2644,7 @@ func (msgs Messages) PeerPathIdleHint() string {
 // PeerPathOfflineHint says "Not connected to the tailnet's control server."
 // in the language the app shows.
 func PeerPathOfflineHint() string {
-	return i18n.Say(func(l string) string { return In(l).PeerPathOfflineHint() })
+	return Catalog.Say("PeerPathOfflineHint", nil)
 }
 
 // PeerPathOfflineHint says "Not connected to the tailnet's control server."
@@ -2656,7 +2656,7 @@ func (msgs Messages) PeerPathOfflineHint() string {
 // PeerPathLatency says "Latency {latency}"
 // in the language the app shows.
 func PeerPathLatency(latency string) string {
-	return i18n.Say(func(l string) string { return In(l).PeerPathLatency(latency) })
+	return Catalog.Say("PeerPathLatency", map[string]any{"latency": latency})
 }
 
 // PeerPathLatency says "Latency {latency}"
@@ -2668,7 +2668,7 @@ func (msgs Messages) PeerPathLatency(latency string) string {
 // PeerPathLoss says "Packet loss {loss}"
 // in the language the app shows.
 func PeerPathLoss(loss string) string {
-	return i18n.Say(func(l string) string { return In(l).PeerPathLoss(loss) })
+	return Catalog.Say("PeerPathLoss", map[string]any{"loss": loss})
 }
 
 // PeerPathLoss says "Packet loss {loss}"
@@ -2680,7 +2680,7 @@ func (msgs Messages) PeerPathLoss(loss string) string {
 // PeerSubnets says "Shares {subnets}"
 // in the language the app shows.
 func PeerSubnets(subnets string) string {
-	return i18n.Say(func(l string) string { return In(l).PeerSubnets(subnets) })
+	return Catalog.Say("PeerSubnets", map[string]any{"subnets": subnets})
 }
 
 // PeerSubnets says "Shares {subnets}"
@@ -2692,7 +2692,7 @@ func (msgs Messages) PeerSubnets(subnets string) string {
 // PeerThisDevice says "This device"
 // in the language the app shows.
 func PeerThisDevice() string {
-	return i18n.Say(func(l string) string { return In(l).PeerThisDevice() })
+	return Catalog.Say("PeerThisDevice", nil)
 }
 
 // PeerThisDevice says "This device"
@@ -2704,7 +2704,7 @@ func (msgs Messages) PeerThisDevice() string {
 // PeersLoading says "Loading nodes…"
 // in the language the app shows.
 func PeersLoading() string {
-	return i18n.Say(func(l string) string { return In(l).PeersLoading() })
+	return Catalog.Say("PeersLoading", nil)
 }
 
 // PeersLoading says "Loading nodes…"
@@ -2716,7 +2716,7 @@ func (msgs Messages) PeersLoading() string {
 // ReasonAwaitingAddress says "waiting for an address"
 // in the language the app shows.
 func ReasonAwaitingAddress() string {
-	return i18n.Say(func(l string) string { return In(l).ReasonAwaitingAddress() })
+	return Catalog.Say("ReasonAwaitingAddress", nil)
 }
 
 // ReasonAwaitingAddress says "waiting for an address"
@@ -2728,7 +2728,7 @@ func (msgs Messages) ReasonAwaitingAddress() string {
 // ReasonCollector says "status unreadable"
 // in the language the app shows.
 func ReasonCollector() string {
-	return i18n.Say(func(l string) string { return In(l).ReasonCollector() })
+	return Catalog.Say("ReasonCollector", nil)
 }
 
 // ReasonCollector says "status unreadable"
@@ -2740,7 +2740,7 @@ func (msgs Messages) ReasonCollector() string {
 // ReasonExited says "EasyTier stopped unexpectedly"
 // in the language the app shows.
 func ReasonExited() string {
-	return i18n.Say(func(l string) string { return In(l).ReasonExited() })
+	return Catalog.Say("ReasonExited", nil)
 }
 
 // ReasonExited says "EasyTier stopped unexpectedly"
@@ -2752,7 +2752,7 @@ func (msgs Messages) ReasonExited() string {
 // ReasonNoPeers says "no other node online"
 // in the language the app shows.
 func ReasonNoPeers() string {
-	return i18n.Say(func(l string) string { return In(l).ReasonNoPeers() })
+	return Catalog.Say("ReasonNoPeers", nil)
 }
 
 // ReasonNoPeers says "no other node online"
@@ -2764,7 +2764,7 @@ func (msgs Messages) ReasonNoPeers() string {
 // ReasonStarting says "starting"
 // in the language the app shows.
 func ReasonStarting() string {
-	return i18n.Say(func(l string) string { return In(l).ReasonStarting() })
+	return Catalog.Say("ReasonStarting", nil)
 }
 
 // ReasonStarting says "starting"
@@ -2776,7 +2776,7 @@ func (msgs Messages) ReasonStarting() string {
 // ReasonStopped says "stopped"
 // in the language the app shows.
 func ReasonStopped() string {
-	return i18n.Say(func(l string) string { return In(l).ReasonStopped() })
+	return Catalog.Say("ReasonStopped", nil)
 }
 
 // ReasonStopped says "stopped"
@@ -2788,7 +2788,7 @@ func (msgs Messages) ReasonStopped() string {
 // ReasonTimeout says "EasyTier is not responding"
 // in the language the app shows.
 func ReasonTimeout() string {
-	return i18n.Say(func(l string) string { return In(l).ReasonTimeout() })
+	return Catalog.Say("ReasonTimeout", nil)
 }
 
 // ReasonTimeout says "EasyTier is not responding"
@@ -2800,7 +2800,7 @@ func (msgs Messages) ReasonTimeout() string {
 // ReasonUnreachable says "EasyTier cannot be reached"
 // in the language the app shows.
 func ReasonUnreachable() string {
-	return i18n.Say(func(l string) string { return In(l).ReasonUnreachable() })
+	return Catalog.Say("ReasonUnreachable", nil)
 }
 
 // ReasonUnreachable says "EasyTier cannot be reached"
@@ -2812,7 +2812,7 @@ func (msgs Messages) ReasonUnreachable() string {
 // SettingsAdvancedHint says "The diagnostics file holds versions, states and recent activity; never configurations or secrets."
 // in the language the app shows.
 func SettingsAdvancedHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsAdvancedHint() })
+	return Catalog.Say("SettingsAdvancedHint", nil)
 }
 
 // SettingsAdvancedHint says "The diagnostics file holds versions, states and recent activity; never configurations or secrets."
@@ -2824,7 +2824,7 @@ func (msgs Messages) SettingsAdvancedHint() string {
 // SettingsCheckUpdates says "Check for new EasyTier releases daily"
 // in the language the app shows.
 func SettingsCheckUpdates() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCheckUpdates() })
+	return Catalog.Say("SettingsCheckUpdates", nil)
 }
 
 // SettingsCheckUpdates says "Check for new EasyTier releases daily"
@@ -2836,7 +2836,7 @@ func (msgs Messages) SettingsCheckUpdates() string {
 // SettingsCheckUpdatesHint says "Only reads the release list from GitHub and tells you about a newer release."
 // in the language the app shows.
 func SettingsCheckUpdatesHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCheckUpdatesHint() })
+	return Catalog.Say("SettingsCheckUpdatesHint", nil)
 }
 
 // SettingsCheckUpdatesHint says "Only reads the release list from GitHub and tells you about a newer release."
@@ -2848,7 +2848,7 @@ func (msgs Messages) SettingsCheckUpdatesHint() string {
 // SettingsCloseButton says "Close button"
 // in the language the app shows.
 func SettingsCloseButton() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCloseButton() })
+	return Catalog.Say("SettingsCloseButton", nil)
 }
 
 // SettingsCloseButton says "Close button"
@@ -2860,7 +2860,7 @@ func (msgs Messages) SettingsCloseButton() string {
 // SettingsHideDock says "Hide the Dock icon when the window is closed"
 // in the language the app shows.
 func SettingsHideDock() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsHideDock() })
+	return Catalog.Say("SettingsHideDock", nil)
 }
 
 // SettingsHideDock says "Hide the Dock icon when the window is closed"
@@ -2872,7 +2872,7 @@ func (msgs Messages) SettingsHideDock() string {
 // SettingsHideDockHint says "Minimizing keeps the Dock icon."
 // in the language the app shows.
 func SettingsHideDockHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsHideDockHint() })
+	return Catalog.Say("SettingsHideDockHint", nil)
 }
 
 // SettingsHideDockHint says "Minimizing keeps the Dock icon."
@@ -2884,7 +2884,7 @@ func (msgs Messages) SettingsHideDockHint() string {
 // SettingsCores says "EasyTier"
 // in the language the app shows.
 func SettingsCores() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCores() })
+	return Catalog.Say("SettingsCores", nil)
 }
 
 // SettingsCores says "EasyTier"
@@ -2896,7 +2896,7 @@ func (msgs Messages) SettingsCores() string {
 // SettingsCoresHint says "Choose the EasyTier version your networks run on. Untested versions may not work with this app."
 // in the language the app shows.
 func SettingsCoresHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCoresHint() })
+	return Catalog.Say("SettingsCoresHint", nil)
 }
 
 // SettingsCoresHint says "Choose the EasyTier version your networks run on. Untested versions may not work with this app."
@@ -2908,7 +2908,7 @@ func (msgs Messages) SettingsCoresHint() string {
 // SettingsGeneral says "General"
 // in the language the app shows.
 func SettingsGeneral() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGeneral() })
+	return Catalog.Say("SettingsGeneral", nil)
 }
 
 // SettingsGeneral says "General"
@@ -2920,7 +2920,7 @@ func (msgs Messages) SettingsGeneral() string {
 // SettingsLanguage says "Language"
 // in the language the app shows.
 func SettingsLanguage() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsLanguage() })
+	return Catalog.Say("SettingsLanguage", nil)
 }
 
 // SettingsLanguage says "Language"
@@ -2932,7 +2932,7 @@ func (msgs Messages) SettingsLanguage() string {
 // SettingsLaunchAtLogin says "Open at login"
 // in the language the app shows.
 func SettingsLaunchAtLogin() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsLaunchAtLogin() })
+	return Catalog.Say("SettingsLaunchAtLogin", nil)
 }
 
 // SettingsLaunchAtLogin says "Open at login"
@@ -2944,7 +2944,7 @@ func (msgs Messages) SettingsLaunchAtLogin() string {
 // SettingsLaunchAtLoginHint says "Starts EasyTier MyGo when you log in, so Follow GUI networks connect."
 // in the language the app shows.
 func SettingsLaunchAtLoginHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsLaunchAtLoginHint() })
+	return Catalog.Say("SettingsLaunchAtLoginHint", nil)
 }
 
 // SettingsLaunchAtLoginHint says "Starts EasyTier MyGo when you log in, so Follow GUI networks connect."
@@ -2956,7 +2956,7 @@ func (msgs Messages) SettingsLaunchAtLoginHint() string {
 // SettingsNotifications says "Notifications"
 // in the language the app shows.
 func SettingsNotifications() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsNotifications() })
+	return Catalog.Say("SettingsNotifications", nil)
 }
 
 // SettingsNotifications says "Notifications"
@@ -2968,7 +2968,7 @@ func (msgs Messages) SettingsNotifications() string {
 // SettingsRunMode says "Run mode"
 // in the language the app shows.
 func SettingsRunMode() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsRunMode() })
+	return Catalog.Say("SettingsRunMode", nil)
 }
 
 // SettingsRunMode says "Run mode"
@@ -2980,7 +2980,7 @@ func (msgs Messages) SettingsRunMode() string {
 // SettingsRunModeHint says "Creating a virtual network device needs administrator rights. They are asked for once, when the helper is installed."
 // in the language the app shows.
 func SettingsRunModeHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsRunModeHint() })
+	return Catalog.Say("SettingsRunModeHint", nil)
 }
 
 // SettingsRunModeHint says "Creating a virtual network device needs administrator rights. They are asked for once, when the helper is installed."
@@ -2992,7 +2992,7 @@ func (msgs Messages) SettingsRunModeHint() string {
 // SettingsStartHidden says "Start in the tray when opened at login"
 // in the language the app shows.
 func SettingsStartHidden() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsStartHidden() })
+	return Catalog.Say("SettingsStartHidden", nil)
 }
 
 // SettingsStartHidden says "Start in the tray when opened at login"
@@ -3004,7 +3004,7 @@ func (msgs Messages) SettingsStartHidden() string {
 // SettingsTheme says "Appearance"
 // in the language the app shows.
 func SettingsTheme() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsTheme() })
+	return Catalog.Say("SettingsTheme", nil)
 }
 
 // SettingsTheme says "Appearance"
@@ -3016,7 +3016,7 @@ func (msgs Messages) SettingsTheme() string {
 // SidebarEmpty says "No networks"
 // in the language the app shows.
 func SidebarEmpty() string {
-	return i18n.Say(func(l string) string { return In(l).SidebarEmpty() })
+	return Catalog.Say("SidebarEmpty", nil)
 }
 
 // SidebarEmpty says "No networks"
@@ -3028,7 +3028,7 @@ func (msgs Messages) SidebarEmpty() string {
 // SidebarNetworks says "Networks"
 // in the language the app shows.
 func SidebarNetworks() string {
-	return i18n.Say(func(l string) string { return In(l).SidebarNetworks() })
+	return Catalog.Say("SidebarNetworks", nil)
 }
 
 // SidebarNetworks says "Networks"
@@ -3040,7 +3040,7 @@ func (msgs Messages) SidebarNetworks() string {
 // StateConnected says "Connected"
 // in the language the app shows.
 func StateConnected() string {
-	return i18n.Say(func(l string) string { return In(l).StateConnected() })
+	return Catalog.Say("StateConnected", nil)
 }
 
 // StateConnected says "Connected"
@@ -3052,7 +3052,7 @@ func (msgs Messages) StateConnected() string {
 // StateConnecting says "Connecting"
 // in the language the app shows.
 func StateConnecting() string {
-	return i18n.Say(func(l string) string { return In(l).StateConnecting() })
+	return Catalog.Say("StateConnecting", nil)
 }
 
 // StateConnecting says "Connecting"
@@ -3064,7 +3064,7 @@ func (msgs Messages) StateConnecting() string {
 // StateDegraded says "Limited"
 // in the language the app shows.
 func StateDegraded() string {
-	return i18n.Say(func(l string) string { return In(l).StateDegraded() })
+	return Catalog.Say("StateDegraded", nil)
 }
 
 // StateDegraded says "Limited"
@@ -3076,7 +3076,7 @@ func (msgs Messages) StateDegraded() string {
 // StateFailed says "Problem"
 // in the language the app shows.
 func StateFailed() string {
-	return i18n.Say(func(l string) string { return In(l).StateFailed() })
+	return Catalog.Say("StateFailed", nil)
 }
 
 // StateFailed says "Problem"
@@ -3088,7 +3088,7 @@ func (msgs Messages) StateFailed() string {
 // StateStarting says "Starting"
 // in the language the app shows.
 func StateStarting() string {
-	return i18n.Say(func(l string) string { return In(l).StateStarting() })
+	return Catalog.Say("StateStarting", nil)
 }
 
 // StateStarting says "Starting"
@@ -3100,7 +3100,7 @@ func (msgs Messages) StateStarting() string {
 // StateStopped says "Disconnected"
 // in the language the app shows.
 func StateStopped() string {
-	return i18n.Say(func(l string) string { return In(l).StateStopped() })
+	return Catalog.Say("StateStopped", nil)
 }
 
 // StateStopped says "Disconnected"
@@ -3112,7 +3112,7 @@ func (msgs Messages) StateStopped() string {
 // StateUnknown says "Unknown"
 // in the language the app shows.
 func StateUnknown() string {
-	return i18n.Say(func(l string) string { return In(l).StateUnknown() })
+	return Catalog.Say("StateUnknown", nil)
 }
 
 // StateUnknown says "Unknown"
@@ -3124,7 +3124,7 @@ func (msgs Messages) StateUnknown() string {
 // StateWaitingPeers says "Waiting for peers"
 // in the language the app shows.
 func StateWaitingPeers() string {
-	return i18n.Say(func(l string) string { return In(l).StateWaitingPeers() })
+	return Catalog.Say("StateWaitingPeers", nil)
 }
 
 // StateWaitingPeers says "Waiting for peers"
@@ -3136,7 +3136,7 @@ func (msgs Messages) StateWaitingPeers() string {
 // StoppedBackgroundNote says "Background service is on: connected networks keep running when this window is closed."
 // in the language the app shows.
 func StoppedBackgroundNote() string {
-	return i18n.Say(func(l string) string { return In(l).StoppedBackgroundNote() })
+	return Catalog.Say("StoppedBackgroundNote", nil)
 }
 
 // StoppedBackgroundNote says "Background service is on: connected networks keep running when this window is closed."
@@ -3148,7 +3148,7 @@ func (msgs Messages) StoppedBackgroundNote() string {
 // StoppedBody says "Disconnected. Connect to join the network."
 // in the language the app shows.
 func StoppedBody() string {
-	return i18n.Say(func(l string) string { return In(l).StoppedBody() })
+	return Catalog.Say("StoppedBody", nil)
 }
 
 // StoppedBody says "Disconnected. Connect to join the network."
@@ -3160,7 +3160,7 @@ func (msgs Messages) StoppedBody() string {
 // StoppedWaiting says "Waiting to start…"
 // in the language the app shows.
 func StoppedWaiting() string {
-	return i18n.Say(func(l string) string { return In(l).StoppedWaiting() })
+	return Catalog.Say("StoppedWaiting", nil)
 }
 
 // StoppedWaiting says "Waiting to start…"
@@ -3172,7 +3172,7 @@ func (msgs Messages) StoppedWaiting() string {
 // TabEvents says "Activity"
 // in the language the app shows.
 func TabEvents() string {
-	return i18n.Say(func(l string) string { return In(l).TabEvents() })
+	return Catalog.Say("TabEvents", nil)
 }
 
 // TabEvents says "Activity"
@@ -3184,7 +3184,7 @@ func (msgs Messages) TabEvents() string {
 // TabPeers says "Nodes"
 // in the language the app shows.
 func TabPeers() string {
-	return i18n.Say(func(l string) string { return In(l).TabPeers() })
+	return Catalog.Say("TabPeers", nil)
 }
 
 // TabPeers says "Nodes"
@@ -3196,7 +3196,7 @@ func (msgs Messages) TabPeers() string {
 // ThemeDark says "Dark"
 // in the language the app shows.
 func ThemeDark() string {
-	return i18n.Say(func(l string) string { return In(l).ThemeDark() })
+	return Catalog.Say("ThemeDark", nil)
 }
 
 // ThemeDark says "Dark"
@@ -3208,7 +3208,7 @@ func (msgs Messages) ThemeDark() string {
 // ThemeLight says "Light"
 // in the language the app shows.
 func ThemeLight() string {
-	return i18n.Say(func(l string) string { return In(l).ThemeLight() })
+	return Catalog.Say("ThemeLight", nil)
 }
 
 // ThemeLight says "Light"
@@ -3220,7 +3220,7 @@ func (msgs Messages) ThemeLight() string {
 // ThemeSystem says "System"
 // in the language the app shows.
 func ThemeSystem() string {
-	return i18n.Say(func(l string) string { return In(l).ThemeSystem() })
+	return Catalog.Say("ThemeSystem", nil)
 }
 
 // ThemeSystem says "System"
@@ -3232,7 +3232,7 @@ func (msgs Messages) ThemeSystem() string {
 // TileNatType says "NAT type"
 // in the language the app shows.
 func TileNatType() string {
-	return i18n.Say(func(l string) string { return In(l).TileNatType() })
+	return Catalog.Say("TileNatType", nil)
 }
 
 // TileNatType says "NAT type"
@@ -3244,7 +3244,7 @@ func (msgs Messages) TileNatType() string {
 // TilePeers says "Nodes online"
 // in the language the app shows.
 func TilePeers() string {
-	return i18n.Say(func(l string) string { return In(l).TilePeers() })
+	return Catalog.Say("TilePeers", nil)
 }
 
 // TilePeers says "Nodes online"
@@ -3256,7 +3256,7 @@ func (msgs Messages) TilePeers() string {
 // TileUptime says "Connected for"
 // in the language the app shows.
 func TileUptime() string {
-	return i18n.Say(func(l string) string { return In(l).TileUptime() })
+	return Catalog.Say("TileUptime", nil)
 }
 
 // TileUptime says "Connected for"
@@ -3268,7 +3268,7 @@ func (msgs Messages) TileUptime() string {
 // TileVirtualIP says "Virtual IP"
 // in the language the app shows.
 func TileVirtualIP() string {
-	return i18n.Say(func(l string) string { return In(l).TileVirtualIP() })
+	return Catalog.Say("TileVirtualIP", nil)
 }
 
 // TileVirtualIP says "Virtual IP"
@@ -3280,7 +3280,7 @@ func (msgs Messages) TileVirtualIP() string {
 // ToastApplied says "Applied. The network restarted with the new configuration."
 // in the language the app shows.
 func ToastApplied() string {
-	return i18n.Say(func(l string) string { return In(l).ToastApplied() })
+	return Catalog.Say("ToastApplied", nil)
 }
 
 // ToastApplied says "Applied. The network restarted with the new configuration."
@@ -3292,7 +3292,7 @@ func (msgs Messages) ToastApplied() string {
 // ToastCoreSwitched says "Core switched. Running networks restarted on it."
 // in the language the app shows.
 func ToastCoreSwitched() string {
-	return i18n.Say(func(l string) string { return In(l).ToastCoreSwitched() })
+	return Catalog.Say("ToastCoreSwitched", nil)
 }
 
 // ToastCoreSwitched says "Core switched. Running networks restarted on it."
@@ -3304,7 +3304,7 @@ func (msgs Messages) ToastCoreSwitched() string {
 // ToastCreated says "Network added."
 // in the language the app shows.
 func ToastCreated() string {
-	return i18n.Say(func(l string) string { return In(l).ToastCreated() })
+	return Catalog.Say("ToastCreated", nil)
 }
 
 // ToastCreated says "Network added."
@@ -3316,7 +3316,7 @@ func (msgs Messages) ToastCreated() string {
 // ToastDeleted says "Network deleted."
 // in the language the app shows.
 func ToastDeleted() string {
-	return i18n.Say(func(l string) string { return In(l).ToastDeleted() })
+	return Catalog.Say("ToastDeleted", nil)
 }
 
 // ToastDeleted says "Network deleted."
@@ -3328,7 +3328,7 @@ func (msgs Messages) ToastDeleted() string {
 // ToastExported says "Diagnostics saved."
 // in the language the app shows.
 func ToastExported() string {
-	return i18n.Say(func(l string) string { return In(l).ToastExported() })
+	return Catalog.Say("ToastExported", nil)
 }
 
 // ToastExported says "Diagnostics saved."
@@ -3340,7 +3340,7 @@ func (msgs Messages) ToastExported() string {
 // ToastHelperRemoved says "Privileged helper removed."
 // in the language the app shows.
 func ToastHelperRemoved() string {
-	return i18n.Say(func(l string) string { return In(l).ToastHelperRemoved() })
+	return Catalog.Say("ToastHelperRemoved", nil)
 }
 
 // ToastHelperRemoved says "Privileged helper removed."
@@ -3352,7 +3352,7 @@ func (msgs Messages) ToastHelperRemoved() string {
 // ToastHelperUpdated says "Privileged helper updated."
 // in the language the app shows.
 func ToastHelperUpdated() string {
-	return i18n.Say(func(l string) string { return In(l).ToastHelperUpdated() })
+	return Catalog.Say("ToastHelperUpdated", nil)
 }
 
 // ToastHelperUpdated says "Privileged helper updated."
@@ -3364,7 +3364,7 @@ func (msgs Messages) ToastHelperUpdated() string {
 // ToastNotConnected says "Not connected to the background service."
 // in the language the app shows.
 func ToastNotConnected() string {
-	return i18n.Say(func(l string) string { return In(l).ToastNotConnected() })
+	return Catalog.Say("ToastNotConnected", nil)
 }
 
 // ToastNotConnected says "Not connected to the background service."
@@ -3376,7 +3376,7 @@ func (msgs Messages) ToastNotConnected() string {
 // ToastSaved says "Saved."
 // in the language the app shows.
 func ToastSaved() string {
-	return i18n.Say(func(l string) string { return In(l).ToastSaved() })
+	return Catalog.Say("ToastSaved", nil)
 }
 
 // ToastSaved says "Saved."
@@ -3388,7 +3388,7 @@ func (msgs Messages) ToastSaved() string {
 // TrafficDownload says "Download"
 // in the language the app shows.
 func TrafficDownload() string {
-	return i18n.Say(func(l string) string { return In(l).TrafficDownload() })
+	return Catalog.Say("TrafficDownload", nil)
 }
 
 // TrafficDownload says "Download"
@@ -3400,7 +3400,7 @@ func (msgs Messages) TrafficDownload() string {
 // TrafficUpload says "Upload"
 // in the language the app shows.
 func TrafficUpload() string {
-	return i18n.Say(func(l string) string { return In(l).TrafficUpload() })
+	return Catalog.Say("TrafficUpload", nil)
 }
 
 // TrafficUpload says "Upload"
@@ -3412,7 +3412,7 @@ func (msgs Messages) TrafficUpload() string {
 // TrayConnected says "{count, plural, one {# network connected} other {# networks connected}}"
 // in the language the app shows.
 func TrayConnected(count int) string {
-	return i18n.Say(func(l string) string { return In(l).TrayConnected(count) })
+	return Catalog.Say("TrayConnected", map[string]any{"count": count})
 }
 
 // TrayConnected says "{count, plural, one {# network connected} other {# networks connected}}"
@@ -3424,7 +3424,7 @@ func (msgs Messages) TrayConnected(count int) string {
 // TrayDisconnected says "Not connected"
 // in the language the app shows.
 func TrayDisconnected() string {
-	return i18n.Say(func(l string) string { return In(l).TrayDisconnected() })
+	return Catalog.Say("TrayDisconnected", nil)
 }
 
 // TrayDisconnected says "Not connected"
@@ -3436,7 +3436,7 @@ func (msgs Messages) TrayDisconnected() string {
 // TrayNoneConnected says "No network connected"
 // in the language the app shows.
 func TrayNoneConnected() string {
-	return i18n.Say(func(l string) string { return In(l).TrayNoneConnected() })
+	return Catalog.Say("TrayNoneConnected", nil)
 }
 
 // TrayNoneConnected says "No network connected"
@@ -3448,7 +3448,7 @@ func (msgs Messages) TrayNoneConnected() string {
 // TrayQuit says "Quit and disconnect"
 // in the language the app shows.
 func TrayQuit() string {
-	return i18n.Say(func(l string) string { return In(l).TrayQuit() })
+	return Catalog.Say("TrayQuit", nil)
 }
 
 // TrayQuit says "Quit and disconnect"
@@ -3460,7 +3460,7 @@ func (msgs Messages) TrayQuit() string {
 // TrayQuitDisconnect says "Disconnect all and quit"
 // in the language the app shows.
 func TrayQuitDisconnect() string {
-	return i18n.Say(func(l string) string { return In(l).TrayQuitDisconnect() })
+	return Catalog.Say("TrayQuitDisconnect", nil)
 }
 
 // TrayQuitDisconnect says "Disconnect all and quit"
@@ -3472,7 +3472,7 @@ func (msgs Messages) TrayQuitDisconnect() string {
 // TrayQuitKeep says "Quit (networks keep running)"
 // in the language the app shows.
 func TrayQuitKeep() string {
-	return i18n.Say(func(l string) string { return In(l).TrayQuitKeep() })
+	return Catalog.Say("TrayQuitKeep", nil)
 }
 
 // TrayQuitKeep says "Quit (networks keep running)"
@@ -3484,7 +3484,7 @@ func (msgs Messages) TrayQuitKeep() string {
 // TrayShow says "Show EasyTier MyGo"
 // in the language the app shows.
 func TrayShow() string {
-	return i18n.Say(func(l string) string { return In(l).TrayShow() })
+	return Catalog.Say("TrayShow", nil)
 }
 
 // TrayShow says "Show EasyTier MyGo"
@@ -3496,7 +3496,7 @@ func (msgs Messages) TrayShow() string {
 // WelcomeTitle says "Welcome to EasyTier MyGo"
 // in the language the app shows.
 func WelcomeTitle() string {
-	return i18n.Say(func(l string) string { return In(l).WelcomeTitle() })
+	return Catalog.Say("WelcomeTitle", nil)
 }
 
 // WelcomeTitle says "Welcome to EasyTier MyGo"
@@ -3508,7 +3508,7 @@ func (msgs Messages) WelcomeTitle() string {
 // SidebarHide says "Hide sidebar"
 // in the language the app shows.
 func SidebarHide() string {
-	return i18n.Say(func(l string) string { return In(l).SidebarHide() })
+	return Catalog.Say("SidebarHide", nil)
 }
 
 // SidebarHide says "Hide sidebar"
@@ -3520,7 +3520,7 @@ func (msgs Messages) SidebarHide() string {
 // SidebarShow says "Show sidebar"
 // in the language the app shows.
 func SidebarShow() string {
-	return i18n.Say(func(l string) string { return In(l).SidebarShow() })
+	return Catalog.Say("SidebarShow", nil)
 }
 
 // SidebarShow says "Show sidebar"
@@ -3532,7 +3532,7 @@ func (msgs Messages) SidebarShow() string {
 // SettingsNavLayout says "Navigation"
 // in the language the app shows.
 func SettingsNavLayout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsNavLayout() })
+	return Catalog.Say("SettingsNavLayout", nil)
 }
 
 // SettingsNavLayout says "Navigation"
@@ -3544,7 +3544,7 @@ func (msgs Messages) SettingsNavLayout() string {
 // SettingsNavLayoutAbout says "List the networks in a sidebar, or as tabs along the top of the window."
 // in the language the app shows.
 func SettingsNavLayoutAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsNavLayoutAbout() })
+	return Catalog.Say("SettingsNavLayoutAbout", nil)
 }
 
 // SettingsNavLayoutAbout says "List the networks in a sidebar, or as tabs along the top of the window."
@@ -3556,7 +3556,7 @@ func (msgs Messages) SettingsNavLayoutAbout() string {
 // NavSidebar says "Sidebar"
 // in the language the app shows.
 func NavSidebar() string {
-	return i18n.Say(func(l string) string { return In(l).NavSidebar() })
+	return Catalog.Say("NavSidebar", nil)
 }
 
 // NavSidebar says "Sidebar"
@@ -3568,7 +3568,7 @@ func (msgs Messages) NavSidebar() string {
 // NavTopTabs says "Top tabs"
 // in the language the app shows.
 func NavTopTabs() string {
-	return i18n.Say(func(l string) string { return In(l).NavTopTabs() })
+	return Catalog.Say("NavTopTabs", nil)
 }
 
 // NavTopTabs says "Top tabs"
@@ -3580,7 +3580,7 @@ func (msgs Messages) NavTopTabs() string {
 // AppearanceSystem says "Appearance: follow the system"
 // in the language the app shows.
 func AppearanceSystem() string {
-	return i18n.Say(func(l string) string { return In(l).AppearanceSystem() })
+	return Catalog.Say("AppearanceSystem", nil)
 }
 
 // AppearanceSystem says "Appearance: follow the system"
@@ -3592,7 +3592,7 @@ func (msgs Messages) AppearanceSystem() string {
 // AppearanceLight says "Appearance: light"
 // in the language the app shows.
 func AppearanceLight() string {
-	return i18n.Say(func(l string) string { return In(l).AppearanceLight() })
+	return Catalog.Say("AppearanceLight", nil)
 }
 
 // AppearanceLight says "Appearance: light"
@@ -3604,7 +3604,7 @@ func (msgs Messages) AppearanceLight() string {
 // AppearanceDark says "Appearance: dark"
 // in the language the app shows.
 func AppearanceDark() string {
-	return i18n.Say(func(l string) string { return In(l).AppearanceDark() })
+	return Catalog.Say("AppearanceDark", nil)
 }
 
 // AppearanceDark says "Appearance: dark"
@@ -3616,7 +3616,7 @@ func (msgs Messages) AppearanceDark() string {
 // WindowMinimize says "Minimize"
 // in the language the app shows.
 func WindowMinimize() string {
-	return i18n.Say(func(l string) string { return In(l).WindowMinimize() })
+	return Catalog.Say("WindowMinimize", nil)
 }
 
 // WindowMinimize says "Minimize"
@@ -3628,7 +3628,7 @@ func (msgs Messages) WindowMinimize() string {
 // WindowMaximize says "Maximize"
 // in the language the app shows.
 func WindowMaximize() string {
-	return i18n.Say(func(l string) string { return In(l).WindowMaximize() })
+	return Catalog.Say("WindowMaximize", nil)
 }
 
 // WindowMaximize says "Maximize"
@@ -3640,7 +3640,7 @@ func (msgs Messages) WindowMaximize() string {
 // WindowRestore says "Restore"
 // in the language the app shows.
 func WindowRestore() string {
-	return i18n.Say(func(l string) string { return In(l).WindowRestore() })
+	return Catalog.Say("WindowRestore", nil)
 }
 
 // WindowRestore says "Restore"
@@ -3652,7 +3652,7 @@ func (msgs Messages) WindowRestore() string {
 // WindowClose says "Close"
 // in the language the app shows.
 func WindowClose() string {
-	return i18n.Say(func(l string) string { return In(l).WindowClose() })
+	return Catalog.Say("WindowClose", nil)
 }
 
 // WindowClose says "Close"
@@ -3664,7 +3664,7 @@ func (msgs Messages) WindowClose() string {
 // RunHelperMissing says "Helper not installed"
 // in the language the app shows.
 func RunHelperMissing() string {
-	return i18n.Say(func(l string) string { return In(l).RunHelperMissing() })
+	return Catalog.Say("RunHelperMissing", nil)
 }
 
 // RunHelperMissing says "Helper not installed"
@@ -3676,7 +3676,7 @@ func (msgs Messages) RunHelperMissing() string {
 // RunHelperStopped says "Helper not running"
 // in the language the app shows.
 func RunHelperStopped() string {
-	return i18n.Say(func(l string) string { return In(l).RunHelperStopped() })
+	return Catalog.Say("RunHelperStopped", nil)
 }
 
 // RunHelperStopped says "Helper not running"
@@ -3688,7 +3688,7 @@ func (msgs Messages) RunHelperStopped() string {
 // RunServiceDown says "Service not running"
 // in the language the app shows.
 func RunServiceDown() string {
-	return i18n.Say(func(l string) string { return In(l).RunServiceDown() })
+	return Catalog.Say("RunServiceDown", nil)
 }
 
 // RunServiceDown says "Service not running"
@@ -3700,7 +3700,7 @@ func (msgs Messages) RunServiceDown() string {
 // RunConnecting says "Connecting…"
 // in the language the app shows.
 func RunConnecting() string {
-	return i18n.Say(func(l string) string { return In(l).RunConnecting() })
+	return Catalog.Say("RunConnecting", nil)
 }
 
 // RunConnecting says "Connecting…"
@@ -3712,7 +3712,7 @@ func (msgs Messages) RunConnecting() string {
 // NoDataTitle says "No current data"
 // in the language the app shows.
 func NoDataTitle() string {
-	return i18n.Say(func(l string) string { return In(l).NoDataTitle() })
+	return Catalog.Say("NoDataTitle", nil)
 }
 
 // NoDataTitle says "No current data"
@@ -3724,7 +3724,7 @@ func (msgs Messages) NoDataTitle() string {
 // NoDataBody says "Traffic, nodes and activity show again as soon as the background service answers. Until then nothing here would be up…"
 // in the language the app shows.
 func NoDataBody() string {
-	return i18n.Say(func(l string) string { return In(l).NoDataBody() })
+	return Catalog.Say("NoDataBody", nil)
 }
 
 // NoDataBody says "Traffic, nodes and activity show again as soon as the background service answers. Until then nothing here would be up…"
@@ -3736,7 +3736,7 @@ func (msgs Messages) NoDataBody() string {
 // EditConfiguration says "Edit configuration"
 // in the language the app shows.
 func EditConfiguration() string {
-	return i18n.Say(func(l string) string { return In(l).EditConfiguration() })
+	return Catalog.Say("EditConfiguration", nil)
 }
 
 // EditConfiguration says "Edit configuration"
@@ -3748,7 +3748,7 @@ func (msgs Messages) EditConfiguration() string {
 // StoppedTitle says "{name} is not connected"
 // in the language the app shows.
 func StoppedTitle(name string) string {
-	return i18n.Say(func(l string) string { return In(l).StoppedTitle(name) })
+	return Catalog.Say("StoppedTitle", map[string]any{"name": name})
 }
 
 // StoppedTitle says "{name} is not connected"
@@ -3760,7 +3760,7 @@ func (msgs Messages) StoppedTitle(name string) string {
 // SummaryTitle says "Configuration"
 // in the language the app shows.
 func SummaryTitle() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryTitle() })
+	return Catalog.Say("SummaryTitle", nil)
 }
 
 // SummaryTitle says "Configuration"
@@ -3772,7 +3772,7 @@ func (msgs Messages) SummaryTitle() string {
 // SummaryUnavailable says "This configuration has parts the summary cannot show. See Edit configuration."
 // in the language the app shows.
 func SummaryUnavailable() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryUnavailable() })
+	return Catalog.Say("SummaryUnavailable", nil)
 }
 
 // SummaryUnavailable says "This configuration has parts the summary cannot show. See Edit configuration."
@@ -3784,7 +3784,7 @@ func (msgs Messages) SummaryUnavailable() string {
 // SummaryPeersAbout says "Where this device meets the other nodes."
 // in the language the app shows.
 func SummaryPeersAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryPeersAbout() })
+	return Catalog.Say("SummaryPeersAbout", nil)
 }
 
 // SummaryPeersAbout says "Where this device meets the other nodes."
@@ -3796,7 +3796,7 @@ func (msgs Messages) SummaryPeersAbout() string {
 // SummaryAddress says "Address"
 // in the language the app shows.
 func SummaryAddress() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryAddress() })
+	return Catalog.Say("SummaryAddress", nil)
 }
 
 // SummaryAddress says "Address"
@@ -3808,7 +3808,7 @@ func (msgs Messages) SummaryAddress() string {
 // SummaryAddressAbout says "This device's address in the network."
 // in the language the app shows.
 func SummaryAddressAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryAddressAbout() })
+	return Catalog.Say("SummaryAddressAbout", nil)
 }
 
 // SummaryAddressAbout says "This device's address in the network."
@@ -3820,7 +3820,7 @@ func (msgs Messages) SummaryAddressAbout() string {
 // SummaryAddressAuto says "Assigned automatically"
 // in the language the app shows.
 func SummaryAddressAuto() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryAddressAuto() })
+	return Catalog.Say("SummaryAddressAuto", nil)
 }
 
 // SummaryAddressAuto says "Assigned automatically"
@@ -3832,7 +3832,7 @@ func (msgs Messages) SummaryAddressAuto() string {
 // SummaryDevice says "Virtual device"
 // in the language the app shows.
 func SummaryDevice() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryDevice() })
+	return Catalog.Say("SummaryDevice", nil)
 }
 
 // SummaryDevice says "Virtual device"
@@ -3844,7 +3844,7 @@ func (msgs Messages) SummaryDevice() string {
 // SummaryDeviceOn says "This device can open connections to other nodes."
 // in the language the app shows.
 func SummaryDeviceOn() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryDeviceOn() })
+	return Catalog.Say("SummaryDeviceOn", nil)
 }
 
 // SummaryDeviceOn says "This device can open connections to other nodes."
@@ -3856,7 +3856,7 @@ func (msgs Messages) SummaryDeviceOn() string {
 // SummaryListenersAbout says "Other nodes can connect to this device here."
 // in the language the app shows.
 func SummaryListenersAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryListenersAbout() })
+	return Catalog.Say("SummaryListenersAbout", nil)
 }
 
 // SummaryListenersAbout says "Other nodes can connect to this device here."
@@ -3868,7 +3868,7 @@ func (msgs Messages) SummaryListenersAbout() string {
 // StateOn says "On"
 // in the language the app shows.
 func StateOn() string {
-	return i18n.Say(func(l string) string { return In(l).StateOn() })
+	return Catalog.Say("StateOn", nil)
 }
 
 // StateOn says "On"
@@ -3880,7 +3880,7 @@ func (msgs Messages) StateOn() string {
 // StateOff says "Off"
 // in the language the app shows.
 func StateOff() string {
-	return i18n.Say(func(l string) string { return In(l).StateOff() })
+	return Catalog.Say("StateOff", nil)
 }
 
 // StateOff says "Off"
@@ -3892,7 +3892,7 @@ func (msgs Messages) StateOff() string {
 // PeersHint says "Right-click a node to copy its address"
 // in the language the app shows.
 func PeersHint() string {
-	return i18n.Say(func(l string) string { return In(l).PeersHint() })
+	return Catalog.Say("PeersHint", nil)
 }
 
 // PeersHint says "Right-click a node to copy its address"
@@ -3904,7 +3904,7 @@ func (msgs Messages) PeersHint() string {
 // ActivitySub says "All networks · newest first"
 // in the language the app shows.
 func ActivitySub() string {
-	return i18n.Say(func(l string) string { return In(l).ActivitySub() })
+	return Catalog.Say("ActivitySub", nil)
 }
 
 // ActivitySub says "All networks · newest first"
@@ -3916,7 +3916,7 @@ func (msgs Messages) ActivitySub() string {
 // DayToday says "Today"
 // in the language the app shows.
 func DayToday() string {
-	return i18n.Say(func(l string) string { return In(l).DayToday() })
+	return Catalog.Say("DayToday", nil)
 }
 
 // DayToday says "Today"
@@ -3928,7 +3928,7 @@ func (msgs Messages) DayToday() string {
 // DayYesterday says "Yesterday"
 // in the language the app shows.
 func DayYesterday() string {
-	return i18n.Say(func(l string) string { return In(l).DayYesterday() })
+	return Catalog.Say("DayYesterday", nil)
 }
 
 // DayYesterday says "Yesterday"
@@ -3940,7 +3940,7 @@ func (msgs Messages) DayYesterday() string {
 // ActionClose says "Close"
 // in the language the app shows.
 func ActionClose() string {
-	return i18n.Say(func(l string) string { return In(l).ActionClose() })
+	return Catalog.Say("ActionClose", nil)
 }
 
 // ActionClose says "Close"
@@ -3952,7 +3952,7 @@ func (msgs Messages) ActionClose() string {
 // EditNameAbout says "Only this app uses it."
 // in the language the app shows.
 func EditNameAbout() string {
-	return i18n.Say(func(l string) string { return In(l).EditNameAbout() })
+	return Catalog.Say("EditNameAbout", nil)
 }
 
 // EditNameAbout says "Only this app uses it."
@@ -3964,7 +3964,7 @@ func (msgs Messages) EditNameAbout() string {
 // EditSecretAbout says "Anyone who has it can join. Keep it private."
 // in the language the app shows.
 func EditSecretAbout() string {
-	return i18n.Say(func(l string) string { return In(l).EditSecretAbout() })
+	return Catalog.Say("EditSecretAbout", nil)
 }
 
 // EditSecretAbout says "Anyone who has it can join. Keep it private."
@@ -3976,7 +3976,7 @@ func (msgs Messages) EditSecretAbout() string {
 // EditHostnameAbout says "How other nodes see this device."
 // in the language the app shows.
 func EditHostnameAbout() string {
-	return i18n.Say(func(l string) string { return In(l).EditHostnameAbout() })
+	return Catalog.Say("EditHostnameAbout", nil)
 }
 
 // EditHostnameAbout says "How other nodes see this device."
@@ -3988,7 +3988,7 @@ func (msgs Messages) EditHostnameAbout() string {
 // EditSectionAddress says "Address"
 // in the language the app shows.
 func EditSectionAddress() string {
-	return i18n.Say(func(l string) string { return In(l).EditSectionAddress() })
+	return Catalog.Say("EditSectionAddress", nil)
 }
 
 // EditSectionAddress says "Address"
@@ -4000,7 +4000,7 @@ func (msgs Messages) EditSectionAddress() string {
 // EditDHCPAbout says "The network picks a free address for this device."
 // in the language the app shows.
 func EditDHCPAbout() string {
-	return i18n.Say(func(l string) string { return In(l).EditDHCPAbout() })
+	return Catalog.Say("EditDHCPAbout", nil)
 }
 
 // EditDHCPAbout says "The network picks a free address for this device."
@@ -4012,7 +4012,7 @@ func (msgs Messages) EditDHCPAbout() string {
 // EditIPv4About says "Used while the address is not assigned automatically."
 // in the language the app shows.
 func EditIPv4About() string {
-	return i18n.Say(func(l string) string { return In(l).EditIPv4About() })
+	return Catalog.Say("EditIPv4About", nil)
 }
 
 // EditIPv4About says "Used while the address is not assigned automatically."
@@ -4024,7 +4024,7 @@ func (msgs Messages) EditIPv4About() string {
 // EditDeviceAbout says "Needed to open connections to other nodes. Off works without privileges."
 // in the language the app shows.
 func EditDeviceAbout() string {
-	return i18n.Say(func(l string) string { return In(l).EditDeviceAbout() })
+	return Catalog.Say("EditDeviceAbout", nil)
 }
 
 // EditDeviceAbout says "Needed to open connections to other nodes. Off works without privileges."
@@ -4036,7 +4036,7 @@ func (msgs Messages) EditDeviceAbout() string {
 // EditSectionDelete says "Remove"
 // in the language the app shows.
 func EditSectionDelete() string {
-	return i18n.Say(func(l string) string { return In(l).EditSectionDelete() })
+	return Catalog.Say("EditSectionDelete", nil)
 }
 
 // EditSectionDelete says "Remove"
@@ -4048,7 +4048,7 @@ func (msgs Messages) EditSectionDelete() string {
 // EditDeleteAbout says "Removes the network and its configuration from this device."
 // in the language the app shows.
 func EditDeleteAbout() string {
-	return i18n.Say(func(l string) string { return In(l).EditDeleteAbout() })
+	return Catalog.Say("EditDeleteAbout", nil)
 }
 
 // EditDeleteAbout says "Removes the network and its configuration from this device."
@@ -4060,7 +4060,7 @@ func (msgs Messages) EditDeleteAbout() string {
 // CreatePeerAbout says "Where the nodes meet. Add more later in Edit configuration."
 // in the language the app shows.
 func CreatePeerAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CreatePeerAbout() })
+	return Catalog.Say("CreatePeerAbout", nil)
 }
 
 // CreatePeerAbout says "Where the nodes meet. Add more later in Edit configuration."
@@ -4072,7 +4072,7 @@ func (msgs Messages) CreatePeerAbout() string {
 // SettingsGroupPreferences says "Preferences"
 // in the language the app shows.
 func SettingsGroupPreferences() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGroupPreferences() })
+	return Catalog.Say("SettingsGroupPreferences", nil)
 }
 
 // SettingsGroupPreferences says "Preferences"
@@ -4084,7 +4084,7 @@ func (msgs Messages) SettingsGroupPreferences() string {
 // SettingsGroupComputer says "This computer"
 // in the language the app shows.
 func SettingsGroupComputer() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGroupComputer() })
+	return Catalog.Say("SettingsGroupComputer", nil)
 }
 
 // SettingsGroupComputer says "This computer"
@@ -4096,7 +4096,7 @@ func (msgs Messages) SettingsGroupComputer() string {
 // SettingsAboutTitle says "About & updates"
 // in the language the app shows.
 func SettingsAboutTitle() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsAboutTitle() })
+	return Catalog.Say("SettingsAboutTitle", nil)
 }
 
 // SettingsAboutTitle says "About & updates"
@@ -4108,7 +4108,7 @@ func (msgs Messages) SettingsAboutTitle() string {
 // SettingsSearch says "Search"
 // in the language the app shows.
 func SettingsSearch() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsSearch() })
+	return Catalog.Say("SettingsSearch", nil)
 }
 
 // SettingsSearch says "Search"
@@ -4120,7 +4120,7 @@ func (msgs Messages) SettingsSearch() string {
 // SettingsSearchNone says "No setting matches."
 // in the language the app shows.
 func SettingsSearchNone() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsSearchNone() })
+	return Catalog.Say("SettingsSearchNone", nil)
 }
 
 // SettingsSearchNone says "No setting matches."
@@ -4132,7 +4132,7 @@ func (msgs Messages) SettingsSearchNone() string {
 // SettingsLanguageAbout says "Follows the system unless you choose one."
 // in the language the app shows.
 func SettingsLanguageAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsLanguageAbout() })
+	return Catalog.Say("SettingsLanguageAbout", nil)
 }
 
 // SettingsLanguageAbout says "Follows the system unless you choose one."
@@ -4144,7 +4144,7 @@ func (msgs Messages) SettingsLanguageAbout() string {
 // SettingsThemeAbout says "The button beside Settings switches it too."
 // in the language the app shows.
 func SettingsThemeAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsThemeAbout() })
+	return Catalog.Say("SettingsThemeAbout", nil)
 }
 
 // SettingsThemeAbout says "The button beside Settings switches it too."
@@ -4156,7 +4156,7 @@ func (msgs Messages) SettingsThemeAbout() string {
 // SettingsStartHiddenAbout says "Only the tray icon shows; the window opens from it."
 // in the language the app shows.
 func SettingsStartHiddenAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsStartHiddenAbout() })
+	return Catalog.Say("SettingsStartHiddenAbout", nil)
 }
 
 // SettingsStartHiddenAbout says "Only the tray icon shows; the window opens from it."
@@ -4168,7 +4168,7 @@ func (msgs Messages) SettingsStartHiddenAbout() string {
 // SettingsCloseAbout says "What closing the window does. Networks then run as the run mode says."
 // in the language the app shows.
 func SettingsCloseAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCloseAbout() })
+	return Catalog.Say("SettingsCloseAbout", nil)
 }
 
 // SettingsCloseAbout says "What closing the window does. Networks then run as the run mode says."
@@ -4180,7 +4180,7 @@ func (msgs Messages) SettingsCloseAbout() string {
 // NotifyConnections says "Connection changes"
 // in the language the app shows.
 func NotifyConnections() string {
-	return i18n.Say(func(l string) string { return In(l).NotifyConnections() })
+	return Catalog.Say("NotifyConnections", nil)
 }
 
 // NotifyConnections says "Connection changes"
@@ -4192,7 +4192,7 @@ func (msgs Messages) NotifyConnections() string {
 // NotifyConnectionsAbout says "A notification when a network connects, runs into a problem or recovers."
 // in the language the app shows.
 func NotifyConnectionsAbout() string {
-	return i18n.Say(func(l string) string { return In(l).NotifyConnectionsAbout() })
+	return Catalog.Say("NotifyConnectionsAbout", nil)
 }
 
 // NotifyConnectionsAbout says "A notification when a network connects, runs into a problem or recovers."
@@ -4204,7 +4204,7 @@ func (msgs Messages) NotifyConnectionsAbout() string {
 // SettingsGeneralAbout says "How EasyTier MyGo looks, starts and tells you about changes."
 // in the language the app shows.
 func SettingsGeneralAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGeneralAbout() })
+	return Catalog.Say("SettingsGeneralAbout", nil)
 }
 
 // SettingsGeneralAbout says "How EasyTier MyGo looks, starts and tells you about changes."
@@ -4216,7 +4216,7 @@ func (msgs Messages) SettingsGeneralAbout() string {
 // SectionLook says "Language and look"
 // in the language the app shows.
 func SectionLook() string {
-	return i18n.Say(func(l string) string { return In(l).SectionLook() })
+	return Catalog.Say("SectionLook", nil)
 }
 
 // SectionLook says "Language and look"
@@ -4228,7 +4228,7 @@ func (msgs Messages) SectionLook() string {
 // SectionStart says "Start and close"
 // in the language the app shows.
 func SectionStart() string {
-	return i18n.Say(func(l string) string { return In(l).SectionStart() })
+	return Catalog.Say("SectionStart", nil)
 }
 
 // SectionStart says "Start and close"
@@ -4240,7 +4240,7 @@ func (msgs Messages) SectionStart() string {
 // SectionHelper says "Privileged helper"
 // in the language the app shows.
 func SectionHelper() string {
-	return i18n.Say(func(l string) string { return In(l).SectionHelper() })
+	return Catalog.Say("SectionHelper", nil)
 }
 
 // SectionHelper says "Privileged helper"
@@ -4252,7 +4252,7 @@ func (msgs Messages) SectionHelper() string {
 // SectionRunModes says "How your networks run"
 // in the language the app shows.
 func SectionRunModes() string {
-	return i18n.Say(func(l string) string { return In(l).SectionRunModes() })
+	return Catalog.Say("SectionRunModes", nil)
 }
 
 // SectionRunModes says "How your networks run"
@@ -4264,7 +4264,7 @@ func (msgs Messages) SectionRunModes() string {
 // SectionInstalled says "Installed"
 // in the language the app shows.
 func SectionInstalled() string {
-	return i18n.Say(func(l string) string { return In(l).SectionInstalled() })
+	return Catalog.Say("SectionInstalled", nil)
 }
 
 // SectionInstalled says "Installed"
@@ -4276,7 +4276,7 @@ func (msgs Messages) SectionInstalled() string {
 // SectionUpdates says "Updates"
 // in the language the app shows.
 func SectionUpdates() string {
-	return i18n.Say(func(l string) string { return In(l).SectionUpdates() })
+	return Catalog.Say("SectionUpdates", nil)
 }
 
 // SectionUpdates says "Updates"
@@ -4288,7 +4288,7 @@ func (msgs Messages) SectionUpdates() string {
 // SectionDiagnostics says "Diagnostics"
 // in the language the app shows.
 func SectionDiagnostics() string {
-	return i18n.Say(func(l string) string { return In(l).SectionDiagnostics() })
+	return Catalog.Say("SectionDiagnostics", nil)
 }
 
 // SectionDiagnostics says "Diagnostics"
@@ -4300,7 +4300,7 @@ func (msgs Messages) SectionDiagnostics() string {
 // ActionSwitch says "Switch"
 // in the language the app shows.
 func ActionSwitch() string {
-	return i18n.Say(func(l string) string { return In(l).ActionSwitch() })
+	return Catalog.Say("ActionSwitch", nil)
 }
 
 // ActionSwitch says "Switch"
@@ -4312,7 +4312,7 @@ func (msgs Messages) ActionSwitch() string {
 // RunModeSwitchNote says "Switching moves your networks along and reconnects the ones that were connected."
 // in the language the app shows.
 func RunModeSwitchNote() string {
-	return i18n.Say(func(l string) string { return In(l).RunModeSwitchNote() })
+	return Catalog.Say("RunModeSwitchNote", nil)
 }
 
 // RunModeSwitchNote says "Switching moves your networks along and reconnects the ones that were connected."
@@ -4324,7 +4324,7 @@ func (msgs Messages) RunModeSwitchNote() string {
 // HelperNotInstalled says "Not installed"
 // in the language the app shows.
 func HelperNotInstalled() string {
-	return i18n.Say(func(l string) string { return In(l).HelperNotInstalled() })
+	return Catalog.Say("HelperNotInstalled", nil)
 }
 
 // HelperNotInstalled says "Not installed"
@@ -4336,7 +4336,7 @@ func (msgs Messages) HelperNotInstalled() string {
 // HelperNotInstalledAbout says "It is installed when you switch to Follow GUI or Background service."
 // in the language the app shows.
 func HelperNotInstalledAbout() string {
-	return i18n.Say(func(l string) string { return In(l).HelperNotInstalledAbout() })
+	return Catalog.Say("HelperNotInstalledAbout", nil)
 }
 
 // HelperNotInstalledAbout says "It is installed when you switch to Follow GUI or Background service."
@@ -4348,7 +4348,7 @@ func (msgs Messages) HelperNotInstalledAbout() string {
 // HelperAbout says "Runs the networks for Follow GUI and Background service, and updates itself with the app."
 // in the language the app shows.
 func HelperAbout() string {
-	return i18n.Say(func(l string) string { return In(l).HelperAbout() })
+	return Catalog.Say("HelperAbout", nil)
 }
 
 // HelperAbout says "Runs the networks for Follow GUI and Background service, and updates itself with the app."
@@ -4360,7 +4360,7 @@ func (msgs Messages) HelperAbout() string {
 // CoreUpdateFound says "EasyTier {tag} is available. It is downloaded only when you choose to."
 // in the language the app shows.
 func CoreUpdateFound(tag string) string {
-	return i18n.Say(func(l string) string { return In(l).CoreUpdateFound(tag) })
+	return Catalog.Say("CoreUpdateFound", map[string]any{"tag": tag})
 }
 
 // CoreUpdateFound says "EasyTier {tag} is available. It is downloaded only when you choose to."
@@ -4372,7 +4372,7 @@ func (msgs Messages) CoreUpdateFound(tag string) string {
 // CoreBundledAbout says "Bundled with this app."
 // in the language the app shows.
 func CoreBundledAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CoreBundledAbout() })
+	return Catalog.Say("CoreBundledAbout", nil)
 }
 
 // CoreBundledAbout says "Bundled with this app."
@@ -4384,7 +4384,7 @@ func (msgs Messages) CoreBundledAbout() string {
 // CoreDownloadedAbout says "Downloaded. Checked before every start."
 // in the language the app shows.
 func CoreDownloadedAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CoreDownloadedAbout() })
+	return Catalog.Say("CoreDownloadedAbout", nil)
 }
 
 // CoreDownloadedAbout says "Downloaded. Checked before every start."
@@ -4396,7 +4396,7 @@ func (msgs Messages) CoreDownloadedAbout() string {
 // CoresUnchecked says "Check for releases to see what is available."
 // in the language the app shows.
 func CoresUnchecked() string {
-	return i18n.Say(func(l string) string { return In(l).CoresUnchecked() })
+	return Catalog.Say("CoresUnchecked", nil)
 }
 
 // CoresUnchecked says "Check for releases to see what is available."
@@ -4408,7 +4408,7 @@ func (msgs Messages) CoresUnchecked() string {
 // CorePublished says "Published {date}"
 // in the language the app shows.
 func CorePublished(date string) string {
-	return i18n.Say(func(l string) string { return In(l).CorePublished(date) })
+	return Catalog.Say("CorePublished", map[string]any{"date": date})
 }
 
 // CorePublished says "Published {date}"
@@ -4420,7 +4420,7 @@ func (msgs Messages) CorePublished(date string) string {
 // SettingsAboutAbout says "This app's version and updates, and what to send when something goes wrong."
 // in the language the app shows.
 func SettingsAboutAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsAboutAbout() })
+	return Catalog.Say("SettingsAboutAbout", nil)
 }
 
 // SettingsAboutAbout says "This app's version and updates, and what to send when something goes wrong."
@@ -4432,7 +4432,7 @@ func (msgs Messages) SettingsAboutAbout() string {
 // AboutVersion says "Version {version}"
 // in the language the app shows.
 func AboutVersion(version string) string {
-	return i18n.Say(func(l string) string { return In(l).AboutVersion(version) })
+	return Catalog.Say("AboutVersion", map[string]any{"version": version})
 }
 
 // AboutVersion says "Version {version}"
@@ -4444,7 +4444,7 @@ func (msgs Messages) AboutVersion(version string) string {
 // AboutLicenseTitle says "License"
 // in the language the app shows.
 func AboutLicenseTitle() string {
-	return i18n.Say(func(l string) string { return In(l).AboutLicenseTitle() })
+	return Catalog.Say("AboutLicenseTitle", nil)
 }
 
 // AboutLicenseTitle says "License"
@@ -4456,7 +4456,7 @@ func (msgs Messages) AboutLicenseTitle() string {
 // AboutDesignTitle says "Design and icon"
 // in the language the app shows.
 func AboutDesignTitle() string {
-	return i18n.Say(func(l string) string { return In(l).AboutDesignTitle() })
+	return Catalog.Say("AboutDesignTitle", nil)
 }
 
 // AboutDesignTitle says "Design and icon"
@@ -4468,7 +4468,7 @@ func (msgs Messages) AboutDesignTitle() string {
 // AboutDesign says "Colors, node rows and the timeline follow EasyTier-iOS, whose artwork the icon uses."
 // in the language the app shows.
 func AboutDesign() string {
-	return i18n.Say(func(l string) string { return In(l).AboutDesign() })
+	return Catalog.Say("AboutDesign", nil)
 }
 
 // AboutDesign says "Colors, node rows and the timeline follow EasyTier-iOS, whose artwork the icon uses."
@@ -4480,7 +4480,7 @@ func (msgs Messages) AboutDesign() string {
 // AppUpdateInstallingAbout says "In No privileges mode the networks pause until the new version starts."
 // in the language the app shows.
 func AppUpdateInstallingAbout() string {
-	return i18n.Say(func(l string) string { return In(l).AppUpdateInstallingAbout() })
+	return Catalog.Say("AppUpdateInstallingAbout", nil)
 }
 
 // AppUpdateInstallingAbout says "In No privileges mode the networks pause until the new version starts."
@@ -4492,7 +4492,7 @@ func (msgs Messages) AppUpdateInstallingAbout() string {
 // AppUpdateAvailableAbout says "Signed, and installed only when you choose. The app restarts."
 // in the language the app shows.
 func AppUpdateAvailableAbout() string {
-	return i18n.Say(func(l string) string { return In(l).AppUpdateAvailableAbout() })
+	return Catalog.Say("AppUpdateAvailableAbout", nil)
 }
 
 // AppUpdateAvailableAbout says "Signed, and installed only when you choose. The app restarts."
@@ -4504,7 +4504,7 @@ func (msgs Messages) AppUpdateAvailableAbout() string {
 // AppUpdateNeverChecked says "Not checked yet."
 // in the language the app shows.
 func AppUpdateNeverChecked() string {
-	return i18n.Say(func(l string) string { return In(l).AppUpdateNeverChecked() })
+	return Catalog.Say("AppUpdateNeverChecked", nil)
 }
 
 // AppUpdateNeverChecked says "Not checked yet."
@@ -4516,7 +4516,7 @@ func (msgs Messages) AppUpdateNeverChecked() string {
 // AppUpdateLastChecked says "Last checked {when}"
 // in the language the app shows.
 func AppUpdateLastChecked(when string) string {
-	return i18n.Say(func(l string) string { return In(l).AppUpdateLastChecked(when) })
+	return Catalog.Say("AppUpdateLastChecked", map[string]any{"when": when})
 }
 
 // AppUpdateLastChecked says "Last checked {when}"
@@ -4528,7 +4528,7 @@ func (msgs Messages) AppUpdateLastChecked(when string) string {
 // DiagFile says "Diagnostics file"
 // in the language the app shows.
 func DiagFile() string {
-	return i18n.Say(func(l string) string { return In(l).DiagFile() })
+	return Catalog.Say("DiagFile", nil)
 }
 
 // DiagFile says "Diagnostics file"
@@ -4540,7 +4540,7 @@ func (msgs Messages) DiagFile() string {
 // DiagLogs says "Logs"
 // in the language the app shows.
 func DiagLogs() string {
-	return i18n.Say(func(l string) string { return In(l).DiagLogs() })
+	return Catalog.Say("DiagLogs", nil)
 }
 
 // DiagLogs says "Logs"
@@ -4552,7 +4552,7 @@ func (msgs Messages) DiagLogs() string {
 // DiagLogsAbout says "This app's and its background service's logs."
 // in the language the app shows.
 func DiagLogsAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DiagLogsAbout() })
+	return Catalog.Say("DiagLogsAbout", nil)
 }
 
 // DiagLogsAbout says "This app's and its background service's logs."
@@ -4564,7 +4564,7 @@ func (msgs Messages) DiagLogsAbout() string {
 // TourSkip says "Skip"
 // in the language the app shows.
 func TourSkip() string {
-	return i18n.Say(func(l string) string { return In(l).TourSkip() })
+	return Catalog.Say("TourSkip", nil)
 }
 
 // TourSkip says "Skip"
@@ -4576,7 +4576,7 @@ func (msgs Messages) TourSkip() string {
 // TourBack says "Back"
 // in the language the app shows.
 func TourBack() string {
-	return i18n.Say(func(l string) string { return In(l).TourBack() })
+	return Catalog.Say("TourBack", nil)
 }
 
 // TourBack says "Back"
@@ -4588,7 +4588,7 @@ func (msgs Messages) TourBack() string {
 // TourStart says "Get started"
 // in the language the app shows.
 func TourStart() string {
-	return i18n.Say(func(l string) string { return In(l).TourStart() })
+	return Catalog.Say("TourStart", nil)
 }
 
 // TourStart says "Get started"
@@ -4600,7 +4600,7 @@ func (msgs Messages) TourStart() string {
 // TourNext says "Continue"
 // in the language the app shows.
 func TourNext() string {
-	return i18n.Say(func(l string) string { return In(l).TourNext() })
+	return Catalog.Say("TourNext", nil)
 }
 
 // TourNext says "Continue"
@@ -4612,7 +4612,7 @@ func (msgs Messages) TourNext() string {
 // TourFinish says "Finish"
 // in the language the app shows.
 func TourFinish() string {
-	return i18n.Say(func(l string) string { return In(l).TourFinish() })
+	return Catalog.Say("TourFinish", nil)
 }
 
 // TourFinish says "Finish"
@@ -4624,7 +4624,7 @@ func (msgs Messages) TourFinish() string {
 // TourInstallFinish says "Install helper and finish"
 // in the language the app shows.
 func TourInstallFinish() string {
-	return i18n.Say(func(l string) string { return In(l).TourInstallFinish() })
+	return Catalog.Say("TourInstallFinish", nil)
 }
 
 // TourInstallFinish says "Install helper and finish"
@@ -4636,7 +4636,7 @@ func (msgs Messages) TourInstallFinish() string {
 // TourDone says "Done"
 // in the language the app shows.
 func TourDone() string {
-	return i18n.Say(func(l string) string { return In(l).TourDone() })
+	return Catalog.Say("TourDone", nil)
 }
 
 // TourDone says "Done"
@@ -4648,7 +4648,7 @@ func (msgs Messages) TourDone() string {
 // TourSkipTitle says "Skip the tour?"
 // in the language the app shows.
 func TourSkipTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TourSkipTitle() })
+	return Catalog.Say("TourSkipTitle", nil)
 }
 
 // TourSkipTitle says "Skip the tour?"
@@ -4660,7 +4660,7 @@ func (msgs Messages) TourSkipTitle() string {
 // TourSkipBody says "You will start in No privileges, which needs no administrator approval. You can change the run mode, or watch this to…"
 // in the language the app shows.
 func TourSkipBody() string {
-	return i18n.Say(func(l string) string { return In(l).TourSkipBody() })
+	return Catalog.Say("TourSkipBody", nil)
 }
 
 // TourSkipBody says "You will start in No privileges, which needs no administrator approval. You can change the run mode, or watch this to…"
@@ -4672,7 +4672,7 @@ func (msgs Messages) TourSkipBody() string {
 // TourSkipKeep says "Keep watching"
 // in the language the app shows.
 func TourSkipKeep() string {
-	return i18n.Say(func(l string) string { return In(l).TourSkipKeep() })
+	return Catalog.Say("TourSkipKeep", nil)
 }
 
 // TourSkipKeep says "Keep watching"
@@ -4684,7 +4684,7 @@ func (msgs Messages) TourSkipKeep() string {
 // TourWelcomeBody says "Connect your computers, servers and phones into one private network. First, a minute on a few things that shape every…"
 // in the language the app shows.
 func TourWelcomeBody() string {
-	return i18n.Say(func(l string) string { return In(l).TourWelcomeBody() })
+	return Catalog.Say("TourWelcomeBody", nil)
 }
 
 // TourWelcomeBody says "Connect your computers, servers and phones into one private network. First, a minute on a few things that shape every…"
@@ -4696,7 +4696,7 @@ func (msgs Messages) TourWelcomeBody() string {
 // TourTopicDevice says "Virtual device"
 // in the language the app shows.
 func TourTopicDevice() string {
-	return i18n.Say(func(l string) string { return In(l).TourTopicDevice() })
+	return Catalog.Say("TourTopicDevice", nil)
 }
 
 // TourTopicDevice says "Virtual device"
@@ -4708,7 +4708,7 @@ func (msgs Messages) TourTopicDevice() string {
 // TourTopicModes says "Run modes"
 // in the language the app shows.
 func TourTopicModes() string {
-	return i18n.Say(func(l string) string { return In(l).TourTopicModes() })
+	return Catalog.Say("TourTopicModes", nil)
 }
 
 // TourTopicModes says "Run modes"
@@ -4720,7 +4720,7 @@ func (msgs Messages) TourTopicModes() string {
 // TourTopicStartup says "Startup and sign-in"
 // in the language the app shows.
 func TourTopicStartup() string {
-	return i18n.Say(func(l string) string { return In(l).TourTopicStartup() })
+	return Catalog.Say("TourTopicStartup", nil)
 }
 
 // TourTopicStartup says "Startup and sign-in"
@@ -4732,7 +4732,7 @@ func (msgs Messages) TourTopicStartup() string {
 // TourTopicAwake says "Staying online"
 // in the language the app shows.
 func TourTopicAwake() string {
-	return i18n.Say(func(l string) string { return In(l).TourTopicAwake() })
+	return Catalog.Say("TourTopicAwake", nil)
 }
 
 // TourTopicAwake says "Staying online"
@@ -4744,7 +4744,7 @@ func (msgs Messages) TourTopicAwake() string {
 // TourWelcomeNote says "About a minute. You can skip it, and watch it again in Settings › Run mode."
 // in the language the app shows.
 func TourWelcomeNote() string {
-	return i18n.Say(func(l string) string { return In(l).TourWelcomeNote() })
+	return Catalog.Say("TourWelcomeNote", nil)
 }
 
 // TourWelcomeNote says "About a minute. You can skip it, and watch it again in Settings › Run mode."
@@ -4756,7 +4756,7 @@ func (msgs Messages) TourWelcomeNote() string {
 // TourDeviceTitle says "First, the virtual device"
 // in the language the app shows.
 func TourDeviceTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TourDeviceTitle() })
+	return Catalog.Say("TourDeviceTitle", nil)
 }
 
 // TourDeviceTitle says "First, the virtual device"
@@ -4768,7 +4768,7 @@ func (msgs Messages) TourDeviceTitle() string {
 // TourDeviceBody says "With a virtual device, an EasyTier network is like another network adapter in this computer: any app reaches the othe…"
 // in the language the app shows.
 func TourDeviceBody() string {
-	return i18n.Say(func(l string) string { return In(l).TourDeviceBody() })
+	return Catalog.Say("TourDeviceBody", nil)
 }
 
 // TourDeviceBody says "With a virtual device, an EasyTier network is like another network adapter in this computer: any app reaches the othe…"
@@ -4780,7 +4780,7 @@ func (msgs Messages) TourDeviceBody() string {
 // TourWithDevice says "With a virtual device"
 // in the language the app shows.
 func TourWithDevice() string {
-	return i18n.Say(func(l string) string { return In(l).TourWithDevice() })
+	return Catalog.Say("TourWithDevice", nil)
 }
 
 // TourWithDevice says "With a virtual device"
@@ -4792,7 +4792,7 @@ func (msgs Messages) TourWithDevice() string {
 // TourWithoutDevice says "Without"
 // in the language the app shows.
 func TourWithoutDevice() string {
-	return i18n.Say(func(l string) string { return In(l).TourWithoutDevice() })
+	return Catalog.Say("TourWithoutDevice", nil)
 }
 
 // TourWithoutDevice says "Without"
@@ -4804,7 +4804,7 @@ func (msgs Messages) TourWithoutDevice() string {
 // TourDeviceAppsYes says "Browsers, remote desktop, SSH and games on this computer reach the other devices' virtual addresses."
 // in the language the app shows.
 func TourDeviceAppsYes() string {
-	return i18n.Say(func(l string) string { return In(l).TourDeviceAppsYes() })
+	return Catalog.Say("TourDeviceAppsYes", nil)
 }
 
 // TourDeviceAppsYes says "Browsers, remote desktop, SSH and games on this computer reach the other devices' virtual addresses."
@@ -4816,7 +4816,7 @@ func (msgs Messages) TourDeviceAppsYes() string {
 // TourDeviceInbound says "Other devices reach this computer."
 // in the language the app shows.
 func TourDeviceInbound() string {
-	return i18n.Say(func(l string) string { return In(l).TourDeviceInbound() })
+	return Catalog.Say("TourDeviceInbound", nil)
 }
 
 // TourDeviceInbound says "Other devices reach this computer."
@@ -4828,7 +4828,7 @@ func (msgs Messages) TourDeviceInbound() string {
 // TourDeviceNeedsHelper says "Needs the privileged helper, installed once with administrator approval."
 // in the language the app shows.
 func TourDeviceNeedsHelper() string {
-	return i18n.Say(func(l string) string { return In(l).TourDeviceNeedsHelper() })
+	return Catalog.Say("TourDeviceNeedsHelper", nil)
 }
 
 // TourDeviceNeedsHelper says "Needs the privileged helper, installed once with administrator approval."
@@ -4840,7 +4840,7 @@ func (msgs Messages) TourDeviceNeedsHelper() string {
 // TourDeviceAppsNo says "Other apps on this computer cannot open connections to the devices in the network."
 // in the language the app shows.
 func TourDeviceAppsNo() string {
-	return i18n.Say(func(l string) string { return In(l).TourDeviceAppsNo() })
+	return Catalog.Say("TourDeviceAppsNo", nil)
 }
 
 // TourDeviceAppsNo says "Other apps on this computer cannot open connections to the devices in the network."
@@ -4852,7 +4852,7 @@ func (msgs Messages) TourDeviceAppsNo() string {
 // TourDeviceInboundNo says "Other devices still reach this computer by its virtual address, and through it the local network it shares as a subnet."
 // in the language the app shows.
 func TourDeviceInboundNo() string {
-	return i18n.Say(func(l string) string { return In(l).TourDeviceInboundNo() })
+	return Catalog.Say("TourDeviceInboundNo", nil)
 }
 
 // TourDeviceInboundNo says "Other devices still reach this computer by its virtual address, and through it the local network it shares as a subnet."
@@ -4864,7 +4864,7 @@ func (msgs Messages) TourDeviceInboundNo() string {
 // TourDeviceNoApproval says "No administrator approval needed."
 // in the language the app shows.
 func TourDeviceNoApproval() string {
-	return i18n.Say(func(l string) string { return In(l).TourDeviceNoApproval() })
+	return Catalog.Say("TourDeviceNoApproval", nil)
 }
 
 // TourDeviceNoApproval says "No administrator approval needed."
@@ -4876,7 +4876,7 @@ func (msgs Messages) TourDeviceNoApproval() string {
 // TourArtApps says "Apps on this computer"
 // in the language the app shows.
 func TourArtApps() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtApps() })
+	return Catalog.Say("TourArtApps", nil)
 }
 
 // TourArtApps says "Apps on this computer"
@@ -4888,7 +4888,7 @@ func (msgs Messages) TourArtApps() string {
 // TourArtOther says "Another device in the network"
 // in the language the app shows.
 func TourArtOther() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtOther() })
+	return Catalog.Say("TourArtOther", nil)
 }
 
 // TourArtOther says "Another device in the network"
@@ -4900,7 +4900,7 @@ func (msgs Messages) TourArtOther() string {
 // TourArtOut says "This computer reaching others"
 // in the language the app shows.
 func TourArtOut() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtOut() })
+	return Catalog.Say("TourArtOut", nil)
 }
 
 // TourArtOut says "This computer reaching others"
@@ -4912,7 +4912,7 @@ func (msgs Messages) TourArtOut() string {
 // TourArtIn says "Others reaching this computer"
 // in the language the app shows.
 func TourArtIn() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtIn() })
+	return Catalog.Say("TourArtIn", nil)
 }
 
 // TourArtIn says "Others reaching this computer"
@@ -4924,7 +4924,7 @@ func (msgs Messages) TourArtIn() string {
 // TourArtDevice says "Virtual device"
 // in the language the app shows.
 func TourArtDevice() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtDevice() })
+	return Catalog.Say("TourArtDevice", nil)
 }
 
 // TourArtDevice says "Virtual device"
@@ -4936,7 +4936,7 @@ func (msgs Messages) TourArtDevice() string {
 // TourArtLaptop says "Laptop"
 // in the language the app shows.
 func TourArtLaptop() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtLaptop() })
+	return Catalog.Say("TourArtLaptop", nil)
 }
 
 // TourArtLaptop says "Laptop"
@@ -4948,7 +4948,7 @@ func (msgs Messages) TourArtLaptop() string {
 // TourArtPhone says "Phone"
 // in the language the app shows.
 func TourArtPhone() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtPhone() })
+	return Catalog.Say("TourArtPhone", nil)
 }
 
 // TourArtPhone says "Phone"
@@ -4960,7 +4960,7 @@ func (msgs Messages) TourArtPhone() string {
 // TourArtNAS says "NAS at home"
 // in the language the app shows.
 func TourArtNAS() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtNAS() })
+	return Catalog.Say("TourArtNAS", nil)
 }
 
 // TourArtNAS says "NAS at home"
@@ -4972,7 +4972,7 @@ func (msgs Messages) TourArtNAS() string {
 // TourArtThis says "This computer"
 // in the language the app shows.
 func TourArtThis() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtThis() })
+	return Catalog.Say("TourArtThis", nil)
 }
 
 // TourArtThis says "This computer"
@@ -4984,7 +4984,7 @@ func (msgs Messages) TourArtThis() string {
 // TourModesTitle says "Three run modes"
 // in the language the app shows.
 func TourModesTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TourModesTitle() })
+	return Catalog.Say("TourModesTitle", nil)
 }
 
 // TourModesTitle says "Three run modes"
@@ -4996,7 +4996,7 @@ func (msgs Messages) TourModesTitle() string {
 // TourModesBody says "They differ in whether there is a virtual device and in what runs the networks. Pick one to start; you can switch any…"
 // in the language the app shows.
 func TourModesBody() string {
-	return i18n.Say(func(l string) string { return In(l).TourModesBody() })
+	return Catalog.Say("TourModesBody", nil)
 }
 
 // TourModesBody says "They differ in whether there is a virtual device and in what runs the networks. Pick one to start; you can switch any…"
@@ -5008,7 +5008,7 @@ func (msgs Messages) TourModesBody() string {
 // TourModeUserLine says "Nothing to install"
 // in the language the app shows.
 func TourModeUserLine() string {
-	return i18n.Say(func(l string) string { return In(l).TourModeUserLine() })
+	return Catalog.Say("TourModeUserLine", nil)
 }
 
 // TourModeUserLine says "Nothing to install"
@@ -5020,7 +5020,7 @@ func (msgs Messages) TourModeUserLine() string {
 // TourModeFollowLine says "Helper installed once"
 // in the language the app shows.
 func TourModeFollowLine() string {
-	return i18n.Say(func(l string) string { return In(l).TourModeFollowLine() })
+	return Catalog.Say("TourModeFollowLine", nil)
 }
 
 // TourModeFollowLine says "Helper installed once"
@@ -5032,7 +5032,7 @@ func (msgs Messages) TourModeFollowLine() string {
 // TourModeBackgroundLine says "Runs from startup"
 // in the language the app shows.
 func TourModeBackgroundLine() string {
-	return i18n.Say(func(l string) string { return In(l).TourModeBackgroundLine() })
+	return Catalog.Say("TourModeBackgroundLine", nil)
 }
 
 // TourModeBackgroundLine says "Runs from startup"
@@ -5044,7 +5044,7 @@ func (msgs Messages) TourModeBackgroundLine() string {
 // TourRowDevice says "Virtual device"
 // in the language the app shows.
 func TourRowDevice() string {
-	return i18n.Say(func(l string) string { return In(l).TourRowDevice() })
+	return Catalog.Say("TourRowDevice", nil)
 }
 
 // TourRowDevice says "Virtual device"
@@ -5056,7 +5056,7 @@ func (msgs Messages) TourRowDevice() string {
 // TourRowApps says "Apps here reach the network"
 // in the language the app shows.
 func TourRowApps() string {
-	return i18n.Say(func(l string) string { return In(l).TourRowApps() })
+	return Catalog.Say("TourRowApps", nil)
 }
 
 // TourRowApps says "Apps here reach the network"
@@ -5068,7 +5068,7 @@ func (msgs Messages) TourRowApps() string {
 // TourRowWhen says "Networks run"
 // in the language the app shows.
 func TourRowWhen() string {
-	return i18n.Say(func(l string) string { return In(l).TourRowWhen() })
+	return Catalog.Say("TourRowWhen", nil)
 }
 
 // TourRowWhen says "Networks run"
@@ -5080,7 +5080,7 @@ func (msgs Messages) TourRowWhen() string {
 // TourRowApproval says "Administrator approval"
 // in the language the app shows.
 func TourRowApproval() string {
-	return i18n.Say(func(l string) string { return In(l).TourRowApproval() })
+	return Catalog.Say("TourRowApproval", nil)
 }
 
 // TourRowApproval says "Administrator approval"
@@ -5092,7 +5092,7 @@ func (msgs Messages) TourRowApproval() string {
 // TourDeviceYes says "Yes"
 // in the language the app shows.
 func TourDeviceYes() string {
-	return i18n.Say(func(l string) string { return In(l).TourDeviceYes() })
+	return Catalog.Say("TourDeviceYes", nil)
 }
 
 // TourDeviceYes says "Yes"
@@ -5104,7 +5104,7 @@ func (msgs Messages) TourDeviceYes() string {
 // TourDeviceNo says "No"
 // in the language the app shows.
 func TourDeviceNo() string {
-	return i18n.Say(func(l string) string { return In(l).TourDeviceNo() })
+	return Catalog.Say("TourDeviceNo", nil)
 }
 
 // TourDeviceNo says "No"
@@ -5116,7 +5116,7 @@ func (msgs Messages) TourDeviceNo() string {
 // TourAppsYes says "Yes"
 // in the language the app shows.
 func TourAppsYes() string {
-	return i18n.Say(func(l string) string { return In(l).TourAppsYes() })
+	return Catalog.Say("TourAppsYes", nil)
 }
 
 // TourAppsYes says "Yes"
@@ -5128,7 +5128,7 @@ func (msgs Messages) TourAppsYes() string {
 // TourAppsNo says "No"
 // in the language the app shows.
 func TourAppsNo() string {
-	return i18n.Say(func(l string) string { return In(l).TourAppsNo() })
+	return Catalog.Say("TourAppsNo", nil)
 }
 
 // TourAppsNo says "No"
@@ -5140,7 +5140,7 @@ func (msgs Messages) TourAppsNo() string {
 // TourWhenOpen says "While the app is open"
 // in the language the app shows.
 func TourWhenOpen() string {
-	return i18n.Say(func(l string) string { return In(l).TourWhenOpen() })
+	return Catalog.Say("TourWhenOpen", nil)
 }
 
 // TourWhenOpen says "While the app is open"
@@ -5152,7 +5152,7 @@ func (msgs Messages) TourWhenOpen() string {
 // TourWhenStartup says "From startup"
 // in the language the app shows.
 func TourWhenStartup() string {
-	return i18n.Say(func(l string) string { return In(l).TourWhenStartup() })
+	return Catalog.Say("TourWhenStartup", nil)
 }
 
 // TourWhenStartup says "From startup"
@@ -5164,7 +5164,7 @@ func (msgs Messages) TourWhenStartup() string {
 // TourApprovalNone says "Not needed"
 // in the language the app shows.
 func TourApprovalNone() string {
-	return i18n.Say(func(l string) string { return In(l).TourApprovalNone() })
+	return Catalog.Say("TourApprovalNone", nil)
 }
 
 // TourApprovalNone says "Not needed"
@@ -5176,7 +5176,7 @@ func (msgs Messages) TourApprovalNone() string {
 // TourApprovalOnce says "Once, to install"
 // in the language the app shows.
 func TourApprovalOnce() string {
-	return i18n.Say(func(l string) string { return In(l).TourApprovalOnce() })
+	return Catalog.Say("TourApprovalOnce", nil)
 }
 
 // TourApprovalOnce says "Once, to install"
@@ -5188,7 +5188,7 @@ func (msgs Messages) TourApprovalOnce() string {
 // TourModeUserNote says "Good for a first try, or when other devices only need to reach this computer."
 // in the language the app shows.
 func TourModeUserNote() string {
-	return i18n.Say(func(l string) string { return In(l).TourModeUserNote() })
+	return Catalog.Say("TourModeUserNote", nil)
 }
 
 // TourModeUserNote says "Good for a first try, or when other devices only need to reach this computer."
@@ -5200,7 +5200,7 @@ func (msgs Messages) TourModeUserNote() string {
 // TourModeFollowNote says "Good for everyday use: open the app when you need it, quit it when you don't."
 // in the language the app shows.
 func TourModeFollowNote() string {
-	return i18n.Say(func(l string) string { return In(l).TourModeFollowNote() })
+	return Catalog.Say("TourModeFollowNote", nil)
 }
 
 // TourModeFollowNote says "Good for everyday use: open the app when you need it, quit it when you don't."
@@ -5212,7 +5212,7 @@ func (msgs Messages) TourModeFollowNote() string {
 // TourModeBackgroundNote says "Good for a NAS or a small box that must stay online, perhaps with nobody signed in."
 // in the language the app shows.
 func TourModeBackgroundNote() string {
-	return i18n.Say(func(l string) string { return In(l).TourModeBackgroundNote() })
+	return Catalog.Say("TourModeBackgroundNote", nil)
 }
 
 // TourModeBackgroundNote says "Good for a NAS or a small box that must stay online, perhaps with nobody signed in."
@@ -5224,7 +5224,7 @@ func (msgs Messages) TourModeBackgroundNote() string {
 // TourArtApp says "App"
 // in the language the app shows.
 func TourArtApp() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtApp() })
+	return Catalog.Say("TourArtApp", nil)
 }
 
 // TourArtApp says "App"
@@ -5236,7 +5236,7 @@ func (msgs Messages) TourArtApp() string {
 // TourArtHelper says "Helper"
 // in the language the app shows.
 func TourArtHelper() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtHelper() })
+	return Catalog.Say("TourArtHelper", nil)
 }
 
 // TourArtHelper says "Helper"
@@ -5248,7 +5248,7 @@ func (msgs Messages) TourArtHelper() string {
 // TourArtSystem says "System"
 // in the language the app shows.
 func TourArtSystem() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtSystem() })
+	return Catalog.Say("TourArtSystem", nil)
 }
 
 // TourArtSystem says "System"
@@ -5260,7 +5260,7 @@ func (msgs Messages) TourArtSystem() string {
 // TourArtSession says "Session"
 // in the language the app shows.
 func TourArtSession() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtSession() })
+	return Catalog.Say("TourArtSession", nil)
 }
 
 // TourArtSession says "Session"
@@ -5272,7 +5272,7 @@ func (msgs Messages) TourArtSession() string {
 // TourArtStartup says "Runs at startup"
 // in the language the app shows.
 func TourArtStartup() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtStartup() })
+	return Catalog.Say("TourArtStartup", nil)
 }
 
 // TourArtStartup says "Runs at startup"
@@ -5284,7 +5284,7 @@ func (msgs Messages) TourArtStartup() string {
 // TourArtLegend says "A running network"
 // in the language the app shows.
 func TourArtLegend() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtLegend() })
+	return Catalog.Say("TourArtLegend", nil)
 }
 
 // TourArtLegend says "A running network"
@@ -5296,7 +5296,7 @@ func (msgs Messages) TourArtLegend() string {
 // TourArtUserCaption says "Networks run in the app, with no virtual device"
 // in the language the app shows.
 func TourArtUserCaption() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtUserCaption() })
+	return Catalog.Say("TourArtUserCaption", nil)
 }
 
 // TourArtUserCaption says "Networks run in the app, with no virtual device"
@@ -5308,7 +5308,7 @@ func (msgs Messages) TourArtUserCaption() string {
 // TourArtFollowCaption says "Networks run in the helper, while the app is open"
 // in the language the app shows.
 func TourArtFollowCaption() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtFollowCaption() })
+	return Catalog.Say("TourArtFollowCaption", nil)
 }
 
 // TourArtFollowCaption says "Networks run in the helper, while the app is open"
@@ -5320,7 +5320,7 @@ func (msgs Messages) TourArtFollowCaption() string {
 // TourArtBackgroundCaption says "Networks run in the helper, from startup"
 // in the language the app shows.
 func TourArtBackgroundCaption() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtBackgroundCaption() })
+	return Catalog.Say("TourArtBackgroundCaption", nil)
 }
 
 // TourArtBackgroundCaption says "Networks run in the helper, from startup"
@@ -5332,7 +5332,7 @@ func (msgs Messages) TourArtBackgroundCaption() string {
 // TourStartupSvcTitle says "Online from startup, no sign-in needed"
 // in the language the app shows.
 func TourStartupSvcTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TourStartupSvcTitle() })
+	return Catalog.Say("TourStartupSvcTitle", nil)
 }
 
 // TourStartupSvcTitle says "Online from startup, no sign-in needed"
@@ -5344,7 +5344,7 @@ func (msgs Messages) TourStartupSvcTitle() string {
 // TourStartupSvcBody says "The background service starts with the system: once the computer starts, networks connect even at the sign-in screen …"
 // in the language the app shows.
 func TourStartupSvcBody() string {
-	return i18n.Say(func(l string) string { return In(l).TourStartupSvcBody() })
+	return Catalog.Say("TourStartupSvcBody", nil)
 }
 
 // TourStartupSvcBody says "The background service starts with the system: once the computer starts, networks connect even at the sign-in screen …"
@@ -5356,7 +5356,7 @@ func (msgs Messages) TourStartupSvcBody() string {
 // TourStartupAppTitle says "Online after you sign in"
 // in the language the app shows.
 func TourStartupAppTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TourStartupAppTitle() })
+	return Catalog.Say("TourStartupAppTitle", nil)
 }
 
 // TourStartupAppTitle says "Online after you sign in"
@@ -5368,7 +5368,7 @@ func (msgs Messages) TourStartupAppTitle() string {
 // TourStartupAppBody says "In {mode}, networks run with the app. With the switch below on, they connect once the computer starts and you sign in…"
 // in the language the app shows.
 func TourStartupAppBody(mode string) string {
-	return i18n.Say(func(l string) string { return In(l).TourStartupAppBody(mode) })
+	return Catalog.Say("TourStartupAppBody", map[string]any{"mode": mode})
 }
 
 // TourStartupAppBody says "In {mode}, networks run with the app. With the switch below on, they connect once the computer starts and you sign in…"
@@ -5380,7 +5380,7 @@ func (msgs Messages) TourStartupAppBody(mode string) string {
 // TourLoginSvc says "Only the window and the tray icon; networks run either way."
 // in the language the app shows.
 func TourLoginSvc() string {
-	return i18n.Say(func(l string) string { return In(l).TourLoginSvc() })
+	return Catalog.Say("TourLoginSvc", nil)
 }
 
 // TourLoginSvc says "Only the window and the tray icon; networks run either way."
@@ -5392,7 +5392,7 @@ func (msgs Messages) TourLoginSvc() string {
 // TourLoginOn says "Starts in the tray after you sign in, and connects."
 // in the language the app shows.
 func TourLoginOn() string {
-	return i18n.Say(func(l string) string { return In(l).TourLoginOn() })
+	return Catalog.Say("TourLoginOn", nil)
 }
 
 // TourLoginOn says "Starts in the tray after you sign in, and connects."
@@ -5404,7 +5404,7 @@ func (msgs Messages) TourLoginOn() string {
 // TourLoginOff says "Connects only once you open the app yourself."
 // in the language the app shows.
 func TourLoginOff() string {
-	return i18n.Say(func(l string) string { return In(l).TourLoginOff() })
+	return Catalog.Say("TourLoginOff", nil)
 }
 
 // TourLoginOff says "Connects only once you open the app yourself."
@@ -5416,7 +5416,7 @@ func (msgs Messages) TourLoginOff() string {
 // TourUseBackgroundAsk says "Need it online without signing in?"
 // in the language the app shows.
 func TourUseBackgroundAsk() string {
-	return i18n.Say(func(l string) string { return In(l).TourUseBackgroundAsk() })
+	return Catalog.Say("TourUseBackgroundAsk", nil)
 }
 
 // TourUseBackgroundAsk says "Need it online without signing in?"
@@ -5428,7 +5428,7 @@ func (msgs Messages) TourUseBackgroundAsk() string {
 // TourUseBackground says "Use Background service"
 // in the language the app shows.
 func TourUseBackground() string {
-	return i18n.Say(func(l string) string { return In(l).TourUseBackground() })
+	return Catalog.Say("TourUseBackground", nil)
 }
 
 // TourUseBackground says "Use Background service"
@@ -5440,7 +5440,7 @@ func (msgs Messages) TourUseBackground() string {
 // TourArtAfterStart says "After the computer starts"
 // in the language the app shows.
 func TourArtAfterStart() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtAfterStart() })
+	return Catalog.Say("TourArtAfterStart", nil)
 }
 
 // TourArtAfterStart says "After the computer starts"
@@ -5452,7 +5452,7 @@ func (msgs Messages) TourArtAfterStart() string {
 // TourArtPower says "Power on"
 // in the language the app shows.
 func TourArtPower() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtPower() })
+	return Catalog.Say("TourArtPower", nil)
 }
 
 // TourArtPower says "Power on"
@@ -5464,7 +5464,7 @@ func (msgs Messages) TourArtPower() string {
 // TourArtSignInScreen says "Sign-in screen"
 // in the language the app shows.
 func TourArtSignInScreen() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtSignInScreen() })
+	return Catalog.Say("TourArtSignInScreen", nil)
 }
 
 // TourArtSignInScreen says "Sign-in screen"
@@ -5476,7 +5476,7 @@ func (msgs Messages) TourArtSignInScreen() string {
 // TourArtNobody says "Nobody signed in"
 // in the language the app shows.
 func TourArtNobody() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtNobody() })
+	return Catalog.Say("TourArtNobody", nil)
 }
 
 // TourArtNobody says "Nobody signed in"
@@ -5488,7 +5488,7 @@ func (msgs Messages) TourArtNobody() string {
 // TourArtSignIn says "You sign in"
 // in the language the app shows.
 func TourArtSignIn() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtSignIn() })
+	return Catalog.Say("TourArtSignIn", nil)
 }
 
 // TourArtSignIn says "You sign in"
@@ -5500,7 +5500,7 @@ func (msgs Messages) TourArtSignIn() string {
 // TourArtOpenApp says "You open the app"
 // in the language the app shows.
 func TourArtOpenApp() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtOpenApp() })
+	return Catalog.Say("TourArtOpenApp", nil)
 }
 
 // TourArtOpenApp says "You open the app"
@@ -5512,7 +5512,7 @@ func (msgs Messages) TourArtOpenApp() string {
 // TourArtQuit says "Quit the app"
 // in the language the app shows.
 func TourArtQuit() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtQuit() })
+	return Catalog.Say("TourArtQuit", nil)
 }
 
 // TourArtQuit says "Quit the app"
@@ -5524,7 +5524,7 @@ func (msgs Messages) TourArtQuit() string {
 // TourArtAlways says "Always online"
 // in the language the app shows.
 func TourArtAlways() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtAlways() })
+	return Catalog.Say("TourArtAlways", nil)
 }
 
 // TourArtAlways says "Always online"
@@ -5536,7 +5536,7 @@ func (msgs Messages) TourArtAlways() string {
 // TourArtAfterSignIn says "Online after sign-in"
 // in the language the app shows.
 func TourArtAfterSignIn() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtAfterSignIn() })
+	return Catalog.Say("TourArtAfterSignIn", nil)
 }
 
 // TourArtAfterSignIn says "Online after sign-in"
@@ -5548,7 +5548,7 @@ func (msgs Messages) TourArtAfterSignIn() string {
 // TourArtAfterOpen says "Online once opened"
 // in the language the app shows.
 func TourArtAfterOpen() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtAfterOpen() })
+	return Catalog.Say("TourArtAfterOpen", nil)
 }
 
 // TourArtAfterOpen says "Online once opened"
@@ -5560,7 +5560,7 @@ func (msgs Messages) TourArtAfterOpen() string {
 // TourArtAlwaysCaption says "Online from startup, no sign-in needed"
 // in the language the app shows.
 func TourArtAlwaysCaption() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtAlwaysCaption() })
+	return Catalog.Say("TourArtAlwaysCaption", nil)
 }
 
 // TourArtAlwaysCaption says "Online from startup, no sign-in needed"
@@ -5572,7 +5572,7 @@ func (msgs Messages) TourArtAlwaysCaption() string {
 // TourArtAfterSignInCaption says "Online only after you sign in"
 // in the language the app shows.
 func TourArtAfterSignInCaption() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtAfterSignInCaption() })
+	return Catalog.Say("TourArtAfterSignInCaption", nil)
 }
 
 // TourArtAfterSignInCaption says "Online only after you sign in"
@@ -5584,7 +5584,7 @@ func (msgs Messages) TourArtAfterSignInCaption() string {
 // TourArtAfterOpenCaption says "Online only after you open the app"
 // in the language the app shows.
 func TourArtAfterOpenCaption() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtAfterOpenCaption() })
+	return Catalog.Say("TourArtAfterOpenCaption", nil)
 }
 
 // TourArtAfterOpenCaption says "Online only after you open the app"
@@ -5596,7 +5596,7 @@ func (msgs Messages) TourArtAfterOpenCaption() string {
 // TourAwakeTitle says "To stay online, keep the computer awake"
 // in the language the app shows.
 func TourAwakeTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TourAwakeTitle() })
+	return Catalog.Say("TourAwakeTitle", nil)
 }
 
 // TourAwakeTitle says "To stay online, keep the computer awake"
@@ -5608,7 +5608,7 @@ func (msgs Messages) TourAwakeTitle() string {
 // TourAwakeBody says "While the computer sleeps or hibernates it is offline in every run mode, and the other devices cannot reach it. For a…"
 // in the language the app shows.
 func TourAwakeBody() string {
-	return i18n.Say(func(l string) string { return In(l).TourAwakeBody() })
+	return Catalog.Say("TourAwakeBody", nil)
 }
 
 // TourAwakeBody says "While the computer sleeps or hibernates it is offline in every run mode, and the other devices cannot reach it. For a…"
@@ -5620,7 +5620,7 @@ func (msgs Messages) TourAwakeBody() string {
 // TourAwakeWin1 says "Settings › System › Power & battery › Screen, sleep & hibernate timeouts: set sleep when plugged in to Never."
 // in the language the app shows.
 func TourAwakeWin1() string {
-	return i18n.Say(func(l string) string { return In(l).TourAwakeWin1() })
+	return Catalog.Say("TourAwakeWin1", nil)
 }
 
 // TourAwakeWin1 says "Settings › System › Power & battery › Screen, sleep & hibernate timeouts: set sleep when plugged in to Never."
@@ -5632,7 +5632,7 @@ func (msgs Messages) TourAwakeWin1() string {
 // TourAwakeWin2 says "Closing a laptop's lid puts it to sleep; change that under “Lid, power & sleep button controls”."
 // in the language the app shows.
 func TourAwakeWin2() string {
-	return i18n.Say(func(l string) string { return In(l).TourAwakeWin2() })
+	return Catalog.Say("TourAwakeWin2", nil)
 }
 
 // TourAwakeWin2 says "Closing a laptop's lid puts it to sleep; change that under “Lid, power & sleep button controls”."
@@ -5644,7 +5644,7 @@ func (msgs Messages) TourAwakeWin2() string {
 // TourAwakeMac1 says "System Settings › Battery › Options: turn on “Prevent automatic sleeping on power adapter when the display is o…"
 // in the language the app shows.
 func TourAwakeMac1() string {
-	return i18n.Say(func(l string) string { return In(l).TourAwakeMac1() })
+	return Catalog.Say("TourAwakeMac1", nil)
 }
 
 // TourAwakeMac1 says "System Settings › Battery › Options: turn on “Prevent automatic sleeping on power adapter when the display is o…"
@@ -5656,7 +5656,7 @@ func (msgs Messages) TourAwakeMac1() string {
 // TourAwakeMac2 says "Closing a MacBook's lid puts it to sleep unless it has power and an external display."
 // in the language the app shows.
 func TourAwakeMac2() string {
-	return i18n.Say(func(l string) string { return In(l).TourAwakeMac2() })
+	return Catalog.Say("TourAwakeMac2", nil)
 }
 
 // TourAwakeMac2 says "Closing a MacBook's lid puts it to sleep unless it has power and an external display."
@@ -5668,7 +5668,7 @@ func (msgs Messages) TourAwakeMac2() string {
 // TourAwakeLinux1 says "Turn off automatic suspend in your desktop's power settings."
 // in the language the app shows.
 func TourAwakeLinux1() string {
-	return i18n.Say(func(l string) string { return In(l).TourAwakeLinux1() })
+	return Catalog.Say("TourAwakeLinux1", nil)
 }
 
 // TourAwakeLinux1 says "Turn off automatic suspend in your desktop's power settings."
@@ -5680,7 +5680,7 @@ func (msgs Messages) TourAwakeLinux1() string {
 // TourAwakeLinux2 says "Closing a laptop's lid suspends it; change the lid action in the same settings."
 // in the language the app shows.
 func TourAwakeLinux2() string {
-	return i18n.Say(func(l string) string { return In(l).TourAwakeLinux2() })
+	return Catalog.Say("TourAwakeLinux2", nil)
 }
 
 // TourAwakeLinux2 says "Closing a laptop's lid suspends it; change the lid action in the same settings."
@@ -5692,7 +5692,7 @@ func (msgs Messages) TourAwakeLinux2() string {
 // TourAwakeScreen says "Turning off only the display keeps it online."
 // in the language the app shows.
 func TourAwakeScreen() string {
-	return i18n.Say(func(l string) string { return In(l).TourAwakeScreen() })
+	return Catalog.Say("TourAwakeScreen", nil)
 }
 
 // TourAwakeScreen says "Turning off only the display keeps it online."
@@ -5704,7 +5704,7 @@ func (msgs Messages) TourAwakeScreen() string {
 // TourOpenPower says "Open power settings"
 // in the language the app shows.
 func TourOpenPower() string {
-	return i18n.Say(func(l string) string { return In(l).TourOpenPower() })
+	return Catalog.Say("TourOpenPower", nil)
 }
 
 // TourOpenPower says "Open power settings"
@@ -5716,7 +5716,7 @@ func (msgs Messages) TourOpenPower() string {
 // TourArtAwake says "Awake · online"
 // in the language the app shows.
 func TourArtAwake() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtAwake() })
+	return Catalog.Say("TourArtAwake", nil)
 }
 
 // TourArtAwake says "Awake · online"
@@ -5728,7 +5728,7 @@ func (msgs Messages) TourArtAwake() string {
 // TourArtAsleep says "Asleep · offline"
 // in the language the app shows.
 func TourArtAsleep() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtAsleep() })
+	return Catalog.Say("TourArtAsleep", nil)
 }
 
 // TourArtAsleep says "Asleep · offline"
@@ -5740,7 +5740,7 @@ func (msgs Messages) TourArtAsleep() string {
 // TourArtScreenOK says "The display may turn off; sleep takes it offline"
 // in the language the app shows.
 func TourArtScreenOK() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtScreenOK() })
+	return Catalog.Say("TourArtScreenOK", nil)
 }
 
 // TourArtScreenOK says "The display may turn off; sleep takes it offline"
@@ -5752,7 +5752,7 @@ func (msgs Messages) TourArtScreenOK() string {
 // TourReadyTitle says "Ready"
 // in the language the app shows.
 func TourReadyTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TourReadyTitle() })
+	return Catalog.Say("TourReadyTitle", nil)
 }
 
 // TourReadyTitle says "Ready"
@@ -5764,7 +5764,7 @@ func (msgs Messages) TourReadyTitle() string {
 // TourReadyAuthWin says "When you finish, Windows asks once for administrator approval to install the privileged helper. Opening the app never…"
 // in the language the app shows.
 func TourReadyAuthWin() string {
-	return i18n.Say(func(l string) string { return In(l).TourReadyAuthWin() })
+	return Catalog.Say("TourReadyAuthWin", nil)
 }
 
 // TourReadyAuthWin says "When you finish, Windows asks once for administrator approval to install the privileged helper. Opening the app never…"
@@ -5776,7 +5776,7 @@ func (msgs Messages) TourReadyAuthWin() string {
 // TourReadyAuthMac says "When you finish, macOS asks once for an administrator password to install the privileged helper. Opening the app neve…"
 // in the language the app shows.
 func TourReadyAuthMac() string {
-	return i18n.Say(func(l string) string { return In(l).TourReadyAuthMac() })
+	return Catalog.Say("TourReadyAuthMac", nil)
 }
 
 // TourReadyAuthMac says "When you finish, macOS asks once for an administrator password to install the privileged helper. Opening the app neve…"
@@ -5788,7 +5788,7 @@ func (msgs Messages) TourReadyAuthMac() string {
 // TourReadyAuthLinux says "When you finish, the system asks once for authorization to install the privileged helper. Opening the app never asks …"
 // in the language the app shows.
 func TourReadyAuthLinux() string {
-	return i18n.Say(func(l string) string { return In(l).TourReadyAuthLinux() })
+	return Catalog.Say("TourReadyAuthLinux", nil)
 }
 
 // TourReadyAuthLinux says "When you finish, the system asks once for authorization to install the privileged helper. Opening the app never asks …"
@@ -5800,7 +5800,7 @@ func (msgs Messages) TourReadyAuthLinux() string {
 // TourReadyUser says "No administrator approval needed. To use a virtual device later, switch the run mode in Settings › Run mode."
 // in the language the app shows.
 func TourReadyUser() string {
-	return i18n.Say(func(l string) string { return In(l).TourReadyUser() })
+	return Catalog.Say("TourReadyUser", nil)
 }
 
 // TourReadyUser says "No administrator approval needed. To use a virtual device later, switch the run mode in Settings › Run mode."
@@ -5812,7 +5812,7 @@ func (msgs Messages) TourReadyUser() string {
 // TourReplayTitle says "That's all"
 // in the language the app shows.
 func TourReplayTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TourReplayTitle() })
+	return Catalog.Say("TourReplayTitle", nil)
 }
 
 // TourReplayTitle says "That's all"
@@ -5824,7 +5824,7 @@ func (msgs Messages) TourReplayTitle() string {
 // TourReplayCurrent says "Your run mode is {mode}. You can switch any time in Settings › Run mode."
 // in the language the app shows.
 func TourReplayCurrent(mode string) string {
-	return i18n.Say(func(l string) string { return In(l).TourReplayCurrent(mode) })
+	return Catalog.Say("TourReplayCurrent", map[string]any{"mode": mode})
 }
 
 // TourReplayCurrent says "Your run mode is {mode}. You can switch any time in Settings › Run mode."
@@ -5836,7 +5836,7 @@ func (msgs Messages) TourReplayCurrent(mode string) string {
 // TourReplayOther says "Your run mode is {mode}. You looked at {other}; you can switch to it now."
 // in the language the app shows.
 func TourReplayOther(mode string, other string) string {
-	return i18n.Say(func(l string) string { return In(l).TourReplayOther(mode, other) })
+	return Catalog.Say("TourReplayOther", map[string]any{"mode": mode, "other": other})
 }
 
 // TourReplayOther says "Your run mode is {mode}. You looked at {other}; you can switch to it now."
@@ -5848,7 +5848,7 @@ func (msgs Messages) TourReplayOther(mode string, other string) string {
 // TourSwitchTo says "Switch to {mode}"
 // in the language the app shows.
 func TourSwitchTo(mode string) string {
-	return i18n.Say(func(l string) string { return In(l).TourSwitchTo(mode) })
+	return Catalog.Say("TourSwitchTo", map[string]any{"mode": mode})
 }
 
 // TourSwitchTo says "Switch to {mode}"
@@ -5860,7 +5860,7 @@ func (msgs Messages) TourSwitchTo(mode string) string {
 // TourSummary says "Your setup"
 // in the language the app shows.
 func TourSummary() string {
-	return i18n.Say(func(l string) string { return In(l).TourSummary() })
+	return Catalog.Say("TourSummary", nil)
 }
 
 // TourSummary says "Your setup"
@@ -5872,7 +5872,7 @@ func (msgs Messages) TourSummary() string {
 // TourOn says "On"
 // in the language the app shows.
 func TourOn() string {
-	return i18n.Say(func(l string) string { return In(l).TourOn() })
+	return Catalog.Say("TourOn", nil)
 }
 
 // TourOn says "On"
@@ -5884,7 +5884,7 @@ func (msgs Messages) TourOn() string {
 // TourOff says "Off"
 // in the language the app shows.
 func TourOff() string {
-	return i18n.Say(func(l string) string { return In(l).TourOff() })
+	return Catalog.Say("TourOff", nil)
 }
 
 // TourOff says "Off"
@@ -5896,7 +5896,7 @@ func (msgs Messages) TourOff() string {
 // TourArtWhenOpen says "Online while the app is open"
 // in the language the app shows.
 func TourArtWhenOpen() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtWhenOpen() })
+	return Catalog.Say("TourArtWhenOpen", nil)
 }
 
 // TourArtWhenOpen says "Online while the app is open"
@@ -5908,7 +5908,7 @@ func (msgs Messages) TourArtWhenOpen() string {
 // TourArtFromStartup says "Online from startup"
 // in the language the app shows.
 func TourArtFromStartup() string {
-	return i18n.Say(func(l string) string { return In(l).TourArtFromStartup() })
+	return Catalog.Say("TourArtFromStartup", nil)
 }
 
 // TourArtFromStartup says "Online from startup"
@@ -5920,7 +5920,7 @@ func (msgs Messages) TourArtFromStartup() string {
 // TourRewatchTitle says "What is the difference between the modes?"
 // in the language the app shows.
 func TourRewatchTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TourRewatchTitle() })
+	return Catalog.Say("TourRewatchTitle", nil)
 }
 
 // TourRewatchTitle says "What is the difference between the modes?"
@@ -5932,7 +5932,7 @@ func (msgs Messages) TourRewatchTitle() string {
 // TourRewatchAbout says "Watch the first-run tour again: the virtual device, startup and sign-in, staying online."
 // in the language the app shows.
 func TourRewatchAbout() string {
-	return i18n.Say(func(l string) string { return In(l).TourRewatchAbout() })
+	return Catalog.Say("TourRewatchAbout", nil)
 }
 
 // TourRewatchAbout says "Watch the first-run tour again: the virtual device, startup and sign-in, staying online."
@@ -5944,7 +5944,7 @@ func (msgs Messages) TourRewatchAbout() string {
 // TourRewatch says "Watch tour"
 // in the language the app shows.
 func TourRewatch() string {
-	return i18n.Say(func(l string) string { return In(l).TourRewatch() })
+	return Catalog.Say("TourRewatch", nil)
 }
 
 // TourRewatch says "Watch tour"
@@ -5956,7 +5956,7 @@ func (msgs Messages) TourRewatch() string {
 // FeatureListeners says "Listeners other than TCP and UDP"
 // in the language the app shows.
 func FeatureListeners() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureListeners() })
+	return Catalog.Say("FeatureListeners", nil)
 }
 
 // FeatureListeners says "Listeners other than TCP and UDP"
@@ -5968,7 +5968,7 @@ func (msgs Messages) FeatureListeners() string {
 // FeatureMappedListeners says "Mapped listeners other than TCP and UDP"
 // in the language the app shows.
 func FeatureMappedListeners() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureMappedListeners() })
+	return Catalog.Say("FeatureMappedListeners", nil)
 }
 
 // FeatureMappedListeners says "Mapped listeners other than TCP and UDP"
@@ -5980,7 +5980,7 @@ func (msgs Messages) FeatureMappedListeners() string {
 // FeaturePeers says "Peers other than TCP and UDP"
 // in the language the app shows.
 func FeaturePeers() string {
-	return i18n.Say(func(l string) string { return In(l).FeaturePeers() })
+	return Catalog.Say("FeaturePeers", nil)
 }
 
 // FeaturePeers says "Peers other than TCP and UDP"
@@ -5992,7 +5992,7 @@ func (msgs Messages) FeaturePeers() string {
 // FeatureSocks5 says "SOCKS5 proxy"
 // in the language the app shows.
 func FeatureSocks5() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureSocks5() })
+	return Catalog.Say("FeatureSocks5", nil)
 }
 
 // FeatureSocks5 says "SOCKS5 proxy"
@@ -6004,7 +6004,7 @@ func (msgs Messages) FeatureSocks5() string {
 // FeaturePortForward says "Port forwarding"
 // in the language the app shows.
 func FeaturePortForward() string {
-	return i18n.Say(func(l string) string { return In(l).FeaturePortForward() })
+	return Catalog.Say("FeaturePortForward", nil)
 }
 
 // FeaturePortForward says "Port forwarding"
@@ -6016,7 +6016,7 @@ func (msgs Messages) FeaturePortForward() string {
 // FeatureVpnPortal says "WireGuard portal"
 // in the language the app shows.
 func FeatureVpnPortal() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureVpnPortal() })
+	return Catalog.Say("FeatureVpnPortal", nil)
 }
 
 // FeatureVpnPortal says "WireGuard portal"
@@ -6028,7 +6028,7 @@ func (msgs Messages) FeatureVpnPortal() string {
 // FeatureIPv6Public says "Public IPv6 addresses"
 // in the language the app shows.
 func FeatureIPv6Public() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureIPv6Public() })
+	return Catalog.Say("FeatureIPv6Public", nil)
 }
 
 // FeatureIPv6Public says "Public IPv6 addresses"
@@ -6040,7 +6040,7 @@ func (msgs Messages) FeatureIPv6Public() string {
 // FeatureUDPBroadcast says "UDP broadcast relay"
 // in the language the app shows.
 func FeatureUDPBroadcast() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureUDPBroadcast() })
+	return Catalog.Say("FeatureUDPBroadcast", nil)
 }
 
 // FeatureUDPBroadcast says "UDP broadcast relay"
@@ -6052,7 +6052,7 @@ func (msgs Messages) FeatureUDPBroadcast() string {
 // FeatureCompression says "Compression"
 // in the language the app shows.
 func FeatureCompression() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureCompression() })
+	return Catalog.Say("FeatureCompression", nil)
 }
 
 // FeatureCompression says "Compression"
@@ -6064,7 +6064,7 @@ func (msgs Messages) FeatureCompression() string {
 // FeatureEncryption says "Encryption other than AES-GCM"
 // in the language the app shows.
 func FeatureEncryption() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureEncryption() })
+	return Catalog.Say("FeatureEncryption", nil)
 }
 
 // FeatureEncryption says "Encryption other than AES-GCM"
@@ -6076,7 +6076,7 @@ func (msgs Messages) FeatureEncryption() string {
 // FeatureNewPortal says "WireGuard portal with named clients"
 // in the language the app shows.
 func FeatureNewPortal() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureNewPortal() })
+	return Catalog.Say("FeatureNewPortal", nil)
 }
 
 // FeatureNewPortal says "WireGuard portal with named clients"
@@ -6088,7 +6088,7 @@ func (msgs Messages) FeatureNewPortal() string {
 // FeatureTCPStun says "TCP STUN servers"
 // in the language the app shows.
 func FeatureTCPStun() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureTCPStun() })
+	return Catalog.Say("FeatureTCPStun", nil)
 }
 
 // FeatureTCPStun says "TCP STUN servers"
@@ -6100,7 +6100,7 @@ func (msgs Messages) FeatureTCPStun() string {
 // FeatureSocketMark says "Socket mark"
 // in the language the app shows.
 func FeatureSocketMark() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureSocketMark() })
+	return Catalog.Say("FeatureSocketMark", nil)
 }
 
 // FeatureSocketMark says "Socket mark"
@@ -6112,7 +6112,7 @@ func (msgs Messages) FeatureSocketMark() string {
 // FeatureManagedCredentials says "Managed credentials"
 // in the language the app shows.
 func FeatureManagedCredentials() string {
-	return i18n.Say(func(l string) string { return In(l).FeatureManagedCredentials() })
+	return Catalog.Say("FeatureManagedCredentials", nil)
 }
 
 // FeatureManagedCredentials says "Managed credentials"
@@ -6124,7 +6124,7 @@ func (msgs Messages) FeatureManagedCredentials() string {
 // FlagPreferRelay says "Prefer existing relays"
 // in the language the app shows.
 func FlagPreferRelay() string {
-	return i18n.Say(func(l string) string { return In(l).FlagPreferRelay() })
+	return Catalog.Say("FlagPreferRelay", nil)
 }
 
 // FlagPreferRelay says "Prefer existing relays"
@@ -6136,7 +6136,7 @@ func (msgs Messages) FlagPreferRelay() string {
 // FlagPreferRelayHint says "Reach a node through a credential peer that already relays to it (EasyTier 2.7)."
 // in the language the app shows.
 func FlagPreferRelayHint() string {
-	return i18n.Say(func(l string) string { return In(l).FlagPreferRelayHint() })
+	return Catalog.Say("FlagPreferRelayHint", nil)
 }
 
 // FlagPreferRelayHint says "Reach a node through a credential peer that already relays to it (EasyTier 2.7)."
@@ -6148,7 +6148,7 @@ func (msgs Messages) FlagPreferRelayHint() string {
 // ListSeparator says ", "
 // in the language the app shows.
 func ListSeparator() string {
-	return i18n.Say(func(l string) string { return In(l).ListSeparator() })
+	return Catalog.Say("ListSeparator", nil)
 }
 
 // ListSeparator says ", "
@@ -6160,7 +6160,7 @@ func (msgs Messages) ListSeparator() string {
 // EditMiniNote says "This network runs on EasyTier mini: TCP and UDP connections only, one mini network at a time."
 // in the language the app shows.
 func EditMiniNote() string {
-	return i18n.Say(func(l string) string { return In(l).EditMiniNote() })
+	return Catalog.Say("EditMiniNote", nil)
 }
 
 // EditMiniNote says "This network runs on EasyTier mini: TCP and UDP connections only, one mini network at a time."
@@ -6172,7 +6172,7 @@ func (msgs Messages) EditMiniNote() string {
 // EditMiniIgnored says "EasyTier mini ignores these saved settings: {list}."
 // in the language the app shows.
 func EditMiniIgnored(list string) string {
-	return i18n.Say(func(l string) string { return In(l).EditMiniIgnored(list) })
+	return Catalog.Say("EditMiniIgnored", map[string]any{"list": list})
 }
 
 // EditMiniIgnored says "EasyTier mini ignores these saved settings: {list}."
@@ -6184,7 +6184,7 @@ func (msgs Messages) EditMiniIgnored(list string) string {
 // EditLegacyPortal says "The WireGuard portal uses the EasyTier 2.6 format, which EasyTier 2.7 refuses. Set its clients up again in the TOML e…"
 // in the language the app shows.
 func EditLegacyPortal() string {
-	return i18n.Say(func(l string) string { return In(l).EditLegacyPortal() })
+	return Catalog.Say("EditLegacyPortal", nil)
 }
 
 // EditLegacyPortal says "The WireGuard portal uses the EasyTier 2.6 format, which EasyTier 2.7 refuses. Set its clients up again in the TOML e…"
@@ -6196,7 +6196,7 @@ func (msgs Messages) EditLegacyPortal() string {
 // EditNeedsNewer says "This network runs on EasyTier {release}, which refuses or ignores these EasyTier 2.7 settings: {list}."
 // in the language the app shows.
 func EditNeedsNewer(release string, list string) string {
-	return i18n.Say(func(l string) string { return In(l).EditNeedsNewer(release, list) })
+	return Catalog.Say("EditNeedsNewer", map[string]any{"release": release, "list": list})
 }
 
 // EditNeedsNewer says "This network runs on EasyTier {release}, which refuses or ignores these EasyTier 2.7 settings: {list}."
@@ -6208,7 +6208,7 @@ func (msgs Messages) EditNeedsNewer(release string, list string) string {
 // EditSectionCore says "Core"
 // in the language the app shows.
 func EditSectionCore() string {
-	return i18n.Say(func(l string) string { return In(l).EditSectionCore() })
+	return Catalog.Say("EditSectionCore", nil)
 }
 
 // EditSectionCore says "Core"
@@ -6220,7 +6220,7 @@ func (msgs Messages) EditSectionCore() string {
 // CoreMini says "EasyTier mini"
 // in the language the app shows.
 func CoreMini() string {
-	return i18n.Say(func(l string) string { return In(l).CoreMini() })
+	return Catalog.Say("CoreMini", nil)
 }
 
 // CoreMini says "EasyTier mini"
@@ -6232,7 +6232,7 @@ func (msgs Messages) CoreMini() string {
 // EditMiniRuns says "This network runs on EasyTier mini, not on the core chosen in Settings."
 // in the language the app shows.
 func EditMiniRuns() string {
-	return i18n.Say(func(l string) string { return In(l).EditMiniRuns() })
+	return Catalog.Say("EditMiniRuns", nil)
 }
 
 // EditMiniRuns says "This network runs on EasyTier mini, not on the core chosen in Settings."
@@ -6244,7 +6244,7 @@ func (msgs Messages) EditMiniRuns() string {
 // ActionMiniCopy says "Make a mini copy"
 // in the language the app shows.
 func ActionMiniCopy() string {
-	return i18n.Say(func(l string) string { return In(l).ActionMiniCopy() })
+	return Catalog.Say("ActionMiniCopy", nil)
 }
 
 // ActionMiniCopy says "Make a mini copy"
@@ -6256,7 +6256,7 @@ func (msgs Messages) ActionMiniCopy() string {
 // EditMiniCopyAbout says "Adds a copy of the saved configuration for EasyTier mini. Settings mini cannot run are left out of the copy; this net…"
 // in the language the app shows.
 func EditMiniCopyAbout() string {
-	return i18n.Say(func(l string) string { return In(l).EditMiniCopyAbout() })
+	return Catalog.Say("EditMiniCopyAbout", nil)
 }
 
 // EditMiniCopyAbout says "Adds a copy of the saved configuration for EasyTier mini. Settings mini cannot run are left out of the copy; this net…"
@@ -6268,7 +6268,7 @@ func (msgs Messages) EditMiniCopyAbout() string {
 // ToastMiniCopied says "Added {name}."
 // in the language the app shows.
 func ToastMiniCopied(name string) string {
-	return i18n.Say(func(l string) string { return In(l).ToastMiniCopied(name) })
+	return Catalog.Say("ToastMiniCopied", map[string]any{"name": name})
 }
 
 // ToastMiniCopied says "Added {name}."
@@ -6280,7 +6280,7 @@ func (msgs Messages) ToastMiniCopied(name string) string {
 // ToastMiniCopiedWithout says "Added {name}, without: {list}."
 // in the language the app shows.
 func ToastMiniCopiedWithout(name string, list string) string {
-	return i18n.Say(func(l string) string { return In(l).ToastMiniCopiedWithout(name, list) })
+	return Catalog.Say("ToastMiniCopiedWithout", map[string]any{"name": name, "list": list})
 }
 
 // ToastMiniCopiedWithout says "Added {name}, without: {list}."
@@ -6292,7 +6292,7 @@ func (msgs Messages) ToastMiniCopiedWithout(name string, list string) string {
 // EditMiniSchemes says "EasyTier mini uses only tcp:// and udp:// addresses."
 // in the language the app shows.
 func EditMiniSchemes() string {
-	return i18n.Say(func(l string) string { return In(l).EditMiniSchemes() })
+	return Catalog.Say("EditMiniSchemes", nil)
 }
 
 // EditMiniSchemes says "EasyTier mini uses only tcp:// and udp:// addresses."
@@ -6304,7 +6304,7 @@ func (msgs Messages) EditMiniSchemes() string {
 // EditMiniNotRun says "EasyTier mini does not run this."
 // in the language the app shows.
 func EditMiniNotRun() string {
-	return i18n.Say(func(l string) string { return In(l).EditMiniNotRun() })
+	return Catalog.Say("EditMiniNotRun", nil)
 }
 
 // EditMiniNotRun says "EasyTier mini does not run this."
@@ -6316,7 +6316,7 @@ func (msgs Messages) EditMiniNotRun() string {
 // CoreMiniAbout says "Runs the networks made for EasyTier mini."
 // in the language the app shows.
 func CoreMiniAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CoreMiniAbout() })
+	return Catalog.Say("CoreMiniAbout", nil)
 }
 
 // CoreMiniAbout says "Runs the networks made for EasyTier mini."
@@ -6328,7 +6328,7 @@ func (msgs Messages) CoreMiniAbout() string {
 // CoresMiniTitle says "A compact client, optional"
 // in the language the app shows.
 func CoresMiniTitle() string {
-	return i18n.Say(func(l string) string { return In(l).CoresMiniTitle() })
+	return Catalog.Say("CoresMiniTitle", nil)
 }
 
 // CoresMiniTitle says "A compact client, optional"
@@ -6340,7 +6340,7 @@ func (msgs Messages) CoresMiniTitle() string {
 // CoresMiniAbout says "A small EasyTier client with TCP, UDP and the virtual device only. Networks run on it as mini copies, one at a time."
 // in the language the app shows.
 func CoresMiniAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CoresMiniAbout() })
+	return Catalog.Say("CoresMiniAbout", nil)
 }
 
 // CoresMiniAbout says "A small EasyTier client with TCP, UDP and the virtual device only. Networks run on it as mini copies, one at a time."
@@ -6352,7 +6352,7 @@ func (msgs Messages) CoresMiniAbout() string {
 // SettingsCerts says "Certificates"
 // in the language the app shows.
 func SettingsCerts() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCerts() })
+	return Catalog.Say("SettingsCerts", nil)
 }
 
 // SettingsCerts says "Certificates"
@@ -6364,7 +6364,7 @@ func (msgs Messages) SettingsCerts() string {
 // SettingsCertsAbout says "HTTPS certificates for this computer's MagicDNS names, renewed automatically."
 // in the language the app shows.
 func SettingsCertsAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCertsAbout() })
+	return Catalog.Say("SettingsCertsAbout", nil)
 }
 
 // SettingsCertsAbout says "HTTPS certificates for this computer's MagicDNS names, renewed automatically."
@@ -6376,7 +6376,7 @@ func (msgs Messages) SettingsCertsAbout() string {
 // SectionCertAuthority says "Certificate authority"
 // in the language the app shows.
 func SectionCertAuthority() string {
-	return i18n.Say(func(l string) string { return In(l).SectionCertAuthority() })
+	return Catalog.Say("SectionCertAuthority", nil)
 }
 
 // SectionCertAuthority says "Certificate authority"
@@ -6388,7 +6388,7 @@ func (msgs Messages) SectionCertAuthority() string {
 // CertCANone says "No certificate authority yet"
 // in the language the app shows.
 func CertCANone() string {
-	return i18n.Say(func(l string) string { return In(l).CertCANone() })
+	return Catalog.Say("CertCANone", nil)
 }
 
 // CertCANone says "No certificate authority yet"
@@ -6400,7 +6400,7 @@ func (msgs Messages) CertCANone() string {
 // CertCANoneAbout says "Create one here, or import the one your other computers use."
 // in the language the app shows.
 func CertCANoneAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertCANoneAbout() })
+	return Catalog.Say("CertCANoneAbout", nil)
 }
 
 // CertCANoneAbout says "Create one here, or import the one your other computers use."
@@ -6412,7 +6412,7 @@ func (msgs Messages) CertCANoneAbout() string {
 // CertCAValid says "Valid until {date}"
 // in the language the app shows.
 func CertCAValid(date string) string {
-	return i18n.Say(func(l string) string { return In(l).CertCAValid(date) })
+	return Catalog.Say("CertCAValid", map[string]any{"date": date})
 }
 
 // CertCAValid says "Valid until {date}"
@@ -6424,7 +6424,7 @@ func (msgs Messages) CertCAValid(date string) string {
 // CertCAProblem says "Cannot issue certificates: {problem}"
 // in the language the app shows.
 func CertCAProblem(problem string) string {
-	return i18n.Say(func(l string) string { return In(l).CertCAProblem(problem) })
+	return Catalog.Say("CertCAProblem", map[string]any{"problem": problem})
 }
 
 // CertCAProblem says "Cannot issue certificates: {problem}"
@@ -6436,7 +6436,7 @@ func (msgs Messages) CertCAProblem(problem string) string {
 // ActionCreateCA says "Create"
 // in the language the app shows.
 func ActionCreateCA() string {
-	return i18n.Say(func(l string) string { return In(l).ActionCreateCA() })
+	return Catalog.Say("ActionCreateCA", nil)
 }
 
 // ActionCreateCA says "Create"
@@ -6448,7 +6448,7 @@ func (msgs Messages) ActionCreateCA() string {
 // ActionImportCA says "Import…"
 // in the language the app shows.
 func ActionImportCA() string {
-	return i18n.Say(func(l string) string { return In(l).ActionImportCA() })
+	return Catalog.Say("ActionImportCA", nil)
 }
 
 // ActionImportCA says "Import…"
@@ -6460,7 +6460,7 @@ func (msgs Messages) ActionImportCA() string {
 // ActionReplaceCA says "Replace…"
 // in the language the app shows.
 func ActionReplaceCA() string {
-	return i18n.Say(func(l string) string { return In(l).ActionReplaceCA() })
+	return Catalog.Say("ActionReplaceCA", nil)
 }
 
 // ActionReplaceCA says "Replace…"
@@ -6472,7 +6472,7 @@ func (msgs Messages) ActionReplaceCA() string {
 // CertExportTitle says "Export"
 // in the language the app shows.
 func CertExportTitle() string {
-	return i18n.Say(func(l string) string { return In(l).CertExportTitle() })
+	return Catalog.Say("CertExportTitle", nil)
 }
 
 // CertExportTitle says "Export"
@@ -6484,7 +6484,7 @@ func (msgs Messages) CertExportTitle() string {
 // CertExportAbout says "Install the certificate on phones and other computers so they trust this authority too."
 // in the language the app shows.
 func CertExportAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertExportAbout() })
+	return Catalog.Say("CertExportAbout", nil)
 }
 
 // CertExportAbout says "Install the certificate on phones and other computers so they trust this authority too."
@@ -6496,7 +6496,7 @@ func (msgs Messages) CertExportAbout() string {
 // ActionExportCA says "Certificate…"
 // in the language the app shows.
 func ActionExportCA() string {
-	return i18n.Say(func(l string) string { return In(l).ActionExportCA() })
+	return Catalog.Say("ActionExportCA", nil)
 }
 
 // ActionExportCA says "Certificate…"
@@ -6508,7 +6508,7 @@ func (msgs Messages) ActionExportCA() string {
 // ActionExportCAKey says "With private key…"
 // in the language the app shows.
 func ActionExportCAKey() string {
-	return i18n.Say(func(l string) string { return In(l).ActionExportCAKey() })
+	return Catalog.Say("ActionExportCAKey", nil)
 }
 
 // ActionExportCAKey says "With private key…"
@@ -6520,7 +6520,7 @@ func (msgs Messages) ActionExportCAKey() string {
 // CertTrusted says "Trusted by this computer"
 // in the language the app shows.
 func CertTrusted() string {
-	return i18n.Say(func(l string) string { return In(l).CertTrusted() })
+	return Catalog.Say("CertTrusted", nil)
 }
 
 // CertTrusted says "Trusted by this computer"
@@ -6532,7 +6532,7 @@ func (msgs Messages) CertTrusted() string {
 // CertTrustedAbout says "Browsers and apps on this computer accept its certificates."
 // in the language the app shows.
 func CertTrustedAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertTrustedAbout() })
+	return Catalog.Say("CertTrustedAbout", nil)
 }
 
 // CertTrustedAbout says "Browsers and apps on this computer accept its certificates."
@@ -6544,7 +6544,7 @@ func (msgs Messages) CertTrustedAbout() string {
 // CertNotTrusted says "Not trusted by this computer yet"
 // in the language the app shows.
 func CertNotTrusted() string {
-	return i18n.Say(func(l string) string { return In(l).CertNotTrusted() })
+	return Catalog.Say("CertNotTrusted", nil)
 }
 
 // CertNotTrusted says "Not trusted by this computer yet"
@@ -6556,7 +6556,7 @@ func (msgs Messages) CertNotTrusted() string {
 // CertNotTrustedAbout says "Run this command once in an administrator terminal. The app never asks for administrator rights for this."
 // in the language the app shows.
 func CertNotTrustedAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertNotTrustedAbout() })
+	return Catalog.Say("CertNotTrustedAbout", nil)
 }
 
 // CertNotTrustedAbout says "Run this command once in an administrator terminal. The app never asks for administrator rights for this."
@@ -6568,7 +6568,7 @@ func (msgs Messages) CertNotTrustedAbout() string {
 // CertTrustUnsupported says "This system's trust store is not supported; export the certificate and install it by hand."
 // in the language the app shows.
 func CertTrustUnsupported() string {
-	return i18n.Say(func(l string) string { return In(l).CertTrustUnsupported() })
+	return Catalog.Say("CertTrustUnsupported", nil)
 }
 
 // CertTrustUnsupported says "This system's trust store is not supported; export the certificate and install it by hand."
@@ -6580,7 +6580,7 @@ func (msgs Messages) CertTrustUnsupported() string {
 // ActionCopyCommand says "Copy command"
 // in the language the app shows.
 func ActionCopyCommand() string {
-	return i18n.Say(func(l string) string { return In(l).ActionCopyCommand() })
+	return Catalog.Say("ActionCopyCommand", nil)
 }
 
 // ActionCopyCommand says "Copy command"
@@ -6592,7 +6592,7 @@ func (msgs Messages) ActionCopyCommand() string {
 // ToastCommandCopied says "Command copied."
 // in the language the app shows.
 func ToastCommandCopied() string {
-	return i18n.Say(func(l string) string { return In(l).ToastCommandCopied() })
+	return Catalog.Say("ToastCommandCopied", nil)
 }
 
 // ToastCommandCopied says "Command copied."
@@ -6604,7 +6604,7 @@ func (msgs Messages) ToastCommandCopied() string {
 // SectionCerts says "Certificates"
 // in the language the app shows.
 func SectionCerts() string {
-	return i18n.Say(func(l string) string { return In(l).SectionCerts() })
+	return Catalog.Say("SectionCerts", nil)
 }
 
 // SectionCerts says "Certificates"
@@ -6616,7 +6616,7 @@ func (msgs Messages) SectionCerts() string {
 // ActionAddCert says "Add certificate"
 // in the language the app shows.
 func ActionAddCert() string {
-	return i18n.Say(func(l string) string { return In(l).ActionAddCert() })
+	return Catalog.Say("ActionAddCert", nil)
 }
 
 // ActionAddCert says "Add certificate"
@@ -6628,7 +6628,7 @@ func (msgs Messages) ActionAddCert() string {
 // CertNone says "No certificates yet"
 // in the language the app shows.
 func CertNone() string {
-	return i18n.Say(func(l string) string { return In(l).CertNone() })
+	return Catalog.Say("CertNone", nil)
 }
 
 // CertNone says "No certificates yet"
@@ -6640,7 +6640,7 @@ func (msgs Messages) CertNone() string {
 // CertNoneAbout says "Add one for a network's MagicDNS name and address, or for names of your own."
 // in the language the app shows.
 func CertNoneAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertNoneAbout() })
+	return Catalog.Say("CertNoneAbout", nil)
 }
 
 // CertNoneAbout says "Add one for a network's MagicDNS name and address, or for names of your own."
@@ -6652,7 +6652,7 @@ func (msgs Messages) CertNoneAbout() string {
 // CertNeedsCA says "Create or import a certificate authority first."
 // in the language the app shows.
 func CertNeedsCA() string {
-	return i18n.Say(func(l string) string { return In(l).CertNeedsCA() })
+	return Catalog.Say("CertNeedsCA", nil)
 }
 
 // CertNeedsCA says "Create or import a certificate authority first."
@@ -6664,7 +6664,7 @@ func (msgs Messages) CertNeedsCA() string {
 // CertValid says "Valid until {date}, renewed automatically"
 // in the language the app shows.
 func CertValid(date string) string {
-	return i18n.Say(func(l string) string { return In(l).CertValid(date) })
+	return Catalog.Say("CertValid", map[string]any{"date": date})
 }
 
 // CertValid says "Valid until {date}, renewed automatically"
@@ -6676,7 +6676,7 @@ func (msgs Messages) CertValid(date string) string {
 // CertWaiting says "Waiting for {network} to connect, to learn its name and address"
 // in the language the app shows.
 func CertWaiting(network string) string {
-	return i18n.Say(func(l string) string { return In(l).CertWaiting(network) })
+	return Catalog.Say("CertWaiting", map[string]any{"network": network})
 }
 
 // CertWaiting says "Waiting for {network} to connect, to learn its name and address"
@@ -6688,7 +6688,7 @@ func (msgs Messages) CertWaiting(network string) string {
 // CertFailed says "Could not issue it: {error}"
 // in the language the app shows.
 func CertFailed(error string) string {
-	return i18n.Say(func(l string) string { return In(l).CertFailed(error) })
+	return Catalog.Say("CertFailed", map[string]any{"error": error})
 }
 
 // CertFailed says "Could not issue it: {error}"
@@ -6700,7 +6700,7 @@ func (msgs Messages) CertFailed(error string) string {
 // CertPending says "Not issued yet"
 // in the language the app shows.
 func CertPending() string {
-	return i18n.Say(func(l string) string { return In(l).CertPending() })
+	return Catalog.Say("CertPending", nil)
 }
 
 // CertPending says "Not issued yet"
@@ -6712,7 +6712,7 @@ func (msgs Messages) CertPending() string {
 // CertUnnamed says "Certificate"
 // in the language the app shows.
 func CertUnnamed() string {
-	return i18n.Say(func(l string) string { return In(l).CertUnnamed() })
+	return Catalog.Say("CertUnnamed", nil)
 }
 
 // CertUnnamed says "Certificate"
@@ -6724,7 +6724,7 @@ func (msgs Messages) CertUnnamed() string {
 // CertSavedIn says "Saved in {dir}"
 // in the language the app shows.
 func CertSavedIn(dir string) string {
-	return i18n.Say(func(l string) string { return In(l).CertSavedIn(dir) })
+	return Catalog.Say("CertSavedIn", map[string]any{"dir": dir})
 }
 
 // CertSavedIn says "Saved in {dir}"
@@ -6736,7 +6736,7 @@ func (msgs Messages) CertSavedIn(dir string) string {
 // CertHookPill says "Command failed"
 // in the language the app shows.
 func CertHookPill() string {
-	return i18n.Say(func(l string) string { return In(l).CertHookPill() })
+	return Catalog.Say("CertHookPill", nil)
 }
 
 // CertHookPill says "Command failed"
@@ -6748,7 +6748,7 @@ func (msgs Messages) CertHookPill() string {
 // CertHookFailed says "The command after renewal failed: {error}"
 // in the language the app shows.
 func CertHookFailed(error string) string {
-	return i18n.Say(func(l string) string { return In(l).CertHookFailed(error) })
+	return Catalog.Say("CertHookFailed", map[string]any{"error": error})
 }
 
 // CertHookFailed says "The command after renewal failed: {error}"
@@ -6760,7 +6760,7 @@ func (msgs Messages) CertHookFailed(error string) string {
 // CertHookRights says "It may lack rights it needs: it runs as the user the background service runs as."
 // in the language the app shows.
 func CertHookRights() string {
-	return i18n.Say(func(l string) string { return In(l).CertHookRights() })
+	return Catalog.Say("CertHookRights", nil)
 }
 
 // CertHookRights says "It may lack rights it needs: it runs as the user the background service runs as."
@@ -6772,7 +6772,7 @@ func (msgs Messages) CertHookRights() string {
 // ActionRenewCert says "Renew now"
 // in the language the app shows.
 func ActionRenewCert() string {
-	return i18n.Say(func(l string) string { return In(l).ActionRenewCert() })
+	return Catalog.Say("ActionRenewCert", nil)
 }
 
 // ActionRenewCert says "Renew now"
@@ -6784,7 +6784,7 @@ func (msgs Messages) ActionRenewCert() string {
 // ActionEditCert says "Edit"
 // in the language the app shows.
 func ActionEditCert() string {
-	return i18n.Say(func(l string) string { return In(l).ActionEditCert() })
+	return Catalog.Say("ActionEditCert", nil)
 }
 
 // ActionEditCert says "Edit"
@@ -6796,7 +6796,7 @@ func (msgs Messages) ActionEditCert() string {
 // ToastCertRenewed says "Certificate renewed."
 // in the language the app shows.
 func ToastCertRenewed() string {
-	return i18n.Say(func(l string) string { return In(l).ToastCertRenewed() })
+	return Catalog.Say("ToastCertRenewed", nil)
 }
 
 // ToastCertRenewed says "Certificate renewed."
@@ -6808,7 +6808,7 @@ func (msgs Messages) ToastCertRenewed() string {
 // ToastCertSaved says "Certificate saved."
 // in the language the app shows.
 func ToastCertSaved() string {
-	return i18n.Say(func(l string) string { return In(l).ToastCertSaved() })
+	return Catalog.Say("ToastCertSaved", nil)
 }
 
 // ToastCertSaved says "Certificate saved."
@@ -6820,7 +6820,7 @@ func (msgs Messages) ToastCertSaved() string {
 // ToastCertRemoved says "Certificate removed; its files stay in their folder."
 // in the language the app shows.
 func ToastCertRemoved() string {
-	return i18n.Say(func(l string) string { return In(l).ToastCertRemoved() })
+	return Catalog.Say("ToastCertRemoved", nil)
 }
 
 // ToastCertRemoved says "Certificate removed; its files stay in their folder."
@@ -6832,7 +6832,7 @@ func (msgs Messages) ToastCertRemoved() string {
 // ToastCAReady says "Certificate authority ready."
 // in the language the app shows.
 func ToastCAReady() string {
-	return i18n.Say(func(l string) string { return In(l).ToastCAReady() })
+	return Catalog.Say("ToastCAReady", nil)
 }
 
 // ToastCAReady says "Certificate authority ready."
@@ -6844,7 +6844,7 @@ func (msgs Messages) ToastCAReady() string {
 // ToastCAExported says "Certificate authority exported."
 // in the language the app shows.
 func ToastCAExported() string {
-	return i18n.Say(func(l string) string { return In(l).ToastCAExported() })
+	return Catalog.Say("ToastCAExported", nil)
 }
 
 // ToastCAExported says "Certificate authority exported."
@@ -6856,7 +6856,7 @@ func (msgs Messages) ToastCAExported() string {
 // CertsUnavailable says "Certificates are not available: {error}"
 // in the language the app shows.
 func CertsUnavailable(error string) string {
-	return i18n.Say(func(l string) string { return In(l).CertsUnavailable(error) })
+	return Catalog.Say("CertsUnavailable", map[string]any{"error": error})
 }
 
 // CertsUnavailable says "Certificates are not available: {error}"
@@ -6868,7 +6868,7 @@ func (msgs Messages) CertsUnavailable(error string) string {
 // CertsOldService says "The background service is older than the app and has no certificates. Update it first."
 // in the language the app shows.
 func CertsOldService() string {
-	return i18n.Say(func(l string) string { return In(l).CertsOldService() })
+	return Catalog.Say("CertsOldService", nil)
 }
 
 // CertsOldService says "The background service is older than the app and has no certificates. Update it first."
@@ -6880,7 +6880,7 @@ func (msgs Messages) CertsOldService() string {
 // CertsRestricted says "In the privileged helper, a folder of your choice and a command after renewal need administrator approval when you sa…"
 // in the language the app shows.
 func CertsRestricted() string {
-	return i18n.Say(func(l string) string { return In(l).CertsRestricted() })
+	return Catalog.Say("CertsRestricted", nil)
 }
 
 // CertsRestricted says "In the privileged helper, a folder of your choice and a command after renewal need administrator approval when you sa…"
@@ -6892,7 +6892,7 @@ func (msgs Messages) CertsRestricted() string {
 // CertsLoading says "Reading certificates…"
 // in the language the app shows.
 func CertsLoading() string {
-	return i18n.Say(func(l string) string { return In(l).CertsLoading() })
+	return Catalog.Say("CertsLoading", nil)
 }
 
 // CertsLoading says "Reading certificates…"
@@ -6904,7 +6904,7 @@ func (msgs Messages) CertsLoading() string {
 // CertJobAddTitle says "Add certificate"
 // in the language the app shows.
 func CertJobAddTitle() string {
-	return i18n.Say(func(l string) string { return In(l).CertJobAddTitle() })
+	return Catalog.Say("CertJobAddTitle", nil)
 }
 
 // CertJobAddTitle says "Add certificate"
@@ -6916,7 +6916,7 @@ func (msgs Messages) CertJobAddTitle() string {
 // CertJobEditTitle says "Edit certificate"
 // in the language the app shows.
 func CertJobEditTitle() string {
-	return i18n.Say(func(l string) string { return In(l).CertJobEditTitle() })
+	return Catalog.Say("CertJobEditTitle", nil)
 }
 
 // CertJobEditTitle says "Edit certificate"
@@ -6928,7 +6928,7 @@ func (msgs Messages) CertJobEditTitle() string {
 // CertJobAbout says "The certificate carries every name below. It is renewed before it ends, and when the names or the authority change."
 // in the language the app shows.
 func CertJobAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertJobAbout() })
+	return Catalog.Say("CertJobAbout", nil)
 }
 
 // CertJobAbout says "The certificate carries every name below. It is renewed before it ends, and when the names or the authority change."
@@ -6940,7 +6940,7 @@ func (msgs Messages) CertJobAbout() string {
 // CertJobAboutLE says "Tailscale gets it from Let's Encrypt for this computer's name in the tailnet and renews it; each new one is written t…"
 // in the language the app shows.
 func CertJobAboutLE() string {
-	return i18n.Say(func(l string) string { return In(l).CertJobAboutLE() })
+	return Catalog.Say("CertJobAboutLE", nil)
 }
 
 // CertJobAboutLE says "Tailscale gets it from Let's Encrypt for this computer's name in the tailnet and renews it; each new one is written t…"
@@ -6952,7 +6952,7 @@ func (msgs Messages) CertJobAboutLE() string {
 // CertNameAbout says "Shown in this list only."
 // in the language the app shows.
 func CertNameAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertNameAbout() })
+	return Catalog.Say("CertNameAbout", nil)
 }
 
 // CertNameAbout says "Shown in this list only."
@@ -6964,7 +6964,7 @@ func (msgs Messages) CertNameAbout() string {
 // FieldCertNetwork says "Network"
 // in the language the app shows.
 func FieldCertNetwork() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCertNetwork() })
+	return Catalog.Say("FieldCertNetwork", nil)
 }
 
 // FieldCertNetwork says "Network"
@@ -6976,7 +6976,7 @@ func (msgs Messages) FieldCertNetwork() string {
 // CertNetworkAbout says "Adds this computer's MagicDNS name, hostname and virtual address in it."
 // in the language the app shows.
 func CertNetworkAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertNetworkAbout() })
+	return Catalog.Say("CertNetworkAbout", nil)
 }
 
 // CertNetworkAbout says "Adds this computer's MagicDNS name, hostname and virtual address in it."
@@ -6988,7 +6988,7 @@ func (msgs Messages) CertNetworkAbout() string {
 // CertNetworkNone says "None"
 // in the language the app shows.
 func CertNetworkNone() string {
-	return i18n.Say(func(l string) string { return In(l).CertNetworkNone() })
+	return Catalog.Say("CertNetworkNone", nil)
 }
 
 // CertNetworkNone says "None"
@@ -7000,7 +7000,7 @@ func (msgs Messages) CertNetworkNone() string {
 // CertNeedsCAOrTailscale says "Create or import a certificate authority, or add a Let's Encrypt certificate for a Tailscale network."
 // in the language the app shows.
 func CertNeedsCAOrTailscale() string {
-	return i18n.Say(func(l string) string { return In(l).CertNeedsCAOrTailscale() })
+	return Catalog.Say("CertNeedsCAOrTailscale", nil)
 }
 
 // CertNeedsCAOrTailscale says "Create or import a certificate authority, or add a Let's Encrypt certificate for a Tailscale network."
@@ -7012,7 +7012,7 @@ func (msgs Messages) CertNeedsCAOrTailscale() string {
 // CertNetworkAboutTailscale says "Adds this computer's hostname and its address in the tailnet."
 // in the language the app shows.
 func CertNetworkAboutTailscale() string {
-	return i18n.Say(func(l string) string { return In(l).CertNetworkAboutTailscale() })
+	return Catalog.Say("CertNetworkAboutTailscale", nil)
 }
 
 // CertNetworkAboutTailscale says "Adds this computer's hostname and its address in the tailnet."
@@ -7024,7 +7024,7 @@ func (msgs Messages) CertNetworkAboutTailscale() string {
 // FieldCertIssuer says "Issued by"
 // in the language the app shows.
 func FieldCertIssuer() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCertIssuer() })
+	return Catalog.Say("FieldCertIssuer", nil)
 }
 
 // FieldCertIssuer says "Issued by"
@@ -7036,7 +7036,7 @@ func (msgs Messages) FieldCertIssuer() string {
 // CertIssuerAbout says "Let's Encrypt certificates are trusted everywhere, for this computer's name in the tailnet only. This computer's auth…"
 // in the language the app shows.
 func CertIssuerAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertIssuerAbout() })
+	return Catalog.Say("CertIssuerAbout", nil)
 }
 
 // CertIssuerAbout says "Let's Encrypt certificates are trusted everywhere, for this computer's name in the tailnet only. This computer's auth…"
@@ -7048,7 +7048,7 @@ func (msgs Messages) CertIssuerAbout() string {
 // CertIssuerLetsEncrypt says "Let's Encrypt (Tailscale)"
 // in the language the app shows.
 func CertIssuerLetsEncrypt() string {
-	return i18n.Say(func(l string) string { return In(l).CertIssuerLetsEncrypt() })
+	return Catalog.Say("CertIssuerLetsEncrypt", nil)
 }
 
 // CertIssuerLetsEncrypt says "Let's Encrypt (Tailscale)"
@@ -7060,7 +7060,7 @@ func (msgs Messages) CertIssuerLetsEncrypt() string {
 // CertIssuerCA says "This computer's authority"
 // in the language the app shows.
 func CertIssuerCA() string {
-	return i18n.Say(func(l string) string { return In(l).CertIssuerCA() })
+	return Catalog.Say("CertIssuerCA", nil)
 }
 
 // CertIssuerCA says "This computer's authority"
@@ -7072,7 +7072,7 @@ func (msgs Messages) CertIssuerCA() string {
 // FieldCertLEName says "Issued for"
 // in the language the app shows.
 func FieldCertLEName() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCertLEName() })
+	return Catalog.Say("FieldCertLEName", nil)
 }
 
 // FieldCertLEName says "Issued for"
@@ -7084,7 +7084,7 @@ func (msgs Messages) FieldCertLEName() string {
 // CertLENameAbout says "Tailscale gives it: this computer's name in the tailnet. Renewed automatically, about every two months."
 // in the language the app shows.
 func CertLENameAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertLENameAbout() })
+	return Catalog.Say("CertLENameAbout", nil)
 }
 
 // CertLENameAbout says "Tailscale gives it: this computer's name in the tailnet. Renewed automatically, about every two months."
@@ -7096,7 +7096,7 @@ func (msgs Messages) CertLENameAbout() string {
 // CertLEOff says "HTTPS certificates are off in this tailnet. Turn them on in the Tailscale admin console (DNS, HTTPS Certificates)."
 // in the language the app shows.
 func CertLEOff() string {
-	return i18n.Say(func(l string) string { return In(l).CertLEOff() })
+	return Catalog.Say("CertLEOff", nil)
 }
 
 // CertLEOff says "HTTPS certificates are off in this tailnet. Turn them on in the Tailscale admin console (DNS, HTTPS Certificates)."
@@ -7108,7 +7108,7 @@ func (msgs Messages) CertLEOff() string {
 // CertLENotRunning says "Shown once the network is connected."
 // in the language the app shows.
 func CertLENotRunning() string {
-	return i18n.Say(func(l string) string { return In(l).CertLENotRunning() })
+	return Catalog.Say("CertLENotRunning", nil)
 }
 
 // CertLENotRunning says "Shown once the network is connected."
@@ -7120,7 +7120,7 @@ func (msgs Messages) CertLENotRunning() string {
 // CertCTNotice says "Let's Encrypt publishes every certificate in public Certificate Transparency logs, so this computer's name in the tai…"
 // in the language the app shows.
 func CertCTNotice() string {
-	return i18n.Say(func(l string) string { return In(l).CertCTNotice() })
+	return Catalog.Say("CertCTNotice", nil)
 }
 
 // CertCTNotice says "Let's Encrypt publishes every certificate in public Certificate Transparency logs, so this computer's name in the tai…"
@@ -7132,7 +7132,7 @@ func (msgs Messages) CertCTNotice() string {
 // CertIssuedBy says "Issued by {issuer}"
 // in the language the app shows.
 func CertIssuedBy(issuer string) string {
-	return i18n.Say(func(l string) string { return In(l).CertIssuedBy(issuer) })
+	return Catalog.Say("CertIssuedBy", map[string]any{"issuer": issuer})
 }
 
 // CertIssuedBy says "Issued by {issuer}"
@@ -7144,7 +7144,7 @@ func (msgs Messages) CertIssuedBy(issuer string) string {
 // CertRetryAt says "Tries again automatically at {time}; Renew now tries at once."
 // in the language the app shows.
 func CertRetryAt(time_ string) string {
-	return i18n.Say(func(l string) string { return In(l).CertRetryAt(time_) })
+	return Catalog.Say("CertRetryAt", map[string]any{"time": time_})
 }
 
 // CertRetryAt says "Tries again automatically at {time}; Renew now tries at once."
@@ -7156,7 +7156,7 @@ func (msgs Messages) CertRetryAt(time_ string) string {
 // FieldCertDNS says "More names"
 // in the language the app shows.
 func FieldCertDNS() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCertDNS() })
+	return Catalog.Say("FieldCertDNS", nil)
 }
 
 // FieldCertDNS says "More names"
@@ -7168,7 +7168,7 @@ func (msgs Messages) FieldCertDNS() string {
 // CertDNSAbout says "Separated by commas; *. at the start covers every name under it."
 // in the language the app shows.
 func CertDNSAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertDNSAbout() })
+	return Catalog.Say("CertDNSAbout", nil)
 }
 
 // CertDNSAbout says "Separated by commas; *. at the start covers every name under it."
@@ -7180,7 +7180,7 @@ func (msgs Messages) CertDNSAbout() string {
 // FieldCertIPs says "More addresses"
 // in the language the app shows.
 func FieldCertIPs() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCertIPs() })
+	return Catalog.Say("FieldCertIPs", nil)
 }
 
 // FieldCertIPs says "More addresses"
@@ -7192,7 +7192,7 @@ func (msgs Messages) FieldCertIPs() string {
 // CertIPsAbout says "IP addresses, separated by commas."
 // in the language the app shows.
 func CertIPsAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertIPsAbout() })
+	return Catalog.Say("CertIPsAbout", nil)
 }
 
 // CertIPsAbout says "IP addresses, separated by commas."
@@ -7204,7 +7204,7 @@ func (msgs Messages) CertIPsAbout() string {
 // FieldCertFolder says "Folder"
 // in the language the app shows.
 func FieldCertFolder() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCertFolder() })
+	return Catalog.Say("FieldCertFolder", nil)
 }
 
 // FieldCertFolder says "Folder"
@@ -7216,7 +7216,7 @@ func (msgs Messages) FieldCertFolder() string {
 // CertFolderAbout says "cert.pem, fullchain.pem and key.pem are written here. Empty: the app's own folder."
 // in the language the app shows.
 func CertFolderAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertFolderAbout() })
+	return Catalog.Say("CertFolderAbout", nil)
 }
 
 // CertFolderAbout says "cert.pem, fullchain.pem and key.pem are written here. Empty: the app's own folder."
@@ -7228,7 +7228,7 @@ func (msgs Messages) CertFolderAbout() string {
 // CertFolderHelper says "cert.pem, fullchain.pem and key.pem are written here. Empty: the helper's own folder. Another folder needs administra…"
 // in the language the app shows.
 func CertFolderHelper() string {
-	return i18n.Say(func(l string) string { return In(l).CertFolderHelper() })
+	return Catalog.Say("CertFolderHelper", nil)
 }
 
 // CertFolderHelper says "cert.pem, fullchain.pem and key.pem are written here. Empty: the helper's own folder. Another folder needs administra…"
@@ -7240,7 +7240,7 @@ func (msgs Messages) CertFolderHelper() string {
 // ActionChooseFolder says "Choose…"
 // in the language the app shows.
 func ActionChooseFolder() string {
-	return i18n.Say(func(l string) string { return In(l).ActionChooseFolder() })
+	return Catalog.Say("ActionChooseFolder", nil)
 }
 
 // ActionChooseFolder says "Choose…"
@@ -7252,7 +7252,7 @@ func (msgs Messages) ActionChooseFolder() string {
 // FieldCertDays says "Valid for"
 // in the language the app shows.
 func FieldCertDays() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCertDays() })
+	return Catalog.Say("FieldCertDays", nil)
 }
 
 // FieldCertDays says "Valid for"
@@ -7264,7 +7264,7 @@ func (msgs Messages) FieldCertDays() string {
 // CertDaysAbout says "Renewed well before it ends. 397 days is the most browsers accept."
 // in the language the app shows.
 func CertDaysAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertDaysAbout() })
+	return Catalog.Say("CertDaysAbout", nil)
 }
 
 // CertDaysAbout says "Renewed well before it ends. 397 days is the most browsers accept."
@@ -7276,7 +7276,7 @@ func (msgs Messages) CertDaysAbout() string {
 // CertDays says "{days} days"
 // in the language the app shows.
 func CertDays(days string) string {
-	return i18n.Say(func(l string) string { return In(l).CertDays(days) })
+	return Catalog.Say("CertDays", map[string]any{"days": days})
 }
 
 // CertDays says "{days} days"
@@ -7288,7 +7288,7 @@ func (msgs Messages) CertDays(days string) string {
 // FieldCertHook says "Command after renewal"
 // in the language the app shows.
 func FieldCertHook() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCertHook() })
+	return Catalog.Say("FieldCertHook", nil)
 }
 
 // FieldCertHook says "Command after renewal"
@@ -7300,7 +7300,7 @@ func (msgs Messages) FieldCertHook() string {
 // CertHookAbout says "Reloads your web server. Runs only when a new certificate was written."
 // in the language the app shows.
 func CertHookAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertHookAbout() })
+	return Catalog.Say("CertHookAbout", nil)
 }
 
 // CertHookAbout says "Reloads your web server. Runs only when a new certificate was written."
@@ -7312,7 +7312,7 @@ func (msgs Messages) CertHookAbout() string {
 // CertHookHelper says "Reloads your web server. Saving asks for administrator approval; it runs as administrator, only after a new certifica…"
 // in the language the app shows.
 func CertHookHelper() string {
-	return i18n.Say(func(l string) string { return In(l).CertHookHelper() })
+	return Catalog.Say("CertHookHelper", nil)
 }
 
 // CertHookHelper says "Reloads your web server. Saving asks for administrator approval; it runs as administrator, only after a new certifica…"
@@ -7324,7 +7324,7 @@ func (msgs Messages) CertHookHelper() string {
 // CertJobMissing says "Choose a network, or enter at least one name or address."
 // in the language the app shows.
 func CertJobMissing() string {
-	return i18n.Say(func(l string) string { return In(l).CertJobMissing() })
+	return Catalog.Say("CertJobMissing", nil)
 }
 
 // CertJobMissing says "Choose a network, or enter at least one name or address."
@@ -7336,7 +7336,7 @@ func (msgs Messages) CertJobMissing() string {
 // CertCAAbout says "Devices that trust it accept every certificate it issues. Its private key stays with the background service."
 // in the language the app shows.
 func CertCAAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertCAAbout() })
+	return Catalog.Say("CertCAAbout", nil)
 }
 
 // CertCAAbout says "Devices that trust it accept every certificate it issues. Its private key stays with the background service."
@@ -7348,7 +7348,7 @@ func (msgs Messages) CertCAAbout() string {
 // CertCAModeCreate says "Create new"
 // in the language the app shows.
 func CertCAModeCreate() string {
-	return i18n.Say(func(l string) string { return In(l).CertCAModeCreate() })
+	return Catalog.Say("CertCAModeCreate", nil)
 }
 
 // CertCAModeCreate says "Create new"
@@ -7360,7 +7360,7 @@ func (msgs Messages) CertCAModeCreate() string {
 // CertCAModeImport says "Import"
 // in the language the app shows.
 func CertCAModeImport() string {
-	return i18n.Say(func(l string) string { return In(l).CertCAModeImport() })
+	return Catalog.Say("CertCAModeImport", nil)
 }
 
 // CertCAModeImport says "Import"
@@ -7372,7 +7372,7 @@ func (msgs Messages) CertCAModeImport() string {
 // CertCANameAbout says "How devices list it among their trusted certificates."
 // in the language the app shows.
 func CertCANameAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertCANameAbout() })
+	return Catalog.Say("CertCANameAbout", nil)
 }
 
 // CertCANameAbout says "How devices list it among their trusted certificates."
@@ -7384,7 +7384,7 @@ func (msgs Messages) CertCANameAbout() string {
 // FieldCAKeyType says "Key"
 // in the language the app shows.
 func FieldCAKeyType() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCAKeyType() })
+	return Catalog.Say("FieldCAKeyType", nil)
 }
 
 // FieldCAKeyType says "Key"
@@ -7396,7 +7396,7 @@ func (msgs Messages) FieldCAKeyType() string {
 // CertKeyAbout says "ECDSA is smaller and faster; RSA suits older devices."
 // in the language the app shows.
 func CertKeyAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertKeyAbout() })
+	return Catalog.Say("CertKeyAbout", nil)
 }
 
 // CertKeyAbout says "ECDSA is smaller and faster; RSA suits older devices."
@@ -7408,7 +7408,7 @@ func (msgs Messages) CertKeyAbout() string {
 // CertKeyECDSA says "ECDSA P-256 (recommended)"
 // in the language the app shows.
 func CertKeyECDSA() string {
-	return i18n.Say(func(l string) string { return In(l).CertKeyECDSA() })
+	return Catalog.Say("CertKeyECDSA", nil)
 }
 
 // CertKeyECDSA says "ECDSA P-256 (recommended)"
@@ -7420,7 +7420,7 @@ func (msgs Messages) CertKeyECDSA() string {
 // CertYears says "{years} years"
 // in the language the app shows.
 func CertYears(years string) string {
-	return i18n.Say(func(l string) string { return In(l).CertYears(years) })
+	return Catalog.Say("CertYears", map[string]any{"years": years})
 }
 
 // CertYears says "{years} years"
@@ -7432,7 +7432,7 @@ func (msgs Messages) CertYears(years string) string {
 // CertYearsAbout says "Certificates it issues never outlast it."
 // in the language the app shows.
 func CertYearsAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertYearsAbout() })
+	return Catalog.Say("CertYearsAbout", nil)
 }
 
 // CertYearsAbout says "Certificates it issues never outlast it."
@@ -7444,7 +7444,7 @@ func (msgs Messages) CertYearsAbout() string {
 // FieldCACert says "Certificate"
 // in the language the app shows.
 func FieldCACert() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCACert() })
+	return Catalog.Say("FieldCACert", nil)
 }
 
 // FieldCACert says "Certificate"
@@ -7456,7 +7456,7 @@ func (msgs Messages) FieldCACert() string {
 // CertCACertAbout says "A PEM file, or its text pasted below."
 // in the language the app shows.
 func CertCACertAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertCACertAbout() })
+	return Catalog.Say("CertCACertAbout", nil)
 }
 
 // CertCACertAbout says "A PEM file, or its text pasted below."
@@ -7468,7 +7468,7 @@ func (msgs Messages) CertCACertAbout() string {
 // FieldCAKey says "Private key"
 // in the language the app shows.
 func FieldCAKey() string {
-	return i18n.Say(func(l string) string { return In(l).FieldCAKey() })
+	return Catalog.Say("FieldCAKey", nil)
 }
 
 // FieldCAKey says "Private key"
@@ -7480,7 +7480,7 @@ func (msgs Messages) FieldCAKey() string {
 // CertCAKeyAbout says "A PEM file without a password. A file exported with its private key holds both."
 // in the language the app shows.
 func CertCAKeyAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CertCAKeyAbout() })
+	return Catalog.Say("CertCAKeyAbout", nil)
 }
 
 // CertCAKeyAbout says "A PEM file without a password. A file exported with its private key holds both."
@@ -7492,7 +7492,7 @@ func (msgs Messages) CertCAKeyAbout() string {
 // ActionChooseFile says "Choose file…"
 // in the language the app shows.
 func ActionChooseFile() string {
-	return i18n.Say(func(l string) string { return In(l).ActionChooseFile() })
+	return Catalog.Say("ActionChooseFile", nil)
 }
 
 // ActionChooseFile says "Choose file…"
@@ -7504,7 +7504,7 @@ func (msgs Messages) ActionChooseFile() string {
 // CertReplaceWarn says "Replacing it re-issues every certificate. Devices that trust the current authority need the new one."
 // in the language the app shows.
 func CertReplaceWarn() string {
-	return i18n.Say(func(l string) string { return In(l).CertReplaceWarn() })
+	return Catalog.Say("CertReplaceWarn", nil)
 }
 
 // CertReplaceWarn says "Replacing it re-issues every certificate. Devices that trust the current authority need the new one."
@@ -7516,7 +7516,7 @@ func (msgs Messages) CertReplaceWarn() string {
 // ActionReplace says "Replace"
 // in the language the app shows.
 func ActionReplace() string {
-	return i18n.Say(func(l string) string { return In(l).ActionReplace() })
+	return Catalog.Say("ActionReplace", nil)
 }
 
 // ActionReplace says "Replace"
@@ -7528,7 +7528,7 @@ func (msgs Messages) ActionReplace() string {
 // CertImportMissing says "Choose or paste both the certificate and its private key."
 // in the language the app shows.
 func CertImportMissing() string {
-	return i18n.Say(func(l string) string { return In(l).CertImportMissing() })
+	return Catalog.Say("CertImportMissing", nil)
 }
 
 // CertImportMissing says "Choose or paste both the certificate and its private key."
@@ -7540,7 +7540,7 @@ func (msgs Messages) CertImportMissing() string {
 // CertExportKeyTitle says "Export the private key too?"
 // in the language the app shows.
 func CertExportKeyTitle() string {
-	return i18n.Say(func(l string) string { return In(l).CertExportKeyTitle() })
+	return Catalog.Say("CertExportKeyTitle", nil)
 }
 
 // CertExportKeyTitle says "Export the private key too?"
@@ -7552,7 +7552,7 @@ func (msgs Messages) CertExportKeyTitle() string {
 // CertExportKeyBody says "Anyone with this file can issue certificates that every device trusting this authority accepts. Copy it only to compu…"
 // in the language the app shows.
 func CertExportKeyBody() string {
-	return i18n.Say(func(l string) string { return In(l).CertExportKeyBody() })
+	return Catalog.Say("CertExportKeyBody", nil)
 }
 
 // CertExportKeyBody says "Anyone with this file can issue certificates that every device trusting this authority accepts. Copy it only to compu…"
@@ -7564,7 +7564,7 @@ func (msgs Messages) CertExportKeyBody() string {
 // ActionTestExit says "Test"
 // in the language the app shows.
 func ActionTestExit() string {
-	return i18n.Say(func(l string) string { return In(l).ActionTestExit() })
+	return Catalog.Say("ActionTestExit", nil)
 }
 
 // ActionTestExit says "Test"
@@ -7576,7 +7576,7 @@ func (msgs Messages) ActionTestExit() string {
 // ActionTestingExit says "Testing…"
 // in the language the app shows.
 func ActionTestingExit() string {
-	return i18n.Say(func(l string) string { return In(l).ActionTestingExit() })
+	return Catalog.Say("ActionTestingExit", nil)
 }
 
 // ActionTestingExit says "Testing…"
@@ -7588,7 +7588,7 @@ func (msgs Messages) ActionTestingExit() string {
 // ActionEnableAutoRoute says "Enable auto-routing"
 // in the language the app shows.
 func ActionEnableAutoRoute() string {
-	return i18n.Say(func(l string) string { return In(l).ActionEnableAutoRoute() })
+	return Catalog.Say("ActionEnableAutoRoute", nil)
 }
 
 // ActionEnableAutoRoute says "Enable auto-routing"
@@ -7600,7 +7600,7 @@ func (msgs Messages) ActionEnableAutoRoute() string {
 // ActionEdit says "Edit"
 // in the language the app shows.
 func ActionEdit() string {
-	return i18n.Say(func(l string) string { return In(l).ActionEdit() })
+	return Catalog.Say("ActionEdit", nil)
 }
 
 // ActionEdit says "Edit"
@@ -7612,7 +7612,7 @@ func (msgs Messages) ActionEdit() string {
 // ExitActive says "Internet traffic is routed through {peer} ({ip})."
 // in the language the app shows.
 func ExitActive(peer string, ip string) string {
-	return i18n.Say(func(l string) string { return In(l).ExitActive(peer, ip) })
+	return Catalog.Say("ExitActive", map[string]any{"peer": peer, "ip": ip})
 }
 
 // ExitActive says "Internet traffic is routed through {peer} ({ip})."
@@ -7624,7 +7624,7 @@ func (msgs Messages) ExitActive(peer string, ip string) string {
 // ExitActivePublic says "Internet traffic is routed through {peer} ({ip}, public IP {publicIP})."
 // in the language the app shows.
 func ExitActivePublic(peer string, ip string, publicIP string) string {
-	return i18n.Say(func(l string) string { return In(l).ExitActivePublic(peer, ip, publicIP) })
+	return Catalog.Say("ExitActivePublic", map[string]any{"peer": peer, "ip": ip, "publicIP": publicIP})
 }
 
 // ExitActivePublic says "Internet traffic is routed through {peer} ({ip}, public IP {publicIP})."
@@ -7636,7 +7636,7 @@ func (msgs Messages) ExitActivePublic(peer string, ip string, publicIP string) s
 // ExitPeerOffline says "Exit node {ip} is offline. Internet traffic is using your local connection."
 // in the language the app shows.
 func ExitPeerOffline(ip string) string {
-	return i18n.Say(func(l string) string { return In(l).ExitPeerOffline(ip) })
+	return Catalog.Say("ExitPeerOffline", map[string]any{"ip": ip})
 }
 
 // ExitPeerOffline says "Exit node {ip} is offline. Internet traffic is using your local connection."
@@ -7648,7 +7648,7 @@ func (msgs Messages) ExitPeerOffline(ip string) string {
 // ExitNoTun says "The virtual device is off, so the configured exit node cannot route internet traffic on this computer."
 // in the language the app shows.
 func ExitNoTun() string {
-	return i18n.Say(func(l string) string { return In(l).ExitNoTun() })
+	return Catalog.Say("ExitNoTun", nil)
 }
 
 // ExitNoTun says "The virtual device is off, so the configured exit node cannot route internet traffic on this computer."
@@ -7660,7 +7660,7 @@ func (msgs Messages) ExitNoTun() string {
 // ExitMini says "EasyTier mini ignores exit nodes."
 // in the language the app shows.
 func ExitMini() string {
-	return i18n.Say(func(l string) string { return In(l).ExitMini() })
+	return Catalog.Say("ExitMini", nil)
 }
 
 // ExitMini says "EasyTier mini ignores exit nodes."
@@ -7672,7 +7672,7 @@ func (msgs Messages) ExitMini() string {
 // ExitNoRouteOff says "Exit node {peer} is online, but automatic internet routing is turned off for this network."
 // in the language the app shows.
 func ExitNoRouteOff(peer string) string {
-	return i18n.Say(func(l string) string { return In(l).ExitNoRouteOff(peer) })
+	return Catalog.Say("ExitNoRouteOff", map[string]any{"peer": peer})
 }
 
 // ExitNoRouteOff says "Exit node {peer} is online, but automatic internet routing is turned off for this network."
@@ -7684,7 +7684,7 @@ func (msgs Messages) ExitNoRouteOff(peer string) string {
 // ExitNoRouteHelper says "Exit node {peer} is online, but routing this computer's internet traffic requires the privileged helper."
 // in the language the app shows.
 func ExitNoRouteHelper(peer string) string {
-	return i18n.Say(func(l string) string { return In(l).ExitNoRouteHelper(peer) })
+	return Catalog.Say("ExitNoRouteHelper", map[string]any{"peer": peer})
 }
 
 // ExitNoRouteHelper says "Exit node {peer} is online, but routing this computer's internet traffic requires the privileged helper."
@@ -7696,7 +7696,7 @@ func (msgs Messages) ExitNoRouteHelper(peer string) string {
 // ExitNoRouteSystem says "Exit node {peer} is online, but your system default routes do not point to EasyTier."
 // in the language the app shows.
 func ExitNoRouteSystem(peer string) string {
-	return i18n.Say(func(l string) string { return In(l).ExitNoRouteSystem(peer) })
+	return Catalog.Say("ExitNoRouteSystem", map[string]any{"peer": peer})
 }
 
 // ExitNoRouteSystem says "Exit node {peer} is online, but your system default routes do not point to EasyTier."
@@ -7708,7 +7708,7 @@ func (msgs Messages) ExitNoRouteSystem(peer string) string {
 // ExitConflict says "Another network is currently routing this computer's internet traffic, so this network's exit node is inactive."
 // in the language the app shows.
 func ExitConflict() string {
-	return i18n.Say(func(l string) string { return In(l).ExitConflict() })
+	return Catalog.Say("ExitConflict", nil)
 }
 
 // ExitConflict says "Another network is currently routing this computer's internet traffic, so this network's exit node is inactive."
@@ -7720,7 +7720,7 @@ func (msgs Messages) ExitConflict() string {
 // ExitRouteFailed says "Could not set system exit routes ({error}). Internet traffic is using your local connection."
 // in the language the app shows.
 func ExitRouteFailed(error string) string {
-	return i18n.Say(func(l string) string { return In(l).ExitRouteFailed(error) })
+	return Catalog.Say("ExitRouteFailed", map[string]any{"error": error})
 }
 
 // ExitRouteFailed says "Could not set system exit routes ({error}). Internet traffic is using your local connection."
@@ -7732,7 +7732,7 @@ func (msgs Messages) ExitRouteFailed(error string) string {
 // ExitIPv6Note says "Only IPv4 traffic uses the exit node; native IPv6 traffic still uses your local connection."
 // in the language the app shows.
 func ExitIPv6Note() string {
-	return i18n.Say(func(l string) string { return In(l).ExitIPv6Note() })
+	return Catalog.Say("ExitIPv6Note", nil)
 }
 
 // ExitIPv6Note says "Only IPv4 traffic uses the exit node; native IPv6 traffic still uses your local connection."
@@ -7744,7 +7744,7 @@ func (msgs Messages) ExitIPv6Note() string {
 // ExitActingNote says "This device is acting as an exit node for other members of this network."
 // in the language the app shows.
 func ExitActingNote() string {
-	return i18n.Say(func(l string) string { return In(l).ExitActingNote() })
+	return Catalog.Say("ExitActingNote", nil)
 }
 
 // ExitActingNote says "This device is acting as an exit node for other members of this network."
@@ -7756,7 +7756,7 @@ func (msgs Messages) ExitActingNote() string {
 // ExitTestOK says "Test passed: exit IP {ip} ({ms} ms)"
 // in the language the app shows.
 func ExitTestOK(ip string, ms string) string {
-	return i18n.Say(func(l string) string { return In(l).ExitTestOK(ip, ms) })
+	return Catalog.Say("ExitTestOK", map[string]any{"ip": ip, "ms": ms})
 }
 
 // ExitTestOK says "Test passed: exit IP {ip} ({ms} ms)"
@@ -7768,7 +7768,7 @@ func (msgs Messages) ExitTestOK(ip string, ms string) string {
 // ExitTestFailed says "Internet test did not respond ({error}) — verify that the peer enabled “Act as exit node” and can reach the int…"
 // in the language the app shows.
 func ExitTestFailed(error string) string {
-	return i18n.Say(func(l string) string { return In(l).ExitTestFailed(error) })
+	return Catalog.Say("ExitTestFailed", map[string]any{"error": error})
 }
 
 // ExitTestFailed says "Internet test did not respond ({error}) — verify that the peer enabled “Act as exit node” and can reach the int…"
@@ -7780,7 +7780,7 @@ func (msgs Messages) ExitTestFailed(error string) string {
 // PeerExitNodeBadge says "Exit node"
 // in the language the app shows.
 func PeerExitNodeBadge() string {
-	return i18n.Say(func(l string) string { return In(l).PeerExitNodeBadge() })
+	return Catalog.Say("PeerExitNodeBadge", nil)
 }
 
 // PeerExitNodeBadge says "Exit node"
@@ -7792,7 +7792,7 @@ func (msgs Messages) PeerExitNodeBadge() string {
 // PeerActingExitBadge says "Acting as exit"
 // in the language the app shows.
 func PeerActingExitBadge() string {
-	return i18n.Say(func(l string) string { return In(l).PeerActingExitBadge() })
+	return Catalog.Say("PeerActingExitBadge", nil)
 }
 
 // PeerActingExitBadge says "Acting as exit"
@@ -7804,7 +7804,7 @@ func (msgs Messages) PeerActingExitBadge() string {
 // PeerSetExitNode says "Use as exit node"
 // in the language the app shows.
 func PeerSetExitNode() string {
-	return i18n.Say(func(l string) string { return In(l).PeerSetExitNode() })
+	return Catalog.Say("PeerSetExitNode", nil)
 }
 
 // PeerSetExitNode says "Use as exit node"
@@ -7816,7 +7816,7 @@ func (msgs Messages) PeerSetExitNode() string {
 // PeerClearExitNode says "Stop using as exit node"
 // in the language the app shows.
 func PeerClearExitNode() string {
-	return i18n.Say(func(l string) string { return In(l).PeerClearExitNode() })
+	return Catalog.Say("PeerClearExitNode", nil)
 }
 
 // PeerClearExitNode says "Stop using as exit node"
@@ -7828,7 +7828,7 @@ func (msgs Messages) PeerClearExitNode() string {
 // ToastExitNodeSet says "Using {peer} as exit node"
 // in the language the app shows.
 func ToastExitNodeSet(peer string) string {
-	return i18n.Say(func(l string) string { return In(l).ToastExitNodeSet(peer) })
+	return Catalog.Say("ToastExitNodeSet", map[string]any{"peer": peer})
 }
 
 // ToastExitNodeSet says "Using {peer} as exit node"
@@ -7840,7 +7840,7 @@ func (msgs Messages) ToastExitNodeSet(peer string) string {
 // ToastExitNodeCleared says "Exit node cleared"
 // in the language the app shows.
 func ToastExitNodeCleared() string {
-	return i18n.Say(func(l string) string { return In(l).ToastExitNodeCleared() })
+	return Catalog.Say("ToastExitNodeCleared", nil)
 }
 
 // ToastExitNodeCleared says "Exit node cleared"
@@ -7852,7 +7852,7 @@ func (msgs Messages) ToastExitNodeCleared() string {
 // ToastAutoRouteEnabled says "Automatic exit routing enabled"
 // in the language the app shows.
 func ToastAutoRouteEnabled() string {
-	return i18n.Say(func(l string) string { return In(l).ToastAutoRouteEnabled() })
+	return Catalog.Say("ToastAutoRouteEnabled", nil)
 }
 
 // ToastAutoRouteEnabled says "Automatic exit routing enabled"
@@ -7864,7 +7864,7 @@ func (msgs Messages) ToastAutoRouteEnabled() string {
 // SidebarExitTag says "Exit"
 // in the language the app shows.
 func SidebarExitTag() string {
-	return i18n.Say(func(l string) string { return In(l).SidebarExitTag() })
+	return Catalog.Say("SidebarExitTag", nil)
 }
 
 // SidebarExitTag says "Exit"
@@ -7876,7 +7876,7 @@ func (msgs Messages) SidebarExitTag() string {
 // SummaryExitAbout says "Exit nodes and forwarding role"
 // in the language the app shows.
 func SummaryExitAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryExitAbout() })
+	return Catalog.Say("SummaryExitAbout", nil)
 }
 
 // SummaryExitAbout says "Exit nodes and forwarding role"
@@ -7888,7 +7888,7 @@ func (msgs Messages) SummaryExitAbout() string {
 // SummaryActingAsExit says "Acting as exit node"
 // in the language the app shows.
 func SummaryActingAsExit() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryActingAsExit() })
+	return Catalog.Say("SummaryActingAsExit", nil)
 }
 
 // SummaryActingAsExit says "Acting as exit node"
@@ -7900,7 +7900,7 @@ func (msgs Messages) SummaryActingAsExit() string {
 // SettingsDNS says "DNS"
 // in the language the app shows.
 func SettingsDNS() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsDNS() })
+	return Catalog.Say("SettingsDNS", nil)
 }
 
 // SettingsDNS says "DNS"
@@ -7912,7 +7912,7 @@ func (msgs Messages) SettingsDNS() string {
 // SettingsDNSAbout says "Names for the computers on your networks, answered by EasyTier MyGo on this computer."
 // in the language the app shows.
 func SettingsDNSAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsDNSAbout() })
+	return Catalog.Say("SettingsDNSAbout", nil)
 }
 
 // SettingsDNSAbout says "Names for the computers on your networks, answered by EasyTier MyGo on this computer."
@@ -7924,7 +7924,7 @@ func (msgs Messages) SettingsDNSAbout() string {
 // DNSLoading says "Reading DNS…"
 // in the language the app shows.
 func DNSLoading() string {
-	return i18n.Say(func(l string) string { return In(l).DNSLoading() })
+	return Catalog.Say("DNSLoading", nil)
 }
 
 // DNSLoading says "Reading DNS…"
@@ -7936,7 +7936,7 @@ func (msgs Messages) DNSLoading() string {
 // SectionDNSNames says "Names"
 // in the language the app shows.
 func SectionDNSNames() string {
-	return i18n.Say(func(l string) string { return In(l).SectionDNSNames() })
+	return Catalog.Say("SectionDNSNames", nil)
 }
 
 // SectionDNSNames says "Names"
@@ -7948,7 +7948,7 @@ func (msgs Messages) SectionDNSNames() string {
 // DNSNamesTitle says "Network names"
 // in the language the app shows.
 func DNSNamesTitle() string {
-	return i18n.Say(func(l string) string { return In(l).DNSNamesTitle() })
+	return Catalog.Say("DNSNamesTitle", nil)
 }
 
 // DNSNamesTitle says "Network names"
@@ -7960,7 +7960,7 @@ func (msgs Messages) DNSNamesTitle() string {
 // DNSNamesAbout says "Computers on your networks get names like nas.home.mygo.internal. Off: each network uses EasyTier's own MagicDNS, as …"
 // in the language the app shows.
 func DNSNamesAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSNamesAbout() })
+	return Catalog.Say("DNSNamesAbout", nil)
 }
 
 // DNSNamesAbout says "Computers on your networks get names like nas.home.mygo.internal. Off: each network uses EasyTier's own MagicDNS, as …"
@@ -7972,7 +7972,7 @@ func (msgs Messages) DNSNamesAbout() string {
 // DNSAllTitle says "Handle all DNS"
 // in the language the app shows.
 func DNSAllTitle() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAllTitle() })
+	return Catalog.Say("DNSAllTitle", nil)
 }
 
 // DNSAllTitle says "Handle all DNS"
@@ -7984,7 +7984,7 @@ func (msgs Messages) DNSAllTitle() string {
 // DNSAllAbout says "Also answer every other name, through the servers below. Off: only your networks' names come here."
 // in the language the app shows.
 func DNSAllAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAllAbout() })
+	return Catalog.Say("DNSAllAbout", nil)
 }
 
 // DNSAllAbout says "Also answer every other name, through the servers below. Off: only your networks' names come here."
@@ -7996,7 +7996,7 @@ func (msgs Messages) DNSAllAbout() string {
 // DNSAllPaused says "Handle all DNS is paused"
 // in the language the app shows.
 func DNSAllPaused() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAllPaused() })
+	return Catalog.Say("DNSAllPaused", nil)
 }
 
 // DNSAllPaused says "Handle all DNS is paused"
@@ -8008,7 +8008,7 @@ func (msgs Messages) DNSAllPaused() string {
 // DNSAllPausedNoAnswer says "The servers for other names did not answer, so this computer looks those names up as it would without EasyTier MyGo. …"
 // in the language the app shows.
 func DNSAllPausedNoAnswer() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAllPausedNoAnswer() })
+	return Catalog.Say("DNSAllPausedNoAnswer", nil)
 }
 
 // DNSAllPausedNoAnswer says "The servers for other names did not answer, so this computer looks those names up as it would without EasyTier MyGo. …"
@@ -8020,7 +8020,7 @@ func (msgs Messages) DNSAllPausedNoAnswer() string {
 // DNSAllPausedUnreachable says "This computer's lookups did not reach EasyTier MyGo (another VPN or a firewall may be handling DNS), so other names a…"
 // in the language the app shows.
 func DNSAllPausedUnreachable() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAllPausedUnreachable() })
+	return Catalog.Say("DNSAllPausedUnreachable", nil)
 }
 
 // DNSAllPausedUnreachable says "This computer's lookups did not reach EasyTier MyGo (another VPN or a firewall may be handling DNS), so other names a…"
@@ -8032,7 +8032,7 @@ func (msgs Messages) DNSAllPausedUnreachable() string {
 // DNSAllPausedLoop says "Forwarding looped back into EasyTier MyGo (another VPN or DNS proxy may be forwarding through system DNS), so other n…"
 // in the language the app shows.
 func DNSAllPausedLoop() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAllPausedLoop() })
+	return Catalog.Say("DNSAllPausedLoop", nil)
 }
 
 // DNSAllPausedLoop says "Forwarding looped back into EasyTier MyGo (another VPN or DNS proxy may be forwarding through system DNS), so other n…"
@@ -8044,7 +8044,7 @@ func (msgs Messages) DNSAllPausedLoop() string {
 // DNSAllAboutNoPrivFusion says "In No privileges mode this computer's DNS is not changed. On: the Fusion proxy and Look up resolve other names throug…"
 // in the language the app shows.
 func DNSAllAboutNoPrivFusion() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAllAboutNoPrivFusion() })
+	return Catalog.Say("DNSAllAboutNoPrivFusion", nil)
 }
 
 // DNSAllAboutNoPrivFusion says "In No privileges mode this computer's DNS is not changed. On: the Fusion proxy and Look up resolve other names throug…"
@@ -8056,7 +8056,7 @@ func (msgs Messages) DNSAllAboutNoPrivFusion() string {
 // DNSAllAboutNoPriv says "Needs Follow GUI or Background service to route this computer's DNS, or Fusion mode for the unified proxy."
 // in the language the app shows.
 func DNSAllAboutNoPriv() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAllAboutNoPriv() })
+	return Catalog.Say("DNSAllAboutNoPriv", nil)
 }
 
 // DNSAllAboutNoPriv says "Needs Follow GUI or Background service to route this computer's DNS, or Fusion mode for the unified proxy."
@@ -8068,7 +8068,7 @@ func (msgs Messages) DNSAllAboutNoPriv() string {
 // DNSServersHintOff says "Turn on Handle all DNS above to use these servers for all other names (currently used only for legacy-zone fallback a…"
 // in the language the app shows.
 func DNSServersHintOff() string {
-	return i18n.Say(func(l string) string { return In(l).DNSServersHintOff() })
+	return Catalog.Say("DNSServersHintOff", nil)
 }
 
 // DNSServersHintOff says "Turn on Handle all DNS above to use these servers for all other names (currently used only for legacy-zone fallback a…"
@@ -8080,7 +8080,7 @@ func (msgs Messages) DNSServersHintOff() string {
 // DNSServersHintNoPrivFusion says "Used by the Fusion proxy and Look up while Handle all DNS is on (system DNS stays unchanged in No privileges mode)."
 // in the language the app shows.
 func DNSServersHintNoPrivFusion() string {
-	return i18n.Say(func(l string) string { return In(l).DNSServersHintNoPrivFusion() })
+	return Catalog.Say("DNSServersHintNoPrivFusion", nil)
 }
 
 // DNSServersHintNoPrivFusion says "Used by the Fusion proxy and Look up while Handle all DNS is on (system DNS stays unchanged in No privileges mode)."
@@ -8092,7 +8092,7 @@ func (msgs Messages) DNSServersHintNoPrivFusion() string {
 // DNSServersHintNoPriv says "Used by Look up now; switch to Follow GUI or Background service to apply to this computer's DNS."
 // in the language the app shows.
 func DNSServersHintNoPriv() string {
-	return i18n.Say(func(l string) string { return In(l).DNSServersHintNoPriv() })
+	return Catalog.Say("DNSServersHintNoPriv", nil)
 }
 
 // DNSServersHintNoPriv says "Used by Look up now; switch to Follow GUI or Background service to apply to this computer's DNS."
@@ -8104,7 +8104,7 @@ func (msgs Messages) DNSServersHintNoPriv() string {
 // DNSStrategyTitle says "Query strategy"
 // in the language the app shows.
 func DNSStrategyTitle() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStrategyTitle() })
+	return Catalog.Say("DNSStrategyTitle", nil)
 }
 
 // DNSStrategyTitle says "Query strategy"
@@ -8116,7 +8116,7 @@ func (msgs Messages) DNSStrategyTitle() string {
 // DNSStrategyFallback says "Ordered"
 // in the language the app shows.
 func DNSStrategyFallback() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStrategyFallback() })
+	return Catalog.Say("DNSStrategyFallback", nil)
 }
 
 // DNSStrategyFallback says "Ordered"
@@ -8128,7 +8128,7 @@ func (msgs Messages) DNSStrategyFallback() string {
 // DNSStrategyStrict says "Strict order"
 // in the language the app shows.
 func DNSStrategyStrict() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStrategyStrict() })
+	return Catalog.Say("DNSStrategyStrict", nil)
 }
 
 // DNSStrategyStrict says "Strict order"
@@ -8140,7 +8140,7 @@ func (msgs Messages) DNSStrategyStrict() string {
 // DNSStrategyParallel says "Parallel"
 // in the language the app shows.
 func DNSStrategyParallel() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStrategyParallel() })
+	return Catalog.Say("DNSStrategyParallel", nil)
 }
 
 // DNSStrategyParallel says "Parallel"
@@ -8152,7 +8152,7 @@ func (msgs Messages) DNSStrategyParallel() string {
 // DNSStrategyFastest says "Fastest"
 // in the language the app shows.
 func DNSStrategyFastest() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStrategyFastest() })
+	return Catalog.Say("DNSStrategyFastest", nil)
 }
 
 // DNSStrategyFastest says "Fastest"
@@ -8164,7 +8164,7 @@ func (msgs Messages) DNSStrategyFastest() string {
 // DNSStrategyFallbackAbout says "Ask in order; try the next server if no reply arrives within 300 ms or on failure."
 // in the language the app shows.
 func DNSStrategyFallbackAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStrategyFallbackAbout() })
+	return Catalog.Say("DNSStrategyFallbackAbout", nil)
 }
 
 // DNSStrategyFallbackAbout says "Ask in order; try the next server if no reply arrives within 300 ms or on failure."
@@ -8176,7 +8176,7 @@ func (msgs Messages) DNSStrategyFallbackAbout() string {
 // DNSStrategyStrictAbout says "Wait for each server to fail or time out before trying the next one."
 // in the language the app shows.
 func DNSStrategyStrictAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStrategyStrictAbout() })
+	return Catalog.Say("DNSStrategyStrictAbout", nil)
 }
 
 // DNSStrategyStrictAbout says "Wait for each server to fail or time out before trying the next one."
@@ -8188,7 +8188,7 @@ func (msgs Messages) DNSStrategyStrictAbout() string {
 // DNSStrategyParallelAbout says "Ask all servers at once and use the fastest valid reply."
 // in the language the app shows.
 func DNSStrategyParallelAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStrategyParallelAbout() })
+	return Catalog.Say("DNSStrategyParallelAbout", nil)
 }
 
 // DNSStrategyParallelAbout says "Ask all servers at once and use the fastest valid reply."
@@ -8200,7 +8200,7 @@ func (msgs Messages) DNSStrategyParallelAbout() string {
 // DNSStrategyParallelMixedHint says "Parallel sends each query to every server in the list — both direct and exit-node servers will see it."
 // in the language the app shows.
 func DNSStrategyParallelMixedHint() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStrategyParallelMixedHint() })
+	return Catalog.Say("DNSStrategyParallelMixedHint", nil)
 }
 
 // DNSStrategyParallelMixedHint says "Parallel sends each query to every server in the list — both direct and exit-node servers will see it."
@@ -8212,7 +8212,7 @@ func (msgs Messages) DNSStrategyParallelMixedHint() string {
 // DNSStrategyFastestAbout says "Measure response times and automatically prefer the fastest healthy server."
 // in the language the app shows.
 func DNSStrategyFastestAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStrategyFastestAbout() })
+	return Catalog.Say("DNSStrategyFastestAbout", nil)
 }
 
 // DNSStrategyFastestAbout says "Measure response times and automatically prefer the fastest healthy server."
@@ -8224,7 +8224,7 @@ func (msgs Messages) DNSStrategyFastestAbout() string {
 // ActionAddDNS says "Add DNS"
 // in the language the app shows.
 func ActionAddDNS() string {
-	return i18n.Say(func(l string) string { return In(l).ActionAddDNS() })
+	return Catalog.Say("ActionAddDNS", nil)
 }
 
 // ActionAddDNS says "Add DNS"
@@ -8236,7 +8236,7 @@ func (msgs Messages) ActionAddDNS() string {
 // ActionRestoreSystemDNS says "Add system DNS"
 // in the language the app shows.
 func ActionRestoreSystemDNS() string {
-	return i18n.Say(func(l string) string { return In(l).ActionRestoreSystemDNS() })
+	return Catalog.Say("ActionRestoreSystemDNS", nil)
 }
 
 // ActionRestoreSystemDNS says "Add system DNS"
@@ -8248,7 +8248,7 @@ func (msgs Messages) ActionRestoreSystemDNS() string {
 // DNSSystemDefault says "System default DNS"
 // in the language the app shows.
 func DNSSystemDefault() string {
-	return i18n.Say(func(l string) string { return In(l).DNSSystemDefault() })
+	return Catalog.Say("DNSSystemDefault", nil)
 }
 
 // DNSSystemDefault says "System default DNS"
@@ -8260,7 +8260,7 @@ func (msgs Messages) DNSSystemDefault() string {
 // DNSSystemDefaultAbout says "Follows this computer's network automatically · {servers}"
 // in the language the app shows.
 func DNSSystemDefaultAbout(servers string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSSystemDefaultAbout(servers) })
+	return Catalog.Say("DNSSystemDefaultAbout", map[string]any{"servers": servers})
 }
 
 // DNSSystemDefaultAbout says "Follows this computer's network automatically · {servers}"
@@ -8272,7 +8272,7 @@ func (msgs Messages) DNSSystemDefaultAbout(servers string) string {
 // DNSSystemDefaultNone says "Follows this computer's network automatically · none detected right now"
 // in the language the app shows.
 func DNSSystemDefaultNone() string {
-	return i18n.Say(func(l string) string { return In(l).DNSSystemDefaultNone() })
+	return Catalog.Say("DNSSystemDefaultNone", nil)
 }
 
 // DNSSystemDefaultNone says "Follows this computer's network automatically · none detected right now"
@@ -8284,7 +8284,7 @@ func (msgs Messages) DNSSystemDefaultNone() string {
 // DNSRouteDirect says "Direct"
 // in the language the app shows.
 func DNSRouteDirect() string {
-	return i18n.Say(func(l string) string { return In(l).DNSRouteDirect() })
+	return Catalog.Say("DNSRouteDirect", nil)
 }
 
 // DNSRouteDirect says "Direct"
@@ -8296,7 +8296,7 @@ func (msgs Messages) DNSRouteDirect() string {
 // DNSRouteExit says "Exit node"
 // in the language the app shows.
 func DNSRouteExit() string {
-	return i18n.Say(func(l string) string { return In(l).DNSRouteExit() })
+	return Catalog.Say("DNSRouteExit", nil)
 }
 
 // DNSRouteExit says "Exit node"
@@ -8308,7 +8308,7 @@ func (msgs Messages) DNSRouteExit() string {
 // DNSRouteExitGlobal says "Follow global exit node"
 // in the language the app shows.
 func DNSRouteExitGlobal() string {
-	return i18n.Say(func(l string) string { return In(l).DNSRouteExitGlobal() })
+	return Catalog.Say("DNSRouteExitGlobal", nil)
 }
 
 // DNSRouteExitGlobal says "Follow global exit node"
@@ -8320,7 +8320,7 @@ func (msgs Messages) DNSRouteExitGlobal() string {
 // DNSRouteExitVia says "Via exit node · {target}"
 // in the language the app shows.
 func DNSRouteExitVia(target string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSRouteExitVia(target) })
+	return Catalog.Say("DNSRouteExitVia", map[string]any{"target": target})
 }
 
 // DNSRouteExitVia says "Via exit node · {target}"
@@ -8332,7 +8332,7 @@ func (msgs Messages) DNSRouteExitVia(target string) string {
 // DNSRouteFallbackAbout says "Using direct connection ({reason})"
 // in the language the app shows.
 func DNSRouteFallbackAbout(reason string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSRouteFallbackAbout(reason) })
+	return Catalog.Say("DNSRouteFallbackAbout", map[string]any{"reason": reason})
 }
 
 // DNSRouteFallbackAbout says "Using direct connection ({reason})"
@@ -8344,7 +8344,7 @@ func (msgs Messages) DNSRouteFallbackAbout(reason string) string {
 // DNSFallbackNoGlobal says "no global exit node active"
 // in the language the app shows.
 func DNSFallbackNoGlobal() string {
-	return i18n.Say(func(l string) string { return In(l).DNSFallbackNoGlobal() })
+	return Catalog.Say("DNSFallbackNoGlobal", nil)
 }
 
 // DNSFallbackNoGlobal says "no global exit node active"
@@ -8356,7 +8356,7 @@ func (msgs Messages) DNSFallbackNoGlobal() string {
 // DNSFallbackStopped says "network not connected"
 // in the language the app shows.
 func DNSFallbackStopped() string {
-	return i18n.Say(func(l string) string { return In(l).DNSFallbackStopped() })
+	return Catalog.Say("DNSFallbackStopped", nil)
 }
 
 // DNSFallbackStopped says "network not connected"
@@ -8368,7 +8368,7 @@ func (msgs Messages) DNSFallbackStopped() string {
 // DNSFallbackMissing says "network removed"
 // in the language the app shows.
 func DNSFallbackMissing() string {
-	return i18n.Say(func(l string) string { return In(l).DNSFallbackMissing() })
+	return Catalog.Say("DNSFallbackMissing", nil)
 }
 
 // DNSFallbackMissing says "network removed"
@@ -8380,7 +8380,7 @@ func (msgs Messages) DNSFallbackMissing() string {
 // DNSFallbackOffline says "exit node offline"
 // in the language the app shows.
 func DNSFallbackOffline() string {
-	return i18n.Say(func(l string) string { return In(l).DNSFallbackOffline() })
+	return Catalog.Say("DNSFallbackOffline", nil)
 }
 
 // DNSFallbackOffline says "exit node offline"
@@ -8392,7 +8392,7 @@ func (msgs Messages) DNSFallbackOffline() string {
 // DNSFallbackNeedsFusion says "needs Fusion mode"
 // in the language the app shows.
 func DNSFallbackNeedsFusion() string {
-	return i18n.Say(func(l string) string { return In(l).DNSFallbackNeedsFusion() })
+	return Catalog.Say("DNSFallbackNeedsFusion", nil)
 }
 
 // DNSFallbackNeedsFusion says "needs Fusion mode"
@@ -8404,7 +8404,7 @@ func (msgs Messages) DNSFallbackNeedsFusion() string {
 // DNSFallbackConflict says "conflicts with global exit"
 // in the language the app shows.
 func DNSFallbackConflict() string {
-	return i18n.Say(func(l string) string { return In(l).DNSFallbackConflict() })
+	return Catalog.Say("DNSFallbackConflict", nil)
 }
 
 // DNSFallbackConflict says "conflicts with global exit"
@@ -8416,7 +8416,7 @@ func (msgs Messages) DNSFallbackConflict() string {
 // DNSFallbackAndroidGlobal says "only the active global exit works on EasyTier here"
 // in the language the app shows.
 func DNSFallbackAndroidGlobal() string {
-	return i18n.Say(func(l string) string { return In(l).DNSFallbackAndroidGlobal() })
+	return Catalog.Say("DNSFallbackAndroidGlobal", nil)
 }
 
 // DNSFallbackAndroidGlobal says "only the active global exit works on EasyTier here"
@@ -8428,7 +8428,7 @@ func (msgs Messages) DNSFallbackAndroidGlobal() string {
 // DNSUpstreamAddTitle says "Add DNS server"
 // in the language the app shows.
 func DNSUpstreamAddTitle() string {
-	return i18n.Say(func(l string) string { return In(l).DNSUpstreamAddTitle() })
+	return Catalog.Say("DNSUpstreamAddTitle", nil)
 }
 
 // DNSUpstreamAddTitle says "Add DNS server"
@@ -8440,7 +8440,7 @@ func (msgs Messages) DNSUpstreamAddTitle() string {
 // DNSUpstreamEditTitle says "Edit DNS server"
 // in the language the app shows.
 func DNSUpstreamEditTitle() string {
-	return i18n.Say(func(l string) string { return In(l).DNSUpstreamEditTitle() })
+	return Catalog.Say("DNSUpstreamEditTitle", nil)
 }
 
 // DNSUpstreamEditTitle says "Edit DNS server"
@@ -8452,7 +8452,7 @@ func (msgs Messages) DNSUpstreamEditTitle() string {
 // FieldDNSAddress says "Server address"
 // in the language the app shows.
 func FieldDNSAddress() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDNSAddress() })
+	return Catalog.Say("FieldDNSAddress", nil)
 }
 
 // FieldDNSAddress says "Server address"
@@ -8464,7 +8464,7 @@ func (msgs Messages) FieldDNSAddress() string {
 // DNSAddressAbout says "IP or IP:port (1.1.1.1, 8.8.8.8), tcp://, tls:// (DoT), or https:// (DoH)."
 // in the language the app shows.
 func DNSAddressAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAddressAbout() })
+	return Catalog.Say("DNSAddressAbout", nil)
 }
 
 // DNSAddressAbout says "IP or IP:port (1.1.1.1, 8.8.8.8), tcp://, tls:// (DoT), or https:// (DoH)."
@@ -8476,7 +8476,7 @@ func (msgs Messages) DNSAddressAbout() string {
 // FieldDNSBootstrap says "Bootstrap IP (optional)"
 // in the language the app shows.
 func FieldDNSBootstrap() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDNSBootstrap() })
+	return Catalog.Say("FieldDNSBootstrap", nil)
 }
 
 // FieldDNSBootstrap says "Bootstrap IP (optional)"
@@ -8488,7 +8488,7 @@ func (msgs Messages) FieldDNSBootstrap() string {
 // DNSBootstrapAbout says "Optional IP to reach a hostname-based DoH/DoT server without local DNS (e.g. 8.8.8.8 for dns.google)."
 // in the language the app shows.
 func DNSBootstrapAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSBootstrapAbout() })
+	return Catalog.Say("DNSBootstrapAbout", nil)
 }
 
 // DNSBootstrapAbout says "Optional IP to reach a hostname-based DoH/DoT server without local DNS (e.g. 8.8.8.8 for dns.google)."
@@ -8500,7 +8500,7 @@ func (msgs Messages) DNSBootstrapAbout() string {
 // FieldDNSRoute says "Connection"
 // in the language the app shows.
 func FieldDNSRoute() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDNSRoute() })
+	return Catalog.Say("FieldDNSRoute", nil)
 }
 
 // FieldDNSRoute says "Connection"
@@ -8512,7 +8512,7 @@ func (msgs Messages) FieldDNSRoute() string {
 // DNSRouteAbout says "Direct uses this computer's network even when a global exit node is on. Exit node routes only this DNS server through…"
 // in the language the app shows.
 func DNSRouteAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSRouteAbout() })
+	return Catalog.Say("DNSRouteAbout", nil)
 }
 
 // DNSRouteAbout says "Direct uses this computer's network even when a global exit node is on. Exit node routes only this DNS server through…"
@@ -8524,7 +8524,7 @@ func (msgs Messages) DNSRouteAbout() string {
 // FieldDNSExitNode says "Exit node"
 // in the language the app shows.
 func FieldDNSExitNode() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDNSExitNode() })
+	return Catalog.Say("FieldDNSExitNode", nil)
 }
 
 // FieldDNSExitNode says "Exit node"
@@ -8536,7 +8536,7 @@ func (msgs Messages) FieldDNSExitNode() string {
 // DNSExitNodeAbout says "Choose which exit node carries queries for this DNS server (separate from the global exit node)."
 // in the language the app shows.
 func DNSExitNodeAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSExitNodeAbout() })
+	return Catalog.Say("DNSExitNodeAbout", nil)
 }
 
 // DNSExitNodeAbout says "Choose which exit node carries queries for this DNS server (separate from the global exit node)."
@@ -8548,7 +8548,7 @@ func (msgs Messages) DNSExitNodeAbout() string {
 // DNSExitNeedsFusionHint says "Switch to Fusion mode in Settings › Run mode to use an exit node independently from the global exit."
 // in the language the app shows.
 func DNSExitNeedsFusionHint() string {
-	return i18n.Say(func(l string) string { return In(l).DNSExitNeedsFusionHint() })
+	return Catalog.Say("DNSExitNeedsFusionHint", nil)
 }
 
 // DNSExitNeedsFusionHint says "Switch to Fusion mode in Settings › Run mode to use an exit node independently from the global exit."
@@ -8560,7 +8560,7 @@ func (msgs Messages) DNSExitNeedsFusionHint() string {
 // DNSAnsweredUpstreamExit says "Answered by {server} via {network}"
 // in the language the app shows.
 func DNSAnsweredUpstreamExit(server string, network string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSAnsweredUpstreamExit(server, network) })
+	return Catalog.Say("DNSAnsweredUpstreamExit", map[string]any{"server": server, "network": network})
 }
 
 // DNSAnsweredUpstreamExit says "Answered by {server} via {network}"
@@ -8572,7 +8572,7 @@ func (msgs Messages) DNSAnsweredUpstreamExit(server string, network string) stri
 // DNSAnsweredUpstreamFallback says "Answered by {server} (direct fallback)"
 // in the language the app shows.
 func DNSAnsweredUpstreamFallback(server string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSAnsweredUpstreamFallback(server) })
+	return Catalog.Say("DNSAnsweredUpstreamFallback", map[string]any{"server": server})
 }
 
 // DNSAnsweredUpstreamFallback says "Answered by {server} (direct fallback)"
@@ -8584,7 +8584,7 @@ func (msgs Messages) DNSAnsweredUpstreamFallback(server string) string {
 // SectionDNSNetworks says "Networks"
 // in the language the app shows.
 func SectionDNSNetworks() string {
-	return i18n.Say(func(l string) string { return In(l).SectionDNSNetworks() })
+	return Catalog.Say("SectionDNSNetworks", nil)
 }
 
 // SectionDNSNetworks says "Networks"
@@ -8596,7 +8596,7 @@ func (msgs Messages) SectionDNSNetworks() string {
 // DNSNoNetworks says "No network connected"
 // in the language the app shows.
 func DNSNoNetworks() string {
-	return i18n.Say(func(l string) string { return In(l).DNSNoNetworks() })
+	return Catalog.Say("DNSNoNetworks", nil)
 }
 
 // DNSNoNetworks says "No network connected"
@@ -8608,7 +8608,7 @@ func (msgs Messages) DNSNoNetworks() string {
 // DNSNoNetworksAbout says "A network's names appear here while it is connected."
 // in the language the app shows.
 func DNSNoNetworksAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSNoNetworksAbout() })
+	return Catalog.Say("DNSNoNetworksAbout", nil)
 }
 
 // DNSNoNetworksAbout says "A network's names appear here while it is connected."
@@ -8620,7 +8620,7 @@ func (msgs Messages) DNSNoNetworksAbout() string {
 // DNSNetworkNames says "Names end in {zone}"
 // in the language the app shows.
 func DNSNetworkNames(zone string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSNetworkNames(zone) })
+	return Catalog.Say("DNSNetworkNames", map[string]any{"zone": zone})
 }
 
 // DNSNetworkNames says "Names end in {zone}"
@@ -8632,7 +8632,7 @@ func (msgs Messages) DNSNetworkNames(zone string) string {
 // DNSNetworkLegacy says "Names end in {zone}; the older {legacy} names keep working"
 // in the language the app shows.
 func DNSNetworkLegacy(zone string, legacy string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSNetworkLegacy(zone, legacy) })
+	return Catalog.Say("DNSNetworkLegacy", map[string]any{"zone": zone, "legacy": legacy})
 }
 
 // DNSNetworkLegacy says "Names end in {zone}; the older {legacy} names keep working"
@@ -8644,7 +8644,7 @@ func (msgs Messages) DNSNetworkLegacy(zone string, legacy string) string {
 // DNSNetworkNoTUN says "Apps on this computer cannot reach these addresses: the network has no virtual device."
 // in the language the app shows.
 func DNSNetworkNoTUN() string {
-	return i18n.Say(func(l string) string { return In(l).DNSNetworkNoTUN() })
+	return Catalog.Say("DNSNetworkNoTUN", nil)
 }
 
 // DNSNetworkNoTUN says "Apps on this computer cannot reach these addresses: the network has no virtual device."
@@ -8656,7 +8656,7 @@ func (msgs Messages) DNSNetworkNoTUN() string {
 // ActionRename says "Rename"
 // in the language the app shows.
 func ActionRename() string {
-	return i18n.Say(func(l string) string { return In(l).ActionRename() })
+	return Catalog.Say("ActionRename", nil)
 }
 
 // ActionRename says "Rename"
@@ -8668,7 +8668,7 @@ func (msgs Messages) ActionRename() string {
 // SectionDNSConflicts says "Same names"
 // in the language the app shows.
 func SectionDNSConflicts() string {
-	return i18n.Say(func(l string) string { return In(l).SectionDNSConflicts() })
+	return Catalog.Say("SectionDNSConflicts", nil)
 }
 
 // SectionDNSConflicts says "Same names"
@@ -8680,7 +8680,7 @@ func (msgs Messages) SectionDNSConflicts() string {
 // DNSConflictAbout says "Not answered: more than one computer uses it ({hosts})"
 // in the language the app shows.
 func DNSConflictAbout(hosts string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSConflictAbout(hosts) })
+	return Catalog.Say("DNSConflictAbout", map[string]any{"hosts": hosts})
 }
 
 // DNSConflictAbout says "Not answered: more than one computer uses it ({hosts})"
@@ -8692,7 +8692,7 @@ func (msgs Messages) DNSConflictAbout(hosts string) string {
 // DNSConflictBound says "Stays with {network}"
 // in the language the app shows.
 func DNSConflictBound(network string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSConflictBound(network) })
+	return Catalog.Say("DNSConflictBound", map[string]any{"network": network})
 }
 
 // DNSConflictBound says "Stays with {network}"
@@ -8704,7 +8704,7 @@ func (msgs Messages) DNSConflictBound(network string) string {
 // ActionUseNetwork says "Use {network}"
 // in the language the app shows.
 func ActionUseNetwork(network string) string {
-	return i18n.Say(func(l string) string { return In(l).ActionUseNetwork(network) })
+	return Catalog.Say("ActionUseNetwork", map[string]any{"network": network})
 }
 
 // ActionUseNetwork says "Use {network}"
@@ -8716,7 +8716,7 @@ func (msgs Messages) ActionUseNetwork(network string) string {
 // SectionDNSForwarding says "Other names"
 // in the language the app shows.
 func SectionDNSForwarding() string {
-	return i18n.Say(func(l string) string { return In(l).SectionDNSForwarding() })
+	return Catalog.Say("SectionDNSForwarding", nil)
 }
 
 // SectionDNSForwarding says "Other names"
@@ -8728,7 +8728,7 @@ func (msgs Messages) SectionDNSForwarding() string {
 // ActionAddRule says "Add rule"
 // in the language the app shows.
 func ActionAddRule() string {
-	return i18n.Say(func(l string) string { return In(l).ActionAddRule() })
+	return Catalog.Say("ActionAddRule", nil)
 }
 
 // ActionAddRule says "Add rule"
@@ -8740,7 +8740,7 @@ func (msgs Messages) ActionAddRule() string {
 // FieldDNSServers says "DNS servers"
 // in the language the app shows.
 func FieldDNSServers() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDNSServers() })
+	return Catalog.Say("FieldDNSServers", nil)
 }
 
 // FieldDNSServers says "DNS servers"
@@ -8752,7 +8752,7 @@ func (msgs Messages) FieldDNSServers() string {
 // DNSServersAbout says "For names that are not your networks'. Empty: this computer's own."
 // in the language the app shows.
 func DNSServersAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSServersAbout() })
+	return Catalog.Say("DNSServersAbout", nil)
 }
 
 // DNSServersAbout says "For names that are not your networks'. Empty: this computer's own."
@@ -8764,7 +8764,7 @@ func (msgs Messages) DNSServersAbout() string {
 // DNSServersSystem says "For names that are not your networks'. Empty: this computer's own ({servers})."
 // in the language the app shows.
 func DNSServersSystem(servers string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSServersSystem(servers) })
+	return Catalog.Say("DNSServersSystem", map[string]any{"servers": servers})
 }
 
 // DNSServersSystem says "For names that are not your networks'. Empty: this computer's own ({servers})."
@@ -8776,7 +8776,7 @@ func (msgs Messages) DNSServersSystem(servers string) string {
 // DNSServersPlaceholder says "This computer's"
 // in the language the app shows.
 func DNSServersPlaceholder() string {
-	return i18n.Say(func(l string) string { return In(l).DNSServersPlaceholder() })
+	return Catalog.Say("DNSServersPlaceholder", nil)
 }
 
 // DNSServersPlaceholder says "This computer's"
@@ -8788,7 +8788,7 @@ func (msgs Messages) DNSServersPlaceholder() string {
 // DNSRuleAbout says "Sent to {servers}"
 // in the language the app shows.
 func DNSRuleAbout(servers string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSRuleAbout(servers) })
+	return Catalog.Say("DNSRuleAbout", map[string]any{"servers": servers})
 }
 
 // DNSRuleAbout says "Sent to {servers}"
@@ -8800,7 +8800,7 @@ func (msgs Messages) DNSRuleAbout(servers string) string {
 // SectionDNSLookup says "Look up"
 // in the language the app shows.
 func SectionDNSLookup() string {
-	return i18n.Say(func(l string) string { return In(l).SectionDNSLookup() })
+	return Catalog.Say("SectionDNSLookup", nil)
 }
 
 // SectionDNSLookup says "Look up"
@@ -8812,7 +8812,7 @@ func (msgs Messages) SectionDNSLookup() string {
 // DNSLookupTitle says "Name"
 // in the language the app shows.
 func DNSLookupTitle() string {
-	return i18n.Say(func(l string) string { return In(l).DNSLookupTitle() })
+	return Catalog.Say("DNSLookupTitle", nil)
 }
 
 // DNSLookupTitle says "Name"
@@ -8824,7 +8824,7 @@ func (msgs Messages) DNSLookupTitle() string {
 // DNSLookupAbout says "What a name resolves to on this computer, and what answered it."
 // in the language the app shows.
 func DNSLookupAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSLookupAbout() })
+	return Catalog.Say("DNSLookupAbout", nil)
 }
 
 // DNSLookupAbout says "What a name resolves to on this computer, and what answered it."
@@ -8836,7 +8836,7 @@ func (msgs Messages) DNSLookupAbout() string {
 // ActionLookUp says "Look up"
 // in the language the app shows.
 func ActionLookUp() string {
-	return i18n.Say(func(l string) string { return In(l).ActionLookUp() })
+	return Catalog.Say("ActionLookUp", nil)
 }
 
 // ActionLookUp says "Look up"
@@ -8848,7 +8848,7 @@ func (msgs Messages) ActionLookUp() string {
 // DNSLookupNone says "no address"
 // in the language the app shows.
 func DNSLookupNone() string {
-	return i18n.Say(func(l string) string { return In(l).DNSLookupNone() })
+	return Catalog.Say("DNSLookupNone", nil)
 }
 
 // DNSLookupNone says "no address"
@@ -8860,7 +8860,7 @@ func (msgs Messages) DNSLookupNone() string {
 // DNSStateActive says "Working"
 // in the language the app shows.
 func DNSStateActive() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateActive() })
+	return Catalog.Say("DNSStateActive", nil)
 }
 
 // DNSStateActive says "Working"
@@ -8872,7 +8872,7 @@ func (msgs Messages) DNSStateActive() string {
 // DNSStateActiveAbout says "This computer asks EasyTier MyGo for these names."
 // in the language the app shows.
 func DNSStateActiveAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateActiveAbout() })
+	return Catalog.Say("DNSStateActiveAbout", nil)
 }
 
 // DNSStateActiveAbout says "This computer asks EasyTier MyGo for these names."
@@ -8884,7 +8884,7 @@ func (msgs Messages) DNSStateActiveAbout() string {
 // DNSStateIdle says "Waiting for a network"
 // in the language the app shows.
 func DNSStateIdle() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateIdle() })
+	return Catalog.Say("DNSStateIdle", nil)
 }
 
 // DNSStateIdle says "Waiting for a network"
@@ -8896,7 +8896,7 @@ func (msgs Messages) DNSStateIdle() string {
 // DNSStateIdleAbout says "Names start working when a network connects."
 // in the language the app shows.
 func DNSStateIdleAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateIdleAbout() })
+	return Catalog.Say("DNSStateIdleAbout", nil)
 }
 
 // DNSStateIdleAbout says "Names start working when a network connects."
@@ -8908,7 +8908,7 @@ func (msgs Messages) DNSStateIdleAbout() string {
 // DNSStateOff says "Off"
 // in the language the app shows.
 func DNSStateOff() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateOff() })
+	return Catalog.Say("DNSStateOff", nil)
 }
 
 // DNSStateOff says "Off"
@@ -8920,7 +8920,7 @@ func (msgs Messages) DNSStateOff() string {
 // DNSStateOffAbout says "This computer's DNS is as it was."
 // in the language the app shows.
 func DNSStateOffAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateOffAbout() })
+	return Catalog.Say("DNSStateOffAbout", nil)
 }
 
 // DNSStateOffAbout says "This computer's DNS is as it was."
@@ -8932,7 +8932,7 @@ func (msgs Messages) DNSStateOffAbout() string {
 // DNSStateUnavailable says "Needs the privileged helper"
 // in the language the app shows.
 func DNSStateUnavailable() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateUnavailable() })
+	return Catalog.Say("DNSStateUnavailable", nil)
 }
 
 // DNSStateUnavailable says "Needs the privileged helper"
@@ -8944,7 +8944,7 @@ func (msgs Messages) DNSStateUnavailable() string {
 // DNSStateUnavailableAbout says "In No privileges this computer's DNS is not changed; Look up still works."
 // in the language the app shows.
 func DNSStateUnavailableAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateUnavailableAbout() })
+	return Catalog.Say("DNSStateUnavailableAbout", nil)
 }
 
 // DNSStateUnavailableAbout says "In No privileges this computer's DNS is not changed; Look up still works."
@@ -8956,7 +8956,7 @@ func (msgs Messages) DNSStateUnavailableAbout() string {
 // DNSStateUnsupported says "Not supported on this computer"
 // in the language the app shows.
 func DNSStateUnsupported() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateUnsupported() })
+	return Catalog.Say("DNSStateUnsupported", nil)
 }
 
 // DNSStateUnsupported says "Not supported on this computer"
@@ -8968,7 +8968,7 @@ func (msgs Messages) DNSStateUnsupported() string {
 // DNSStateUnsupportedAbout says "Nothing was changed: {reason}"
 // in the language the app shows.
 func DNSStateUnsupportedAbout(reason string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateUnsupportedAbout(reason) })
+	return Catalog.Say("DNSStateUnsupportedAbout", map[string]any{"reason": reason})
 }
 
 // DNSStateUnsupportedAbout says "Nothing was changed: {reason}"
@@ -8980,7 +8980,7 @@ func (msgs Messages) DNSStateUnsupportedAbout(reason string) string {
 // DNSStateFailed says "Not working"
 // in the language the app shows.
 func DNSStateFailed() string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateFailed() })
+	return Catalog.Say("DNSStateFailed", nil)
 }
 
 // DNSStateFailed says "Not working"
@@ -8992,7 +8992,7 @@ func (msgs Messages) DNSStateFailed() string {
 // DNSStateFailedAbout says "{reason}. It tries again every minute."
 // in the language the app shows.
 func DNSStateFailedAbout(reason string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSStateFailedAbout(reason) })
+	return Catalog.Say("DNSStateFailedAbout", map[string]any{"reason": reason})
 }
 
 // DNSStateFailedAbout says "{reason}. It tries again every minute."
@@ -9004,7 +9004,7 @@ func (msgs Messages) DNSStateFailedAbout(reason string) string {
 // DNSAnsweredNetwork says "Answered from {network}"
 // in the language the app shows.
 func DNSAnsweredNetwork(network string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSAnsweredNetwork(network) })
+	return Catalog.Say("DNSAnsweredNetwork", map[string]any{"network": network})
 }
 
 // DNSAnsweredNetwork says "Answered from {network}"
@@ -9016,7 +9016,7 @@ func (msgs Messages) DNSAnsweredNetwork(network string) string {
 // DNSAnsweredLegacy says "An older MagicDNS name, answered from {network}"
 // in the language the app shows.
 func DNSAnsweredLegacy(network string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSAnsweredLegacy(network) })
+	return Catalog.Say("DNSAnsweredLegacy", map[string]any{"network": network})
 }
 
 // DNSAnsweredLegacy says "An older MagicDNS name, answered from {network}"
@@ -9028,7 +9028,7 @@ func (msgs Messages) DNSAnsweredLegacy(network string) string {
 // DNSAnsweredPrivate says "No such name on your networks"
 // in the language the app shows.
 func DNSAnsweredPrivate() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAnsweredPrivate() })
+	return Catalog.Say("DNSAnsweredPrivate", nil)
 }
 
 // DNSAnsweredPrivate says "No such name on your networks"
@@ -9040,7 +9040,7 @@ func (msgs Messages) DNSAnsweredPrivate() string {
 // DNSAnsweredRule says "The rule for {suffix}, answered by {server}"
 // in the language the app shows.
 func DNSAnsweredRule(suffix string, server string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSAnsweredRule(suffix, server) })
+	return Catalog.Say("DNSAnsweredRule", map[string]any{"suffix": suffix, "server": server})
 }
 
 // DNSAnsweredRule says "The rule for {suffix}, answered by {server}"
@@ -9052,7 +9052,7 @@ func (msgs Messages) DNSAnsweredRule(suffix string, server string) string {
 // DNSAnsweredNoServer says "No DNS server answered"
 // in the language the app shows.
 func DNSAnsweredNoServer() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAnsweredNoServer() })
+	return Catalog.Say("DNSAnsweredNoServer", nil)
 }
 
 // DNSAnsweredNoServer says "No DNS server answered"
@@ -9064,7 +9064,7 @@ func (msgs Messages) DNSAnsweredNoServer() string {
 // DNSAnsweredUpstream says "Answered by {server}"
 // in the language the app shows.
 func DNSAnsweredUpstream(server string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSAnsweredUpstream(server) })
+	return Catalog.Say("DNSAnsweredUpstream", map[string]any{"server": server})
 }
 
 // DNSAnsweredUpstream says "Answered by {server}"
@@ -9076,7 +9076,7 @@ func (msgs Messages) DNSAnsweredUpstream(server string) string {
 // DNSAnsweredRefused says "Not a name EasyTier MyGo answers"
 // in the language the app shows.
 func DNSAnsweredRefused() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAnsweredRefused() })
+	return Catalog.Say("DNSAnsweredRefused", nil)
 }
 
 // DNSAnsweredRefused says "Not a name EasyTier MyGo answers"
@@ -9088,7 +9088,7 @@ func (msgs Messages) DNSAnsweredRefused() string {
 // DNSOtherNetwork says "another network"
 // in the language the app shows.
 func DNSOtherNetwork() string {
-	return i18n.Say(func(l string) string { return In(l).DNSOtherNetwork() })
+	return Catalog.Say("DNSOtherNetwork", nil)
 }
 
 // DNSOtherNetwork says "another network"
@@ -9100,7 +9100,7 @@ func (msgs Messages) DNSOtherNetwork() string {
 // DNSOldService says "The background service is older than the app and has no DNS. Update it first."
 // in the language the app shows.
 func DNSOldService() string {
-	return i18n.Say(func(l string) string { return In(l).DNSOldService() })
+	return Catalog.Say("DNSOldService", nil)
 }
 
 // DNSOldService says "The background service is older than the app and has no DNS. Update it first."
@@ -9112,7 +9112,7 @@ func (msgs Messages) DNSOldService() string {
 // ToastDNSSaved says "DNS settings saved."
 // in the language the app shows.
 func ToastDNSSaved() string {
-	return i18n.Say(func(l string) string { return In(l).ToastDNSSaved() })
+	return Catalog.Say("ToastDNSSaved", nil)
 }
 
 // ToastDNSSaved says "DNS settings saved."
@@ -9124,7 +9124,7 @@ func (msgs Messages) ToastDNSSaved() string {
 // DNSRuleAddTitle says "Add rule"
 // in the language the app shows.
 func DNSRuleAddTitle() string {
-	return i18n.Say(func(l string) string { return In(l).DNSRuleAddTitle() })
+	return Catalog.Say("DNSRuleAddTitle", nil)
 }
 
 // DNSRuleAddTitle says "Add rule"
@@ -9136,7 +9136,7 @@ func (msgs Messages) DNSRuleAddTitle() string {
 // DNSLabelTitle says "Names of {network}"
 // in the language the app shows.
 func DNSLabelTitle(network string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSLabelTitle(network) })
+	return Catalog.Say("DNSLabelTitle", map[string]any{"network": network})
 }
 
 // DNSLabelTitle says "Names of {network}"
@@ -9148,7 +9148,7 @@ func (msgs Messages) DNSLabelTitle(network string) string {
 // FieldDNSLabel says "Name in addresses"
 // in the language the app shows.
 func FieldDNSLabel() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDNSLabel() })
+	return Catalog.Say("FieldDNSLabel", nil)
 }
 
 // FieldDNSLabel says "Name in addresses"
@@ -9160,7 +9160,7 @@ func (msgs Messages) FieldDNSLabel() string {
 // DNSLabelAbout says "Names become host.{zone}. Letters, digits and hyphens."
 // in the language the app shows.
 func DNSLabelAbout(zone string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSLabelAbout(zone) })
+	return Catalog.Say("DNSLabelAbout", map[string]any{"zone": zone})
 }
 
 // DNSLabelAbout says "Names become host.{zone}. Letters, digits and hyphens."
@@ -9172,7 +9172,7 @@ func (msgs Messages) DNSLabelAbout(zone string) string {
 // FieldDNSSuffix says "Domain"
 // in the language the app shows.
 func FieldDNSSuffix() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDNSSuffix() })
+	return Catalog.Say("FieldDNSSuffix", nil)
 }
 
 // FieldDNSSuffix says "Domain"
@@ -9184,7 +9184,7 @@ func (msgs Messages) FieldDNSSuffix() string {
 // DNSSuffixAbout says "Names ending in it, such as a company's or a school's."
 // in the language the app shows.
 func DNSSuffixAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSSuffixAbout() })
+	return Catalog.Say("DNSSuffixAbout", nil)
 }
 
 // DNSSuffixAbout says "Names ending in it, such as a company's or a school's."
@@ -9196,7 +9196,7 @@ func (msgs Messages) DNSSuffixAbout() string {
 // DNSRuleServersAbout says "The servers that answer them, separated by commas."
 // in the language the app shows.
 func DNSRuleServersAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSRuleServersAbout() })
+	return Catalog.Say("DNSRuleServersAbout", nil)
 }
 
 // DNSRuleServersAbout says "The servers that answer them, separated by commas."
@@ -9208,7 +9208,7 @@ func (msgs Messages) DNSRuleServersAbout() string {
 // SectionDNSAliases says "Aliases"
 // in the language the app shows.
 func SectionDNSAliases() string {
-	return i18n.Say(func(l string) string { return In(l).SectionDNSAliases() })
+	return Catalog.Say("SectionDNSAliases", nil)
 }
 
 // SectionDNSAliases says "Aliases"
@@ -9220,7 +9220,7 @@ func (msgs Messages) SectionDNSAliases() string {
 // ActionAddAlias says "Add alias"
 // in the language the app shows.
 func ActionAddAlias() string {
-	return i18n.Say(func(l string) string { return In(l).ActionAddAlias() })
+	return Catalog.Say("ActionAddAlias", nil)
 }
 
 // ActionAddAlias says "Add alias"
@@ -9232,7 +9232,7 @@ func (msgs Messages) ActionAddAlias() string {
 // DNSAliasesNone says "No aliases"
 // in the language the app shows.
 func DNSAliasesNone() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAliasesNone() })
+	return Catalog.Say("DNSAliasesNone", nil)
 }
 
 // DNSAliasesNone says "No aliases"
@@ -9244,7 +9244,7 @@ func (msgs Messages) DNSAliasesNone() string {
 // DNSAliasesNoneAbout says "Give a computer a name of your own, such as files.mygo.internal."
 // in the language the app shows.
 func DNSAliasesNoneAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAliasesNoneAbout() })
+	return Catalog.Say("DNSAliasesNoneAbout", nil)
 }
 
 // DNSAliasesNoneAbout says "Give a computer a name of your own, such as files.mygo.internal."
@@ -9256,7 +9256,7 @@ func (msgs Messages) DNSAliasesNoneAbout() string {
 // DNSAliasAbout says "Points at {target}"
 // in the language the app shows.
 func DNSAliasAbout(target string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSAliasAbout(target) })
+	return Catalog.Say("DNSAliasAbout", map[string]any{"target": target})
 }
 
 // DNSAliasAbout says "Points at {target}"
@@ -9268,7 +9268,7 @@ func (msgs Messages) DNSAliasAbout(target string) string {
 // DNSAliasAddTitle says "Add alias"
 // in the language the app shows.
 func DNSAliasAddTitle() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAliasAddTitle() })
+	return Catalog.Say("DNSAliasAddTitle", nil)
 }
 
 // DNSAliasAddTitle says "Add alias"
@@ -9280,7 +9280,7 @@ func (msgs Messages) DNSAliasAddTitle() string {
 // FieldDNSAlias says "Alias"
 // in the language the app shows.
 func FieldDNSAlias() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDNSAlias() })
+	return Catalog.Say("FieldDNSAlias", nil)
 }
 
 // FieldDNSAlias says "Alias"
@@ -9292,7 +9292,7 @@ func (msgs Messages) FieldDNSAlias() string {
 // DNSAliasFieldAbout says "A name under mygo.internal."
 // in the language the app shows.
 func DNSAliasFieldAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSAliasFieldAbout() })
+	return Catalog.Say("DNSAliasFieldAbout", nil)
 }
 
 // DNSAliasFieldAbout says "A name under mygo.internal."
@@ -9304,7 +9304,7 @@ func (msgs Messages) DNSAliasFieldAbout() string {
 // FieldDNSTarget says "Points at"
 // in the language the app shows.
 func FieldDNSTarget() string {
-	return i18n.Say(func(l string) string { return In(l).FieldDNSTarget() })
+	return Catalog.Say("FieldDNSTarget", nil)
 }
 
 // FieldDNSTarget says "Points at"
@@ -9316,7 +9316,7 @@ func (msgs Messages) FieldDNSTarget() string {
 // DNSTargetAbout says "The name it stands for, such as nas.home.mygo.internal."
 // in the language the app shows.
 func DNSTargetAbout() string {
-	return i18n.Say(func(l string) string { return In(l).DNSTargetAbout() })
+	return Catalog.Say("DNSTargetAbout", nil)
 }
 
 // DNSTargetAbout says "The name it stands for, such as nas.home.mygo.internal."
@@ -9328,7 +9328,7 @@ func (msgs Messages) DNSTargetAbout() string {
 // DNSAnsweredAlias says "An alias of {target}"
 // in the language the app shows.
 func DNSAnsweredAlias(target string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSAnsweredAlias(target) })
+	return Catalog.Say("DNSAnsweredAlias", map[string]any{"target": target})
 }
 
 // DNSAnsweredAlias says "An alias of {target}"
@@ -9340,7 +9340,7 @@ func (msgs Messages) DNSAnsweredAlias(target string) string {
 // DNSLabelAutoAbout says "Leave empty to follow the network's name ({label} now)."
 // in the language the app shows.
 func DNSLabelAutoAbout(label string) string {
-	return i18n.Say(func(l string) string { return In(l).DNSLabelAutoAbout(label) })
+	return Catalog.Say("DNSLabelAutoAbout", map[string]any{"label": label})
 }
 
 // DNSLabelAutoAbout says "Leave empty to follow the network's name ({label} now)."
@@ -9352,7 +9352,7 @@ func (msgs Messages) DNSLabelAutoAbout(label string) string {
 // ActionAddTailscale says "Add Tailscale network"
 // in the language the app shows.
 func ActionAddTailscale() string {
-	return i18n.Say(func(l string) string { return In(l).ActionAddTailscale() })
+	return Catalog.Say("ActionAddTailscale", nil)
 }
 
 // ActionAddTailscale says "Add Tailscale network"
@@ -9364,7 +9364,7 @@ func (msgs Messages) ActionAddTailscale() string {
 // ActionCopyLink says "Copy link"
 // in the language the app shows.
 func ActionCopyLink() string {
-	return i18n.Say(func(l string) string { return In(l).ActionCopyLink() })
+	return Catalog.Say("ActionCopyLink", nil)
 }
 
 // ActionCopyLink says "Copy link"
@@ -9376,7 +9376,7 @@ func (msgs Messages) ActionCopyLink() string {
 // ActionInstall says "Install"
 // in the language the app shows.
 func ActionInstall() string {
-	return i18n.Say(func(l string) string { return In(l).ActionInstall() })
+	return Catalog.Say("ActionInstall", nil)
 }
 
 // ActionInstall says "Install"
@@ -9388,7 +9388,7 @@ func (msgs Messages) ActionInstall() string {
 // ActionOpenBrowser says "Open in browser"
 // in the language the app shows.
 func ActionOpenBrowser() string {
-	return i18n.Say(func(l string) string { return In(l).ActionOpenBrowser() })
+	return Catalog.Say("ActionOpenBrowser", nil)
 }
 
 // ActionOpenBrowser says "Open in browser"
@@ -9400,7 +9400,7 @@ func (msgs Messages) ActionOpenBrowser() string {
 // ActionSignIn says "Sign in"
 // in the language the app shows.
 func ActionSignIn() string {
-	return i18n.Say(func(l string) string { return In(l).ActionSignIn() })
+	return Catalog.Say("ActionSignIn", nil)
 }
 
 // ActionSignIn says "Sign in"
@@ -9412,7 +9412,7 @@ func (msgs Messages) ActionSignIn() string {
 // ActionSignInAgain says "Sign in again"
 // in the language the app shows.
 func ActionSignInAgain() string {
-	return i18n.Say(func(l string) string { return In(l).ActionSignInAgain() })
+	return Catalog.Say("ActionSignInAgain", nil)
 }
 
 // ActionSignInAgain says "Sign in again"
@@ -9424,7 +9424,7 @@ func (msgs Messages) ActionSignInAgain() string {
 // ActionSignOut says "Sign out"
 // in the language the app shows.
 func ActionSignOut() string {
-	return i18n.Say(func(l string) string { return In(l).ActionSignOut() })
+	return Catalog.Say("ActionSignOut", nil)
 }
 
 // ActionSignOut says "Sign out"
@@ -9436,7 +9436,7 @@ func (msgs Messages) ActionSignOut() string {
 // ActionSigningIn says "Signing in…"
 // in the language the app shows.
 func ActionSigningIn() string {
-	return i18n.Say(func(l string) string { return In(l).ActionSigningIn() })
+	return Catalog.Say("ActionSigningIn", nil)
 }
 
 // ActionSigningIn says "Signing in…"
@@ -9448,7 +9448,7 @@ func (msgs Messages) ActionSigningIn() string {
 // ActionUseExit says "Use"
 // in the language the app shows.
 func ActionUseExit() string {
-	return i18n.Say(func(l string) string { return In(l).ActionUseExit() })
+	return Catalog.Say("ActionUseExit", nil)
 }
 
 // ActionUseExit says "Use"
@@ -9460,7 +9460,7 @@ func (msgs Messages) ActionUseExit() string {
 // CreateKind says "Network type"
 // in the language the app shows.
 func CreateKind() string {
-	return i18n.Say(func(l string) string { return In(l).CreateKind() })
+	return Catalog.Say("CreateKind", nil)
 }
 
 // CreateKind says "Network type"
@@ -9472,7 +9472,7 @@ func (msgs Messages) CreateKind() string {
 // CreateTSAbout says "Joins a tailnet as a device of its own. You sign in after it connects."
 // in the language the app shows.
 func CreateTSAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CreateTSAbout() })
+	return Catalog.Say("CreateTSAbout", nil)
 }
 
 // CreateTSAbout says "Joins a tailnet as a device of its own. You sign in after it connects."
@@ -9484,7 +9484,7 @@ func (msgs Messages) CreateTSAbout() string {
 // CreateTSDownload says "If Tailscale is not installed yet, Create downloads it from pkgs.tailscale.com and checks its signature."
 // in the language the app shows.
 func CreateTSDownload() string {
-	return i18n.Say(func(l string) string { return In(l).CreateTSDownload() })
+	return Catalog.Say("CreateTSDownload", nil)
 }
 
 // CreateTSDownload says "If Tailscale is not installed yet, Create downloads it from pkgs.tailscale.com and checks its signature."
@@ -9496,7 +9496,7 @@ func (msgs Messages) CreateTSDownload() string {
 // CreateTSDownloading says "Downloading Tailscale {version}…"
 // in the language the app shows.
 func CreateTSDownloading(version string) string {
-	return i18n.Say(func(l string) string { return In(l).CreateTSDownloading(version) })
+	return Catalog.Say("CreateTSDownloading", map[string]any{"version": version})
 }
 
 // CreateTSDownloading says "Downloading Tailscale {version}…"
@@ -9508,7 +9508,7 @@ func (msgs Messages) CreateTSDownloading(version string) string {
 // CreateTSWholeAbout says "A virtual network device for every app on this computer. One such network per computer."
 // in the language the app shows.
 func CreateTSWholeAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CreateTSWholeAbout() })
+	return Catalog.Say("CreateTSWholeAbout", nil)
 }
 
 // CreateTSWholeAbout says "A virtual network device for every app on this computer. One such network per computer."
@@ -9520,7 +9520,7 @@ func (msgs Messages) CreateTSWholeAbout() string {
 // CreateTSWholeNeedsHelper says "Needs the privileged helper (Settings › Run mode). Without it, programs reach the tailnet through a proxy."
 // in the language the app shows.
 func CreateTSWholeNeedsHelper() string {
-	return i18n.Say(func(l string) string { return In(l).CreateTSWholeNeedsHelper() })
+	return Catalog.Say("CreateTSWholeNeedsHelper", nil)
 }
 
 // CreateTSWholeNeedsHelper says "Needs the privileged helper (Settings › Run mode). Without it, programs reach the tailnet through a proxy."
@@ -9532,7 +9532,7 @@ func (msgs Messages) CreateTSWholeNeedsHelper() string {
 // DeleteTSConfirmBody says "This deletes the network's settings and this computer's identity in the tailnet. The device stays listed in the tailn…"
 // in the language the app shows.
 func DeleteTSConfirmBody() string {
-	return i18n.Say(func(l string) string { return In(l).DeleteTSConfirmBody() })
+	return Catalog.Say("DeleteTSConfirmBody", nil)
 }
 
 // DeleteTSConfirmBody says "This deletes the network's settings and this computer's identity in the tailnet. The device stays listed in the tailn…"
@@ -9544,7 +9544,7 @@ func (msgs Messages) DeleteTSConfirmBody() string {
 // DetailTSKeyExpired says "This device's key expired. Sign in again to reconnect."
 // in the language the app shows.
 func DetailTSKeyExpired() string {
-	return i18n.Say(func(l string) string { return In(l).DetailTSKeyExpired() })
+	return Catalog.Say("DetailTSKeyExpired", nil)
 }
 
 // DetailTSKeyExpired says "This device's key expired. Sign in again to reconnect."
@@ -9556,7 +9556,7 @@ func (msgs Messages) DetailTSKeyExpired() string {
 // DetailTSNeedsApproval says "Waiting for an administrator to approve this device in the tailnet's admin console."
 // in the language the app shows.
 func DetailTSNeedsApproval() string {
-	return i18n.Say(func(l string) string { return In(l).DetailTSNeedsApproval() })
+	return Catalog.Say("DetailTSNeedsApproval", nil)
 }
 
 // DetailTSNeedsApproval says "Waiting for an administrator to approve this device in the tailnet's admin console."
@@ -9568,7 +9568,7 @@ func (msgs Messages) DetailTSNeedsApproval() string {
 // DetailTSNeedsLogin says "Sign in to add this computer to a tailnet."
 // in the language the app shows.
 func DetailTSNeedsLogin() string {
-	return i18n.Say(func(l string) string { return In(l).DetailTSNeedsLogin() })
+	return Catalog.Say("DetailTSNeedsLogin", nil)
 }
 
 // DetailTSNeedsLogin says "Sign in to add this computer to a tailnet."
@@ -9580,7 +9580,7 @@ func (msgs Messages) DetailTSNeedsLogin() string {
 // DetailTSOtherUser says "Another user of this computer is signed in to this network."
 // in the language the app shows.
 func DetailTSOtherUser() string {
-	return i18n.Say(func(l string) string { return In(l).DetailTSOtherUser() })
+	return Catalog.Say("DetailTSOtherUser", nil)
 }
 
 // DetailTSOtherUser says "Another user of this computer is signed in to this network."
@@ -9592,7 +9592,7 @@ func (msgs Messages) DetailTSOtherUser() string {
 // EditBadPort says "The port must be a number from 0 to 65535."
 // in the language the app shows.
 func EditBadPort() string {
-	return i18n.Say(func(l string) string { return In(l).EditBadPort() })
+	return Catalog.Say("EditBadPort", nil)
 }
 
 // EditBadPort says "The port must be a number from 0 to 65535."
@@ -9604,7 +9604,7 @@ func (msgs Messages) EditBadPort() string {
 // EditDeleteTSAbout says "Removes its settings and this computer's identity in the tailnet."
 // in the language the app shows.
 func EditDeleteTSAbout() string {
-	return i18n.Say(func(l string) string { return In(l).EditDeleteTSAbout() })
+	return Catalog.Say("EditDeleteTSAbout", nil)
 }
 
 // EditDeleteTSAbout says "Removes its settings and this computer's identity in the tailnet."
@@ -9616,7 +9616,7 @@ func (msgs Messages) EditDeleteTSAbout() string {
 // ExitActivePill says "Active"
 // in the language the app shows.
 func ExitActivePill() string {
-	return i18n.Say(func(l string) string { return In(l).ExitActivePill() })
+	return Catalog.Say("ExitActivePill", nil)
 }
 
 // ExitActivePill says "Active"
@@ -9628,7 +9628,7 @@ func (msgs Messages) ExitActivePill() string {
 // ExitAllowLAN says "Allow LAN access"
 // in the language the app shows.
 func ExitAllowLAN() string {
-	return i18n.Say(func(l string) string { return In(l).ExitAllowLAN() })
+	return Catalog.Say("ExitAllowLAN", nil)
 }
 
 // ExitAllowLAN says "Allow LAN access"
@@ -9640,7 +9640,7 @@ func (msgs Messages) ExitAllowLAN() string {
 // ExitAllowLANAbout says "Reach your local network directly while a Tailscale exit node carries the rest."
 // in the language the app shows.
 func ExitAllowLANAbout() string {
-	return i18n.Say(func(l string) string { return In(l).ExitAllowLANAbout() })
+	return Catalog.Say("ExitAllowLANAbout", nil)
 }
 
 // ExitAllowLANAbout says "Reach your local network directly while a Tailscale exit node carries the rest."
@@ -9652,7 +9652,7 @@ func (msgs Messages) ExitAllowLANAbout() string {
 // ExitCandidatesNone says "No running network offers an exit node."
 // in the language the app shows.
 func ExitCandidatesNone() string {
-	return i18n.Say(func(l string) string { return In(l).ExitCandidatesNone() })
+	return Catalog.Say("ExitCandidatesNone", nil)
 }
 
 // ExitCandidatesNone says "No running network offers an exit node."
@@ -9664,7 +9664,7 @@ func (msgs Messages) ExitCandidatesNone() string {
 // ExitCapList says "The exit nodes in this network's settings, in order"
 // in the language the app shows.
 func ExitCapList() string {
-	return i18n.Say(func(l string) string { return In(l).ExitCapList() })
+	return Catalog.Say("ExitCapList", nil)
 }
 
 // ExitCapList says "The exit nodes in this network's settings, in order"
@@ -9676,7 +9676,7 @@ func (msgs Messages) ExitCapList() string {
 // ExitCapOffered says "Offers itself as an exit node"
 // in the language the app shows.
 func ExitCapOffered() string {
-	return i18n.Say(func(l string) string { return In(l).ExitCapOffered() })
+	return Catalog.Say("ExitCapOffered", nil)
 }
 
 // ExitCapOffered says "Offers itself as an exit node"
@@ -9688,7 +9688,7 @@ func (msgs Messages) ExitCapOffered() string {
 // ExitCapUnknown says "Might act as an exit node; test it after choosing"
 // in the language the app shows.
 func ExitCapUnknown() string {
-	return i18n.Say(func(l string) string { return In(l).ExitCapUnknown() })
+	return Catalog.Say("ExitCapUnknown", nil)
 }
 
 // ExitCapUnknown says "Might act as an exit node; test it after choosing"
@@ -9700,7 +9700,7 @@ func (msgs Messages) ExitCapUnknown() string {
 // ExitChosen says "Chosen"
 // in the language the app shows.
 func ExitChosen() string {
-	return i18n.Say(func(l string) string { return In(l).ExitChosen() })
+	return Catalog.Say("ExitChosen", nil)
 }
 
 // ExitChosen says "Chosen"
@@ -9712,7 +9712,7 @@ func (msgs Messages) ExitChosen() string {
 // ExitListTitle says "Exit-node list: {nodes}"
 // in the language the app shows.
 func ExitListTitle(nodes string) string {
-	return i18n.Say(func(l string) string { return In(l).ExitListTitle(nodes) })
+	return Catalog.Say("ExitListTitle", map[string]any{"nodes": nodes})
 }
 
 // ExitListTitle says "Exit-node list: {nodes}"
@@ -9724,7 +9724,7 @@ func (msgs Messages) ExitListTitle(nodes string) string {
 // ExitNone says "None"
 // in the language the app shows.
 func ExitNone() string {
-	return i18n.Say(func(l string) string { return In(l).ExitNone() })
+	return Catalog.Say("ExitNone", nil)
 }
 
 // ExitNone says "None"
@@ -9736,7 +9736,7 @@ func (msgs Messages) ExitNone() string {
 // ExitNoneAbout says "Internet traffic leaves through this computer's own connection."
 // in the language the app shows.
 func ExitNoneAbout() string {
-	return i18n.Say(func(l string) string { return In(l).ExitNoneAbout() })
+	return Catalog.Say("ExitNoneAbout", nil)
 }
 
 // ExitNoneAbout says "Internet traffic leaves through this computer's own connection."
@@ -9748,7 +9748,7 @@ func (msgs Messages) ExitNoneAbout() string {
 // ExitReasonMini says "Not on EasyTier mini"
 // in the language the app shows.
 func ExitReasonMini() string {
-	return i18n.Say(func(l string) string { return In(l).ExitReasonMini() })
+	return Catalog.Say("ExitReasonMini", nil)
 }
 
 // ExitReasonMini says "Not on EasyTier mini"
@@ -9760,7 +9760,7 @@ func (msgs Messages) ExitReasonMini() string {
 // ExitReasonNoTun says "Needs the virtual device"
 // in the language the app shows.
 func ExitReasonNoTun() string {
-	return i18n.Say(func(l string) string { return In(l).ExitReasonNoTun() })
+	return Catalog.Say("ExitReasonNoTun", nil)
 }
 
 // ExitReasonNoTun says "Needs the virtual device"
@@ -9772,7 +9772,7 @@ func (msgs Messages) ExitReasonNoTun() string {
 // ExitReasonProxy says "Needs a whole-computer network"
 // in the language the app shows.
 func ExitReasonProxy() string {
-	return i18n.Say(func(l string) string { return In(l).ExitReasonProxy() })
+	return Catalog.Say("ExitReasonProxy", nil)
 }
 
 // ExitReasonProxy says "Needs a whole-computer network"
@@ -9784,7 +9784,7 @@ func (msgs Messages) ExitReasonProxy() string {
 // FieldAcceptRoutes says "Use shared subnets"
 // in the language the app shows.
 func FieldAcceptRoutes() string {
-	return i18n.Say(func(l string) string { return In(l).FieldAcceptRoutes() })
+	return Catalog.Say("FieldAcceptRoutes", nil)
 }
 
 // FieldAcceptRoutes says "Use shared subnets"
@@ -9796,7 +9796,7 @@ func (msgs Messages) FieldAcceptRoutes() string {
 // FieldAcceptRoutesAbout says "Reach the subnets other devices share in the tailnet."
 // in the language the app shows.
 func FieldAcceptRoutesAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FieldAcceptRoutesAbout() })
+	return Catalog.Say("FieldAcceptRoutesAbout", nil)
 }
 
 // FieldAcceptRoutesAbout says "Reach the subnets other devices share in the tailnet."
@@ -9808,7 +9808,7 @@ func (msgs Messages) FieldAcceptRoutesAbout() string {
 // FieldAdvertiseExit says "Offer as exit node"
 // in the language the app shows.
 func FieldAdvertiseExit() string {
-	return i18n.Say(func(l string) string { return In(l).FieldAdvertiseExit() })
+	return Catalog.Say("FieldAdvertiseExit", nil)
 }
 
 // FieldAdvertiseExit says "Offer as exit node"
@@ -9820,7 +9820,7 @@ func (msgs Messages) FieldAdvertiseExit() string {
 // FieldAdvertiseExitAbout says "Let other devices send their internet traffic through this computer."
 // in the language the app shows.
 func FieldAdvertiseExitAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FieldAdvertiseExitAbout() })
+	return Catalog.Say("FieldAdvertiseExitAbout", nil)
 }
 
 // FieldAdvertiseExitAbout says "Let other devices send their internet traffic through this computer."
@@ -9832,7 +9832,7 @@ func (msgs Messages) FieldAdvertiseExitAbout() string {
 // FieldAdvertiseRoutes says "Subnets to share"
 // in the language the app shows.
 func FieldAdvertiseRoutes() string {
-	return i18n.Say(func(l string) string { return In(l).FieldAdvertiseRoutes() })
+	return Catalog.Say("FieldAdvertiseRoutes", nil)
 }
 
 // FieldAdvertiseRoutes says "Subnets to share"
@@ -9844,7 +9844,7 @@ func (msgs Messages) FieldAdvertiseRoutes() string {
 // FieldAdvertiseRoutesAbout says "Networks this device shares with the tailnet, one per line, such as 192.168.1.0/24."
 // in the language the app shows.
 func FieldAdvertiseRoutesAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FieldAdvertiseRoutesAbout() })
+	return Catalog.Say("FieldAdvertiseRoutesAbout", nil)
 }
 
 // FieldAdvertiseRoutesAbout says "Networks this device shares with the tailnet, one per line, such as 192.168.1.0/24."
@@ -9856,7 +9856,7 @@ func (msgs Messages) FieldAdvertiseRoutesAbout() string {
 // FieldAuthKey says "Auth key"
 // in the language the app shows.
 func FieldAuthKey() string {
-	return i18n.Say(func(l string) string { return In(l).FieldAuthKey() })
+	return Catalog.Say("FieldAuthKey", nil)
 }
 
 // FieldAuthKey says "Auth key"
@@ -9868,7 +9868,7 @@ func (msgs Messages) FieldAuthKey() string {
 // FieldAuthKeyAbout says "From the tailnet's admin console. Used once, never stored."
 // in the language the app shows.
 func FieldAuthKeyAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FieldAuthKeyAbout() })
+	return Catalog.Say("FieldAuthKeyAbout", nil)
 }
 
 // FieldAuthKeyAbout says "From the tailnet's admin console. Used once, never stored."
@@ -9880,7 +9880,7 @@ func (msgs Messages) FieldAuthKeyAbout() string {
 // FieldControlURL says "Control server"
 // in the language the app shows.
 func FieldControlURL() string {
-	return i18n.Say(func(l string) string { return In(l).FieldControlURL() })
+	return Catalog.Say("FieldControlURL", nil)
 }
 
 // FieldControlURL says "Control server"
@@ -9892,7 +9892,7 @@ func (msgs Messages) FieldControlURL() string {
 // FieldControlURLAbout says "Advanced: a control server of your own, such as Headscale. HTTPS only, except on this computer (localhost); takes eff…"
 // in the language the app shows.
 func FieldControlURLAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FieldControlURLAbout() })
+	return Catalog.Say("FieldControlURLAbout", nil)
 }
 
 // FieldControlURLAbout says "Advanced: a control server of your own, such as Headscale. HTTPS only, except on this computer (localhost); takes eff…"
@@ -9904,7 +9904,7 @@ func (msgs Messages) FieldControlURLAbout() string {
 // FieldHTTPProxy says "HTTP proxy"
 // in the language the app shows.
 func FieldHTTPProxy() string {
-	return i18n.Say(func(l string) string { return In(l).FieldHTTPProxy() })
+	return Catalog.Say("FieldHTTPProxy", nil)
 }
 
 // FieldHTTPProxy says "HTTP proxy"
@@ -9916,7 +9916,7 @@ func (msgs Messages) FieldHTTPProxy() string {
 // FieldSOCKS5 says "SOCKS5 proxy"
 // in the language the app shows.
 func FieldSOCKS5() string {
-	return i18n.Say(func(l string) string { return In(l).FieldSOCKS5() })
+	return Catalog.Say("FieldSOCKS5", nil)
 }
 
 // FieldSOCKS5 says "SOCKS5 proxy"
@@ -9928,7 +9928,7 @@ func (msgs Messages) FieldSOCKS5() string {
 // FieldShieldsUp says "Block incoming connections"
 // in the language the app shows.
 func FieldShieldsUp() string {
-	return i18n.Say(func(l string) string { return In(l).FieldShieldsUp() })
+	return Catalog.Say("FieldShieldsUp", nil)
 }
 
 // FieldShieldsUp says "Block incoming connections"
@@ -9940,7 +9940,7 @@ func (msgs Messages) FieldShieldsUp() string {
 // FieldShieldsUpAbout says "Other devices cannot connect to this computer; it can still connect to them."
 // in the language the app shows.
 func FieldShieldsUpAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FieldShieldsUpAbout() })
+	return Catalog.Say("FieldShieldsUpAbout", nil)
 }
 
 // FieldShieldsUpAbout says "Other devices cannot connect to this computer; it can still connect to them."
@@ -9952,7 +9952,7 @@ func (msgs Messages) FieldShieldsUpAbout() string {
 // FieldTSHostname says "Device name"
 // in the language the app shows.
 func FieldTSHostname() string {
-	return i18n.Say(func(l string) string { return In(l).FieldTSHostname() })
+	return Catalog.Say("FieldTSHostname", nil)
 }
 
 // FieldTSHostname says "Device name"
@@ -9964,7 +9964,7 @@ func (msgs Messages) FieldTSHostname() string {
 // FieldTSHostnameAbout says "This computer's name in the tailnet. Empty uses the computer's name."
 // in the language the app shows.
 func FieldTSHostnameAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FieldTSHostnameAbout() })
+	return Catalog.Say("FieldTSHostnameAbout", nil)
 }
 
 // FieldTSHostnameAbout says "This computer's name in the tailnet. Empty uses the computer's name."
@@ -9976,7 +9976,7 @@ func (msgs Messages) FieldTSHostnameAbout() string {
 // FieldTSMode says "Connection"
 // in the language the app shows.
 func FieldTSMode() string {
-	return i18n.Say(func(l string) string { return In(l).FieldTSMode() })
+	return Catalog.Say("FieldTSMode", nil)
 }
 
 // FieldTSMode says "Connection"
@@ -9988,7 +9988,7 @@ func (msgs Messages) FieldTSMode() string {
 // FieldTSModeAbout says "A whole-computer network needs the privileged helper; one per computer."
 // in the language the app shows.
 func FieldTSModeAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FieldTSModeAbout() })
+	return Catalog.Say("FieldTSModeAbout", nil)
 }
 
 // FieldTSModeAbout says "A whole-computer network needs the privileged helper; one per computer."
@@ -10000,7 +10000,7 @@ func (msgs Messages) FieldTSModeAbout() string {
 // FieldTSPort says "Port"
 // in the language the app shows.
 func FieldTSPort() string {
-	return i18n.Say(func(l string) string { return In(l).FieldTSPort() })
+	return Catalog.Say("FieldTSPort", nil)
 }
 
 // FieldTSPort says "Port"
@@ -10012,7 +10012,7 @@ func (msgs Messages) FieldTSPort() string {
 // FieldTSPortAbout says "UDP port for direct connections. Empty picks a free one at each start."
 // in the language the app shows.
 func FieldTSPortAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FieldTSPortAbout() })
+	return Catalog.Say("FieldTSPortAbout", nil)
 }
 
 // FieldTSPortAbout says "UDP port for direct connections. Empty picks a free one at each start."
@@ -10024,7 +10024,7 @@ func (msgs Messages) FieldTSPortAbout() string {
 // FieldTSProxyAbout says "Programs on this computer reach the tailnet through these addresses, such as 127.0.0.1:1055."
 // in the language the app shows.
 func FieldTSProxyAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FieldTSProxyAbout() })
+	return Catalog.Say("FieldTSProxyAbout", nil)
 }
 
 // FieldTSProxyAbout says "Programs on this computer reach the tailnet through these addresses, such as 127.0.0.1:1055."
@@ -10036,7 +10036,7 @@ func (msgs Messages) FieldTSProxyAbout() string {
 // PeerPathDERPHint says "Relayed through the DERP server {region}."
 // in the language the app shows.
 func PeerPathDERPHint(region string) string {
-	return i18n.Say(func(l string) string { return In(l).PeerPathDERPHint(region) })
+	return Catalog.Say("PeerPathDERPHint", map[string]any{"region": region})
 }
 
 // PeerPathDERPHint says "Relayed through the DERP server {region}."
@@ -10048,7 +10048,7 @@ func (msgs Messages) PeerPathDERPHint(region string) string {
 // PeerExitOffered says "Exit node available"
 // in the language the app shows.
 func PeerExitOffered() string {
-	return i18n.Say(func(l string) string { return In(l).PeerExitOffered() })
+	return Catalog.Say("PeerExitOffered", nil)
 }
 
 // PeerExitOffered says "Exit node available"
@@ -10060,7 +10060,7 @@ func (msgs Messages) PeerExitOffered() string {
 // PeerOffline says "Offline"
 // in the language the app shows.
 func PeerOffline() string {
-	return i18n.Say(func(l string) string { return In(l).PeerOffline() })
+	return Catalog.Say("PeerOffline", nil)
 }
 
 // PeerOffline says "Offline"
@@ -10072,7 +10072,7 @@ func (msgs Messages) PeerOffline() string {
 // PeerPathPeerRelayHint says "Relayed through another node of the tailnet (peer relay)."
 // in the language the app shows.
 func PeerPathPeerRelayHint() string {
-	return i18n.Say(func(l string) string { return In(l).PeerPathPeerRelayHint() })
+	return Catalog.Say("PeerPathPeerRelayHint", nil)
 }
 
 // PeerPathPeerRelayHint says "Relayed through another node of the tailnet (peer relay)."
@@ -10084,7 +10084,7 @@ func (msgs Messages) PeerPathPeerRelayHint() string {
 // SectionExitCandidates says "Exit nodes"
 // in the language the app shows.
 func SectionExitCandidates() string {
-	return i18n.Say(func(l string) string { return In(l).SectionExitCandidates() })
+	return Catalog.Say("SectionExitCandidates", nil)
 }
 
 // SectionExitCandidates says "Exit nodes"
@@ -10096,7 +10096,7 @@ func (msgs Messages) SectionExitCandidates() string {
 // SectionExitChoice says "This computer"
 // in the language the app shows.
 func SectionExitChoice() string {
-	return i18n.Say(func(l string) string { return In(l).SectionExitChoice() })
+	return Catalog.Say("SectionExitChoice", nil)
 }
 
 // SectionExitChoice says "This computer"
@@ -10108,7 +10108,7 @@ func (msgs Messages) SectionExitChoice() string {
 // SectionTSAccounts says "Accounts"
 // in the language the app shows.
 func SectionTSAccounts() string {
-	return i18n.Say(func(l string) string { return In(l).SectionTSAccounts() })
+	return Catalog.Say("SectionTSAccounts", nil)
 }
 
 // SectionTSAccounts says "Accounts"
@@ -10120,7 +10120,7 @@ func (msgs Messages) SectionTSAccounts() string {
 // SectionTSVersions says "Versions"
 // in the language the app shows.
 func SectionTSVersions() string {
-	return i18n.Say(func(l string) string { return In(l).SectionTSVersions() })
+	return Catalog.Say("SectionTSVersions", nil)
 }
 
 // SectionTSVersions says "Versions"
@@ -10132,7 +10132,7 @@ func (msgs Messages) SectionTSVersions() string {
 // SettingsExit says "Exit node (Beta)"
 // in the language the app shows.
 func SettingsExit() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsExit() })
+	return Catalog.Say("SettingsExit", nil)
 }
 
 // SettingsExit says "Exit node (Beta)"
@@ -10144,7 +10144,7 @@ func (msgs Messages) SettingsExit() string {
 // SettingsExitAbout says "This computer sends its internet traffic through one exit node at a time, from any of its networks."
 // in the language the app shows.
 func SettingsExitAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsExitAbout() })
+	return Catalog.Say("SettingsExitAbout", nil)
 }
 
 // SettingsExitAbout says "This computer sends its internet traffic through one exit node at a time, from any of its networks."
@@ -10153,22 +10153,58 @@ func (msgs Messages) SettingsExitAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsExitAbout", nil)
 }
 
-// SettingsTailscale says "Tailscale (Beta)"
+// SettingsTailscale says "Tailscale"
 // in the language the app shows.
 func SettingsTailscale() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsTailscale() })
+	return Catalog.Say("SettingsTailscale", nil)
 }
 
-// SettingsTailscale says "Tailscale (Beta)"
+// SettingsTailscale says "Tailscale"
 // in the language of msgs.
 func (msgs Messages) SettingsTailscale() string {
 	return Catalog.Format(msgs.locale, "SettingsTailscale", nil)
 }
 
+// TSContractTitle says "LocalAPI {api}"
+// in the language the app shows.
+func TSContractTitle(api string) string {
+	return Catalog.Say("TSContractTitle", map[string]any{"api": api})
+}
+
+// TSContractTitle says "LocalAPI {api}"
+// in the language of msgs.
+func (msgs Messages) TSContractTitle(api string) string {
+	return Catalog.Format(msgs.locale, "TSContractTitle", map[string]any{"api": api})
+}
+
+// TSContractAbout says "Based on the interface in Tailscale {reference}. Other versions can work if the required calls and their behavior sta…"
+// in the language the app shows.
+func TSContractAbout(reference string) string {
+	return Catalog.Say("TSContractAbout", map[string]any{"reference": reference})
+}
+
+// TSContractAbout says "Based on the interface in Tailscale {reference}. Other versions can work if the required calls and their behavior sta…"
+// in the language of msgs.
+func (msgs Messages) TSContractAbout(reference string) string {
+	return Catalog.Format(msgs.locale, "TSContractAbout", map[string]any{"reference": reference})
+}
+
+// TSInApp says "Built-in tsnet · LocalAPI {api} · Based on Tailscale {reference}"
+// in the language the app shows.
+func TSInApp(api string, reference string) string {
+	return Catalog.Say("TSInApp", map[string]any{"api": api, "reference": reference})
+}
+
+// TSInApp says "Built-in tsnet · LocalAPI {api} · Based on Tailscale {reference}"
+// in the language of msgs.
+func (msgs Messages) TSInApp(api string, reference string) string {
+	return Catalog.Format(msgs.locale, "TSInApp", map[string]any{"api": api, "reference": reference})
+}
+
 // SettingsTailscaleAbout says "Tailscale networks on this computer: their accounts and the Tailscale versions they run on."
 // in the language the app shows.
 func SettingsTailscaleAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsTailscaleAbout() })
+	return Catalog.Say("SettingsTailscaleAbout", nil)
 }
 
 // SettingsTailscaleAbout says "Tailscale networks on this computer: their accounts and the Tailscale versions they run on."
@@ -10180,7 +10216,7 @@ func (msgs Messages) SettingsTailscaleAbout() string {
 // SignInAbout says "Signing in adds this computer to a tailnet as a device of its own."
 // in the language the app shows.
 func SignInAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SignInAbout() })
+	return Catalog.Say("SignInAbout", nil)
 }
 
 // SignInAbout says "Signing in adds this computer to a tailnet as a device of its own."
@@ -10192,7 +10228,7 @@ func (msgs Messages) SignInAbout() string {
 // SignInApproval says "An administrator must approve this device in the tailnet's admin console before it connects."
 // in the language the app shows.
 func SignInApproval() string {
-	return i18n.Say(func(l string) string { return In(l).SignInApproval() })
+	return Catalog.Say("SignInApproval", nil)
 }
 
 // SignInApproval says "An administrator must approve this device in the tailnet's admin console before it connects."
@@ -10204,7 +10240,7 @@ func (msgs Messages) SignInApproval() string {
 // SignInAuthKey says "Auth key"
 // in the language the app shows.
 func SignInAuthKey() string {
-	return i18n.Say(func(l string) string { return In(l).SignInAuthKey() })
+	return Catalog.Say("SignInAuthKey", nil)
 }
 
 // SignInAuthKey says "Auth key"
@@ -10216,7 +10252,7 @@ func (msgs Messages) SignInAuthKey() string {
 // SignInBrowser says "Browser"
 // in the language the app shows.
 func SignInBrowser() string {
-	return i18n.Say(func(l string) string { return In(l).SignInBrowser() })
+	return Catalog.Say("SignInBrowser", nil)
 }
 
 // SignInBrowser says "Browser"
@@ -10228,7 +10264,7 @@ func (msgs Messages) SignInBrowser() string {
 // SignInControlWarn says "This network signs in to {host}, not Tailscale. Continue only if you trust that server: it decides which devices this…"
 // in the language the app shows.
 func SignInControlWarn(host string) string {
-	return i18n.Say(func(l string) string { return In(l).SignInControlWarn(host) })
+	return Catalog.Say("SignInControlWarn", map[string]any{"host": host})
 }
 
 // SignInControlWarn says "This network signs in to {host}, not Tailscale. Continue only if you trust that server: it decides which devices this…"
@@ -10240,7 +10276,7 @@ func (msgs Messages) SignInControlWarn(host string) string {
 // SignInFinishing says "Finishing sign-in…"
 // in the language the app shows.
 func SignInFinishing() string {
-	return i18n.Say(func(l string) string { return In(l).SignInFinishing() })
+	return Catalog.Say("SignInFinishing", nil)
 }
 
 // SignInFinishing says "Finishing sign-in…"
@@ -10252,7 +10288,7 @@ func (msgs Messages) SignInFinishing() string {
 // SignInDone says "Signed in"
 // in the language the app shows.
 func SignInDone() string {
-	return i18n.Say(func(l string) string { return In(l).SignInDone() })
+	return Catalog.Say("SignInDone", nil)
 }
 
 // SignInDone says "Signed in"
@@ -10264,7 +10300,7 @@ func (msgs Messages) SignInDone() string {
 // SignInDoneAbout says "Signed in as {login} to {tailnet}."
 // in the language the app shows.
 func SignInDoneAbout(login string, tailnet string) string {
-	return i18n.Say(func(l string) string { return In(l).SignInDoneAbout(login, tailnet) })
+	return Catalog.Say("SignInDoneAbout", map[string]any{"login": login, "tailnet": tailnet})
 }
 
 // SignInDoneAbout says "Signed in as {login} to {tailnet}."
@@ -10276,7 +10312,7 @@ func (msgs Messages) SignInDoneAbout(login string, tailnet string) string {
 // SignInLink says "Sign-in link"
 // in the language the app shows.
 func SignInLink() string {
-	return i18n.Say(func(l string) string { return In(l).SignInLink() })
+	return Catalog.Say("SignInLink", nil)
 }
 
 // SignInLink says "Sign-in link"
@@ -10288,7 +10324,7 @@ func (msgs Messages) SignInLink() string {
 // SignInMethod says "Sign in with"
 // in the language the app shows.
 func SignInMethod() string {
-	return i18n.Say(func(l string) string { return In(l).SignInMethod() })
+	return Catalog.Say("SignInMethod", nil)
 }
 
 // SignInMethod says "Sign in with"
@@ -10300,7 +10336,7 @@ func (msgs Messages) SignInMethod() string {
 // SignInTitle says "Sign in to {network}"
 // in the language the app shows.
 func SignInTitle(network string) string {
-	return i18n.Say(func(l string) string { return In(l).SignInTitle(network) })
+	return Catalog.Say("SignInTitle", map[string]any{"network": network})
 }
 
 // SignInTitle says "Sign in to {network}"
@@ -10312,7 +10348,7 @@ func (msgs Messages) SignInTitle(network string) string {
 // SignInWaiting says "Finish signing in in your browser"
 // in the language the app shows.
 func SignInWaiting() string {
-	return i18n.Say(func(l string) string { return In(l).SignInWaiting() })
+	return Catalog.Say("SignInWaiting", nil)
 }
 
 // SignInWaiting says "Finish signing in in your browser"
@@ -10324,7 +10360,7 @@ func (msgs Messages) SignInWaiting() string {
 // SignInWaitingAbout says "This window updates once the tailnet accepts this device."
 // in the language the app shows.
 func SignInWaitingAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SignInWaitingAbout() })
+	return Catalog.Say("SignInWaitingAbout", nil)
 }
 
 // SignInWaitingAbout says "This window updates once the tailnet accepts this device."
@@ -10336,7 +10372,7 @@ func (msgs Messages) SignInWaitingAbout() string {
 // SignOutConfirmBody says "This computer leaves the tailnet until you sign in again, and the backups of its identity are deleted."
 // in the language the app shows.
 func SignOutConfirmBody() string {
-	return i18n.Say(func(l string) string { return In(l).SignOutConfirmBody() })
+	return Catalog.Say("SignOutConfirmBody", nil)
 }
 
 // SignOutConfirmBody says "This computer leaves the tailnet until you sign in again, and the backups of its identity are deleted."
@@ -10348,7 +10384,7 @@ func (msgs Messages) SignOutConfirmBody() string {
 // SignOutConfirmTitle says "Sign out of {network}?"
 // in the language the app shows.
 func SignOutConfirmTitle(network string) string {
-	return i18n.Say(func(l string) string { return In(l).SignOutConfirmTitle(network) })
+	return Catalog.Say("SignOutConfirmTitle", map[string]any{"network": network})
 }
 
 // SignOutConfirmTitle says "Sign out of {network}?"
@@ -10360,7 +10396,7 @@ func (msgs Messages) SignOutConfirmTitle(network string) string {
 // StateApproval says "Awaiting approval"
 // in the language the app shows.
 func StateApproval() string {
-	return i18n.Say(func(l string) string { return In(l).StateApproval() })
+	return Catalog.Say("StateApproval", nil)
 }
 
 // StateApproval says "Awaiting approval"
@@ -10372,7 +10408,7 @@ func (msgs Messages) StateApproval() string {
 // StateSignIn says "Sign-in needed"
 // in the language the app shows.
 func StateSignIn() string {
-	return i18n.Say(func(l string) string { return In(l).StateSignIn() })
+	return Catalog.Say("StateSignIn", nil)
 }
 
 // StateSignIn says "Sign-in needed"
@@ -10384,7 +10420,7 @@ func (msgs Messages) StateSignIn() string {
 // SummaryTSProxies says "Proxies"
 // in the language the app shows.
 func SummaryTSProxies() string {
-	return i18n.Say(func(l string) string { return In(l).SummaryTSProxies() })
+	return Catalog.Say("SummaryTSProxies", nil)
 }
 
 // SummaryTSProxies says "Proxies"
@@ -10396,7 +10432,7 @@ func (msgs Messages) SummaryTSProxies() string {
 // TSAccountSignedOut says "Not signed in"
 // in the language the app shows.
 func TSAccountSignedOut() string {
-	return i18n.Say(func(l string) string { return In(l).TSAccountSignedOut() })
+	return Catalog.Say("TSAccountSignedOut", nil)
 }
 
 // TSAccountSignedOut says "Not signed in"
@@ -10408,7 +10444,7 @@ func (msgs Messages) TSAccountSignedOut() string {
 // TSAccountStopped says "Not connected"
 // in the language the app shows.
 func TSAccountStopped() string {
-	return i18n.Say(func(l string) string { return In(l).TSAccountStopped() })
+	return Catalog.Say("TSAccountStopped", nil)
 }
 
 // TSAccountStopped says "Not connected"
@@ -10420,7 +10456,7 @@ func (msgs Messages) TSAccountStopped() string {
 // TSControlChanged says "The new control server takes effect the next time you sign in."
 // in the language the app shows.
 func TSControlChanged() string {
-	return i18n.Say(func(l string) string { return In(l).TSControlChanged() })
+	return Catalog.Say("TSControlChanged", nil)
 }
 
 // TSControlChanged says "The new control server takes effect the next time you sign in."
@@ -10432,7 +10468,7 @@ func (msgs Messages) TSControlChanged() string {
 // TSControlNote says "Control server {host}: it decides which devices this computer can reach."
 // in the language the app shows.
 func TSControlNote(host string) string {
-	return i18n.Say(func(l string) string { return In(l).TSControlNote(host) })
+	return Catalog.Say("TSControlNote", map[string]any{"host": host})
 }
 
 // TSControlNote says "Control server {host}: it decides which devices this computer can reach."
@@ -10444,7 +10480,7 @@ func (msgs Messages) TSControlNote(host string) string {
 // TSKeyExpires says "The key expires on {date}."
 // in the language the app shows.
 func TSKeyExpires(date string) string {
-	return i18n.Say(func(l string) string { return In(l).TSKeyExpires(date) })
+	return Catalog.Say("TSKeyExpires", map[string]any{"date": date})
 }
 
 // TSKeyExpires says "The key expires on {date}."
@@ -10456,7 +10492,7 @@ func (msgs Messages) TSKeyExpires(date string) string {
 // TSKeyExpiryAdvice says "For a computer nobody signs in to, turn off key expiry for this device in the tailnet's admin console."
 // in the language the app shows.
 func TSKeyExpiryAdvice() string {
-	return i18n.Say(func(l string) string { return In(l).TSKeyExpiryAdvice() })
+	return Catalog.Say("TSKeyExpiryAdvice", nil)
 }
 
 // TSKeyExpiryAdvice says "For a computer nobody signs in to, turn off key expiry for this device in the tailnet's admin console."
@@ -10468,7 +10504,7 @@ func (msgs Messages) TSKeyExpiryAdvice() string {
 // TSKeyNoExpiry says "The key does not expire."
 // in the language the app shows.
 func TSKeyNoExpiry() string {
-	return i18n.Say(func(l string) string { return In(l).TSKeyNoExpiry() })
+	return Catalog.Say("TSKeyNoExpiry", nil)
 }
 
 // TSKeyNoExpiry says "The key does not expire."
@@ -10480,7 +10516,7 @@ func (msgs Messages) TSKeyNoExpiry() string {
 // TSNoAccounts says "No Tailscale networks yet"
 // in the language the app shows.
 func TSNoAccounts() string {
-	return i18n.Say(func(l string) string { return In(l).TSNoAccounts() })
+	return Catalog.Say("TSNoAccounts", nil)
 }
 
 // TSNoAccounts says "No Tailscale networks yet"
@@ -10492,7 +10528,7 @@ func (msgs Messages) TSNoAccounts() string {
 // TSNoAccountsAbout says "Add one to join a tailnet; each network is a device of its own."
 // in the language the app shows.
 func TSNoAccountsAbout() string {
-	return i18n.Say(func(l string) string { return In(l).TSNoAccountsAbout() })
+	return Catalog.Say("TSNoAccountsAbout", nil)
 }
 
 // TSNoAccountsAbout says "Add one to join a tailnet; each network is a device of its own."
@@ -10504,7 +10540,7 @@ func (msgs Messages) TSNoAccountsAbout() string {
 // TSProxyOnly says "Proxy only"
 // in the language the app shows.
 func TSProxyOnly() string {
-	return i18n.Say(func(l string) string { return In(l).TSProxyOnly() })
+	return Catalog.Say("TSProxyOnly", nil)
 }
 
 // TSProxyOnly says "Proxy only"
@@ -10516,7 +10552,7 @@ func (msgs Messages) TSProxyOnly() string {
 // TSVersionsAbout says "Downloaded from pkgs.tailscale.com with their signatures checked. Installing a version moves the networks that are no…"
 // in the language the app shows.
 func TSVersionsAbout() string {
-	return i18n.Say(func(l string) string { return In(l).TSVersionsAbout() })
+	return Catalog.Say("TSVersionsAbout", nil)
 }
 
 // TSVersionsAbout says "Downloaded from pkgs.tailscale.com with their signatures checked. Installing a version moves the networks that are no…"
@@ -10528,7 +10564,7 @@ func (msgs Messages) TSVersionsAbout() string {
 // TSVersionsTitle says "Tailscale versions"
 // in the language the app shows.
 func TSVersionsTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TSVersionsTitle() })
+	return Catalog.Say("TSVersionsTitle", nil)
 }
 
 // TSVersionsTitle says "Tailscale versions"
@@ -10540,7 +10576,7 @@ func (msgs Messages) TSVersionsTitle() string {
 // TSWholeComputer says "Whole computer"
 // in the language the app shows.
 func TSWholeComputer() string {
-	return i18n.Say(func(l string) string { return In(l).TSWholeComputer() })
+	return Catalog.Say("TSWholeComputer", nil)
 }
 
 // TSWholeComputer says "Whole computer"
@@ -10552,7 +10588,7 @@ func (msgs Messages) TSWholeComputer() string {
 // TileTailnet says "Tailnet"
 // in the language the app shows.
 func TileTailnet() string {
-	return i18n.Say(func(l string) string { return In(l).TileTailnet() })
+	return Catalog.Say("TileTailnet", nil)
 }
 
 // TileTailnet says "Tailnet"
@@ -10564,7 +10600,7 @@ func (msgs Messages) TileTailnet() string {
 // ToastSignedOut says "Signed out"
 // in the language the app shows.
 func ToastSignedOut() string {
-	return i18n.Say(func(l string) string { return In(l).ToastSignedOut() })
+	return Catalog.Say("ToastSignedOut", nil)
 }
 
 // ToastSignedOut says "Signed out"
@@ -10576,7 +10612,7 @@ func (msgs Messages) ToastSignedOut() string {
 // TSProxyOnlyAbout says "Programs reach the tailnet through its proxies. No administrator rights needed."
 // in the language the app shows.
 func TSProxyOnlyAbout() string {
-	return i18n.Say(func(l string) string { return In(l).TSProxyOnlyAbout() })
+	return Catalog.Say("TSProxyOnlyAbout", nil)
 }
 
 // TSProxyOnlyAbout says "Programs reach the tailnet through its proxies. No administrator rights needed."
@@ -10588,7 +10624,7 @@ func (msgs Messages) TSProxyOnlyAbout() string {
 // UpdateChannel says "Channel"
 // in the language the app shows.
 func UpdateChannel() string {
-	return i18n.Say(func(l string) string { return In(l).UpdateChannel() })
+	return Catalog.Say("UpdateChannel", nil)
 }
 
 // UpdateChannel says "Channel"
@@ -10600,7 +10636,7 @@ func (msgs Messages) UpdateChannel() string {
 // UpdateChannelAbout says "Which releases the daily check and automatic updates follow."
 // in the language the app shows.
 func UpdateChannelAbout() string {
-	return i18n.Say(func(l string) string { return In(l).UpdateChannelAbout() })
+	return Catalog.Say("UpdateChannelAbout", nil)
 }
 
 // UpdateChannelAbout says "Which releases the daily check and automatic updates follow."
@@ -10612,7 +10648,7 @@ func (msgs Messages) UpdateChannelAbout() string {
 // ChannelStable says "Stable"
 // in the language the app shows.
 func ChannelStable() string {
-	return i18n.Say(func(l string) string { return In(l).ChannelStable() })
+	return Catalog.Say("ChannelStable", nil)
 }
 
 // ChannelStable says "Stable"
@@ -10624,7 +10660,7 @@ func (msgs Messages) ChannelStable() string {
 // ChannelPre says "Pre-releases"
 // in the language the app shows.
 func ChannelPre() string {
-	return i18n.Say(func(l string) string { return In(l).ChannelPre() })
+	return Catalog.Say("ChannelPre", nil)
 }
 
 // ChannelPre says "Pre-releases"
@@ -10636,7 +10672,7 @@ func (msgs Messages) ChannelPre() string {
 // AutoInstallCore says "Install updates automatically"
 // in the language the app shows.
 func AutoInstallCore() string {
-	return i18n.Say(func(l string) string { return In(l).AutoInstallCore() })
+	return Catalog.Say("AutoInstallCore", nil)
 }
 
 // AutoInstallCore says "Install updates automatically"
@@ -10648,7 +10684,7 @@ func (msgs Messages) AutoInstallCore() string {
 // AutoInstallCoreAbout says "Once a day: downloads and verifies the channel's newest release, restarts the networks on it, and goes back to the pr…"
 // in the language the app shows.
 func AutoInstallCoreAbout() string {
-	return i18n.Say(func(l string) string { return In(l).AutoInstallCoreAbout() })
+	return Catalog.Say("AutoInstallCoreAbout", nil)
 }
 
 // AutoInstallCoreAbout says "Once a day: downloads and verifies the channel's newest release, restarts the networks on it, and goes back to the pr…"
@@ -10660,7 +10696,7 @@ func (msgs Messages) AutoInstallCoreAbout() string {
 // AutoInstallTSAbout says "Once a day: downloads and verifies the channel's newest release and moves the networks to it one at a time; if one do…"
 // in the language the app shows.
 func AutoInstallTSAbout() string {
-	return i18n.Say(func(l string) string { return In(l).AutoInstallTSAbout() })
+	return Catalog.Say("AutoInstallTSAbout", nil)
 }
 
 // AutoInstallTSAbout says "Once a day: downloads and verifies the channel's newest release and moves the networks to it one at a time; if one do…"
@@ -10672,7 +10708,7 @@ func (msgs Messages) AutoInstallTSAbout() string {
 // UpdateLast says "Last automatic update"
 // in the language the app shows.
 func UpdateLast() string {
-	return i18n.Say(func(l string) string { return In(l).UpdateLast() })
+	return Catalog.Say("UpdateLast", nil)
 }
 
 // UpdateLast says "Last automatic update"
@@ -10684,7 +10720,7 @@ func (msgs Messages) UpdateLast() string {
 // UpdateCheckedOn says "Checked on {date}; nothing to install."
 // in the language the app shows.
 func UpdateCheckedOn(date string) string {
-	return i18n.Say(func(l string) string { return In(l).UpdateCheckedOn(date) })
+	return Catalog.Say("UpdateCheckedOn", map[string]any{"date": date})
 }
 
 // UpdateCheckedOn says "Checked on {date}; nothing to install."
@@ -10696,7 +10732,7 @@ func (msgs Messages) UpdateCheckedOn(date string) string {
 // UpdateInstalledOn says "{version} was installed automatically on {date}."
 // in the language the app shows.
 func UpdateInstalledOn(version string, date string) string {
-	return i18n.Say(func(l string) string { return In(l).UpdateInstalledOn(version, date) })
+	return Catalog.Say("UpdateInstalledOn", map[string]any{"version": version, "date": date})
 }
 
 // UpdateInstalledOn says "{version} was installed automatically on {date}."
@@ -10708,7 +10744,7 @@ func (msgs Messages) UpdateInstalledOn(version string, date string) string {
 // UpdateRolledBack says "{version} did not work on {date} and was rolled back. It is skipped until a newer release."
 // in the language the app shows.
 func UpdateRolledBack(version string, date string) string {
-	return i18n.Say(func(l string) string { return In(l).UpdateRolledBack(version, date) })
+	return Catalog.Say("UpdateRolledBack", map[string]any{"version": version, "date": date})
 }
 
 // UpdateRolledBack says "{version} did not work on {date} and was rolled back. It is skipped until a newer release."
@@ -10720,7 +10756,7 @@ func (msgs Messages) UpdateRolledBack(version string, date string) string {
 // UpdateDownloadFailed says "The download on {date} failed; it is tried again the next day."
 // in the language the app shows.
 func UpdateDownloadFailed(date string) string {
-	return i18n.Say(func(l string) string { return In(l).UpdateDownloadFailed(date) })
+	return Catalog.Say("UpdateDownloadFailed", map[string]any{"date": date})
 }
 
 // UpdateDownloadFailed says "The download on {date} failed; it is tried again the next day."
@@ -10732,7 +10768,7 @@ func (msgs Messages) UpdateDownloadFailed(date string) string {
 // UpdateCustomCore says "A custom build is selected, so EasyTier is not updated automatically."
 // in the language the app shows.
 func UpdateCustomCore() string {
-	return i18n.Say(func(l string) string { return In(l).UpdateCustomCore() })
+	return Catalog.Say("UpdateCustomCore", nil)
 }
 
 // UpdateCustomCore says "A custom build is selected, so EasyTier is not updated automatically."
@@ -10744,7 +10780,7 @@ func (msgs Messages) UpdateCustomCore() string {
 // SettingsCheckTSUpdates says "Check for new Tailscale releases daily"
 // in the language the app shows.
 func SettingsCheckTSUpdates() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCheckTSUpdates() })
+	return Catalog.Say("SettingsCheckTSUpdates", nil)
 }
 
 // SettingsCheckTSUpdates says "Check for new Tailscale releases daily"
@@ -10756,7 +10792,7 @@ func (msgs Messages) SettingsCheckTSUpdates() string {
 // SettingsCheckTSUpdatesHint says "Only reads the release list from pkgs.tailscale.com and tells you about a newer version."
 // in the language the app shows.
 func SettingsCheckTSUpdatesHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsCheckTSUpdatesHint() })
+	return Catalog.Say("SettingsCheckTSUpdatesHint", nil)
 }
 
 // SettingsCheckTSUpdatesHint says "Only reads the release list from pkgs.tailscale.com and tells you about a newer version."
@@ -10768,7 +10804,7 @@ func (msgs Messages) SettingsCheckTSUpdatesHint() string {
 // NotifyTSUpdateTitle says "Tailscale update"
 // in the language the app shows.
 func NotifyTSUpdateTitle() string {
-	return i18n.Say(func(l string) string { return In(l).NotifyTSUpdateTitle() })
+	return Catalog.Say("NotifyTSUpdateTitle", nil)
 }
 
 // NotifyTSUpdateTitle says "Tailscale update"
@@ -10780,7 +10816,7 @@ func (msgs Messages) NotifyTSUpdateTitle() string {
 // TSUpdateAvailable says "Tailscale {version} is available. Install it in Settings → Tailscale."
 // in the language the app shows.
 func TSUpdateAvailable(version string) string {
-	return i18n.Say(func(l string) string { return In(l).TSUpdateAvailable(version) })
+	return Catalog.Say("TSUpdateAvailable", map[string]any{"version": version})
 }
 
 // TSUpdateAvailable says "Tailscale {version} is available. Install it in Settings → Tailscale."
@@ -10792,7 +10828,7 @@ func (msgs Messages) TSUpdateAvailable(version string) string {
 // RouteOverlapLANOwn says "This network's addresses {range} overlap your local network {with} ({iface})."
 // in the language the app shows.
 func RouteOverlapLANOwn(range_ string, with string, iface string) string {
-	return i18n.Say(func(l string) string { return In(l).RouteOverlapLANOwn(range_, with, iface) })
+	return Catalog.Say("RouteOverlapLANOwn", map[string]any{"range": range_, "with": with, "iface": iface})
 }
 
 // RouteOverlapLANOwn says "This network's addresses {range} overlap your local network {with} ({iface})."
@@ -10804,7 +10840,7 @@ func (msgs Messages) RouteOverlapLANOwn(range_ string, with string, iface string
 // RouteOverlapLANNode says "{node} shares {range}, which overlaps your local network {with} ({iface})."
 // in the language the app shows.
 func RouteOverlapLANNode(node string, range_ string, with string, iface string) string {
-	return i18n.Say(func(l string) string { return In(l).RouteOverlapLANNode(node, range_, with, iface) })
+	return Catalog.Say("RouteOverlapLANNode", map[string]any{"node": node, "range": range_, "with": with, "iface": iface})
 }
 
 // RouteOverlapLANNode says "{node} shares {range}, which overlaps your local network {with} ({iface})."
@@ -10816,7 +10852,7 @@ func (msgs Messages) RouteOverlapLANNode(node string, range_ string, with string
 // RouteOverlapNetOwn says "This network's addresses {range} overlap {with} of {network}."
 // in the language the app shows.
 func RouteOverlapNetOwn(range_ string, with string, network string) string {
-	return i18n.Say(func(l string) string { return In(l).RouteOverlapNetOwn(range_, with, network) })
+	return Catalog.Say("RouteOverlapNetOwn", map[string]any{"range": range_, "with": with, "network": network})
 }
 
 // RouteOverlapNetOwn says "This network's addresses {range} overlap {with} of {network}."
@@ -10828,7 +10864,7 @@ func (msgs Messages) RouteOverlapNetOwn(range_ string, with string, network stri
 // RouteOverlapNetNode says "{node} shares {range}, which overlaps {with} of {network}."
 // in the language the app shows.
 func RouteOverlapNetNode(node string, range_ string, with string, network string) string {
-	return i18n.Say(func(l string) string { return In(l).RouteOverlapNetNode(node, range_, with, network) })
+	return Catalog.Say("RouteOverlapNetNode", map[string]any{"node": node, "range": range_, "with": with, "network": network})
 }
 
 // RouteOverlapNetNode says "{node} shares {range}, which overlaps {with} of {network}."
@@ -10840,7 +10876,7 @@ func (msgs Messages) RouteOverlapNetNode(node string, range_ string, with string
 // RouteOverlapMore says "…and {count} more."
 // in the language the app shows.
 func RouteOverlapMore(count int) string {
-	return i18n.Say(func(l string) string { return In(l).RouteOverlapMore(count) })
+	return Catalog.Say("RouteOverlapMore", map[string]any{"count": count})
 }
 
 // RouteOverlapMore says "…and {count} more."
@@ -10852,7 +10888,7 @@ func (msgs Messages) RouteOverlapMore(count int) string {
 // RouteOverlapAbout says "Where two ranges overlap, this computer reaches only one of them, depending on the system's route order. Change one n…"
 // in the language the app shows.
 func RouteOverlapAbout() string {
-	return i18n.Say(func(l string) string { return In(l).RouteOverlapAbout() })
+	return Catalog.Say("RouteOverlapAbout", nil)
 }
 
 // RouteOverlapAbout says "Where two ranges overlap, this computer reaches only one of them, depending on the system's route order. Change one n…"
@@ -10864,7 +10900,7 @@ func (msgs Messages) RouteOverlapAbout() string {
 // CertsHelperReadOnly says "These certificates belong to the privileged helper. In No privileges mode they are not renewed automatically and cann…"
 // in the language the app shows.
 func CertsHelperReadOnly() string {
-	return i18n.Say(func(l string) string { return In(l).CertsHelperReadOnly() })
+	return Catalog.Say("CertsHelperReadOnly", nil)
 }
 
 // CertsHelperReadOnly says "These certificates belong to the privileged helper. In No privileges mode they are not renewed automatically and cann…"
@@ -10876,7 +10912,7 @@ func (msgs Messages) CertsHelperReadOnly() string {
 // PeerSortLabel says "Sort: {by}"
 // in the language the app shows.
 func PeerSortLabel(by string) string {
-	return i18n.Say(func(l string) string { return In(l).PeerSortLabel(by) })
+	return Catalog.Say("PeerSortLabel", map[string]any{"by": by})
 }
 
 // PeerSortLabel says "Sort: {by}"
@@ -10888,7 +10924,7 @@ func (msgs Messages) PeerSortLabel(by string) string {
 // PeerSortLabelOnline says "Sort: {by} · Online only"
 // in the language the app shows.
 func PeerSortLabelOnline(by string) string {
-	return i18n.Say(func(l string) string { return In(l).PeerSortLabelOnline(by) })
+	return Catalog.Say("PeerSortLabelOnline", map[string]any{"by": by})
 }
 
 // PeerSortLabelOnline says "Sort: {by} · Online only"
@@ -10900,7 +10936,7 @@ func (msgs Messages) PeerSortLabelOnline(by string) string {
 // PeerSortName says "Name"
 // in the language the app shows.
 func PeerSortName() string {
-	return i18n.Say(func(l string) string { return In(l).PeerSortName() })
+	return Catalog.Say("PeerSortName", nil)
 }
 
 // PeerSortName says "Name"
@@ -10912,7 +10948,7 @@ func (msgs Messages) PeerSortName() string {
 // PeerSortStatus says "Status"
 // in the language the app shows.
 func PeerSortStatus() string {
-	return i18n.Say(func(l string) string { return In(l).PeerSortStatus() })
+	return Catalog.Say("PeerSortStatus", nil)
 }
 
 // PeerSortStatus says "Status"
@@ -10924,7 +10960,7 @@ func (msgs Messages) PeerSortStatus() string {
 // PeerSortAddress says "Address"
 // in the language the app shows.
 func PeerSortAddress() string {
-	return i18n.Say(func(l string) string { return In(l).PeerSortAddress() })
+	return Catalog.Say("PeerSortAddress", nil)
 }
 
 // PeerSortAddress says "Address"
@@ -10936,7 +10972,7 @@ func (msgs Messages) PeerSortAddress() string {
 // PeerSortLatency says "Latency"
 // in the language the app shows.
 func PeerSortLatency() string {
-	return i18n.Say(func(l string) string { return In(l).PeerSortLatency() })
+	return Catalog.Say("PeerSortLatency", nil)
 }
 
 // PeerSortLatency says "Latency"
@@ -10948,7 +10984,7 @@ func (msgs Messages) PeerSortLatency() string {
 // PeerHideOffline says "Hide offline nodes"
 // in the language the app shows.
 func PeerHideOffline() string {
-	return i18n.Say(func(l string) string { return In(l).PeerHideOffline() })
+	return Catalog.Say("PeerHideOffline", nil)
 }
 
 // PeerHideOffline says "Hide offline nodes"
@@ -10960,7 +10996,7 @@ func (msgs Messages) PeerHideOffline() string {
 // PeersOfflineHidden says "{count, plural, one {# offline node hidden} other {# offline nodes hidden}}"
 // in the language the app shows.
 func PeersOfflineHidden(count int) string {
-	return i18n.Say(func(l string) string { return In(l).PeersOfflineHidden(count) })
+	return Catalog.Say("PeersOfflineHidden", map[string]any{"count": count})
 }
 
 // PeersOfflineHidden says "{count, plural, one {# offline node hidden} other {# offline nodes hidden}}"
@@ -10972,7 +11008,7 @@ func (msgs Messages) PeersOfflineHidden(count int) string {
 // CoreInstallAnyTime says "Any time"
 // in the language the app shows.
 func CoreInstallAnyTime() string {
-	return i18n.Say(func(l string) string { return In(l).CoreInstallAnyTime() })
+	return Catalog.Say("CoreInstallAnyTime", nil)
 }
 
 // CoreInstallAnyTime says "Any time"
@@ -10984,7 +11020,7 @@ func (msgs Messages) CoreInstallAnyTime() string {
 // CoreInstallTimeAbout says "Checks and installs within this hour, local time; if EasyTier MyGo is not running then, it waits for the next day. An…"
 // in the language the app shows.
 func CoreInstallTimeAbout() string {
-	return i18n.Say(func(l string) string { return In(l).CoreInstallTimeAbout() })
+	return Catalog.Say("CoreInstallTimeAbout", nil)
 }
 
 // CoreInstallTimeAbout says "Checks and installs within this hour, local time; if EasyTier MyGo is not running then, it waits for the next day. An…"
@@ -10996,7 +11032,7 @@ func (msgs Messages) CoreInstallTimeAbout() string {
 // UpdateRunning says "Updating {name} now…"
 // in the language the app shows.
 func UpdateRunning(name string) string {
-	return i18n.Say(func(l string) string { return In(l).UpdateRunning(name) })
+	return Catalog.Say("UpdateRunning", map[string]any{"name": name})
 }
 
 // UpdateRunning says "Updating {name} now…"
@@ -11008,7 +11044,7 @@ func (msgs Messages) UpdateRunning(name string) string {
 // TSSystemTitle says "Tailscale's own app"
 // in the language the app shows.
 func TSSystemTitle() string {
-	return i18n.Say(func(l string) string { return In(l).TSSystemTitle() })
+	return Catalog.Say("TSSystemTitle", nil)
 }
 
 // TSSystemTitle says "Tailscale's own app"
@@ -11020,7 +11056,7 @@ func (msgs Messages) TSSystemTitle() string {
 // TSSystemTUN says "Installed and running with its own network device. MyGo only reads this and never changes it. While it runs this way,…"
 // in the language the app shows.
 func TSSystemTUN() string {
-	return i18n.Say(func(l string) string { return In(l).TSSystemTUN() })
+	return Catalog.Say("TSSystemTUN", nil)
 }
 
 // TSSystemTUN says "Installed and running with its own network device. MyGo only reads this and never changes it. While it runs this way,…"
@@ -11032,7 +11068,7 @@ func (msgs Messages) TSSystemTUN() string {
 // TSSystemRunning says "Installed and running. MyGo only reads this and never changes it; its network and the ones here run side by side."
 // in the language the app shows.
 func TSSystemRunning() string {
-	return i18n.Say(func(l string) string { return In(l).TSSystemRunning() })
+	return Catalog.Say("TSSystemRunning", nil)
 }
 
 // TSSystemRunning says "Installed and running. MyGo only reads this and never changes it; its network and the ones here run side by side."
@@ -11044,7 +11080,7 @@ func (msgs Messages) TSSystemRunning() string {
 // TSSystemStopped says "Installed, not running. MyGo only reads this and never changes it."
 // in the language the app shows.
 func TSSystemStopped() string {
-	return i18n.Say(func(l string) string { return In(l).TSSystemStopped() })
+	return Catalog.Say("TSSystemStopped", nil)
 }
 
 // TSSystemStopped says "Installed, not running. MyGo only reads this and never changes it."
@@ -11056,7 +11092,7 @@ func (msgs Messages) TSSystemStopped() string {
 // TSNotBuiltAbout says "EasyTier MyGo has not published its build of this version for macOS yet (usually within a day), so it cannot be insta…"
 // in the language the app shows.
 func TSNotBuiltAbout() string {
-	return i18n.Say(func(l string) string { return In(l).TSNotBuiltAbout() })
+	return Catalog.Say("TSNotBuiltAbout", nil)
 }
 
 // TSNotBuiltAbout says "EasyTier MyGo has not published its build of this version for macOS yet (usually within a day), so it cannot be insta…"
@@ -11068,7 +11104,7 @@ func (msgs Messages) TSNotBuiltAbout() string {
 // TSOlderAbout says "Older than the version in use. An older Tailscale may not read an identity a newer one wrote: each identity is backed…"
 // in the language the app shows.
 func TSOlderAbout() string {
-	return i18n.Say(func(l string) string { return In(l).TSOlderAbout() })
+	return Catalog.Say("TSOlderAbout", nil)
 }
 
 // TSOlderAbout says "Older than the version in use. An older Tailscale may not read an identity a newer one wrote: each identity is backed…"
@@ -11080,7 +11116,7 @@ func (msgs Messages) TSOlderAbout() string {
 // TSVersionsAboutMac says "Tailscale publishes no standalone tailscaled for macOS. Install downloads EasyTier MyGo's build of Tailscale's tagged…"
 // in the language the app shows.
 func TSVersionsAboutMac() string {
-	return i18n.Say(func(l string) string { return In(l).TSVersionsAboutMac() })
+	return Catalog.Say("TSVersionsAboutMac", nil)
 }
 
 // TSVersionsAboutMac says "Tailscale publishes no standalone tailscaled for macOS. Install downloads EasyTier MyGo's build of Tailscale's tagged…"
@@ -11092,7 +11128,7 @@ func (msgs Messages) TSVersionsAboutMac() string {
 // TSSourceMyGoBuild says "EasyTier MyGo's build of Tailscale's source, signature checked."
 // in the language the app shows.
 func TSSourceMyGoBuild() string {
-	return i18n.Say(func(l string) string { return In(l).TSSourceMyGoBuild() })
+	return Catalog.Say("TSSourceMyGoBuild", nil)
 }
 
 // TSSourceMyGoBuild says "EasyTier MyGo's build of Tailscale's source, signature checked."
@@ -11104,7 +11140,7 @@ func (msgs Messages) TSSourceMyGoBuild() string {
 // TSSourceBuiltHere says "Built on this computer from Tailscale's source."
 // in the language the app shows.
 func TSSourceBuiltHere() string {
-	return i18n.Say(func(l string) string { return In(l).TSSourceBuiltHere() })
+	return Catalog.Say("TSSourceBuiltHere", nil)
 }
 
 // TSSourceBuiltHere says "Built on this computer from Tailscale's source."
@@ -11116,7 +11152,7 @@ func (msgs Messages) TSSourceBuiltHere() string {
 // TSSourceHomebrew says "Copied from Homebrew. Homebrew's own updates do not reach this copy, and it is not updated automatically."
 // in the language the app shows.
 func TSSourceHomebrew() string {
-	return i18n.Say(func(l string) string { return In(l).TSSourceHomebrew() })
+	return Catalog.Say("TSSourceHomebrew", nil)
 }
 
 // TSSourceHomebrew says "Copied from Homebrew. Homebrew's own updates do not reach this copy, and it is not updated automatically."
@@ -11128,7 +11164,7 @@ func (msgs Messages) TSSourceHomebrew() string {
 // ActionBuildHere says "Build here"
 // in the language the app shows.
 func ActionBuildHere() string {
-	return i18n.Say(func(l string) string { return In(l).ActionBuildHere() })
+	return Catalog.Say("ActionBuildHere", nil)
 }
 
 // ActionBuildHere says "Build here"
@@ -11140,7 +11176,7 @@ func (msgs Messages) ActionBuildHere() string {
 // TSBuilding says "Building Tailscale {version} on this computer…"
 // in the language the app shows.
 func TSBuilding(version string) string {
-	return i18n.Say(func(l string) string { return In(l).TSBuilding(version) })
+	return Catalog.Say("TSBuilding", map[string]any{"version": version})
 }
 
 // TSBuilding says "Building Tailscale {version} on this computer…"
@@ -11152,7 +11188,7 @@ func (msgs Messages) TSBuilding(version string) string {
 // TSBuildingAbout says "Downloading Go and Tailscale's source, then compiling. This takes several minutes; everything it downloads is removed…"
 // in the language the app shows.
 func TSBuildingAbout() string {
-	return i18n.Say(func(l string) string { return In(l).TSBuildingAbout() })
+	return Catalog.Say("TSBuildingAbout", nil)
 }
 
 // TSBuildingAbout says "Downloading Go and Tailscale's source, then compiling. This takes several minutes; everything it downloads is removed…"
@@ -11164,7 +11200,7 @@ func (msgs Messages) TSBuildingAbout() string {
 // TSBuildingAboutKept says "Compiling with the kept Go toolchain and Tailscale source; only what changed is downloaded."
 // in the language the app shows.
 func TSBuildingAboutKept() string {
-	return i18n.Say(func(l string) string { return In(l).TSBuildingAboutKept() })
+	return Catalog.Say("TSBuildingAboutKept", nil)
 }
 
 // TSBuildingAboutKept says "Compiling with the kept Go toolchain and Tailscale source; only what changed is downloaded."
@@ -11176,7 +11212,7 @@ func (msgs Messages) TSBuildingAboutKept() string {
 // TSKeepTools says "Keep the build tools"
 // in the language the app shows.
 func TSKeepTools() string {
-	return i18n.Say(func(l string) string { return In(l).TSKeepTools() })
+	return Catalog.Say("TSKeepTools", nil)
 }
 
 // TSKeepTools says "Keep the build tools"
@@ -11188,7 +11224,7 @@ func (msgs Messages) TSKeepTools() string {
 // TSKeepToolsAbout says "Keeps the Go toolchain and Tailscale's source after Build here, so later builds download less and finish sooner. Swit…"
 // in the language the app shows.
 func TSKeepToolsAbout() string {
-	return i18n.Say(func(l string) string { return In(l).TSKeepToolsAbout() })
+	return Catalog.Say("TSKeepToolsAbout", nil)
 }
 
 // TSKeepToolsAbout says "Keeps the Go toolchain and Tailscale's source after Build here, so later builds download less and finish sooner. Swit…"
@@ -11200,7 +11236,7 @@ func (msgs Messages) TSKeepToolsAbout() string {
 // TSKeepToolsSize says "They use {size} now."
 // in the language the app shows.
 func TSKeepToolsSize(size string) string {
-	return i18n.Say(func(l string) string { return In(l).TSKeepToolsSize(size) })
+	return Catalog.Say("TSKeepToolsSize", map[string]any{"size": size})
 }
 
 // TSKeepToolsSize says "They use {size} now."
@@ -11212,7 +11248,7 @@ func (msgs Messages) TSKeepToolsSize(size string) string {
 // TSAutoBuild says "Build new versions on this Mac"
 // in the language the app shows.
 func TSAutoBuild() string {
-	return i18n.Say(func(l string) string { return In(l).TSAutoBuild() })
+	return Catalog.Say("TSAutoBuild", nil)
 }
 
 // TSAutoBuild says "Build new versions on this Mac"
@@ -11224,7 +11260,7 @@ func (msgs Messages) TSAutoBuild() string {
 // TSAutoBuildAbout says "Automatic installs compile the newest stable version here instead of downloading MyGo's build. Pre-releases have no s…"
 // in the language the app shows.
 func TSAutoBuildAbout() string {
-	return i18n.Say(func(l string) string { return In(l).TSAutoBuildAbout() })
+	return Catalog.Say("TSAutoBuildAbout", nil)
 }
 
 // TSAutoBuildAbout says "Automatic installs compile the newest stable version here instead of downloading MyGo's build. Pre-releases have no s…"
@@ -11236,7 +11272,7 @@ func (msgs Messages) TSAutoBuildAbout() string {
 // TSHomebrewTitle says "Homebrew's Tailscale {version}"
 // in the language the app shows.
 func TSHomebrewTitle(version string) string {
-	return i18n.Say(func(l string) string { return In(l).TSHomebrewTitle(version) })
+	return Catalog.Say("TSHomebrewTitle", map[string]any{"version": version})
 }
 
 // TSHomebrewTitle says "Homebrew's Tailscale {version}"
@@ -11248,7 +11284,7 @@ func (msgs Messages) TSHomebrewTitle(version string) string {
 // TSHomebrewAbout says "Installed with Homebrew. Use copies it in for the networks here; Homebrew's own installation is never changed. In the…"
 // in the language the app shows.
 func TSHomebrewAbout() string {
-	return i18n.Say(func(l string) string { return In(l).TSHomebrewAbout() })
+	return Catalog.Say("TSHomebrewAbout", nil)
 }
 
 // TSHomebrewAbout says "Installed with Homebrew. Use copies it in for the networks here; Homebrew's own installation is never changed. In the…"
@@ -11260,7 +11296,7 @@ func (msgs Messages) TSHomebrewAbout() string {
 // UpdateHomebrew says "Homebrew's Tailscale is in use, so Tailscale is not updated automatically. After Homebrew updates it, use it again."
 // in the language the app shows.
 func UpdateHomebrew() string {
-	return i18n.Say(func(l string) string { return In(l).UpdateHomebrew() })
+	return Catalog.Say("UpdateHomebrew", nil)
 }
 
 // UpdateHomebrew says "Homebrew's Tailscale is in use, so Tailscale is not updated automatically. After Homebrew updates it, use it again."
@@ -11272,7 +11308,7 @@ func (msgs Messages) UpdateHomebrew() string {
 // SettingsComputers says "Same computer (Beta)"
 // in the language the app shows.
 func SettingsComputers() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsComputers() })
+	return Catalog.Say("SettingsComputers", nil)
 }
 
 // SettingsComputers says "Same computer (Beta)"
@@ -11284,7 +11320,7 @@ func (msgs Messages) SettingsComputers() string {
 // SettingsComputersAbout says "When another computer running EasyTier MyGo is on two of your networks, it is recognized as one computer, and new con…"
 // in the language the app shows.
 func SettingsComputersAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsComputersAbout() })
+	return Catalog.Say("SettingsComputersAbout", nil)
 }
 
 // SettingsComputersAbout says "When another computer running EasyTier MyGo is on two of your networks, it is recognized as one computer, and new con…"
@@ -11296,7 +11332,7 @@ func (msgs Messages) SettingsComputersAbout() string {
 // SectionBalancing says "Spreading connections"
 // in the language the app shows.
 func SectionBalancing() string {
-	return i18n.Say(func(l string) string { return In(l).SectionBalancing() })
+	return Catalog.Say("SectionBalancing", nil)
 }
 
 // SectionBalancing says "Spreading connections"
@@ -11308,7 +11344,7 @@ func (msgs Messages) SectionBalancing() string {
 // BalanceSwitch says "Spread connections over every network"
 // in the language the app shows.
 func BalanceSwitch() string {
-	return i18n.Say(func(l string) string { return In(l).BalanceSwitch() })
+	return Catalog.Say("BalanceSwitch", nil)
 }
 
 // BalanceSwitch says "Spread connections over every network"
@@ -11320,7 +11356,7 @@ func (msgs Messages) BalanceSwitch() string {
 // BalanceSwitchAbout says "Each new connection uses one working network, faster ones more often. A connection stays on the network it started on."
 // in the language the app shows.
 func BalanceSwitchAbout() string {
-	return i18n.Say(func(l string) string { return In(l).BalanceSwitchAbout() })
+	return Catalog.Say("BalanceSwitchAbout", nil)
 }
 
 // BalanceSwitchAbout says "Each new connection uses one working network, faster ones more often. A connection stays on the network it started on."
@@ -11332,7 +11368,7 @@ func (msgs Messages) BalanceSwitchAbout() string {
 // BalanceNeedsHelper says "Spreading connections needs the privileged helper (Settings › Run mode). Without it, other computers still recogniz…"
 // in the language the app shows.
 func BalanceNeedsHelper() string {
-	return i18n.Say(func(l string) string { return In(l).BalanceNeedsHelper() })
+	return Catalog.Say("BalanceNeedsHelper", nil)
 }
 
 // BalanceNeedsHelper says "Spreading connections needs the privileged helper (Settings › Run mode). Without it, other computers still recogniz…"
@@ -11344,7 +11380,7 @@ func (msgs Messages) BalanceNeedsHelper() string {
 // BalanceUnsupported says "Spreading connections is not available on this system."
 // in the language the app shows.
 func BalanceUnsupported() string {
-	return i18n.Say(func(l string) string { return In(l).BalanceUnsupported() })
+	return Catalog.Say("BalanceUnsupported", nil)
 }
 
 // BalanceUnsupported says "Spreading connections is not available on this system."
@@ -11356,7 +11392,7 @@ func (msgs Messages) BalanceUnsupported() string {
 // BalanceError says "Spreading connections could not start: {error}"
 // in the language the app shows.
 func BalanceError(error string) string {
-	return i18n.Say(func(l string) string { return In(l).BalanceError(error) })
+	return Catalog.Say("BalanceError", map[string]any{"error": error})
 }
 
 // BalanceError says "Spreading connections could not start: {error}"
@@ -11368,7 +11404,7 @@ func (msgs Messages) BalanceError(error string) string {
 // ComputersNone says "No computer is on two of your networks yet"
 // in the language the app shows.
 func ComputersNone() string {
-	return i18n.Say(func(l string) string { return In(l).ComputersNone() })
+	return Catalog.Say("ComputersNone", nil)
 }
 
 // ComputersNone says "No computer is on two of your networks yet"
@@ -11380,7 +11416,7 @@ func (msgs Messages) ComputersNone() string {
 // ComputersNoneAbout says "The other computer needs EasyTier MyGo, and both networks must be running here with a network adapter."
 // in the language the app shows.
 func ComputersNoneAbout() string {
-	return i18n.Say(func(l string) string { return In(l).ComputersNoneAbout() })
+	return Catalog.Say("ComputersNoneAbout", nil)
 }
 
 // ComputersNoneAbout says "The other computer needs EasyTier MyGo, and both networks must be running here with a network adapter."
@@ -11392,7 +11428,7 @@ func (msgs Messages) ComputersNoneAbout() string {
 // ComputerBalance says "Spread connections to this computer"
 // in the language the app shows.
 func ComputerBalance() string {
-	return i18n.Say(func(l string) string { return In(l).ComputerBalance() })
+	return Catalog.Say("ComputerBalance", nil)
 }
 
 // ComputerBalance says "Spread connections to this computer"
@@ -11404,7 +11440,7 @@ func (msgs Messages) ComputerBalance() string {
 // ComputerSpreading says "Spreading"
 // in the language the app shows.
 func ComputerSpreading() string {
-	return i18n.Say(func(l string) string { return In(l).ComputerSpreading() })
+	return Catalog.Say("ComputerSpreading", nil)
 }
 
 // ComputerSpreading says "Spreading"
@@ -11416,7 +11452,7 @@ func (msgs Messages) ComputerSpreading() string {
 // PathWorking says "Working, {rtt}"
 // in the language the app shows.
 func PathWorking(rtt string) string {
-	return i18n.Say(func(l string) string { return In(l).PathWorking(rtt) })
+	return Catalog.Say("PathWorking", map[string]any{"rtt": rtt})
 }
 
 // PathWorking says "Working, {rtt}"
@@ -11428,7 +11464,7 @@ func (msgs Messages) PathWorking(rtt string) string {
 // PathDown says "Not responding"
 // in the language the app shows.
 func PathDown() string {
-	return i18n.Say(func(l string) string { return In(l).PathDown() })
+	return Catalog.Say("PathDown", nil)
 }
 
 // PathDown says "Not responding"
@@ -11440,7 +11476,7 @@ func (msgs Messages) PathDown() string {
 // PathRelayed says "Relayed"
 // in the language the app shows.
 func PathRelayed() string {
-	return i18n.Say(func(l string) string { return In(l).PathRelayed() })
+	return Catalog.Say("PathRelayed", nil)
 }
 
 // PathRelayed says "Relayed"
@@ -11452,7 +11488,7 @@ func (msgs Messages) PathRelayed() string {
 // PathConnections says "Connections: {count}"
 // in the language the app shows.
 func PathConnections(count int) string {
-	return i18n.Say(func(l string) string { return In(l).PathConnections(count) })
+	return Catalog.Say("PathConnections", map[string]any{"count": count})
 }
 
 // PathConnections says "Connections: {count}"
@@ -11464,7 +11500,7 @@ func (msgs Messages) PathConnections(count int) string {
 // PeerSameComputer says "Same computer as on {networks}"
 // in the language the app shows.
 func PeerSameComputer(networks string) string {
-	return i18n.Say(func(l string) string { return In(l).PeerSameComputer(networks) })
+	return Catalog.Say("PeerSameComputer", map[string]any{"networks": networks})
 }
 
 // PeerSameComputer says "Same computer as on {networks}"
@@ -11476,7 +11512,7 @@ func (msgs Messages) PeerSameComputer(networks string) string {
 // PeerSameComputerSpread says "Same computer as on {networks} · connections spread"
 // in the language the app shows.
 func PeerSameComputerSpread(networks string) string {
-	return i18n.Say(func(l string) string { return In(l).PeerSameComputerSpread(networks) })
+	return Catalog.Say("PeerSameComputerSpread", map[string]any{"networks": networks})
 }
 
 // PeerSameComputerSpread says "Same computer as on {networks} · connections spread"
@@ -11488,7 +11524,7 @@ func (msgs Messages) PeerSameComputerSpread(networks string) string {
 // EventPathUp says "A path to the same computer works again"
 // in the language the app shows.
 func EventPathUp() string {
-	return i18n.Say(func(l string) string { return In(l).EventPathUp() })
+	return Catalog.Say("EventPathUp", nil)
 }
 
 // EventPathUp says "A path to the same computer works again"
@@ -11500,7 +11536,7 @@ func (msgs Messages) EventPathUp() string {
 // EventPathDown says "A path to the same computer stopped responding; new connections avoid it"
 // in the language the app shows.
 func EventPathDown() string {
-	return i18n.Say(func(l string) string { return In(l).EventPathDown() })
+	return Catalog.Say("EventPathDown", nil)
 }
 
 // EventPathDown says "A path to the same computer stopped responding; new connections avoid it"
@@ -11512,7 +11548,7 @@ func (msgs Messages) EventPathDown() string {
 // EventPathGone says "A path to the same computer is gone"
 // in the language the app shows.
 func EventPathGone() string {
-	return i18n.Say(func(l string) string { return In(l).EventPathGone() })
+	return Catalog.Say("EventPathGone", nil)
 }
 
 // EventPathGone says "A path to the same computer is gone"
@@ -11524,7 +11560,7 @@ func (msgs Messages) EventPathGone() string {
 // PhoneAddTitle says "Add network"
 // in the language the app shows.
 func PhoneAddTitle() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAddTitle() })
+	return Catalog.Say("PhoneAddTitle", nil)
 }
 
 // PhoneAddTitle says "Add network"
@@ -11536,7 +11572,7 @@ func (msgs Messages) PhoneAddTitle() string {
 // PhoneBack says "Back"
 // in the language the app shows.
 func PhoneBack() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneBack() })
+	return Catalog.Say("PhoneBack", nil)
 }
 
 // PhoneBack says "Back"
@@ -11548,7 +11584,7 @@ func (msgs Messages) PhoneBack() string {
 // PhoneVPNOff says "Not connected"
 // in the language the app shows.
 func PhoneVPNOff() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVPNOff() })
+	return Catalog.Say("PhoneVPNOff", nil)
 }
 
 // PhoneVPNOff says "Not connected"
@@ -11560,7 +11596,7 @@ func (msgs Messages) PhoneVPNOff() string {
 // PhoneVPNOffAbout says "Turn on a network below to start the VPN."
 // in the language the app shows.
 func PhoneVPNOffAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVPNOffAbout() })
+	return Catalog.Say("PhoneVPNOffAbout", nil)
 }
 
 // PhoneVPNOffAbout says "Turn on a network below to start the VPN."
@@ -11572,7 +11608,7 @@ func (msgs Messages) PhoneVPNOffAbout() string {
 // PhoneVPNOn says "Connected"
 // in the language the app shows.
 func PhoneVPNOn() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVPNOn() })
+	return Catalog.Say("PhoneVPNOn", nil)
 }
 
 // PhoneVPNOn says "Connected"
@@ -11584,7 +11620,7 @@ func (msgs Messages) PhoneVPNOn() string {
 // PhoneVPNOnAbout says "VPN on · {count, plural, one {# network} other {# networks}}"
 // in the language the app shows.
 func PhoneVPNOnAbout(count int) string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVPNOnAbout(count) })
+	return Catalog.Say("PhoneVPNOnAbout", map[string]any{"count": count})
 }
 
 // PhoneVPNOnAbout says "VPN on · {count, plural, one {# network} other {# networks}}"
@@ -11596,7 +11632,7 @@ func (msgs Messages) PhoneVPNOnAbout(count int) string {
 // PhoneVPNTrouble says "Needs attention"
 // in the language the app shows.
 func PhoneVPNTrouble() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVPNTrouble() })
+	return Catalog.Say("PhoneVPNTrouble", nil)
 }
 
 // PhoneVPNTrouble says "Needs attention"
@@ -11608,7 +11644,7 @@ func (msgs Messages) PhoneVPNTrouble() string {
 // PhoneVPNTroubleAbout says "A network could not connect. Open it to see why."
 // in the language the app shows.
 func PhoneVPNTroubleAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVPNTroubleAbout() })
+	return Catalog.Say("PhoneVPNTroubleAbout", nil)
 }
 
 // PhoneVPNTroubleAbout says "A network could not connect. Open it to see why."
@@ -11620,7 +11656,7 @@ func (msgs Messages) PhoneVPNTroubleAbout() string {
 // PhoneVPNConnecting says "Connecting…"
 // in the language the app shows.
 func PhoneVPNConnecting() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVPNConnecting() })
+	return Catalog.Say("PhoneVPNConnecting", nil)
 }
 
 // PhoneVPNConnecting says "Connecting…"
@@ -11632,7 +11668,7 @@ func (msgs Messages) PhoneVPNConnecting() string {
 // PhoneChange says "Change"
 // in the language the app shows.
 func PhoneChange() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneChange() })
+	return Catalog.Say("PhoneChange", nil)
 }
 
 // PhoneChange says "Change"
@@ -11644,7 +11680,7 @@ func (msgs Messages) PhoneChange() string {
 // PhoneChooseNetwork says "Choose the network to use"
 // in the language the app shows.
 func PhoneChooseNetwork() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneChooseNetwork() })
+	return Catalog.Say("PhoneChooseNetwork", nil)
 }
 
 // PhoneChooseNetwork says "Choose the network to use"
@@ -11656,7 +11692,7 @@ func (msgs Messages) PhoneChooseNetwork() string {
 // PhoneSlotEmpty says "No network yet"
 // in the language the app shows.
 func PhoneSlotEmpty() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSlotEmpty() })
+	return Catalog.Say("PhoneSlotEmpty", nil)
 }
 
 // PhoneSlotEmpty says "No network yet"
@@ -11668,7 +11704,7 @@ func (msgs Messages) PhoneSlotEmpty() string {
 // PhoneSlotEmptyET says "Join with a network name and secret, or import a configuration."
 // in the language the app shows.
 func PhoneSlotEmptyET() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSlotEmptyET() })
+	return Catalog.Say("PhoneSlotEmptyET", nil)
 }
 
 // PhoneSlotEmptyET says "Join with a network name and secret, or import a configuration."
@@ -11680,7 +11716,7 @@ func (msgs Messages) PhoneSlotEmptyET() string {
 // PhoneSlotEmptyTS says "Sign in to your tailnet in the browser."
 // in the language the app shows.
 func PhoneSlotEmptyTS() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSlotEmptyTS() })
+	return Catalog.Say("PhoneSlotEmptyTS", nil)
 }
 
 // PhoneSlotEmptyTS says "Sign in to your tailnet in the browser."
@@ -11692,7 +11728,7 @@ func (msgs Messages) PhoneSlotEmptyTS() string {
 // PhoneAdd says "Add"
 // in the language the app shows.
 func PhoneAdd() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAdd() })
+	return Catalog.Say("PhoneAdd", nil)
 }
 
 // PhoneAdd says "Add"
@@ -11704,7 +11740,7 @@ func (msgs Messages) PhoneAdd() string {
 // PhoneSectionVPN says "VPN"
 // in the language the app shows.
 func PhoneSectionVPN() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSectionVPN() })
+	return Catalog.Say("PhoneSectionVPN", nil)
 }
 
 // PhoneSectionVPN says "VPN"
@@ -11716,7 +11752,7 @@ func (msgs Messages) PhoneSectionVPN() string {
 // PhoneAlwaysOn says "Always-on VPN"
 // in the language the app shows.
 func PhoneAlwaysOn() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAlwaysOn() })
+	return Catalog.Say("PhoneAlwaysOn", nil)
 }
 
 // PhoneAlwaysOn says "Always-on VPN"
@@ -11728,7 +11764,7 @@ func (msgs Messages) PhoneAlwaysOn() string {
 // PhoneAlwaysOnAbout says "Start after a restart; set in Android's VPN settings."
 // in the language the app shows.
 func PhoneAlwaysOnAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAlwaysOnAbout() })
+	return Catalog.Say("PhoneAlwaysOnAbout", nil)
 }
 
 // PhoneAlwaysOnAbout says "Start after a restart; set in Android's VPN settings."
@@ -11740,7 +11776,7 @@ func (msgs Messages) PhoneAlwaysOnAbout() string {
 // PhoneApps says "Apps using the VPN"
 // in the language the app shows.
 func PhoneApps() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneApps() })
+	return Catalog.Say("PhoneApps", nil)
 }
 
 // PhoneApps says "Apps using the VPN"
@@ -11752,7 +11788,7 @@ func (msgs Messages) PhoneApps() string {
 // PhoneAppsAll says "All apps"
 // in the language the app shows.
 func PhoneAppsAll() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAppsAll() })
+	return Catalog.Say("PhoneAppsAll", nil)
 }
 
 // PhoneAppsAll says "All apps"
@@ -11764,7 +11800,7 @@ func (msgs Messages) PhoneAppsAll() string {
 // PhoneSectionNetworks says "Networks"
 // in the language the app shows.
 func PhoneSectionNetworks() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSectionNetworks() })
+	return Catalog.Say("PhoneSectionNetworks", nil)
 }
 
 // PhoneSectionNetworks says "Networks"
@@ -11776,7 +11812,7 @@ func (msgs Messages) PhoneSectionNetworks() string {
 // PhoneDNSAbout says "Names of your networks' devices"
 // in the language the app shows.
 func PhoneDNSAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneDNSAbout() })
+	return Catalog.Say("PhoneDNSAbout", nil)
 }
 
 // PhoneDNSAbout says "Names of your networks' devices"
@@ -11788,7 +11824,7 @@ func (msgs Messages) PhoneDNSAbout() string {
 // PhoneExitAbout says "Send all internet traffic through a device"
 // in the language the app shows.
 func PhoneExitAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneExitAbout() })
+	return Catalog.Say("PhoneExitAbout", nil)
 }
 
 // PhoneExitAbout says "Send all internet traffic through a device"
@@ -11800,7 +11836,7 @@ func (msgs Messages) PhoneExitAbout() string {
 // PhoneSectionApp says "App"
 // in the language the app shows.
 func PhoneSectionApp() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSectionApp() })
+	return Catalog.Say("PhoneSectionApp", nil)
 }
 
 // PhoneSectionApp says "App"
@@ -11812,7 +11848,7 @@ func (msgs Messages) PhoneSectionApp() string {
 // PhoneNotOnPhone says "This phone runs one EasyTier network and one Tailscale network at a time."
 // in the language the app shows.
 func PhoneNotOnPhone() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneNotOnPhone() })
+	return Catalog.Say("PhoneNotOnPhone", nil)
 }
 
 // PhoneNotOnPhone says "This phone runs one EasyTier network and one Tailscale network at a time."
@@ -11824,7 +11860,7 @@ func (msgs Messages) PhoneNotOnPhone() string {
 // PhoneAddETForm says "Join a network"
 // in the language the app shows.
 func PhoneAddETForm() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAddETForm() })
+	return Catalog.Say("PhoneAddETForm", nil)
 }
 
 // PhoneAddETForm says "Join a network"
@@ -11836,7 +11872,7 @@ func (msgs Messages) PhoneAddETForm() string {
 // PhoneAddETFormAbout says "Network name, secret and a peer to start from"
 // in the language the app shows.
 func PhoneAddETFormAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAddETFormAbout() })
+	return Catalog.Say("PhoneAddETFormAbout", nil)
 }
 
 // PhoneAddETFormAbout says "Network name, secret and a peer to start from"
@@ -11848,7 +11884,7 @@ func (msgs Messages) PhoneAddETFormAbout() string {
 // PhoneAddETImport says "Import a configuration"
 // in the language the app shows.
 func PhoneAddETImport() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAddETImport() })
+	return Catalog.Say("PhoneAddETImport", nil)
 }
 
 // PhoneAddETImport says "Import a configuration"
@@ -11860,7 +11896,7 @@ func (msgs Messages) PhoneAddETImport() string {
 // PhoneAddETImportAbout says "Paste or open an EasyTier TOML file"
 // in the language the app shows.
 func PhoneAddETImportAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAddETImportAbout() })
+	return Catalog.Say("PhoneAddETImportAbout", nil)
 }
 
 // PhoneAddETImportAbout says "Paste or open an EasyTier TOML file"
@@ -11872,7 +11908,7 @@ func (msgs Messages) PhoneAddETImportAbout() string {
 // PhoneAddTSSignIn says "Sign in to Tailscale"
 // in the language the app shows.
 func PhoneAddTSSignIn() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAddTSSignIn() })
+	return Catalog.Say("PhoneAddTSSignIn", nil)
 }
 
 // PhoneAddTSSignIn says "Sign in to Tailscale"
@@ -11884,7 +11920,7 @@ func (msgs Messages) PhoneAddTSSignIn() string {
 // PhoneAddTSSignInAbout says "Opens the browser; your tailnet's admin may need to approve this phone"
 // in the language the app shows.
 func PhoneAddTSSignInAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAddTSSignInAbout() })
+	return Catalog.Say("PhoneAddTSSignInAbout", nil)
 }
 
 // PhoneAddTSSignInAbout says "Opens the browser; your tailnet's admin may need to approve this phone"
@@ -11896,7 +11932,7 @@ func (msgs Messages) PhoneAddTSSignInAbout() string {
 // PhoneOneEach says "Several networks can be saved; one EasyTier and one Tailscale network run at a time."
 // in the language the app shows.
 func PhoneOneEach() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneOneEach() })
+	return Catalog.Say("PhoneOneEach", nil)
 }
 
 // PhoneOneEach says "Several networks can be saved; one EasyTier and one Tailscale network run at a time."
@@ -11908,7 +11944,7 @@ func (msgs Messages) PhoneOneEach() string {
 // PhoneChartHint says "Touch the chart to read a moment."
 // in the language the app shows.
 func PhoneChartHint() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneChartHint() })
+	return Catalog.Say("PhoneChartHint", nil)
 }
 
 // PhoneChartHint says "Touch the chart to read a moment."
@@ -11920,7 +11956,7 @@ func (msgs Messages) PhoneChartHint() string {
 // PhoneNavDevices says "Devices"
 // in the language the app shows.
 func PhoneNavDevices() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneNavDevices() })
+	return Catalog.Say("PhoneNavDevices", nil)
 }
 
 // PhoneNavDevices says "Devices"
@@ -11932,7 +11968,7 @@ func (msgs Messages) PhoneNavDevices() string {
 // PhoneDevicesNone says "No network is on"
 // in the language the app shows.
 func PhoneDevicesNone() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneDevicesNone() })
+	return Catalog.Say("PhoneDevicesNone", nil)
 }
 
 // PhoneDevicesNone says "No network is on"
@@ -11944,7 +11980,7 @@ func (msgs Messages) PhoneDevicesNone() string {
 // PhoneDevicesNoneAbout says "Turn on a network to see its devices here."
 // in the language the app shows.
 func PhoneDevicesNoneAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneDevicesNoneAbout() })
+	return Catalog.Say("PhoneDevicesNoneAbout", nil)
 }
 
 // PhoneDevicesNoneAbout says "Turn on a network to see its devices here."
@@ -11956,7 +11992,7 @@ func (msgs Messages) PhoneDevicesNoneAbout() string {
 // PhoneNavPlacement says "Navigation position"
 // in the language the app shows.
 func PhoneNavPlacement() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneNavPlacement() })
+	return Catalog.Say("PhoneNavPlacement", nil)
 }
 
 // PhoneNavPlacement says "Navigation position"
@@ -11968,7 +12004,7 @@ func (msgs Messages) PhoneNavPlacement() string {
 // PhoneNavPlacementBottom says "Bottom"
 // in the language the app shows.
 func PhoneNavPlacementBottom() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneNavPlacementBottom() })
+	return Catalog.Say("PhoneNavPlacementBottom", nil)
 }
 
 // PhoneNavPlacementBottom says "Bottom"
@@ -11980,7 +12016,7 @@ func (msgs Messages) PhoneNavPlacementBottom() string {
 // PhoneNavPlacementSideOnWide says "Side on wide"
 // in the language the app shows.
 func PhoneNavPlacementSideOnWide() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneNavPlacementSideOnWide() })
+	return Catalog.Say("PhoneNavPlacementSideOnWide", nil)
 }
 
 // PhoneNavPlacementSideOnWide says "Side on wide"
@@ -11992,7 +12028,7 @@ func (msgs Messages) PhoneNavPlacementSideOnWide() string {
 // PhoneNavPlacementSide says "Side"
 // in the language the app shows.
 func PhoneNavPlacementSide() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneNavPlacementSide() })
+	return Catalog.Say("PhoneNavPlacementSide", nil)
 }
 
 // PhoneNavPlacementSide says "Side"
@@ -12004,7 +12040,7 @@ func (msgs Messages) PhoneNavPlacementSide() string {
 // PhoneRailSide says "Side navigation position"
 // in the language the app shows.
 func PhoneRailSide() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneRailSide() })
+	return Catalog.Say("PhoneRailSide", nil)
 }
 
 // PhoneRailSide says "Side navigation position"
@@ -12016,7 +12052,7 @@ func (msgs Messages) PhoneRailSide() string {
 // PhoneRailSideLeft says "Left"
 // in the language the app shows.
 func PhoneRailSideLeft() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneRailSideLeft() })
+	return Catalog.Say("PhoneRailSideLeft", nil)
 }
 
 // PhoneRailSideLeft says "Left"
@@ -12028,7 +12064,7 @@ func (msgs Messages) PhoneRailSideLeft() string {
 // PhoneRailSideRight says "Right"
 // in the language the app shows.
 func PhoneRailSideRight() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneRailSideRight() })
+	return Catalog.Say("PhoneRailSideRight", nil)
 }
 
 // PhoneRailSideRight says "Right"
@@ -12040,7 +12076,7 @@ func (msgs Messages) PhoneRailSideRight() string {
 // PhoneTrustedWifi says "Trusted Wi-Fi"
 // in the language the app shows.
 func PhoneTrustedWifi() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifi() })
+	return Catalog.Say("PhoneTrustedWifi", nil)
 }
 
 // PhoneTrustedWifi says "Trusted Wi-Fi"
@@ -12052,7 +12088,7 @@ func (msgs Messages) PhoneTrustedWifi() string {
 // PhoneTrustedWifiAbout says "Your networks turn off on these Wi-Fi networks"
 // in the language the app shows.
 func PhoneTrustedWifiAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiAbout() })
+	return Catalog.Say("PhoneTrustedWifiAbout", nil)
 }
 
 // PhoneTrustedWifiAbout says "Your networks turn off on these Wi-Fi networks"
@@ -12064,7 +12100,7 @@ func (msgs Messages) PhoneTrustedWifiAbout() string {
 // ToastVpnDenied says "Android did not allow the VPN, so the network cannot connect."
 // in the language the app shows.
 func ToastVpnDenied() string {
-	return i18n.Say(func(l string) string { return In(l).ToastVpnDenied() })
+	return Catalog.Say("ToastVpnDenied", nil)
 }
 
 // ToastVpnDenied says "Android did not allow the VPN, so the network cannot connect."
@@ -12073,10 +12109,22 @@ func (msgs Messages) ToastVpnDenied() string {
 	return Catalog.Format(msgs.locale, "ToastVpnDenied", nil)
 }
 
+// ToastVpnSaveFailed says "Couldn't save the VPN settings. Check free space and try again."
+// in the language the app shows.
+func ToastVpnSaveFailed() string {
+	return Catalog.Say("ToastVpnSaveFailed", nil)
+}
+
+// ToastVpnSaveFailed says "Couldn't save the VPN settings. Check free space and try again."
+// in the language of msgs.
+func (msgs Messages) ToastVpnSaveFailed() string {
+	return Catalog.Format(msgs.locale, "ToastVpnSaveFailed", nil)
+}
+
 // PhoneAlwaysOnOn says "On"
 // in the language the app shows.
 func PhoneAlwaysOnOn() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAlwaysOnOn() })
+	return Catalog.Say("PhoneAlwaysOnOn", nil)
 }
 
 // PhoneAlwaysOnOn says "On"
@@ -12088,7 +12136,7 @@ func (msgs Messages) PhoneAlwaysOnOn() string {
 // PhoneAlwaysOnLockdown says "On, blocking connections without VPN"
 // in the language the app shows.
 func PhoneAlwaysOnLockdown() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAlwaysOnLockdown() })
+	return Catalog.Say("PhoneAlwaysOnLockdown", nil)
 }
 
 // PhoneAlwaysOnLockdown says "On, blocking connections without VPN"
@@ -12100,7 +12148,7 @@ func (msgs Messages) PhoneAlwaysOnLockdown() string {
 // PhoneTrustedWifiAdd says "Add this Wi-Fi"
 // in the language the app shows.
 func PhoneTrustedWifiAdd() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiAdd() })
+	return Catalog.Say("PhoneTrustedWifiAdd", nil)
 }
 
 // PhoneTrustedWifiAdd says "Add this Wi-Fi"
@@ -12112,7 +12160,7 @@ func (msgs Messages) PhoneTrustedWifiAdd() string {
 // PhoneTrustedWifiNone says "No trusted Wi-Fi yet. Connect to one and add it here."
 // in the language the app shows.
 func PhoneTrustedWifiNone() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiNone() })
+	return Catalog.Say("PhoneTrustedWifiNone", nil)
 }
 
 // PhoneTrustedWifiNone says "No trusted Wi-Fi yet. Connect to one and add it here."
@@ -12124,7 +12172,7 @@ func (msgs Messages) PhoneTrustedWifiNone() string {
 // PhoneTrustedWifiNoName says "The Wi-Fi's name is unknown. Allow location access, turn location on and try again."
 // in the language the app shows.
 func PhoneTrustedWifiNoName() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiNoName() })
+	return Catalog.Say("PhoneTrustedWifiNoName", nil)
 }
 
 // PhoneTrustedWifiNoName says "The Wi-Fi's name is unknown. Allow location access, turn location on and try again."
@@ -12136,7 +12184,7 @@ func (msgs Messages) PhoneTrustedWifiNoName() string {
 // PhoneTrustedWifiLockdown says "Always-on VPN blocks connections without VPN, so on a trusted Wi-Fi this phone would have no internet. Turn that opti…"
 // in the language the app shows.
 func PhoneTrustedWifiLockdown() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiLockdown() })
+	return Catalog.Say("PhoneTrustedWifiLockdown", nil)
 }
 
 // PhoneTrustedWifiLockdown says "Always-on VPN blocks connections without VPN, so on a trusted Wi-Fi this phone would have no internet. Turn that opti…"
@@ -12148,7 +12196,7 @@ func (msgs Messages) PhoneTrustedWifiLockdown() string {
 // PhoneAppsAbout says "Apps switched off here reach the internet directly, outside the VPN."
 // in the language the app shows.
 func PhoneAppsAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAppsAbout() })
+	return Catalog.Say("PhoneAppsAbout", nil)
 }
 
 // PhoneAppsAbout says "Apps switched off here reach the internet directly, outside the VPN."
@@ -12160,7 +12208,7 @@ func (msgs Messages) PhoneAppsAbout() string {
 // PhoneAppsLoading says "Reading the apps…"
 // in the language the app shows.
 func PhoneAppsLoading() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAppsLoading() })
+	return Catalog.Say("PhoneAppsLoading", nil)
 }
 
 // PhoneAppsLoading says "Reading the apps…"
@@ -12172,7 +12220,7 @@ func (msgs Messages) PhoneAppsLoading() string {
 // PhoneWifiOnly says "Wi-Fi only"
 // in the language the app shows.
 func PhoneWifiOnly() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneWifiOnly() })
+	return Catalog.Say("PhoneWifiOnly", nil)
 }
 
 // PhoneWifiOnly says "Wi-Fi only"
@@ -12184,7 +12232,7 @@ func (msgs Messages) PhoneWifiOnly() string {
 // PhoneWifiOnlyAbout says "Turns off on mobile data and back on with Wi-Fi"
 // in the language the app shows.
 func PhoneWifiOnlyAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneWifiOnlyAbout() })
+	return Catalog.Say("PhoneWifiOnlyAbout", nil)
 }
 
 // PhoneWifiOnlyAbout says "Turns off on mobile data and back on with Wi-Fi"
@@ -12196,7 +12244,7 @@ func (msgs Messages) PhoneWifiOnlyAbout() string {
 // PhoneAppsOutside says "{count, plural, one {# app} other {# apps}} outside the VPN"
 // in the language the app shows.
 func PhoneAppsOutside(count int) string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAppsOutside(count) })
+	return Catalog.Say("PhoneAppsOutside", map[string]any{"count": count})
 }
 
 // PhoneAppsOutside says "{count, plural, one {# app} other {# apps}} outside the VPN"
@@ -12208,7 +12256,7 @@ func (msgs Messages) PhoneAppsOutside(count int) string {
 // PhoneActionPaste says "Paste"
 // in the language the app shows.
 func PhoneActionPaste() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneActionPaste() })
+	return Catalog.Say("PhoneActionPaste", nil)
 }
 
 // PhoneActionPaste says "Paste"
@@ -12220,7 +12268,7 @@ func (msgs Messages) PhoneActionPaste() string {
 // PhoneImportDoc says "Configuration (TOML)"
 // in the language the app shows.
 func PhoneImportDoc() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneImportDoc() })
+	return Catalog.Say("PhoneImportDoc", nil)
 }
 
 // PhoneImportDoc says "Configuration (TOML)"
@@ -12232,7 +12280,7 @@ func (msgs Messages) PhoneImportDoc() string {
 // PhoneImportMissing says "Paste or open a configuration first."
 // in the language the app shows.
 func PhoneImportMissing() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneImportMissing() })
+	return Catalog.Say("PhoneImportMissing", nil)
 }
 
 // PhoneImportMissing says "Paste or open a configuration first."
@@ -12244,7 +12292,7 @@ func (msgs Messages) PhoneImportMissing() string {
 // PhoneTSAdding says "Adding the Tailscale network…"
 // in the language the app shows.
 func PhoneTSAdding() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTSAdding() })
+	return Catalog.Say("PhoneTSAdding", nil)
 }
 
 // PhoneTSAdding says "Adding the Tailscale network…"
@@ -12256,7 +12304,7 @@ func (msgs Messages) PhoneTSAdding() string {
 // AboutLicenseAndroid says "GPL-3.0. Includes EasyTier (LGPL-3.0) and Tailscale (BSD-3-Clause)."
 // in the language the app shows.
 func AboutLicenseAndroid() string {
-	return i18n.Say(func(l string) string { return In(l).AboutLicenseAndroid() })
+	return Catalog.Say("AboutLicenseAndroid", nil)
 }
 
 // AboutLicenseAndroid says "GPL-3.0. Includes EasyTier (LGPL-3.0) and Tailscale (BSD-3-Clause)."
@@ -12268,7 +12316,7 @@ func (msgs Messages) AboutLicenseAndroid() string {
 // PhoneAbout says "About"
 // in the language the app shows.
 func PhoneAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAbout() })
+	return Catalog.Say("PhoneAbout", nil)
 }
 
 // PhoneAbout says "About"
@@ -12280,7 +12328,7 @@ func (msgs Messages) PhoneAbout() string {
 // PhoneTSHostnameAbout says "This phone's name in the tailnet. Leave it empty to use the phone's name."
 // in the language the app shows.
 func PhoneTSHostnameAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTSHostnameAbout() })
+	return Catalog.Say("PhoneTSHostnameAbout", nil)
 }
 
 // PhoneTSHostnameAbout says "This phone's name in the tailnet. Leave it empty to use the phone's name."
@@ -12292,7 +12340,7 @@ func (msgs Messages) PhoneTSHostnameAbout() string {
 // PhoneAllNetworks says "All networks"
 // in the language the app shows.
 func PhoneAllNetworks() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneAllNetworks() })
+	return Catalog.Say("PhoneAllNetworks", nil)
 }
 
 // PhoneAllNetworks says "All networks"
@@ -12304,7 +12352,7 @@ func (msgs Messages) PhoneAllNetworks() string {
 // PhoneTrustedWifiName says "Wi-Fi name"
 // in the language the app shows.
 func PhoneTrustedWifiName() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiName() })
+	return Catalog.Say("PhoneTrustedWifiName", nil)
 }
 
 // PhoneTrustedWifiName says "Wi-Fi name"
@@ -12316,7 +12364,7 @@ func (msgs Messages) PhoneTrustedWifiName() string {
 // PhoneTrustedWifiNameAbout says "Or type a Wi-Fi's name exactly as the phone's Wi-Fi list shows it."
 // in the language the app shows.
 func PhoneTrustedWifiNameAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiNameAbout() })
+	return Catalog.Say("PhoneTrustedWifiNameAbout", nil)
 }
 
 // PhoneTrustedWifiNameAbout says "Or type a Wi-Fi's name exactly as the phone's Wi-Fi list shows it."
@@ -12328,7 +12376,7 @@ func (msgs Messages) PhoneTrustedWifiNameAbout() string {
 // PhoneTrustedWifiAlwaysOn says "Always-on VPN is on: on a trusted Wi-Fi the system VPN stays up while your networks sleep with no routes or DNS, addi…"
 // in the language the app shows.
 func PhoneTrustedWifiAlwaysOn() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiAlwaysOn() })
+	return Catalog.Say("PhoneTrustedWifiAlwaysOn", nil)
 }
 
 // PhoneTrustedWifiAlwaysOn says "Always-on VPN is on: on a trusted Wi-Fi the system VPN stays up while your networks sleep with no routes or DNS, addi…"
@@ -12340,7 +12388,7 @@ func (msgs Messages) PhoneTrustedWifiAlwaysOn() string {
 // PhoneTrustedWifiResume says "Reconnect when leaving"
 // in the language the app shows.
 func PhoneTrustedWifiResume() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiResume() })
+	return Catalog.Say("PhoneTrustedWifiResume", nil)
 }
 
 // PhoneTrustedWifiResume says "Reconnect when leaving"
@@ -12352,7 +12400,7 @@ func (msgs Messages) PhoneTrustedWifiResume() string {
 // PhoneTrustedWifiResumeAbout says "Networks a trusted Wi-Fi turned off come back on when the phone leaves it. When this is off, they stay off until you …"
 // in the language the app shows.
 func PhoneTrustedWifiResumeAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiResumeAbout() })
+	return Catalog.Say("PhoneTrustedWifiResumeAbout", nil)
 }
 
 // PhoneTrustedWifiResumeAbout says "Networks a trusted Wi-Fi turned off come back on when the phone leaves it. When this is off, they stay off until you …"
@@ -12364,7 +12412,7 @@ func (msgs Messages) PhoneTrustedWifiResumeAbout() string {
 // StateStandby says "Standby"
 // in the language the app shows.
 func StateStandby() string {
-	return i18n.Say(func(l string) string { return In(l).StateStandby() })
+	return Catalog.Say("StateStandby", nil)
 }
 
 // StateStandby says "Standby"
@@ -12376,7 +12424,7 @@ func (msgs Messages) StateStandby() string {
 // PhoneVPNStandby says "On standby"
 // in the language the app shows.
 func PhoneVPNStandby() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVPNStandby() })
+	return Catalog.Say("PhoneVPNStandby", nil)
 }
 
 // PhoneVPNStandby says "On standby"
@@ -12388,7 +12436,7 @@ func (msgs Messages) PhoneVPNStandby() string {
 // PhoneVPNStandbyAbout says "Standby · {count, plural, one {# network waiting} other {# networks waiting}}"
 // in the language the app shows.
 func PhoneVPNStandbyAbout(count int) string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVPNStandbyAbout(count) })
+	return Catalog.Say("PhoneVPNStandbyAbout", map[string]any{"count": count})
 }
 
 // PhoneVPNStandbyAbout says "Standby · {count, plural, one {# network waiting} other {# networks waiting}}"
@@ -12400,7 +12448,7 @@ func (msgs Messages) PhoneVPNStandbyAbout(count int) string {
 // PhoneActionWake says "Wake"
 // in the language the app shows.
 func PhoneActionWake() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneActionWake() })
+	return Catalog.Say("PhoneActionWake", nil)
 }
 
 // PhoneActionWake says "Wake"
@@ -12412,7 +12460,7 @@ func (msgs Messages) PhoneActionWake() string {
 // PhoneActionSleep says "Sleep"
 // in the language the app shows.
 func PhoneActionSleep() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneActionSleep() })
+	return Catalog.Say("PhoneActionSleep", nil)
 }
 
 // PhoneActionSleep says "Sleep"
@@ -12424,7 +12472,7 @@ func (msgs Messages) PhoneActionSleep() string {
 // PhoneStandbySub says "On-demand standby · wakes automatically for traffic or DNS"
 // in the language the app shows.
 func PhoneStandbySub() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneStandbySub() })
+	return Catalog.Say("PhoneStandbySub", nil)
 }
 
 // PhoneStandbySub says "On-demand standby · wakes automatically for traffic or DNS"
@@ -12436,7 +12484,7 @@ func (msgs Messages) PhoneStandbySub() string {
 // PhonePowerSaving says "Power saving"
 // in the language the app shows.
 func PhonePowerSaving() string {
-	return i18n.Say(func(l string) string { return In(l).PhonePowerSaving() })
+	return Catalog.Say("PhonePowerSaving", nil)
 }
 
 // PhonePowerSaving says "Power saving"
@@ -12448,7 +12496,7 @@ func (msgs Messages) PhonePowerSaving() string {
 // PhonePowerSavingKeepAwake says "Keep always awake"
 // in the language the app shows.
 func PhonePowerSavingKeepAwake() string {
-	return i18n.Say(func(l string) string { return In(l).PhonePowerSavingKeepAwake() })
+	return Catalog.Say("PhonePowerSavingKeepAwake", nil)
 }
 
 // PhonePowerSavingKeepAwake says "Keep always awake"
@@ -12460,7 +12508,7 @@ func (msgs Messages) PhonePowerSavingKeepAwake() string {
 // PhonePowerSavingKeepAwakeAbout says "Stay connected even when idle (uses much more battery)"
 // in the language the app shows.
 func PhonePowerSavingKeepAwakeAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhonePowerSavingKeepAwakeAbout() })
+	return Catalog.Say("PhonePowerSavingKeepAwakeAbout", nil)
 }
 
 // PhonePowerSavingKeepAwakeAbout says "Stay connected even when idle (uses much more battery)"
@@ -12472,7 +12520,7 @@ func (msgs Messages) PhonePowerSavingKeepAwakeAbout() string {
 // PhonePowerSavingStandbyAfter says "Standby after {minutes} min"
 // in the language the app shows.
 func PhonePowerSavingStandbyAfter(minutes int) string {
-	return i18n.Say(func(l string) string { return In(l).PhonePowerSavingStandbyAfter(minutes) })
+	return Catalog.Say("PhonePowerSavingStandbyAfter", map[string]any{"minutes": minutes})
 }
 
 // PhonePowerSavingStandbyAfter says "Standby after {minutes} min"
@@ -12484,7 +12532,7 @@ func (msgs Messages) PhonePowerSavingStandbyAfter(minutes int) string {
 // PhonePowerSavingMinutes says "{minutes} min"
 // in the language the app shows.
 func PhonePowerSavingMinutes(minutes int) string {
-	return i18n.Say(func(l string) string { return In(l).PhonePowerSavingMinutes(minutes) })
+	return Catalog.Say("PhonePowerSavingMinutes", map[string]any{"minutes": minutes})
 }
 
 // PhonePowerSavingMinutes says "{minutes} min"
@@ -12496,7 +12544,7 @@ func (msgs Messages) PhonePowerSavingMinutes(minutes int) string {
 // PhonePowerSavingAbout says "Sleep idle networks while keeping VPN routes and DNS active, waking automatically when needed."
 // in the language the app shows.
 func PhonePowerSavingAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhonePowerSavingAbout() })
+	return Catalog.Say("PhonePowerSavingAbout", nil)
 }
 
 // PhonePowerSavingAbout says "Sleep idle networks while keeping VPN routes and DNS active, waking automatically when needed."
@@ -12508,7 +12556,7 @@ func (msgs Messages) PhonePowerSavingAbout() string {
 // PhoneTrustedWifiBgWarn says "To detect trusted Wi-Fi in the background (for example with Always-on VPN), set Location permission to “Allow all t…"
 // in the language the app shows.
 func PhoneTrustedWifiBgWarn() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiBgWarn() })
+	return Catalog.Say("PhoneTrustedWifiBgWarn", nil)
 }
 
 // PhoneTrustedWifiBgWarn says "To detect trusted Wi-Fi in the background (for example with Always-on VPN), set Location permission to “Allow all t…"
@@ -12520,7 +12568,7 @@ func (msgs Messages) PhoneTrustedWifiBgWarn() string {
 // PhoneTrustedWifiBgFix says "Allow all the time"
 // in the language the app shows.
 func PhoneTrustedWifiBgFix() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTrustedWifiBgFix() })
+	return Catalog.Say("PhoneTrustedWifiBgFix", nil)
 }
 
 // PhoneTrustedWifiBgFix says "Allow all the time"
@@ -12532,7 +12580,7 @@ func (msgs Messages) PhoneTrustedWifiBgFix() string {
 // PhoneSettingsDNSAbout says "Names for the devices on your networks, answered by EasyTier MyGo on this phone."
 // in the language the app shows.
 func PhoneSettingsDNSAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSettingsDNSAbout() })
+	return Catalog.Say("PhoneSettingsDNSAbout", nil)
 }
 
 // PhoneSettingsDNSAbout says "Names for the devices on your networks, answered by EasyTier MyGo on this phone."
@@ -12544,7 +12592,7 @@ func (msgs Messages) PhoneSettingsDNSAbout() string {
 // PhoneSettingsExitAbout says "This phone sends its internet traffic through one exit node at a time, from any of its networks."
 // in the language the app shows.
 func PhoneSettingsExitAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSettingsExitAbout() })
+	return Catalog.Say("PhoneSettingsExitAbout", nil)
 }
 
 // PhoneSettingsExitAbout says "This phone sends its internet traffic through one exit node at a time, from any of its networks."
@@ -12556,7 +12604,7 @@ func (msgs Messages) PhoneSettingsExitAbout() string {
 // PhoneSectionExitChoice says "This phone"
 // in the language the app shows.
 func PhoneSectionExitChoice() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSectionExitChoice() })
+	return Catalog.Say("PhoneSectionExitChoice", nil)
 }
 
 // PhoneSectionExitChoice says "This phone"
@@ -12568,7 +12616,7 @@ func (msgs Messages) PhoneSectionExitChoice() string {
 // PhoneExitNoneAbout says "Internet traffic leaves through this phone's own connection."
 // in the language the app shows.
 func PhoneExitNoneAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneExitNoneAbout() })
+	return Catalog.Say("PhoneExitNoneAbout", nil)
 }
 
 // PhoneExitNoneAbout says "Internet traffic leaves through this phone's own connection."
@@ -12580,7 +12628,7 @@ func (msgs Messages) PhoneExitNoneAbout() string {
 // PhoneSignInAbout says "Signing in adds this phone to a tailnet as a device of its own."
 // in the language the app shows.
 func PhoneSignInAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSignInAbout() })
+	return Catalog.Say("PhoneSignInAbout", nil)
 }
 
 // PhoneSignInAbout says "Signing in adds this phone to a tailnet as a device of its own."
@@ -12592,7 +12640,7 @@ func (msgs Messages) PhoneSignInAbout() string {
 // PhoneFieldHostnamePlaceholder says "This phone's name"
 // in the language the app shows.
 func PhoneFieldHostnamePlaceholder() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneFieldHostnamePlaceholder() })
+	return Catalog.Say("PhoneFieldHostnamePlaceholder", nil)
 }
 
 // PhoneFieldHostnamePlaceholder says "This phone's name"
@@ -12604,7 +12652,7 @@ func (msgs Messages) PhoneFieldHostnamePlaceholder() string {
 // PhoneSignInControlWarn says "This network signs in to {host}, not Tailscale. Continue only if you trust that server: it decides which devices this…"
 // in the language the app shows.
 func PhoneSignInControlWarn(host string) string {
-	return i18n.Say(func(l string) string { return In(l).PhoneSignInControlWarn(host) })
+	return Catalog.Say("PhoneSignInControlWarn", map[string]any{"host": host})
 }
 
 // PhoneSignInControlWarn says "This network signs in to {host}, not Tailscale. Continue only if you trust that server: it decides which devices this…"
@@ -12616,7 +12664,7 @@ func (msgs Messages) PhoneSignInControlWarn(host string) string {
 // PhoneTSControlNote says "Control server {host}: it decides which devices this phone can reach."
 // in the language the app shows.
 func PhoneTSControlNote(host string) string {
-	return i18n.Say(func(l string) string { return In(l).PhoneTSControlNote(host) })
+	return Catalog.Say("PhoneTSControlNote", map[string]any{"host": host})
 }
 
 // PhoneTSControlNote says "Control server {host}: it decides which devices this phone can reach."
@@ -12628,7 +12676,7 @@ func (msgs Messages) PhoneTSControlNote(host string) string {
 // PhoneFieldAdvertiseExitAbout says "Let other devices send their internet traffic through this phone."
 // in the language the app shows.
 func PhoneFieldAdvertiseExitAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneFieldAdvertiseExitAbout() })
+	return Catalog.Say("PhoneFieldAdvertiseExitAbout", nil)
 }
 
 // PhoneFieldAdvertiseExitAbout says "Let other devices send their internet traffic through this phone."
@@ -12640,7 +12688,7 @@ func (msgs Messages) PhoneFieldAdvertiseExitAbout() string {
 // PhoneFieldShieldsUpAbout says "Other devices cannot connect to this phone; it can still connect to them."
 // in the language the app shows.
 func PhoneFieldShieldsUpAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneFieldShieldsUpAbout() })
+	return Catalog.Say("PhoneFieldShieldsUpAbout", nil)
 }
 
 // PhoneFieldShieldsUpAbout says "Other devices cannot connect to this phone; it can still connect to them."
@@ -12652,7 +12700,7 @@ func (msgs Messages) PhoneFieldShieldsUpAbout() string {
 // PhoneEditDeleteTSAbout says "Removes its settings and this phone's identity in the tailnet."
 // in the language the app shows.
 func PhoneEditDeleteTSAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneEditDeleteTSAbout() })
+	return Catalog.Say("PhoneEditDeleteTSAbout", nil)
 }
 
 // PhoneEditDeleteTSAbout says "Removes its settings and this phone's identity in the tailnet."
@@ -12664,7 +12712,7 @@ func (msgs Messages) PhoneEditDeleteTSAbout() string {
 // PhoneFieldExitNodesHint says "Virtual IPs of nodes that route your internet traffic, one per line. Each peer must turn on “Act as exit node”, a…"
 // in the language the app shows.
 func PhoneFieldExitNodesHint() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneFieldExitNodesHint() })
+	return Catalog.Say("PhoneFieldExitNodesHint", nil)
 }
 
 // PhoneFieldExitNodesHint says "Virtual IPs of nodes that route your internet traffic, one per line. Each peer must turn on “Act as exit node”, a…"
@@ -12676,7 +12724,7 @@ func (msgs Messages) PhoneFieldExitNodesHint() string {
 // PhoneEditExitNoTunWarn says "The virtual device is off, so exit nodes cannot route this phone's internet traffic."
 // in the language the app shows.
 func PhoneEditExitNoTunWarn() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneEditExitNoTunWarn() })
+	return Catalog.Say("PhoneEditExitNoTunWarn", nil)
 }
 
 // PhoneEditExitNoTunWarn says "The virtual device is off, so exit nodes cannot route this phone's internet traffic."
@@ -12688,7 +12736,7 @@ func (msgs Messages) PhoneEditExitNoTunWarn() string {
 // PhoneEditExitSelfWarn says "This address matches this phone's own virtual IP."
 // in the language the app shows.
 func PhoneEditExitSelfWarn() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneEditExitSelfWarn() })
+	return Catalog.Say("PhoneEditExitSelfWarn", nil)
 }
 
 // PhoneEditExitSelfWarn says "This address matches this phone's own virtual IP."
@@ -12700,7 +12748,7 @@ func (msgs Messages) PhoneEditExitSelfWarn() string {
 // PhoneRouteOverlapAbout says "Where two ranges overlap, this phone reaches only one of them, depending on the system's route order. Change one netw…"
 // in the language the app shows.
 func PhoneRouteOverlapAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneRouteOverlapAbout() })
+	return Catalog.Say("PhoneRouteOverlapAbout", nil)
 }
 
 // PhoneRouteOverlapAbout says "Where two ranges overlap, this phone reaches only one of them, depending on the system's route order. Change one netw…"
@@ -12712,7 +12760,7 @@ func (msgs Messages) PhoneRouteOverlapAbout() string {
 // FieldRelayForOthers says "Relay traffic for other nodes"
 // in the language the app shows.
 func FieldRelayForOthers() string {
-	return i18n.Say(func(l string) string { return In(l).FieldRelayForOthers() })
+	return Catalog.Say("FieldRelayForOthers", nil)
 }
 
 // FieldRelayForOthers says "Relay traffic for other nodes"
@@ -12724,7 +12772,7 @@ func (msgs Messages) FieldRelayForOthers() string {
 // FieldRelayForOthersHint says "Off by default. Turn on only if this device should forward traffic between other nodes."
 // in the language the app shows.
 func FieldRelayForOthersHint() string {
-	return i18n.Say(func(l string) string { return In(l).FieldRelayForOthersHint() })
+	return Catalog.Say("FieldRelayForOthersHint", nil)
 }
 
 // FieldRelayForOthersHint says "Off by default. Turn on only if this device should forward traffic between other nodes."
@@ -12736,7 +12784,7 @@ func (msgs Messages) FieldRelayForOthersHint() string {
 // PhoneFieldRelayForOthersHint says "Off by default so this phone does not carry other nodes' traffic and can sleep when idle."
 // in the language the app shows.
 func PhoneFieldRelayForOthersHint() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneFieldRelayForOthersHint() })
+	return Catalog.Say("PhoneFieldRelayForOthersHint", nil)
 }
 
 // PhoneFieldRelayForOthersHint says "Off by default so this phone does not carry other nodes' traffic and can sleep when idle."
@@ -12748,7 +12796,7 @@ func (msgs Messages) PhoneFieldRelayForOthersHint() string {
 // SettingsMenuBarIcon says "Menu bar icon"
 // in the language the app shows.
 func SettingsMenuBarIcon() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsMenuBarIcon() })
+	return Catalog.Say("SettingsMenuBarIcon", nil)
 }
 
 // SettingsMenuBarIcon says "Menu bar icon"
@@ -12760,7 +12808,7 @@ func (msgs Messages) SettingsMenuBarIcon() string {
 // SettingsTrayIcon says "Tray icon"
 // in the language the app shows.
 func SettingsTrayIcon() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsTrayIcon() })
+	return Catalog.Say("SettingsTrayIcon", nil)
 }
 
 // SettingsTrayIcon says "Tray icon"
@@ -12772,7 +12820,7 @@ func (msgs Messages) SettingsTrayIcon() string {
 // SettingsTrayIconAbout says "Matches the bar or uses a style of your choice."
 // in the language the app shows.
 func SettingsTrayIconAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsTrayIconAbout() })
+	return Catalog.Say("SettingsTrayIconAbout", nil)
 }
 
 // SettingsTrayIconAbout says "Matches the bar or uses a style of your choice."
@@ -12784,7 +12832,7 @@ func (msgs Messages) SettingsTrayIconAbout() string {
 // TrayIconColor says "Color"
 // in the language the app shows.
 func TrayIconColor() string {
-	return i18n.Say(func(l string) string { return In(l).TrayIconColor() })
+	return Catalog.Say("TrayIconColor", nil)
 }
 
 // TrayIconColor says "Color"
@@ -12796,7 +12844,7 @@ func (msgs Messages) TrayIconColor() string {
 // TrayIconMonochrome says "Monochrome (automatic)"
 // in the language the app shows.
 func TrayIconMonochrome() string {
-	return i18n.Say(func(l string) string { return In(l).TrayIconMonochrome() })
+	return Catalog.Say("TrayIconMonochrome", nil)
 }
 
 // TrayIconMonochrome says "Monochrome (automatic)"
@@ -12808,7 +12856,7 @@ func (msgs Messages) TrayIconMonochrome() string {
 // TrayIconWhite says "White"
 // in the language the app shows.
 func TrayIconWhite() string {
-	return i18n.Say(func(l string) string { return In(l).TrayIconWhite() })
+	return Catalog.Say("TrayIconWhite", nil)
 }
 
 // TrayIconWhite says "White"
@@ -12820,7 +12868,7 @@ func (msgs Messages) TrayIconWhite() string {
 // TrayIconCustom says "Custom"
 // in the language the app shows.
 func TrayIconCustom() string {
-	return i18n.Say(func(l string) string { return In(l).TrayIconCustom() })
+	return Catalog.Say("TrayIconCustom", nil)
 }
 
 // TrayIconCustom says "Custom"
@@ -12832,7 +12880,7 @@ func (msgs Messages) TrayIconCustom() string {
 // SettingsTrayIconFile says "Custom icon image"
 // in the language the app shows.
 func SettingsTrayIconFile() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsTrayIconFile() })
+	return Catalog.Say("SettingsTrayIconFile", nil)
 }
 
 // SettingsTrayIconFile says "Custom icon image"
@@ -12844,7 +12892,7 @@ func (msgs Messages) SettingsTrayIconFile() string {
 // TrayIconCustomSet says "Custom icon saved; PNG, JPEG and GIF images are resized cleanly."
 // in the language the app shows.
 func TrayIconCustomSet() string {
-	return i18n.Say(func(l string) string { return In(l).TrayIconCustomSet() })
+	return Catalog.Say("TrayIconCustomSet", nil)
 }
 
 // TrayIconCustomSet says "Custom icon saved; PNG, JPEG and GIF images are resized cleanly."
@@ -12856,7 +12904,7 @@ func (msgs Messages) TrayIconCustomSet() string {
 // TrayIconCustomNone says "Choose a PNG, JPEG or GIF image; the default icon shows until one is chosen."
 // in the language the app shows.
 func TrayIconCustomNone() string {
-	return i18n.Say(func(l string) string { return In(l).TrayIconCustomNone() })
+	return Catalog.Say("TrayIconCustomNone", nil)
 }
 
 // TrayIconCustomNone says "Choose a PNG, JPEG or GIF image; the default icon shows until one is chosen."
@@ -12868,7 +12916,7 @@ func (msgs Messages) TrayIconCustomNone() string {
 // SettingsTrayIconTemplate says "Tint custom icon to match the bar"
 // in the language the app shows.
 func SettingsTrayIconTemplate() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsTrayIconTemplate() })
+	return Catalog.Say("SettingsTrayIconTemplate", nil)
 }
 
 // SettingsTrayIconTemplate says "Tint custom icon to match the bar"
@@ -12880,7 +12928,7 @@ func (msgs Messages) SettingsTrayIconTemplate() string {
 // SettingsTrayIconTemplateAbout says "Turns a single-color shape black on light bars and white on dark bars."
 // in the language the app shows.
 func SettingsTrayIconTemplateAbout() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsTrayIconTemplateAbout() })
+	return Catalog.Say("SettingsTrayIconTemplateAbout", nil)
 }
 
 // SettingsTrayIconTemplateAbout says "Turns a single-color shape black on light bars and white on dark bars."
@@ -12892,7 +12940,7 @@ func (msgs Messages) SettingsTrayIconTemplateAbout() string {
 // ActionReset says "Reset"
 // in the language the app shows.
 func ActionReset() string {
-	return i18n.Say(func(l string) string { return In(l).ActionReset() })
+	return Catalog.Say("ActionReset", nil)
 }
 
 // ActionReset says "Reset"
@@ -12904,7 +12952,7 @@ func (msgs Messages) ActionReset() string {
 // ExitReasonMacOSFusion says "Use Fusion mode to route through a Tailscale exit node on macOS"
 // in the language the app shows.
 func ExitReasonMacOSFusion() string {
-	return i18n.Say(func(l string) string { return In(l).ExitReasonMacOSFusion() })
+	return Catalog.Say("ExitReasonMacOSFusion", nil)
 }
 
 // ExitReasonMacOSFusion says "Use Fusion mode to route through a Tailscale exit node on macOS"
@@ -12916,7 +12964,7 @@ func (msgs Messages) ExitReasonMacOSFusion() string {
 // BalanceNeedsFusion says "Spreading connections across networks works in Fusion mode. Switch to Fusion mode in Settings › Run mode."
 // in the language the app shows.
 func BalanceNeedsFusion() string {
-	return i18n.Say(func(l string) string { return In(l).BalanceNeedsFusion() })
+	return Catalog.Say("BalanceNeedsFusion", nil)
 }
 
 // BalanceNeedsFusion says "Spreading connections across networks works in Fusion mode. Switch to Fusion mode in Settings › Run mode."
@@ -12928,7 +12976,7 @@ func (msgs Messages) BalanceNeedsFusion() string {
 // SectionNetworkMode says "Network mode"
 // in the language the app shows.
 func SectionNetworkMode() string {
-	return i18n.Say(func(l string) string { return In(l).SectionNetworkMode() })
+	return Catalog.Say("SectionNetworkMode", nil)
 }
 
 // SectionNetworkMode says "Network mode"
@@ -12940,7 +12988,7 @@ func (msgs Messages) SectionNetworkMode() string {
 // NetworkModeLabel says "Multi-network mode"
 // in the language the app shows.
 func NetworkModeLabel() string {
-	return i18n.Say(func(l string) string { return In(l).NetworkModeLabel() })
+	return Catalog.Say("NetworkModeLabel", nil)
 }
 
 // NetworkModeLabel says "Multi-network mode"
@@ -12952,7 +13000,7 @@ func (msgs Messages) NetworkModeLabel() string {
 // NetworkModeAbout says "Independent gives each network its own device or proxy. Fusion combines all networks under one EasyTier MyGo virtual …"
 // in the language the app shows.
 func NetworkModeAbout() string {
-	return i18n.Say(func(l string) string { return In(l).NetworkModeAbout() })
+	return Catalog.Say("NetworkModeAbout", nil)
 }
 
 // NetworkModeAbout says "Independent gives each network its own device or proxy. Fusion combines all networks under one EasyTier MyGo virtual …"
@@ -12964,7 +13012,7 @@ func (msgs Messages) NetworkModeAbout() string {
 // NetworkModeIndependent says "Independent"
 // in the language the app shows.
 func NetworkModeIndependent() string {
-	return i18n.Say(func(l string) string { return In(l).NetworkModeIndependent() })
+	return Catalog.Say("NetworkModeIndependent", nil)
 }
 
 // NetworkModeIndependent says "Independent"
@@ -12976,7 +13024,7 @@ func (msgs Messages) NetworkModeIndependent() string {
 // NetworkModeFusion says "Fusion (Beta)"
 // in the language the app shows.
 func NetworkModeFusion() string {
-	return i18n.Say(func(l string) string { return In(l).NetworkModeFusion() })
+	return Catalog.Say("NetworkModeFusion", nil)
 }
 
 // NetworkModeFusion says "Fusion (Beta)"
@@ -12988,7 +13036,7 @@ func (msgs Messages) NetworkModeFusion() string {
 // FusionIngressTun says "Unified virtual device: {device}"
 // in the language the app shows.
 func FusionIngressTun(device string) string {
-	return i18n.Say(func(l string) string { return In(l).FusionIngressTun(device) })
+	return Catalog.Say("FusionIngressTun", map[string]any{"device": device})
 }
 
 // FusionIngressTun says "Unified virtual device: {device}"
@@ -13000,7 +13048,7 @@ func (msgs Messages) FusionIngressTun(device string) string {
 // FusionIngressProxy says "Unified SOCKS5 / HTTP proxy: {addr}"
 // in the language the app shows.
 func FusionIngressProxy(addr string) string {
-	return i18n.Say(func(l string) string { return In(l).FusionIngressProxy(addr) })
+	return Catalog.Say("FusionIngressProxy", map[string]any{"addr": addr})
 }
 
 // FusionIngressProxy says "Unified SOCKS5 / HTTP proxy: {addr}"
@@ -13012,7 +13060,7 @@ func (msgs Messages) FusionIngressProxy(addr string) string {
 // FusionProxyLabel says "Fusion proxy address"
 // in the language the app shows.
 func FusionProxyLabel() string {
-	return i18n.Say(func(l string) string { return In(l).FusionProxyLabel() })
+	return Catalog.Say("FusionProxyLabel", nil)
 }
 
 // FusionProxyLabel says "Fusion proxy address"
@@ -13024,7 +13072,7 @@ func (msgs Messages) FusionProxyLabel() string {
 // FusionProxyAbout says "Loopback address for SOCKS5 (TCP and UDP) and HTTP CONNECT when running without privileges"
 // in the language the app shows.
 func FusionProxyAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FusionProxyAbout() })
+	return Catalog.Say("FusionProxyAbout", nil)
 }
 
 // FusionProxyAbout says "Loopback address for SOCKS5 (TCP and UDP) and HTTP CONNECT when running without privileges"
@@ -13036,7 +13084,7 @@ func (msgs Messages) FusionProxyAbout() string {
 // FusionPrioritySection says "Network priority"
 // in the language the app shows.
 func FusionPrioritySection() string {
-	return i18n.Say(func(l string) string { return In(l).FusionPrioritySection() })
+	return Catalog.Say("FusionPrioritySection", nil)
 }
 
 // FusionPrioritySection says "Network priority"
@@ -13048,7 +13096,7 @@ func (msgs Messages) FusionPrioritySection() string {
 // FusionPriorityAbout says "When two networks assign the same IP address or shared subnet, the higher network wins."
 // in the language the app shows.
 func FusionPriorityAbout() string {
-	return i18n.Say(func(l string) string { return In(l).FusionPriorityAbout() })
+	return Catalog.Say("FusionPriorityAbout", nil)
 }
 
 // FusionPriorityAbout says "When two networks assign the same IP address or shared subnet, the higher network wins."
@@ -13060,7 +13108,7 @@ func (msgs Messages) FusionPriorityAbout() string {
 // FusionPriorityMoveUp says "Move up"
 // in the language the app shows.
 func FusionPriorityMoveUp() string {
-	return i18n.Say(func(l string) string { return In(l).FusionPriorityMoveUp() })
+	return Catalog.Say("FusionPriorityMoveUp", nil)
 }
 
 // FusionPriorityMoveUp says "Move up"
@@ -13072,7 +13120,7 @@ func (msgs Messages) FusionPriorityMoveUp() string {
 // FusionPriorityMoveDown says "Move down"
 // in the language the app shows.
 func FusionPriorityMoveDown() string {
-	return i18n.Say(func(l string) string { return In(l).FusionPriorityMoveDown() })
+	return Catalog.Say("FusionPriorityMoveDown", nil)
 }
 
 // FusionPriorityMoveDown says "Move down"
@@ -13084,7 +13132,7 @@ func (msgs Messages) FusionPriorityMoveDown() string {
 // FusionConflictsSection says "Address conflicts"
 // in the language the app shows.
 func FusionConflictsSection() string {
-	return i18n.Say(func(l string) string { return In(l).FusionConflictsSection() })
+	return Catalog.Say("FusionConflictsSection", nil)
 }
 
 // FusionConflictsSection says "Address conflicts"
@@ -13096,7 +13144,7 @@ func (msgs Messages) FusionConflictsSection() string {
 // FusionConflictDetail says "{winner} wins over {shadowed}"
 // in the language the app shows.
 func FusionConflictDetail(winner string, shadowed string) string {
-	return i18n.Say(func(l string) string { return In(l).FusionConflictDetail(winner, shadowed) })
+	return Catalog.Say("FusionConflictDetail", map[string]any{"winner": winner, "shadowed": shadowed})
 }
 
 // FusionConflictDetail says "{winner} wins over {shadowed}"
@@ -13108,7 +13156,7 @@ func (msgs Messages) FusionConflictDetail(winner string, shadowed string) string
 // PhoneNetworksEmpty says "Add EasyTier or Tailscale networks to combine them under one VPN."
 // in the language the app shows.
 func PhoneNetworksEmpty() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneNetworksEmpty() })
+	return Catalog.Say("PhoneNetworksEmpty", nil)
 }
 
 // PhoneNetworksEmpty says "Add EasyTier or Tailscale networks to combine them under one VPN."
@@ -13120,7 +13168,7 @@ func (msgs Messages) PhoneNetworksEmpty() string {
 // PhonePriorityTitle says "Network priority"
 // in the language the app shows.
 func PhonePriorityTitle() string {
-	return i18n.Say(func(l string) string { return In(l).PhonePriorityTitle() })
+	return Catalog.Say("PhonePriorityTitle", nil)
 }
 
 // PhonePriorityTitle says "Network priority"
@@ -13129,25 +13177,25 @@ func (msgs Messages) PhonePriorityTitle() string {
 	return Catalog.Format(msgs.locale, "PhonePriorityTitle", nil)
 }
 
-// PhoneVpnNotification says "VPN status notification"
+// PhoneVpnNotification says "Show network names"
 // in the language the app shows.
 func PhoneVpnNotification() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVpnNotification() })
+	return Catalog.Say("PhoneVpnNotification", nil)
 }
 
-// PhoneVpnNotification says "VPN status notification"
+// PhoneVpnNotification says "Show network names"
 // in the language of msgs.
 func (msgs Messages) PhoneVpnNotification() string {
 	return Catalog.Format(msgs.locale, "PhoneVpnNotification", nil)
 }
 
-// PhoneVpnNotificationAbout says "Show the ongoing VPN status notification; restores automatically if cleared."
+// PhoneVpnNotificationAbout says "Turn off to keep only the VPN notification and Disconnect button."
 // in the language the app shows.
 func PhoneVpnNotificationAbout() string {
-	return i18n.Say(func(l string) string { return In(l).PhoneVpnNotificationAbout() })
+	return Catalog.Say("PhoneVpnNotificationAbout", nil)
 }
 
-// PhoneVpnNotificationAbout says "Show the ongoing VPN status notification; restores automatically if cleared."
+// PhoneVpnNotificationAbout says "Turn off to keep only the VPN notification and Disconnect button."
 // in the language of msgs.
 func (msgs Messages) PhoneVpnNotificationAbout() string {
 	return Catalog.Format(msgs.locale, "PhoneVpnNotificationAbout", nil)
@@ -13156,7 +13204,7 @@ func (msgs Messages) PhoneVpnNotificationAbout() string {
 // ActionApproveRenew says "Approve & renew"
 // in the language the app shows.
 func ActionApproveRenew() string {
-	return i18n.Say(func(l string) string { return In(l).ActionApproveRenew() })
+	return Catalog.Say("ActionApproveRenew", nil)
 }
 
 // ActionApproveRenew says "Approve & renew"
@@ -13168,7 +13216,7 @@ func (msgs Messages) ActionApproveRenew() string {
 // CertHookModeCommand says "Command"
 // in the language the app shows.
 func CertHookModeCommand() string {
-	return i18n.Say(func(l string) string { return In(l).CertHookModeCommand() })
+	return Catalog.Say("CertHookModeCommand", nil)
 }
 
 // CertHookModeCommand says "Command"
@@ -13180,7 +13228,7 @@ func (msgs Messages) CertHookModeCommand() string {
 // CertHookModePS says "PowerShell script"
 // in the language the app shows.
 func CertHookModePS() string {
-	return i18n.Say(func(l string) string { return In(l).CertHookModePS() })
+	return Catalog.Say("CertHookModePS", nil)
 }
 
 // CertHookModePS says "PowerShell script"
@@ -13192,7 +13240,7 @@ func (msgs Messages) CertHookModePS() string {
 // CertHookModeShell says "Shell script"
 // in the language the app shows.
 func CertHookModeShell() string {
-	return i18n.Say(func(l string) string { return In(l).CertHookModeShell() })
+	return Catalog.Say("CertHookModeShell", nil)
 }
 
 // CertHookModeShell says "Shell script"
@@ -13204,7 +13252,7 @@ func (msgs Messages) CertHookModeShell() string {
 // TrayQuickPanel says "Quick panel"
 // in the language the app shows.
 func TrayQuickPanel() string {
-	return i18n.Say(func(l string) string { return In(l).TrayQuickPanel() })
+	return Catalog.Say("TrayQuickPanel", nil)
 }
 
 // TrayQuickPanel says "Quick panel"
@@ -13216,7 +13264,7 @@ func (msgs Messages) TrayQuickPanel() string {
 // TrayOpenWindow says "Open"
 // in the language the app shows.
 func TrayOpenWindow() string {
-	return i18n.Say(func(l string) string { return In(l).TrayOpenWindow() })
+	return Catalog.Say("TrayOpenWindow", nil)
 }
 
 // TrayOpenWindow says "Open"
@@ -13228,7 +13276,7 @@ func (msgs Messages) TrayOpenWindow() string {
 // TrayDisconnectAll says "Disconnect all"
 // in the language the app shows.
 func TrayDisconnectAll() string {
-	return i18n.Say(func(l string) string { return In(l).TrayDisconnectAll() })
+	return Catalog.Say("TrayDisconnectAll", nil)
 }
 
 // TrayDisconnectAll says "Disconnect all"
@@ -13240,7 +13288,7 @@ func (msgs Messages) TrayDisconnectAll() string {
 // TrayTurnOff says "Turn off"
 // in the language the app shows.
 func TrayTurnOff() string {
-	return i18n.Say(func(l string) string { return In(l).TrayTurnOff() })
+	return Catalog.Say("TrayTurnOff", nil)
 }
 
 // TrayTurnOff says "Turn off"
@@ -13252,7 +13300,7 @@ func (msgs Messages) TrayTurnOff() string {
 // TrayProxyLabel says "Proxy"
 // in the language the app shows.
 func TrayProxyLabel() string {
-	return i18n.Say(func(l string) string { return In(l).TrayProxyLabel() })
+	return Catalog.Say("TrayProxyLabel", nil)
 }
 
 // TrayProxyLabel says "Proxy"
@@ -13264,7 +13312,7 @@ func (msgs Messages) TrayProxyLabel() string {
 // TrayCopyProxy says "Copy proxy address"
 // in the language the app shows.
 func TrayCopyProxy() string {
-	return i18n.Say(func(l string) string { return In(l).TrayCopyProxy() })
+	return Catalog.Say("TrayCopyProxy", nil)
 }
 
 // TrayCopyProxy says "Copy proxy address"
@@ -13276,7 +13324,7 @@ func (msgs Messages) TrayCopyProxy() string {
 // TrayPeers says "{count, plural, one {# node} other {# nodes}}"
 // in the language the app shows.
 func TrayPeers(count int) string {
-	return i18n.Say(func(l string) string { return In(l).TrayPeers(count) })
+	return Catalog.Say("TrayPeers", map[string]any{"count": count})
 }
 
 // TrayPeers says "{count, plural, one {# node} other {# nodes}}"
@@ -13288,7 +13336,7 @@ func (msgs Messages) TrayPeers(count int) string {
 // NetworkModeFusionShort says "Fusion"
 // in the language the app shows.
 func NetworkModeFusionShort() string {
-	return i18n.Say(func(l string) string { return In(l).NetworkModeFusionShort() })
+	return Catalog.Say("NetworkModeFusionShort", nil)
 }
 
 // NetworkModeFusionShort says "Fusion"

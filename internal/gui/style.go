@@ -2,6 +2,7 @@ package gui
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -11,6 +12,9 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+	"github.com/YuanZhe-99/MyGo-UI/chrome"
+	"github.com/YuanZhe-99/MyGo-UI/forms"
+	uitheme "github.com/YuanZhe-99/MyGo-UI/theme"
 )
 
 // Layout and type scale (doc/en-us/gui.md: body 14, titles 20–24, nothing
@@ -43,9 +47,7 @@ const (
 	paneHeaderH  float32 = 44  // the pane's header, which is the window's title bar
 	paneButton   float32 = 28  // an icon button in the header or the sidebar
 	paneTitleMax float32 = 240 // the header's title, at most
-	winButtonW   float32 = 40  // a window button the view draws on Windows and Linux
 	winButtonH   float32 = 30
-	winGlyph     float32 = 10 // its glyph
 	noticePadX   float32 = 16 // a notice card above the pane, from its sides
 	noticePadY   float32 = 14 // and from its top and bottom
 	noticeIconSz float32 = 36 // the round icon it starts with
@@ -80,28 +82,13 @@ const (
 	insertBarPad float32 = 5   // its inset from a pill's or row's ends
 )
 
-// The macOS traffic lights are 14 points across: their centre line is 7
-// points above the bottom of the title bar's room (ui.TitleBar.Bottom).
-const trafficLightDia float32 = 14
-
 // paneShadow is the pane's shadow over the window's base.
 var paneShadow = style.RGBA(16, 24, 40, 0.07)
 
-// closeHover is the window's close button under the pointer, white on
-// Windows' red.
-var (
-	closeHover     = style.RGB(196, 43, 28)
-	closeHoverText = style.RGB(255, 255, 255)
-)
-
-// The Settings sheet's and dialogs' dimming over the window, their shadow,
-// and the window's buttons on the dimming: their glyphs and their face
-// under the pointer.
+// Shared overlay colors for settings and dialogs.
 var (
 	sheetScrim    = style.RGBA(0, 0, 0, 0.4)
 	sheetShadow   = style.RGBA(0, 0, 0, 0.3)
-	scrimGlyph    = style.RGB(244, 245, 247)
-	scrimHover    = style.RGBA(255, 255, 255, 0.14)
 	trayPreviewBg = style.RGBA(0x70, 0x78, 0x85, 0.55)
 )
 
@@ -148,18 +135,24 @@ const (
 // Notes: sheets over the dimmed window (Settings, dialogs, the tour from
 // Settings) never meet the window's edge and keep paneRadius.
 func paneCorner(goos string) float32 {
-	if goos == "darwin" {
-		return paneRadius
-	}
-	return paneTightRadius
+	return chrome.PaneCorner(goos, false)
 }
 
-// windowBase is the window's own color where it has no material (Linux):
-// a shade off the pane, lighter in the light appearance and darker in the
-// dark one, so the pane stands out from it in both.
-func windowBase() style.Color {
-	return style.LightDark(style.Palette.Surface, style.Hex("#111113"))
-}
+// The app supplies its own blue accent in the two desktop appearances.
+var (
+	desktopAccent     = uitheme.AccentSpec{Light: style.Hex("#0061A4"), Dark: style.Hex("#9ECAFF")}
+	desktopDay        = uitheme.Desktop(runtime.GOOS, false, desktopAccent)
+	desktopNight      = uitheme.Desktop(runtime.GOOS, true, desktopAccent)
+	desktopLightTheme = desktopDay.Theme(false)
+	desktopDarkTheme  = desktopNight.Theme(true)
+	desktopAccentInk  = style.LightDark(desktopDay.AccentText, desktopNight.AccentText)
+	goodDot           = style.LightDark(desktopDay.SuccessDot, desktopNight.SuccessDot)
+	warnDot           = style.LightDark(desktopDay.WarningDot, desktopNight.WarningDot)
+	badDot            = style.LightDark(desktopDay.DangerDot, desktopNight.DangerDot)
+)
+
+// windowBase is the platform's fallback when native window material is unavailable.
+func windowBase() style.Color { return uitheme.BaseColor(runtime.GOOS) }
 
 // tileBackground is a tile's face: a shade off whatever it sits on.
 func tileBackground() style.Color {
@@ -190,7 +183,7 @@ type tokens struct {
 func tok() tokens {
 	return tokens{
 		download: tokDownload, upload: tokUpload,
-		good: style.Palette.Success, warn: style.Palette.Warning, bad: style.Palette.Danger, onBad: style.Hex("#ffffff"),
+		good: style.Palette.Success, warn: style.Palette.Warning, bad: style.Palette.Danger, onBad: style.LightDark(style.Hex("#FFFFFF"), style.Hex("#000000")),
 		local: tokLocal, server: tokServer, peer: tokPeer, relay: tokRelay,
 		card: style.Palette.Surface, muted: style.Palette.TextMuted, hairline: style.Palette.Border,
 	}
@@ -214,6 +207,11 @@ func stateColor(k tokens, s localapi.State) style.Color {
 		return k.warn
 	}
 	return k.muted
+}
+
+// stateDot selects the saturated indicator without using its color for text.
+func stateDot(state localapi.State) style.Color {
+	return stateColor(tokens{good: goodDot, warn: warnDot, bad: badDot, muted: style.Palette.TextMuted}, state)
 }
 
 // stateLabel names a network state for people.
@@ -283,12 +281,12 @@ func stateWords() []string {
 // longest (stateWords) so that the header does not shift.
 // Notes: made once; regression: it was made anew with every frame of rates.
 func statusBadge(n func() localapi.NetworkStatus) {
-	col := func() style.Color { return stateColor(tok(), n().State) }
+	col := func() style.Color { return stateDot(n().State) }
 	ui.Row().Key("status-badge").Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 10), style.Radius(999), style.NoShrink(true),
 		style.Background(func() style.Color { return col().Alpha(0.12) })).Children(func() {
 		ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(col))
 		textSlot(stateWords(), func() string { return stateLabel(n()) }, slot{},
-			style.FontSize(sizeSmall), style.TextColor(col), style.FontWeight(style.Bold))
+			style.FontSize(sizeSmall), style.TextColor(func() style.Color { return stateColor(tok(), n().State) }), style.FontWeight(style.Bold))
 	})
 }
 
@@ -301,29 +299,7 @@ func statusBadge(n func() localapi.NetworkStatus) {
 // styles the text and room alike — give them FontFeatures("tnum") for
 // numbers.
 func textSlot(room []string, text func() string, o slot, st ...style.Attr) {
-	box := ui.Box().Style(style.NoShrink(true))
-	if o.shrink {
-		box.Style(style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX))
-	}
-	box.Children(func() {
-		align := style.Start
-		if o.end {
-			align = style.End
-		}
-		shown := ui.Text(text).Style(st...).Style(
-			style.SingleLine(true), style.Ellipsis("…"), style.TextAlign(align),
-			style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(-o.leading/2),
-		).Size()
-		leading := o.leading
-		ui.Column().Style(
-			style.Height(func() float32 { return max(shown.Get().Height-leading, 0) }),
-			style.Overflow(style.Clip), style.Invisible(true),
-		).Children(func() {
-			for _, r := range room {
-				ui.Text(r).Style(st...).Style(style.SingleLine(true))
-			}
-		})
-	})
+	forms.FixedText(room, text, forms.Slot{End: o.end, Shrink: o.shrink, Leading: o.leading}, st...)
 }
 
 // slot is how a textSlot sits.

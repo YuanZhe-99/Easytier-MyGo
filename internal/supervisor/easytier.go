@@ -79,13 +79,13 @@ func (e *easyTier) Kind() string { return string(profiles.EngineEasyTier) }
 // Binary is easytier-core.
 func (e *easyTier) Binary() string { return e.core }
 
+// usesBinaries checks the pair without changing the running adapter.
+func (e *easyTier) usesBinaries(core, cli string) bool { return core == e.core && cli == e.cli.Bin }
+
 // SetBinaries switches easytier-core and easytier-cli (another release).
-func (e *easyTier) SetBinaries(core, cli string) bool {
-	if core == e.core && cli == e.cli.Bin {
-		return false
-	}
+func (e *easyTier) SetBinaries(core, cli string) error {
 	e.core, e.cli.Bin = core, cli
-	return true
+	return nil
 }
 
 // Preflight runs Preflight with this engine's core.

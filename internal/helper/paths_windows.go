@@ -3,7 +3,7 @@ package helper
 import (
 	"path/filepath"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // BinDir holds the helper's copies of the bundle's executables, resolved via

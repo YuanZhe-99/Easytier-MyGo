@@ -396,32 +396,32 @@ func (a *App) signInView() {
 				var sr rows
 				switch stage {
 				case "finishing":
-					sr.list("signin-done", func(r *rows) {
-						r.row("signin-done-row", iconCheck, L.SignInFinishing(), "", func() { ui.Spinner() })
+					sr.List("signin-done", func(r *rows) {
+						r.Row("signin-done-row", iconCheck, L.SignInFinishing(), "", func() { ui.Spinner() })
 					})
 				case "done":
 					ui.Dynamic(func() {
 						netSt, _ := a.netStatusSig(d.network)
 						acct := netSt.Tailscale
 						var dr rows
-						dr.list("signin-done", func(r *rows) {
+						dr.List("signin-done", func(r *rows) {
 							if acct != nil {
-								r.rowIn("signin-done-row", iconCheck, L.SignInDone(), L.SignInDoneAbout(acct.LoginName, acct.Tailnet), k.good, nil)
+								r.RowIn("signin-done-row", iconCheck, L.SignInDone(), L.SignInDoneAbout(acct.LoginName, acct.Tailnet), k.good, nil)
 							}
 						})
 					})
 				case "approval":
-					sr.list("signin-wait", func(r *rows) {
-						r.row("signin-wait-row", iconExternal, L.SignInDone(), L.SignInApproval(), nil)
+					sr.List("signin-wait", func(r *rows) {
+						r.Row("signin-wait-row", iconExternal, L.SignInDone(), L.SignInApproval(), nil)
 					})
 				case "browser":
-					sr.list("signin-wait", func(r *rows) {
-						r.row("signin-wait-row", iconExternal, L.SignInWaiting(), L.SignInWaitingAbout(), func() {
+					sr.List("signin-wait", func(r *rows) {
+						r.Row("signin-wait-row", iconExternal, L.SignInWaiting(), L.SignInWaitingAbout(), func() {
 							ui.Spinner()
 						})
 						ui.Show(func() bool { return ds.url.Get() != "" }, func() {
-							ur := rows{n: 1}
-							ur.row("signin-link", iconLink, L.SignInLink(), "", func() {
+							ur := rows{Count: 1}
+							ur.Row("signin-link", iconLink, L.SignInLink(), "", func() {
 								ui.Text(ds.url).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.MaxWidth(rowControlW), style.SingleLine(true)).Selectable()
 							})
 						})
@@ -429,22 +429,22 @@ func (a *App) signInView() {
 				default:
 					workingFn := func() bool { return ds.phase.Get() == signWorking }
 					ui.Text(L.SignInAbout()).Style(style.TextColor(style.Palette.TextMuted), style.Margin(10, 4, 0, 4))
-					sr.list("signin-fields", func(r *rows) {
-						r.row("signin-host", iconDevice, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
+					sr.List("signin-fields", func(r *rows) {
+						r.Row("signin-host", iconDevice, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
 							ui.TextInput(ds.host).Placeholder(L.FieldHostnamePlaceholder()).OnChange(func() {
 								d.host = ds.host.Peek()
 							}).Disabled(func() bool {
 								return workingFn() || !ds.loaded.Get()
 							}).Key("signin-host-in").Style(style.Width(rowControlW))
 						})
-						r.row("signin-method", iconUser, L.SignInMethod(), "", func() {
+						r.Row("signin-method", iconUser, L.SignInMethod(), "", func() {
 							ui.Segmented(ds.method, L.SignInBrowser(), L.SignInAuthKey()).OnChange(func() {
 								d.method = ds.method.Peek()
 							}).Key("signin-method-seg").Label(L.SignInMethod())
 						})
 						ui.Show(func() bool { return ds.method.Get() == 1 }, func() {
-							kr := rows{n: 1}
-							kr.row("signin-key", iconKey, L.FieldAuthKey(), L.FieldAuthKeyAbout(), func() {
+							kr := rows{Count: 1}
+							kr.Row("signin-key", iconKey, L.FieldAuthKey(), L.FieldAuthKeyAbout(), func() {
 								ui.TextInput(ds.key).Password(true).Placeholder("tskey-auth-…").OnChange(func() {
 									d.key = ds.key.Peek()
 								}).Disabled(workingFn).Key("signin-key-in").Style(style.Width(rowControlW))
@@ -549,6 +549,7 @@ func (a *App) signOut(id, name string) {
 // and, once checked, the releases.
 type tsState struct {
 	loaded   bool
+	api      localapi.TailscaleAPI
 	cores    []localapi.CoreInfo
 	releases []localapi.ReleaseInfo
 	checked  bool
@@ -632,7 +633,7 @@ func (a *App) tailscalePage() {
 	r := a.settingsRows()
 	pageColumn("set-ts", pageColumnW, func() {
 		pageIntro(L.SettingsTailscale(), L.SettingsTailscaleAbout())
-		r.section("ts-accounts", L.SectionTSAccounts(), func() {
+		r.Section("ts-accounts", L.SectionTSAccounts(), func() {
 			ui.Button(L.ActionAddTailscale()).Key("ts-add").Disabled(func() bool { return !sig.conn.Get().connected }).OnClick(func() {
 				a.update(func() { a.settingsOpen, a.createDlg = false, &createDialog{engine: 1} })
 			})
@@ -650,9 +651,9 @@ func (a *App) tailscalePage() {
 						nets = append(nets, n)
 					}
 				}
-				subR := rows{focus: r.focus}
+				subR := rows{Focus: r.Focus}
 				if len(nets) == 0 {
-					subR.row("ts-none", iconTailnet, L.TSNoAccounts(), L.TSNoAccountsAbout(), nil)
+					subR.Row("ts-none", iconTailnet, L.TSNoAccounts(), L.TSNoAccountsAbout(), nil)
 				}
 				for _, n := range nets {
 					n := n
@@ -664,7 +665,7 @@ func (a *App) tailscalePage() {
 					case n.Run:
 						about = L.TSAccountSignedOut()
 					}
-					subR.row("ts-acct-"+n.ID, iconTailnet, n.Name, about, func() {
+					subR.Row("ts-acct-"+n.ID, iconTailnet, n.Name, about, func() {
 						if n.NoTUN {
 							pill(L.TSProxyOnly(), style.Palette.TextMuted)
 						} else {
@@ -691,7 +692,7 @@ func (a *App) tailscalePage() {
 						continue
 					}
 					if acct.ControlHost != "" {
-						subR.rowIn("ts-ctl-"+n.ID, iconServer, L.FieldControlURL(), L.TSControlNote(acct.ControlHost), k.warn, nil)
+						subR.RowIn("ts-ctl-"+n.ID, iconServer, L.FieldControlURL(), L.TSControlNote(acct.ControlHost), k.warn, nil)
 					}
 					if signedIn(acct) {
 						// The advice to turn key expiry off is only for a key that expires.
@@ -699,12 +700,12 @@ func (a *App) tailscalePage() {
 						if acct.KeyExpiry != nil {
 							exp, advice = L.TSKeyExpires(acct.KeyExpiry.Local().Format("2006-01-02")), L.TSKeyExpiryAdvice()
 						}
-						subR.row("ts-key-"+n.ID, iconKey, exp, advice, nil)
+						subR.Row("ts-key-"+n.ID, iconKey, exp, advice, nil)
 					}
 				}
 				// Tailscale's own app, read only: never used or changed.
 				if sys := tv.system; sys.Installed {
-					subR.row("ts-system", iconInfo, L.TSSystemTitle(), systemTSAbout(sys), func() {
+					subR.Row("ts-system", iconInfo, L.TSSystemTitle(), systemTSAbout(sys), func() {
 						if sys.Version != "" {
 							pill(sys.Version, style.Palette.TextMuted)
 						}
@@ -712,8 +713,8 @@ func (a *App) tailscalePage() {
 				}
 			})
 		})
-		r.section("ts-updates", L.SectionUpdates(), nil, func(r *rows) {
-			r.row("ts-check-daily", iconRefresh, L.SettingsCheckTSUpdates(), L.SettingsCheckTSUpdatesHint(), func() {
+		r.Section("ts-updates", L.SectionUpdates(), nil, func(r *rows) {
+			r.Row("ts-check-daily", iconRefresh, L.SettingsCheckTSUpdates(), L.SettingsCheckTSUpdatesHint(), func() {
 				syncSwitch(func() bool { return sig.prefs.Get().CheckTSUpdates }, "", func(on bool) {
 					p := sig.prefs.Peek()
 					p.CheckTSUpdates = on
@@ -733,8 +734,8 @@ func (a *App) tailscalePage() {
 					return
 				}
 				build := ui.NewSignal(pol.Build)
-				subR := rows{n: 1, focus: r.focus}
-				subR.row("ts-auto-build", iconCPU, L.TSAutoBuild(), L.TSAutoBuildAbout(), func() {
+				subR := rows{Count: 1, Focus: r.Focus}
+				subR.Row("ts-auto-build", iconCPU, L.TSAutoBuild(), L.TSAutoBuildAbout(), func() {
 					ui.Switch(build, "").Key("ts-auto-build-sw").Label(L.TSAutoBuild()).Disabled(!connected || busyPolicy).OnChange(func() {
 						pol.Build = build.Peek()
 						a.setUpdatePolicy(engineTailscale, pol)
@@ -742,7 +743,7 @@ func (a *App) tailscalePage() {
 				})
 			})
 		})
-		r.section("ts-versions", L.SectionTSVersions(), func() {
+		r.Section("ts-versions", L.SectionTSVersions(), func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				syncSwitch(func() bool {
 					_ = sig.tsVer.Get()
@@ -773,19 +774,24 @@ func (a *App) tailscalePage() {
 				tv := a.tsView
 				a.mu.Unlock()
 
-				subR := rows{focus: r.focus}
+				subR := rows{Focus: r.Focus}
+				api := tv.api
+				if api.Version == "" {
+					api = localapi.TailscaleContract()
+				}
+				subR.Row("ts-ver-api", iconNetwork, L.TSContractTitle(api.Version), L.TSContractAbout(api.Reference), nil)
 				verAbout := L.TSVersionsAbout()
 				if tv.mac {
 					verAbout = L.TSVersionsAboutMac()
 				}
-				subR.row("ts-ver-about", iconInfo, L.TSVersionsTitle(), verAbout, nil)
+				subR.Row("ts-ver-about", iconInfo, L.TSVersionsTitle(), verAbout, nil)
 				if tv.mac {
 					keep := ui.NewSignal(settings.KeepTailscaleBuild)
 					about := L.TSKeepToolsAbout()
 					if tv.buildTools > 0 {
 						about += " " + L.TSKeepToolsSize(formatBytes(float64(tv.buildTools)))
 					}
-					subR.row("ts-keep-tools", iconCPU, L.TSKeepTools(), about, func() {
+					subR.Row("ts-keep-tools", iconCPU, L.TSKeepTools(), about, func() {
 						ui.Switch(keep, "").Key("ts-keep-tools-sw").Label(L.TSKeepTools()).Disabled(!connected || busy || busyPolicy).OnChange(func() {
 							a.setKeepTSBuild(keep.Peek())
 						})
@@ -793,12 +799,7 @@ func (a *App) tailscalePage() {
 				}
 				for _, core := range tv.cores {
 					core := core
-					subR.row("ts-core-"+core.Tag, iconCPU, "Tailscale "+core.Tag, tsSourceAbout(core.Source), func() {
-						if core.Tested {
-							pill(L.CoreTested(), k.good)
-						} else {
-							pill(L.CoreUntested(), k.warn)
-						}
+					subR.Row("ts-core-"+core.Tag, iconCPU, "Tailscale "+core.Tag, tsSourceAbout(core.Source), func() {
 						if core.Pre {
 							pill(L.CorePrerelease(), k.relay)
 						}
@@ -815,7 +816,7 @@ func (a *App) tailscalePage() {
 				if tv.mac && tv.brewDir != "" && tv.brewVersion != "" && !slices.ContainsFunc(tv.cores, func(c localapi.CoreInfo) bool {
 					return c.Tag == tv.brewVersion && c.Source == "homebrew"
 				}) {
-					subR.row("ts-brew", iconDownload, L.TSHomebrewTitle(tv.brewVersion), L.TSHomebrewAbout(), func() {
+					subR.Row("ts-brew", iconDownload, L.TSHomebrewTitle(tv.brewVersion), L.TSHomebrewAbout(), func() {
 						ui.Button(L.ActionUseCore()).Key("ts-brew-use").Disabled(busy || !connected).OnClick(func() {
 							a.useHomebrewTS()
 						})
@@ -827,11 +828,11 @@ func (a *App) tailscalePage() {
 					if settings.KeepTailscaleBuild {
 						about = L.TSBuildingAboutKept()
 					}
-					subR.row("ts-busy", iconDownload, L.TSBuilding(tv.building), about, func() { ui.Spinner() })
+					subR.Row("ts-busy", iconDownload, L.TSBuilding(tv.building), about, func() { ui.Spinner() })
 				case busy:
-					subR.row("ts-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner() })
+					subR.Row("ts-busy", iconDownload, L.CoresWorking(), "", func() { ui.Spinner() })
 				case !tv.checked:
-					subR.row("ts-unchecked", iconDownload, L.CoresUnchecked(), "", nil)
+					subR.Row("ts-unchecked", iconDownload, L.CoresUnchecked(), "", nil)
 				}
 				if !tv.checked {
 					return
@@ -856,12 +857,9 @@ func (a *App) tailscalePage() {
 					case inUse != "" && newerTag(inUse, rel.Tag):
 						about = L.TSOlderAbout()
 					}
-					subR.row("ts-rel-"+rel.Tag, iconDownload, "Tailscale "+rel.Tag, about, func() {
+					subR.Row("ts-rel-"+rel.Tag, iconDownload, "Tailscale "+rel.Tag, about, func() {
 						if rel.Prerelease {
 							pill(L.CorePrerelease(), k.relay)
-						}
-						if rel.Tested {
-							pill(L.CoreTested(), k.good)
 						}
 						// macOS: the same tagged source compiled on this Mac.
 						if tv.mac && !rel.Prerelease {
@@ -956,6 +954,7 @@ func (a *App) loadTSCores(releases bool) {
 				return
 			}
 			a.tsView.cores = list.Cores
+			a.tsView.api = list.TailscaleAPI
 			a.tsView.buildTools = list.BuildTools
 			if rels != nil {
 				a.tsView.releases, a.tsView.checked = rels.Releases, true
@@ -969,6 +968,7 @@ func (a *App) loadTSCores(releases bool) {
 func (a *App) tsCoreRequest(req localapi.Request) {
 	a.do("ts-cores", req, "", func(r *localapi.Response) {
 		a.tsView.cores = r.Cores
+		a.tsView.api = r.TailscaleAPI
 		for i := range a.tsView.releases {
 			tag := a.tsView.releases[i].Tag
 			a.tsView.releases[i].Installed = slices.ContainsFunc(r.Cores, func(c localapi.CoreInfo) bool { return c.Tag == tag })
@@ -1040,8 +1040,8 @@ func (a *App) exitPage() {
 					chosenTS = true
 				}
 			}
-			r.section("exit-choice", a.str(L.SectionExitChoice, L.PhoneSectionExitChoice), nil, func(r *rows) {
-				r.row("exit-none", iconPower, L.ExitNone(), a.str(L.ExitNoneAbout, L.PhoneExitNoneAbout), func() {
+			r.Section("exit-choice", a.str(L.SectionExitChoice, L.PhoneSectionExitChoice), nil, func(r *rows) {
+				r.Row("exit-none", iconPower, L.ExitNone(), a.str(L.ExitNoneAbout, L.PhoneExitNoneAbout), func() {
 					if ch.Network == "" {
 						pill(L.ExitChosen(), style.Palette.Accent)
 						return
@@ -1051,7 +1051,7 @@ func (a *App) exitPage() {
 					})
 				})
 				lan := ui.NewSignal(ch.AllowLAN)
-				r.row("exit-lan", iconNetwork, L.ExitAllowLAN(), L.ExitAllowLANAbout(), func() {
+				r.Row("exit-lan", iconNetwork, L.ExitAllowLAN(), L.ExitAllowLANAbout(), func() {
 					ui.Switch(lan, "").Key("exit-lan-sw").Label(L.ExitAllowLAN()).Disabled(busy || !chosenTS).OnChange(func() {
 						next := ch
 						next.AllowLAN = lan.Peek()
@@ -1060,8 +1060,8 @@ func (a *App) exitPage() {
 				})
 			})
 			if len(p.Candidates) == 0 {
-				r.section("exit-cands", L.SectionExitCandidates(), nil, func(r *rows) {
-					r.row("exit-cands-none", iconExit, L.ExitCandidatesNone(), "", nil)
+				r.Section("exit-cands", L.SectionExitCandidates(), nil, func(r *rows) {
+					r.Row("exit-cands-none", iconExit, L.ExitCandidatesNone(), "", nil)
 				})
 				return
 			}
@@ -1080,7 +1080,7 @@ func (a *App) exitPage() {
 						break
 					}
 				}
-				r.section("exit-net-"+id, title, nil, func(r *rows) {
+				r.Section("exit-net-"+id, title, nil, func(r *rows) {
 					for _, cand := range p.Candidates {
 						cand := cand
 						if cand.Network != id {
@@ -1100,7 +1100,7 @@ func (a *App) exitPage() {
 						if !cand.Selectable {
 							col = style.Palette.TextMuted
 						}
-						r.rowIn("exit-c-"+id+"-"+cand.Node, iconExit, name, about, col, func() {
+						r.RowIn("exit-c-"+id+"-"+cand.Node, iconExit, name, about, col, func() {
 							switch {
 							case cand.Active:
 								pill(L.ExitActivePill(), k.good)
@@ -1345,14 +1345,14 @@ func (a *App) tsFormView(e *configEditor) {
 		in := ui.TextInput(v).Placeholder(placeholder).OnChange(func() { *dst = v.Peek() })
 		in.Key(key).Style(style.Width(rowControlW))
 	}
-	r.section("t-basic", L.EditSectionBasic(), nil, func(r *rows) {
-		r.row("t-name", iconTag, L.FieldDisplayName(), L.EditNameAbout(), func() { field("t-name-in", es.name, &e.name, "") })
-		r.row("t-host", iconDevice, L.FieldTSHostname(), a.str(L.FieldTSHostnameAbout, L.PhoneTSHostnameAbout), func() {
+	r.Section("t-basic", L.EditSectionBasic(), nil, func(r *rows) {
+		r.Row("t-name", iconTag, L.FieldDisplayName(), L.EditNameAbout(), func() { field("t-name-in", es.name, &e.name, "") })
+		r.Row("t-host", iconDevice, L.FieldTSHostname(), a.str(L.FieldTSHostnameAbout, L.PhoneTSHostnameAbout), func() {
 			field("t-host-in", fs.host, &f.host, a.str(L.FieldHostnamePlaceholder, L.PhoneFieldHostnamePlaceholder))
 		})
 	})
-	r.section("t-connect", L.EditSectionConnect(), nil, func(r *rows) {
-		r.n++
+	r.Section("t-connect", L.EditSectionConnect(), nil, func(r *rows) {
+		r.Count++
 		ui.Dynamic(func() {
 			priv := sig.conn.Get().info.Privileged
 			mode := fs.mode.Get()
@@ -1360,47 +1360,47 @@ func (a *App) tsFormView(e *configEditor) {
 			if mode == 1 && !priv {
 				about, col = L.CreateTSWholeNeedsHelper(), k.warn
 			}
-			subR := rows{focus: r.focus}
-			subR.rowIn("t-mode", iconDevice, L.FieldTSMode(), about, col, func() {
+			subR := rows{Focus: r.Focus}
+			subR.RowIn("t-mode", iconDevice, L.FieldTSMode(), about, col, func() {
 				ui.Segmented(fs.mode, L.TSProxyOnly(), L.TSWholeComputer()).Key("t-mode-seg").Label(L.FieldTSMode()).OnChange(func() {
 					f.mode = fs.mode.Peek()
 				})
 			})
 		})
 		ui.Show(func() bool { return fs.mode.Get() == 0 }, func() {
-			pr := rows{n: 1, focus: r.focus}
-			pr.row("t-socks", iconEar, L.FieldSOCKS5(), L.FieldTSProxyAbout(), func() {
+			pr := rows{Count: 1, Focus: r.Focus}
+			pr.Row("t-socks", iconEar, L.FieldSOCKS5(), L.FieldTSProxyAbout(), func() {
 				field("t-socks-in", fs.socks5, &f.socks5, "127.0.0.1:1055")
 			})
-			pr.row("t-http", iconEar, L.FieldHTTPProxy(), L.FieldTSProxyAbout(), func() {
+			pr.Row("t-http", iconEar, L.FieldHTTPProxy(), L.FieldTSProxyAbout(), func() {
 				field("t-http-in", fs.httpProxy, &f.httpProxy, "127.0.0.1:1056")
 			})
 		})
-		r.row("t-shields", iconShield, L.FieldShieldsUp(), a.str(L.FieldShieldsUpAbout, L.PhoneFieldShieldsUpAbout), func() {
+		r.Row("t-shields", iconShield, L.FieldShieldsUp(), a.str(L.FieldShieldsUpAbout, L.PhoneFieldShieldsUpAbout), func() {
 			ui.Switch(fs.shields, "").Key("t-shields-sw").Label(L.FieldShieldsUp()).OnChange(func() {
 				f.shields = fs.shields.Peek()
 			})
 		})
 	})
-	r.section("t-routing", L.EditSectionRouting(), nil, func(r *rows) {
-		r.row("t-accept", iconRoute, L.FieldAcceptRoutes(), L.FieldAcceptRoutesAbout(), func() {
+	r.Section("t-routing", L.EditSectionRouting(), nil, func(r *rows) {
+		r.Row("t-accept", iconRoute, L.FieldAcceptRoutes(), L.FieldAcceptRoutesAbout(), func() {
 			ui.Switch(fs.acceptRoutes, "").Key("t-accept-sw").Label(L.FieldAcceptRoutes()).OnChange(func() {
 				f.acceptRoutes = fs.acceptRoutes.Peek()
 			})
 		})
-		r.rowIn("t-routes", iconRoute, L.FieldAdvertiseRoutes(), L.FieldAdvertiseRoutesAbout(), style.Color{}, nil)
-		r.block("t-routes-area", func() {
+		r.RowIn("t-routes", iconRoute, L.FieldAdvertiseRoutes(), L.FieldAdvertiseRoutesAbout(), style.Color{}, nil)
+		r.Block("t-routes-area", func() {
 			ui.TextArea(fs.routes).Placeholder("192.168.1.0/24").OnChange(func() {
 				f.routes = fs.routes.Peek()
 			}).Key("t-routes-in").Style(style.Width(style.Fill), style.MinHeight(64))
 		})
-		r.row("t-exit", iconExit, L.FieldAdvertiseExit(), a.str(L.FieldAdvertiseExitAbout, L.PhoneFieldAdvertiseExitAbout), func() {
+		r.Row("t-exit", iconExit, L.FieldAdvertiseExit(), a.str(L.FieldAdvertiseExitAbout, L.PhoneFieldAdvertiseExitAbout), func() {
 			ui.Switch(fs.advertiseExit, "").Key("t-exit-sw").Label(L.FieldAdvertiseExit()).OnChange(func() {
 				f.advertiseExit = fs.advertiseExit.Peek()
 			})
 		})
 	})
-	r.section("t-advanced", L.EditSectionAdvanced(), func() {
+	r.Section("t-advanced", L.EditSectionAdvanced(), func() {
 		ui.Button(func() string {
 			if es.advanced.Get() {
 				return L.ActionHide()
@@ -1414,23 +1414,23 @@ func (a *App) tsFormView(e *configEditor) {
 	}, func(r *rows) {
 		ui.Show(es.advanced, func() {
 			var subR rows
-			subR.row("t-port", iconHash, L.FieldTSPort(), L.FieldTSPortAbout(), func() {
+			subR.Row("t-port", iconHash, L.FieldTSPort(), L.FieldTSPortAbout(), func() {
 				field("t-port-in", fs.port, &f.port, "41641")
 			})
 			col := style.Color{}
 			if strings.TrimSpace(f.control) != "" {
 				col = k.warn
 			}
-			subR.rowIn("t-control", iconServer, L.FieldControlURL(), L.FieldControlURLAbout(), col, func() {
+			subR.RowIn("t-control", iconServer, L.FieldControlURL(), L.FieldControlURLAbout(), col, func() {
 				field("t-control-in", fs.control, &f.control, "https://headscale.example.com")
 			})
 		}, func() {
 			var subR rows
-			subR.row("t-adv-folded", iconFlag, L.EditAdvancedHint(), "", nil)
+			subR.Row("t-adv-folded", iconFlag, L.EditAdvancedHint(), "", nil)
 		})
 	})
-	r.section("t-delete", L.EditSectionDelete(), nil, func(r *rows) {
-		r.rowIn("t-delete-row", iconTrash, L.ActionDeleteNetwork(), a.str(L.EditDeleteTSAbout, L.PhoneEditDeleteTSAbout), style.Palette.TextMuted, func() {
+	r.Section("t-delete", L.EditSectionDelete(), nil, func(r *rows) {
+		r.RowIn("t-delete-row", iconTrash, L.ActionDeleteNetwork(), a.str(L.EditDeleteTSAbout, L.PhoneEditDeleteTSAbout), style.Palette.TextMuted, func() {
 			ui.Button(L.ActionDeleteNetwork()).Key("t-delete-btn").Disabled(busyFn).OnClick(func() {
 				a.confirmDelete(e.id, e.name)
 			})
@@ -1439,7 +1439,7 @@ func (a *App) tsFormView(e *configEditor) {
 }
 
 // createTailscale adds a Tailscale network from Add network: it installs
-// the newest tested stable Tailscale first when none is installed (the
+// the newest downloadable stable Tailscale first when none is installed (the
 // dialog says so; not on Android, whose app carries Tailscale), creates
 // the network with its device name and mode, connects it and opens its
 // sign-in.
@@ -1506,7 +1506,7 @@ func (a *App) createTailscale(d createDialog) {
 	}()
 }
 
-// installTailscaleIfNone installs the newest tested stable Tailscale when
+// installTailscaleIfNone installs the newest downloadable stable Tailscale when
 // none is installed, saying so in Add network meanwhile.
 // Side effects: cores.install.
 func (a *App) installTailscaleIfNone(c *localapi.Client) error {
@@ -1520,14 +1520,8 @@ func (a *App) installTailscaleIfNone(c *localapi.Client) error {
 	}
 	pick := ""
 	for _, rel := range rels.Releases {
-		if rel.NotBuilt {
-			continue // macOS: nothing to download yet
-		}
-		if !rel.Prerelease && (pick == "" || rel.Tested) {
+		if !rel.Prerelease && !rel.NotBuilt && newerTag(rel.Tag, pick) {
 			pick = rel.Tag
-			if rel.Tested {
-				break
-			}
 		}
 	}
 	if pick == "" {

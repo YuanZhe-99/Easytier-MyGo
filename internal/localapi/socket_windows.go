@@ -3,7 +3,7 @@ package localapi
 import (
 	"os"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // secureSocket sets a Protected Explicit DACL on a Windows helper socket via

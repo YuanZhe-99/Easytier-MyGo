@@ -57,6 +57,19 @@ func TestSameComputers(t *testing.T) {
 	if n := len(events.recent(10)); n != 0 {
 		t.Fatalf("paths that start up are not events: %d", n)
 	}
+	et, ts := d.same.peers[samePeerKey{"et", x}], d.same.peers[samePeerKey{"ts", y}]
+	et.label, et.alias = peerLabel(localapi.PeerInfo{Hostname: "Maya's NAS"})
+	ts.label, ts.alias = peerLabel(localapi.PeerInfo{Hostname: "nas.local", NodeName: "office-nas.mesh.test."})
+	d.setSameView(count)
+	named := d.computers()
+	if sameViews(*v, *named) || named.List[0].DisplayName != "office-nas" || named.List[0].Name != "nas" || named.List[0].ID != "aaaa" {
+		t.Fatal("expected the chosen alias without changing the reported name or ID", named.List)
+	}
+	ts.label, ts.alias = peerLabel(localapi.PeerInfo{Hostname: "nas.local", NodeName: "nas-2.mesh.test."})
+	d.setSameView(count)
+	if got := d.computers().List[0].DisplayName; got != "Maya's NAS" {
+		t.Fatal("an automatic DNS label displaced the device name", got)
+	}
 
 	// Enable balancing in No-Privileges Fusion Mode: targets enter netmux and fail over when ts drops!
 	d.settings.NoBalance = false

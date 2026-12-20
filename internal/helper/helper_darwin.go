@@ -6,14 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/bundlesig"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/service"
+	"runtime"
 )
 
 // Label is the launchd job of the helper.
@@ -26,25 +26,7 @@ func plistPath() string { return "/Library/LaunchDaemons/" + Label + ".plist" }
 // runs networks only while a GUI session is attached unless background
 // mode is on.
 func plist() string {
-	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>Label</key><string>%s</string>
-	<key>ProgramArguments</key>
-	<array>
-		<string>%s</string><string>run</string><string>--host</string><string>helper</string>
-	</array>
-	<key>RunAtLoad</key><true/>
-	<key>KeepAlive</key><true/>
-	<key>SoftResourceLimits</key>
-	<dict>
-		<key>NumberOfFiles</key><integer>10240</integer>
-	</dict>
-	<key>StandardErrorPath</key><string>%s</string>
-</dict>
-</plist>
-`, Label, svcPath(), filepath.Join(StateDir, "helper.log"))
+	return service.Plist(Label, []string{svcPath(), "run", "--host", "helper"}, `<key>SoftResourceLimits</key><dict><key>NumberOfFiles</key><integer>10240</integer></dict><key>StandardErrorPath</key><string>`+filepath.Join(StateDir, "helper.log")+`</string>`)
 }
 
 // ensureRootDir verifies dir is not a symlink, creates it if absent, and
@@ -76,6 +58,11 @@ func Install(o InstallOptions) error {
 	if os.Geteuid() != 0 {
 		return errors.New("installing the helper needs administrator rights")
 	}
+	dir, err := service.UpdateSource("", o.From)
+	if err != nil {
+		return err
+	}
+	o.From = dir
 	if err := ensureRootDir(filepath.Dir(BinDir), 0o755); err != nil {
 		return err
 	}
@@ -88,7 +75,7 @@ func Install(o InstallOptions) error {
 	if err := ensureRootDir(StateDir, 0o700); err != nil {
 		return err
 	}
-	if err := fsutil.WriteJSON(filepath.Join(StateDir, "helper.json"), map[string]any{"operator": o.Operator}); err != nil {
+	if err := fsutil.WriteJSON(filepath.Join(StateDir, "helper.json"), map[string]any{"operator": o.Operator, "app_dir": o.From}); err != nil {
 		return err
 	}
 	if err := fsutil.WriteFileAtomic(plistPath(), []byte(plist()), 0o644); err != nil {
@@ -116,62 +103,33 @@ func installDarwinBinaries(binDir, from string, allowUnsigned bool) error {
 		// Ad hoc or unsigned dev build: require explicit --allow-unsigned.
 		return fmt.Errorf("install bundle in %s is not signed with a release code-signing identity (pass --allow-unsigned only for development builds)", from)
 	}
-	csBin, csErr := fsutil.SystemBin("codesign")
-	staged := map[string]string{}
-	defer func() {
-		for _, p := range staged {
-			_ = os.Remove(p)
-		}
-	}()
-	for _, name := range append(append([]string{}, Binaries...), Optional...) {
-		src := filepath.Join(from, name)
-		if !fileExists(src) {
-			if contains(Binaries, name) {
-				return fmt.Errorf("install %s: missing", name)
-			}
-			continue
-		}
-		data, err := fsutil.ReadRegularFileLimited(src, maxHelperBinarySize)
-		if err != nil {
-			return fmt.Errorf("install %s: %w", name, err)
-		}
-		if contains(Binaries, name) {
-			if err := verifyExecPlatform(data, runtime.GOOS, runtime.GOARCH); err != nil {
-				return fmt.Errorf("install %s: %w", name, err)
-			}
-		}
-		dst := filepath.Join(binDir, name)
-		tmp := dst + ".install"
-		if err := writeRootOwned(tmp, data); err != nil {
-			return fmt.Errorf("install %s: %w", name, err)
-		}
-		staged[name] = tmp
-		if selfReq != "" && contains(Binaries, name) {
-			if csErr != nil {
-				return csErr
-			}
-			// Verify strict signature on the root-owned staged copy. Note
-			// companion binaries (easytier-core, easytier-cli) carry their own
-			// identifier under the same Team ID, so verify strict signature +
-			// matching anchor/team requirement.
-			req := selfReq
-			if name != "easytier-mygo-svc" {
-				if idx := strings.Index(selfReq, " and "); idx >= 0 {
-					req = selfReq[idx+5:]
-				}
-			}
-			if out, err := exec.Command(csBin, "--verify", "--strict", "-R="+req, tmp).CombinedOutput(); err != nil {
-				return fmt.Errorf("install %s: code signature check failed: %s", name, strings.TrimSpace(string(out)))
-			}
-		}
+	s := manager.Spec
+	s.BinDir = binDir
+	b, err := s.ReadFiles(from)
+	if err != nil {
+		return err
 	}
-	for name, tmp := range staged {
-		if err := os.Rename(tmp, filepath.Join(binDir, name)); err != nil {
+	for _, name := range s.Required {
+		if err := bundlesig.VerifyExecutablePlatform(b.Data[name], runtime.GOOS, runtime.GOARCH); err != nil {
 			return err
 		}
-		delete(staged, name)
 	}
-	return nil
+	return s.Replace(b, func(path string) error {
+		if err := prepareBinary(path); err != nil {
+			return err
+		}
+		name := strings.TrimSuffix(filepath.Base(path), ".new")
+		if selfReq == "" || name == "upx-COPYING" {
+			return nil
+		}
+		req := selfReq
+		if name != s.Executable {
+			if _, team, ok := strings.Cut(req, " and "); ok {
+				req = team
+			}
+		}
+		return service.System("codesign", "--verify", "--strict", "-R="+req, path)
+	})
 }
 
 // reload replaces the loaded daemon job with the one in plistPath.
@@ -206,7 +164,10 @@ func loaded() bool {
 
 // Uninstall unloads and removes the helper, its empty socket directory and
 // the `EasyTier MyGo` folder above its files once that is empty.
-func Uninstall(purge bool) error {
+func Uninstall(purge bool) error { return manager.Uninstall(purge, uninstall) }
+
+// uninstall removes the registered service and purges state only on explicit request.
+func uninstall(purge bool) error {
 	if os.Geteuid() != 0 {
 		return errors.New("removing the helper needs administrator rights")
 	}
@@ -230,18 +191,7 @@ func Uninstall(purge bool) error {
 func SetBackground(bool) error { return nil }
 
 // Inspect reports the installed helper.
-func Inspect() Status {
-	var s Status
-	if !fileExists(plistPath()) {
-		return s
-	}
-	s.Installed = true
-	s.Active = loaded()
-	if out, err := exec.Command(svcPath(), "version").Output(); err == nil {
-		s.Version = strings.TrimSpace(string(out))
-	}
-	return s
-}
+func Inspect() Status { return manager.Spec.Inspect() }
 
 // SelfUpdate replaces the binaries with the app's when each one's code
 // signature satisfies the designated requirement of the installed copy (the
@@ -250,22 +200,14 @@ func Inspect() Status {
 // bundle manifest (internal/bundlesig) never matches on macOS; the code
 // signature is checked instead. An ad hoc signed helper designates its own
 // hash, so updating it needs the administrator prompt.
-func SelfUpdate(from, running string) error {
-	if !updateMu.TryLock() {
-		return errors.New("a helper update is already in progress")
-	}
-	defer updateMu.Unlock()
-	if err := fsutil.VerifyAdminOnlyPath(BinDir, true); err != nil {
-		return fmt.Errorf("helper binary directory is not safely restricted: %w", err)
-	}
-	if err := replaceSigned(BinDir, from, running); err != nil {
+func SelfUpdate(from, running string, _ func() error) error {
+	if err := manager.SelfUpdate(from, running, true, func(dir, v string) error { return replaceSigned(BinDir, dir, v) }, prepareBinary); err != nil {
 		return err
 	}
-	lc, _ := fsutil.SystemBin("launchctl")
 	go func() {
 		time.Sleep(time.Second)
-		if lc != "" {
-			_ = exec.Command(lc, "kickstart", "-k", "system/"+Label).Run()
+		if err := launchctl("kickstart", "-k", "system/"+Label); err != nil {
+			manager.RestartFailed()
 		}
 	}()
 	return nil
@@ -282,53 +224,37 @@ func SelfUpdate(from, running string) error {
 // /usr/bin/codesign before renaming into place. The staged daemon must report
 // a valid version strictly newer than running.
 func replaceSigned(binDir, from, running string) error {
-	csBin, err := fsutil.SystemBin("codesign")
+	s := manager.Spec
+	s.BinDir = binDir
+	s.Optional = nil
+	b, err := s.ReadFiles(from)
 	if err != nil {
 		return err
 	}
-	staged := map[string]string{}
-	defer func() {
-		for _, p := range staged {
-			_ = os.Remove(p)
+	if err := s.Validate(b); err != nil {
+		return err
+	}
+	return s.Replace(b, func(path string) error {
+		if err := prepareBinary(path); err != nil {
+			return err
 		}
-	}()
-	for _, name := range Binaries {
-		dst := filepath.Join(binDir, name)
-		req, err := designatedRequirement(dst)
+		name := strings.TrimSuffix(filepath.Base(path), ".new")
+		req, err := designatedRequirement(filepath.Join(binDir, name))
 		if err != nil {
 			return err
 		}
-		data, err := fsutil.ReadRegularFileLimited(filepath.Join(from, name), maxHelperBinarySize)
+		if err := service.System("codesign", "--verify", "--strict", "-R="+req, path); err != nil {
+			return err
+		}
+		if name != s.Executable {
+			return nil
+		}
+		out, err := exec.Command(path, "version").Output()
 		if err != nil {
 			return err
 		}
-		tmp := dst + ".new"
-		if err := writeRootOwned(tmp, data); err != nil {
-			return err
-		}
-		staged[name] = tmp
-		if out, err := exec.Command(csBin, "--verify", "--strict", "-R="+req, tmp).CombinedOutput(); err != nil {
-			return fmt.Errorf("%s is not signed like the helper: %s", name, strings.TrimSpace(string(out)))
-		}
-	}
-	out, err := exec.Command(staged["easytier-mygo-svc"], "version").Output()
-	v := strings.TrimSpace(string(out))
-	if err != nil || !version.Valid(v) {
-		return fmt.Errorf("read the new helper's version (%q): %v", v, err)
-	}
-	if !version.Newer(v, running) {
-		if version.Older(v, running) {
-			return fmt.Errorf("bundle %s is older than the helper %s", v, running)
-		}
-		return fmt.Errorf("bundle %s is not newer than the running helper %s", v, running)
-	}
-	for _, name := range Binaries {
-		if err := os.Rename(staged[name], filepath.Join(binDir, name)); err != nil {
-			return err
-		}
-		delete(staged, name)
-	}
-	return nil
+		return service.CheckVersion(strings.TrimSpace(string(out)), running, false, "", "")
+	})
 }
 
 // designatedRequirement is the code requirement a file's signature
@@ -351,22 +277,5 @@ func designatedRequirement(path string) (string, error) {
 	return "", fmt.Errorf("%s designates no requirement", path)
 }
 
-func launchctl(args ...string) error {
-	lc, err := fsutil.SystemBin("launchctl")
-	if err != nil {
-		return err
-	}
-	if out, err := exec.Command(lc, args...).CombinedOutput(); err != nil {
-		return fmt.Errorf("launchctl %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
-	}
-	return nil
-}
-
-func contains(xs []string, x string) bool {
-	for _, y := range xs {
-		if y == x {
-			return true
-		}
-	}
-	return false
-}
+// launchctl runs the trusted service manager tool.
+func launchctl(args ...string) error { return service.System("launchctl", args...) }

@@ -60,14 +60,15 @@
 - 融合模式用户态投影（2026-12-08 在 Windows 11 ARM64 上以 `easytier-core.exe` v2.6.4 实测验证）：
   - 在运行时投影的 TOML 中写入 `flags.no_tun = true`、`flags.use_smoltcp = true`、`flags.accept_dns = false` 以及 `socks5_proxy = "socks5://127.0.0.1:<port>"` 可通过 `--check-config`，使 `netmux` 通过 EasyTier 内置 SOCKS5 服务器经 TCP 访问任意虚拟节点与 `exit_nodes` 互联网目标（保存的原文档保持不变）。需注意 EasyTier 内置 SOCKS5 服务器上游仅支持 TCP CONNECT（不支持 UDP ASSOCIATE；对仅支持 TCP 的出口后端，`netmux.TUNBridge` 会将 UDP 53 端口 DNS 查询透明回退到 RFC 1035 TCP 53 端口转发），且 EasyTier mini 不支持 `socks5_proxy`（在融合模式下保持仅接收）。
   - 在 `--no-tun` + `--use-smoltcp` 下，`easytier-core` v2.6.4 无需任何 `port_forward` 规则即可将到达其虚拟 IP 的入站 TCP 连接自动转发到 `127.0.0.1:<port>`（实测 `10.126.126.2:29201` → `127.0.0.1:29201`），因此监听在 `127.0.0.1:25880` 上的 `samehost.Server` 对 `no_tun` EasyTier 节点上的对端可直接访问。
-  - **SOCKS5 半关闭文件描述符泄漏（上游 issue #2930）：** EasyTier 内置 SOCKS5 服务器使用没有半关闭或空闲超时的 `tokio::io::copy_bidirectional`，远端未回发 `FIN` 时套接字可能长期滞留在 `CLOSE-WAIT`/`FIN-WAIT-2`，最终耗尽 `RLIMIT_NOFILE`（`EMFILE`，导致 RPC 端口无响应——在 macOS launchd 默认 256 文件描述符上限下尤为迅速）。为此，daemon 启动时调用 `supervisor.RaiseFileLimit` 提高子进程继承的 `RLIMIT_NOFILE` 上限，且 `netmux`（`relayTCP`）在单侧 `FIN` 后将空闲排空限制在 5 秒内再彻底关闭回环 SOCKS5 连接。
+  - **SOCKS5 半关闭文件描述符泄漏（上游 issue #2930）：** EasyTier 内置 SOCKS5 服务器使用没有半关闭或空闲超时的 `tokio::io::copy_bidirectional`，远端未回发 `FIN` 时套接字可能长期滞留在 `CLOSE-WAIT`/`FIN-WAIT-2`，最终耗尽 `RLIMIT_NOFILE`（`EMFILE`，导致 RPC 端口无响应——在 macOS launchd 默认 256 文件描述符上限下尤为迅速）。为此，daemon 启动时调用 `supervisor.RaiseFileLimit` 提高子进程继承的 `RLIMIT_NOFILE` 上限，且 `netmux`（`relayTCP`）在单侧 `FIN` 后将空闲排空限制在 5 秒内再彻底关闭回环 SOCKS5 连接。此时限也覆盖客户端停止读取导致的反向写入阻塞。只要继续传输数据，就会刷新该连接的期限。
 
 ## Android 库（v2.7.1）
 
 从 `android_bundled`（`v2.7.1`）为 `aarch64-linux-android` 构建的 `easytier-contrib/easytier-ffi` 是 Android 上的引擎。已在 arm64 Android 16 模拟器上验证（2026-12-04 首次以 `v2.6.4` 验证；`v2.7.1` 保持相同的 C ABI 符号和 JSON 字段，其带引号的 64 位计数器与枚举名均由 `coreadapter` 兼容解码）：
 
 - C 函数：`run_network_instance`（一份 TOML 文档）、`set_tun_fd`、`collect_network_infos`、`retain_network_instance`、`get_error_msg` 与 `free_string`。release 构建约 21.5 MB。
-- `AF_UNIX` socketpair 的一端可作为 TUN，`SOCK_DGRAM` 与 `SOCK_SEQPACKET` 均可：每个数据报一个 IP 包，没有包信息头。EasyTier 会把 fd 设为非阻塞，且从不关闭它；fd 归调用方所有。
+- `AF_UNIX` socketpair 的一端可作为 TUN，`SOCK_DGRAM` 与 `SOCK_SEQPACKET` 均可。每个数据报一个 IP 包，没有包信息头。EasyTier 会把 fd 设为非阻塞，且从不关闭它。调用方在 `retain_network_instance` 确认移除后才关闭 fd。若停止失败，保留登记和描述符以便重试。
+- 随包分发的 Android ARM64 库标识为 `2.7.1-0d9c52b1`。`collect_network_infos` 仅返回已写入的数量，容量不足时会静默截断。缓冲区填满后先释放全部原生字符串再扩容重读。超过收集上限时报告采集错误，避免把快照中遗漏的实例误判为退出。
 - **只在实例启动完成后再交出 fd。** fd 一到就会被设置好，但 `Instance::run` 在监听地址与节点管理器启动后会把网卡上下文替换为一个丢弃数据包的占位；在此之前交出的 fd 会被静默丢弃：仍会报告 `TunDeviceReady`，却什么都不读。实例的 `my_node_info` 只有在 `run` 返回后才会出现在 `collect_network_infos` 中，因此以它为信号。`set_tun_fd` 可以再次调用；每次调用都会替换网卡上下文。
 - 启动完成后交出：两种 socket 类型下 1,400 字节的 ICMP 回显 50 个全部收到回复，往返约 0.9 ms；在 `run_network_instance` 之后立即交出：一个也没有。
 - 该库从不初始化 EasyTier 的日志，并丢弃设置 fd 的结果；失败只会以 `TunDeviceError` 事件出现。`dev_name` 保持为空；就绪事件把设备命名为 `tunfd_<fd>`。

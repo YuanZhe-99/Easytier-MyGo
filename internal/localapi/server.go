@@ -9,12 +9,11 @@ import (
 	"io"
 	"net"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/localipc"
 )
 
 // maxRequestSize bounds one request line; snapshots are responses, so
@@ -78,66 +77,9 @@ func ListenWith(o ListenOptions) (net.Listener, error) {
 	if len(path) > maxSocketPath {
 		return nil, fmt.Errorf("socket path is %d bytes, longer than the %d this system allows: %s", len(path), maxSocketPath, path)
 	}
-	mode := o.Mode
-	if mode == 0 {
-		mode = 0o600
-	}
-	dir := filepath.Dir(path)
-	if rp, err := fsutil.IsReparseOrSymlink(dir); err != nil {
-		return nil, err
-	} else if rp {
-		return nil, fmt.Errorf("socket directory %s must not be a symbolic link or reparse point", dir)
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	// A system socket lets its group traverse the directory; a per-user
-	// socket stays owner-only. DirMode widens it to others when they may
-	// read.
-	// A socket other users may reach needs a directory they can enter.
-	if mode&0o006 != 0 && o.Group == 0 && runtime.GOOS != "windows" {
-		if err := os.Chmod(dir, 0o755); err != nil {
-			return nil, fmt.Errorf("chmod socket directory: %w", err)
-		}
-	}
-	if o.Group != 0 && runtime.GOOS != "windows" {
-		if err := os.Chown(dir, -1, o.Group); err != nil {
-			return nil, fmt.Errorf("chown socket directory: %w", err)
-		}
-		dirMode := o.DirMode
-		if dirMode == 0 {
-			dirMode = 0o750
-		}
-		if err := os.Chmod(dir, dirMode); err != nil {
-			return nil, fmt.Errorf("chmod socket directory: %w", err)
-		}
-	}
-	if fi, err := os.Lstat(path); err == nil {
-		if fi.Mode()&os.ModeSymlink != 0 || fi.Mode().Type() != os.ModeSocket {
-			return nil, fmt.Errorf("refusing to replace non-socket path %s (mode %v)", path, fi.Mode())
-		}
-		// A socket file exists: is something listening?
-		conn, dialErr := net.DialTimeout("unix", path, time.Second)
-		if dialErr == nil {
-			conn.Close()
-			return nil, fmt.Errorf("management service already running on %s", path)
-		}
-		if err := os.Remove(path); err != nil {
-			return nil, fmt.Errorf("remove stale socket: %w", err)
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	ln, err := net.Listen("unix", path)
-	if err != nil {
-		return nil, err
-	}
-	if err := secureSocket(path, mode, o.Group, o.Authorizer); err != nil {
-		ln.Close()
-		_ = os.Remove(path)
-		return nil, err
-	}
-	return ln, nil
+	return (localipc.Socket{Path: path, Mode: o.Mode, DirMode: o.DirMode, Group: o.Group, RuntimeDir: userRuntimeDir(),
+		Secure: func(p string, mode os.FileMode, group int) error { return secureSocket(p, mode, group, o.Authorizer) },
+	}).Listen()
 }
 
 // Serve accepts connections until ctx is cancelled, answering each
@@ -151,8 +93,8 @@ func ListenWith(o ListenOptions) (net.Listener, error) {
 // ServeWith for a system socket with a group.
 func Serve(ctx context.Context, ln net.Listener, h Handler) error {
 	return ServeWith(ctx, ln, h, Authorizer{
-		OwnerUID: uint32(os.Getuid()),
-		Private:  true,
+		OwnerUID: uint32(os.Getuid()), OwnerSID: CurrentSID(),
+		Private: true,
 	})
 }
 
@@ -166,6 +108,7 @@ func ServeWith(ctx context.Context, ln net.Listener, h Handler, authz Authorizer
 	defer connections.Wait()
 	for {
 		conn, err := ln.Accept()
+		accepted := time.Now()
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -177,11 +120,12 @@ func ServeWith(ctx context.Context, ln net.Listener, h Handler, authz Authorizer
 			return err
 		}
 		connections.Add(1)
-		go func() { defer connections.Done(); serveConn(ctx, conn, h, authz) }()
+		go func() { defer connections.Done(); serveConn(ctx, conn, h, authz, accepted) }()
 	}
 }
 
-func serveConn(ctx context.Context, conn net.Conn, h Handler, authz Authorizer) {
+// serveConn authenticates a connection before parsing its first request.
+func serveConn(ctx context.Context, conn net.Conn, h Handler, authz Authorizer, accepted time.Time) {
 	defer conn.Close()
 	done := make(chan struct{})
 	defer close(done)
@@ -196,7 +140,7 @@ func serveConn(ctx context.Context, conn net.Conn, h Handler, authz Authorizer) 
 		case <-done:
 		}
 	}()
-	peer, err := peerCredentials(conn)
+	peer, err := localipc.PeerCredentials(conn, accepted)
 	var access Access
 	if err != nil {
 		access = AccessDenied

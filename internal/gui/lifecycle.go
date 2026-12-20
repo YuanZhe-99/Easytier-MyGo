@@ -9,6 +9,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+	sharedtray "github.com/YuanZhe-99/MyGo-UI/tray"
 )
 
 // SetTray hands the GUI its status icon (nil when the desktop has none).
@@ -31,7 +32,7 @@ func (a *App) Focus() {
 		return
 	}
 	if runtime.GOOS == "darwin" {
-		mygo.App.Dock.Show()
+		sharedtray.SetDockVisible(true)
 	}
 	w.Show()
 	w.Focus()
@@ -83,7 +84,7 @@ func (a *App) HandleClose(e *mygo.CloseEvent) {
 	w.Hide()
 	a.SetVisible(false)
 	if a.HidesDock() {
-		mygo.App.Dock.Hide()
+		sharedtray.SetDockVisible(false)
 	}
 	if first {
 		_ = savePrefs(p)

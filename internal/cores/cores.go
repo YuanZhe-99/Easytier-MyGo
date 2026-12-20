@@ -31,8 +31,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Source says where a core came from.
@@ -242,13 +242,15 @@ func (m *Manager) NewestMini() (Core, bool) {
 // Windows drive prefixes (":"), whitespace, and leading dots.
 var coreTagPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
+// validCoreTag reserves other stores even on case-insensitive filesystems and Win32 paths.
 func validCoreTag(tag string) bool {
-	return coreTagPattern.MatchString(tag) && !strings.Contains(tag, "..")
+	return coreTagPattern.MatchString(tag) && !strings.Contains(tag, "..") && !strings.HasSuffix(tag, ".") &&
+		!strings.EqualFold(tag, BundledTag) && !strings.EqualFold(tag, TailscaleDir)
 }
 
 // Remove deletes an installed (non-bundled) core.
 func (m *Manager) Remove(tag string) error {
-	if !validCoreTag(tag) || tag == BundledTag || tag == TailscaleDir {
+	if !validCoreTag(tag) {
 		return fmt.Errorf("cannot remove core %q", tag)
 	}
 	return os.RemoveAll(filepath.Join(m.Dir, tag))
@@ -430,7 +432,7 @@ func (m *Manager) download(ctx context.Context, r Release) ([]byte, error) {
 // AddCustom copies a custom build (a directory with easytier-core and
 // easytier-cli) under a name.
 func (m *Manager) AddCustom(name, from string) (Core, error) {
-	if !validCoreTag(name) || name == BundledTag || name == TailscaleDir || strings.HasPrefix(name, MiniPrefix) {
+	if !validCoreTag(name) || strings.HasPrefix(strings.ToLower(name), MiniPrefix) {
 		return Core{}, fmt.Errorf("invalid core name %q", name)
 	}
 	srcCore, srcCLI := Binaries(from)
@@ -451,6 +453,9 @@ func (m *Manager) AddCustom(name, from string) (Core, error) {
 
 // place fills a fresh directory for c and swaps it into <Dir>/<tag>.
 func (m *Manager) place(c Core, fill func(dir string) error) error {
+	if !validCoreTag(c.Tag) {
+		return fmt.Errorf("invalid core name %q", c.Tag)
+	}
 	return placeIn(m.Dir, c.Tag, c, func(dir string) error {
 		if err := fill(dir); err != nil {
 			return err

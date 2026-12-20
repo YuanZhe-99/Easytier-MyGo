@@ -28,17 +28,19 @@ type Policy struct {
 	// Slept are the networks the phone put into zero-overhead standby on a
 	// trusted Wi-Fi while Always-on VPN was on, to wake once it leaves.
 	Slept []string `json:"slept,omitempty"`
-	// Resume are the networks the last Disconnect (notification, tile, or
-	// another VPN taking over) turned off, which the tile brings back.
+	// Resume holds manual stops and ambiguous older entries for explicit tile starts.
 	Resume []string `json:"resume,omitempty"`
+	// StopPending records a manual Disconnect until all run flags have been cleared.
+	StopPending bool `json:"stop_pending,omitempty"`
+	// AwaitConsent holds previously desired networks until Android permits the VPN again.
+	AwaitConsent []string `json:"await_consent,omitempty"`
 	// KeepAwake disables automatic on-demand standby so networks stay connected
 	// continuously (uses substantially more battery).
 	KeepAwake bool `json:"keep_awake,omitempty"`
 	// IdleMinutes is how long an active network remains idle before sleeping
 	// into on-demand standby (0 uses the default of 5 minutes).
 	IdleMinutes int `json:"idle_minutes,omitempty"`
-	// HideStatusNotification hides the persistent VPN status notification when
-	// true (false by default: shown and restored automatically if cleared).
+	// HideStatusNotification hides names while keeping the foreground notification.
 	HideStatusNotification bool `json:"hide_status_notification,omitempty"`
 }
 
@@ -185,4 +187,6 @@ func (p Policy) DecideFor(l Link, active, standby []string, alwaysOn bool) Decis
 func (p *Policy) Unpause(id string) {
 	p.Paused = slices.DeleteFunc(p.Paused, func(s string) bool { return s == id })
 	p.Slept = slices.DeleteFunc(p.Slept, func(s string) bool { return s == id })
+	p.AwaitConsent = slices.DeleteFunc(p.AwaitConsent, func(s string) bool { return s == id })
+	p.Resume = slices.DeleteFunc(p.Resume, func(s string) bool { return s == id })
 }

@@ -9,9 +9,11 @@ package helper
 
 import (
 	"errors"
-	"fmt"
 	"path/filepath"
 	"runtime"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/bundlesig"
+	"github.com/YuanZhe-99/MyGo-Helper/service"
 )
 
 // Layout of an installed helper (BinDir and StateDir are per platform, in
@@ -39,16 +41,7 @@ var (
 var ErrUnsupported = errors.New("the privileged helper is not available on this platform yet")
 
 // Status describes the helper as installed on this machine.
-type Status struct {
-	Installed bool `json:"installed"`
-	// Active means the socket accepts connections (the helper starts on
-	// the first one).
-	Active bool `json:"active"`
-	// Background means the service starts at boot.
-	Background bool `json:"background"`
-	// Version is the installed helper binary's version, when readable.
-	Version string `json:"version,omitempty"`
-}
+type Status = service.Status
 
 // InstallOptions describes an installation.
 type InstallOptions struct {
@@ -75,51 +68,31 @@ func svcPath() string {
 	return filepath.Join(BinDir, "easytier-mygo-svc")
 }
 
-// SocketUnit is the systemd socket unit text. The socket is world
-// connectable; the daemon authorizes each peer by its credentials
-// (operator, root, the helper group) and refuses everyone else.
-func SocketUnit() string {
-	return `[Unit]
-Description=EasyTier MyGo privileged helper (socket)
-
-[Socket]
-ListenStream=/run/easytier-mygo/ctl.sock
-SocketMode=0666
-DirectoryMode=0755
-RemoveOnStop=yes
-
-[Install]
-WantedBy=sockets.target
-`
+// helperSpec binds paths, service identity, components and independent release keys.
+func helperSpec() service.Spec {
+	key, keyErr := bundlesig.PublicKey()
+	verifier, err := bundlesig.Verifier(key)
+	if err != nil {
+		keyErr = err
+	}
+	s := service.Spec{Name: Unit, Description: "EasyTier MyGo privileged helper", DisplayName: "EasyTier MyGo helper",
+		Documentation: "https://github.com/YuanZhe-99/Easytier-MyGo", Label: "com.yuanzhe.easytiermygo.helper",
+		Executable: filepath.Base(svcPath()), BinDir: BinDir, StateDir: StateDir, Required: requiredBundleFiles(),
+		Optional: []string{exeName("upx"), "upx-COPYING"}, Socket: "/run/easytier-mygo/ctl.sock", IdleExit: IdleExit, ExecStopPost: "dns-cleanup",
+		Verifier: verifier, KeyError: keyErr, RequireSigned: bundlesig.RequireSigned()}
+	if runtime.GOOS == "windows" {
+		s.Name = "EasyTierMyGoHelper"
+		s.Description = "Runs EasyTier networks for EasyTier MyGo."
+		s.Drivers = WindowsDrivers
+	}
+	return s
 }
 
-// ServiceUnit is the systemd service unit text. It is started by the
-// socket; enabling it for multi-user.target is background mode.
-func ServiceUnit() string {
-	return fmt.Sprintf(`[Unit]
-Description=EasyTier MyGo privileged helper
-Documentation=https://github.com/YuanZhe-99/Easytier-MyGo
-Requires=%[1]s.socket
-After=%[1]s.socket network-online.target
-Wants=network-online.target
+// manager holds the update lock until the service manager restarts the daemon.
+var manager = service.Manager{Spec: helperSpec()}
 
-[Service]
-Type=simple
-ExecStart=%[2]s run --host helper --idle-exit %[3]s
-# A crashed helper leaves no DNS routing to a resolver that is gone.
-ExecStopPost=%[2]s dns-cleanup
-Restart=on-failure
-RestartSec=3
-StateDirectory=easytier-mygo
-StateDirectoryMode=0700
-LimitNOFILE=65536
-NoNewPrivileges=yes
-ProtectSystem=full
-# The helper updates its own binaries from signed bundles.
-ReadWritePaths=%[4]s
-PrivateTmp=yes
+// SocketUnit describes on-demand systemd activation.
+func SocketUnit() string { return manager.Spec.SocketUnit() }
 
-[Install]
-WantedBy=multi-user.target
-`, Unit, svcPath(), IdleExit, BinDir)
-}
+// ServiceUnit includes the idle timeout and post-stop DNS cleanup.
+func ServiceUnit() string { return manager.Spec.ServiceUnit() }

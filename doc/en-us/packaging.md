@@ -50,6 +50,8 @@ These directories are build inputs and are not committed.
 
 ## Licenses
 
+The application links MyGo-UI and MyGo-Helper under MIT. Android packages also include AndroidX Window 1.4.0 under Apache-2.0 for fold posture. Preserve the modules' notices with the application.
+
 EasyTier MyGo is GPL-3.0. The bundled EasyTier binaries (and `libeasytier_ffi.so` in the Android
 APK) are LGPL-3.0: every distribution carries
 their license text and the source location recorded in `third_party/easytier.json`. The icon

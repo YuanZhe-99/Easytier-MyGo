@@ -1,6 +1,6 @@
 # Tailscale 上游
 
-本应用依赖 Tailscale 的哪些部分，以及在真实 tailscaled 上验证过什么。Tailscale 网络在 0.4.0 中逐步加入；尚未完成的部分见 `PLAN.md`。
+本页说明应用依赖的接口和真实 tailscaled 的验证记录。适配器使用 **LocalAPI v0**，参考实现为 **Tailscale 1.106.6**。
 
 ## 许可
 
@@ -16,7 +16,7 @@ Tailscale 的代码与二进制采用 BSD-3-Clause，与 GPL-3.0 兼容。`inter
 | Windows | `tailscale-setup-<v>-<arch>.msi`（386 为 `x86`） | 经 `msiexec /a` 得到的 `tailscaled.exe`、`tailscale.exe`、`wintun.dll`；该命令不需要管理员权限，也不安装任何东西 |
 | macOS | 只有带系统扩展的图形应用；没有独立的 tailscaled | 同一版本的 MyGo 构建（见下文） |
 
-`tools/deps check` 会报告固定版本与最新稳定版本；较新的版本仅作提示，在实测通过后加入 `tested`。
+`tools/deps check` 对比发行包固定版本与最新稳定版。桌面首次安装选择 daemon 提供的可下载版本中最新的稳定版，固定版本也可用于回退。已有安装、用户指定版本、发布通道、包校验、备份和回滚规则均保留。Tailscale 不使用按发行版本划分的兼容白名单。
 
 ### macOS
 
@@ -34,6 +34,10 @@ Tailscale 的 macOS 应用把后端运行在带 Tailscale 团队签名的系统�
 检查发布版本时，最新的稳定版本在其 MyGo 构建发布前也会列出，并标记为 `not_built`（`TailscaleLatest` 连同 `ErrNotBuilt` 返回它）：可以立即在本机构建，构建发布后才出现“安装”。
 
 ## LocalAPI 契约
+
+适配器的 `LocalAPIVersion` 决定 HTTP 路径。`ReferenceVersion` 记录本次审阅的上游参考实现，实际安装的内核版本可以与它不同。Android 通过应用内的 `tsnet.Server.LocalClient()` 使用同一 HTTP 契约，具体内嵌实现由 `go.mod` 中的 `tailscale.com` 依赖决定。
+
+上游 [handlerForPath](https://github.com/tailscale/tailscale/blob/v1.106.6/ipn/localapi/localapi.go#L309-L327) 匹配 `/localapi/v0/`。[Go 客户端](https://github.com/tailscale/tailscale/blob/v1.106.6/client/local/local.go#L4-L10)逐方法说明稳定性。`Tailscale-Cap` 响应头表示能力编号。仅凭该编号或 `v0` 路径前缀，无法保证每个未来构建都保留所需端点、字段、参数及语义。满足这些条件的版本可用。端点缺失、偏好设置被拒或响应不兼容时，仍按实际错误处理。
 
 每个受管的 tailscaled 都有自己的 socket；daemon 通过 `tailscaleadapter.Client` 与之通信：`/localapi/v0/` 下的 HTTP/1.1 与 JSON，主机名 `local-tailscaled.sock`，每个请求一个连接（5 秒），IPN bus 为长连接流。在 Windows 上，客户端以重叠 I/O 打开命名管道（超时可用），并且只有当本账户拥有该管道、其访问列表也不允许其他人时才使用它。
 
@@ -115,7 +119,9 @@ tailscaled 1.104.7、1.106.3 与 1.106.4，linux-arm64 官方压缩包，用户�
 
 迁到 1.106.4（2026-12-04）：1.106.3 与 1.106.4 之间，LocalAPI 处理器、tailscaled 的参数和签名根密钥都没有变化；对端状态和 IPN 总线的对端状态新增 `Protocol`（`wg-v1`，后量子混合会话为 `wg-v1-ts-pqh-v1`；未使用）。未登录的 fixture 只有版本、会话 ID 和时间不同。两个 WSL 测试网络都迁到该版本：节点不变，仍保持登录，对端、出口节点候选以及经 MyGo DNS 解析的 MagicDNS 名称都与之前相同。MSI（Windows arm64）与压缩包（Linux arm64）安装均已校验。
 
-迁到 1.106.5（2026-12-12）：1.106.4 与 1.106.5 之间，tailscaled 的参数和签名根密钥都没有变化，客户端使用的 LocalAPI 处理器也没有变化；对端状态新增 `LastProtocol`（未使用），`serve-config` 在 Tailscale 沙盒化的 macOS 应用上拒绝路径和套接字处理器，该应用还另外发布一个只读的 LocalAPI 令牌（`internal/systs` 不读取任何令牌）。未登录的 fixture 只有版本、会话 ID、时间和 DNS 查询 ID 不同，`TestLiveLocalAPI` 对它通过。MSI（Windows arm64）与压缩包（Linux arm64）安装均已校验。Android 引擎的 `tailscale.com` 随之更新，可为 android/arm64 构建。没有迁移已登录的网络（桌面测试身份已于 2026-12-04 删除），因此 1.106.5 暂未加入 `tested`。
+迁到 1.106.5（2026-12-12）：1.106.4 与 1.106.5 之间，tailscaled 的参数和签名根密钥都没有变化，客户端使用的 LocalAPI 处理器也没有变化；对端状态新增 `LastProtocol`（未使用），`serve-config` 在 Tailscale 沙盒化的 macOS 应用上拒绝路径和套接字处理器，该应用还另外发布一个只读的 LocalAPI 令牌（`internal/systs` 不读取任何令牌）。未登录的 fixture 只有版本、会话 ID、时间和 DNS 查询 ID 不同，`TestLiveLocalAPI` 对它通过。MSI（Windows arm64）与压缩包（Linux arm64）安装均已校验。Android 引擎的 `tailscale.com` 随之更新，可为 android/arm64 构建。没有迁移已登录的网络（桌面测试身份已于 2026-12-04 删除）。
+
+迁到 1.106.6（2026-12-19），LocalAPI 处理器、偏好、状态、IPN 通知、守护进程参数和签名根密钥与 1.106.5 一致。已校验两种 ARM64 签名发行包。从 Linux 压缩包重新采集六份未登录的样本，仅版本、会话 ID、警告时间和标记、DNS 请求 ID 改变。真实适配器和用户态引擎以临时身份通过测试，Android 已验证禁止 netlink 后启动、内存隧道和启动失败清理。尚未验证已登录身份升级。
 
 登录（WSL Debian 13 arm64，2026-12-02，维护者的 tailnet，用户态模式，开启 shields up；夹具 `status-signedin.json` 与 `dns-config-signedin.json`，已脱敏）：
 

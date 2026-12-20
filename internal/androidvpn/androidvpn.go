@@ -76,6 +76,12 @@ type VPN interface {
 	// (the first time, or after another VPN took over).
 	// Returns: whether the app may now build a VPN.
 	Consent(ctx context.Context) (bool, error)
+	// Prepared checks existing consent without opening a user prompt.
+	Prepared() bool
+	// SetAutoStart caches the intent for boot and package replacement.
+	SetAutoStart(on bool)
+	// StartService keeps the foreground service alive during an address handshake.
+	StartService() error
 	// Establish starts the VPN service in the foreground and builds the
 	// interface (replacing an earlier one only once the new one exists).
 	// Returns: the interface's descriptor, now owned by the caller.
@@ -83,9 +89,7 @@ type VPN interface {
 	// UpdateStatus updates the foreground VPN notification text without
 	// rebuilding the VPN interface.
 	UpdateStatus(status string)
-	// SetStatusNotification controls whether the persistent VPN status
-	// notification is shown while the VPN runs. When true, the notification is
-	// kept active and restored if cleared by the user.
+	// SetStatusNotification selects detailed or minimal foreground text.
 	SetStatusNotification(show bool)
 	// Stop closes the interface and stops the service.
 	Stop()

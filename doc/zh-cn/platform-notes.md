@@ -7,6 +7,35 @@
 | Android（arm64，Beta） | 已构建（[android.md](android.md)）；已在模拟器上运行（两个引擎同时共用一个 VPN、MyGo DNS、重启和更新后由“始终开启的 VPN”启动、快捷设置磁贴、按需待机），并已在维护者真机上验证（冷启动渲染、双引擎连通、待机耗电）。 |
 | Windows（x64、ARM64） | 已实现；CI 冒烟测试（用户态 daemon 与助手，`no_tun`）在 GitHub runner 上通过；用户态 daemon 与服务助手（经 UAC 安装，AF_UNIX 上按 SID 授权，`no_tun`）已在 ARM64 真机验证（见下）；未经真机验证：GUI、TUN（WinTun）、内核的作业对象、签名自更新。 |
 
+## 2026-12-19 的 0.7.0 界面与接口验证
+
+- Windows ARM64 和 Debian ARM64 均复现 `.local` 标题未排版、Tailscale 发行版测试标识、首次安装偏向旧版本和更新历史中的旧标识。修复后两端均通过两轮，Debian 启用竞态检测。模拟旧 daemon 的用例选中了可下载的最新稳定版，跳过预发布版和未提供下载的 Mac 构建。EasyTier 的 `tested=false` 明确保留。
+- MyGo 离屏渲染中，**Mac mini**、**MacBook Pro** 和 **Razer Blade 14** 分组独立。四种语言的 Tailscale 页面均统一说明 LocalAPI v0 和参考实现。Android 关于页在浅色和深色主题下均显示内置引擎与接口参考。设备与账户均为模拟数据。
+- 在仅启用回环的独立 Linux 网络命名空间内，`TestLiveCore`、`TestLiveLocalAPI` 和 `TestLiveTailscaleEngine` 使用 EasyTier 2.6.4 及未登录的 Tailscale 1.106.6 各通过两轮。用户态 daemon 和 CLI 在内核列表和更新记录中报告接口依据。两种发布列表命令也验证了模拟服务返回旧标识的情况。未使用生产身份。
+- 直接查询一次性实例的 `/localapi/v0/`，未登录时 `status` 和 `prefs` 返回 HTTP 200，`dns-config` 返回 503。`Tailscale-Cap` 为 152，表示能力编号。接口路径仍使用 `v0`。
+- 将桌面融合夹具与共用模式测试分开后，使用 NDK 30 完成 Android ARM64 相关包的 vet 及 daemon 测试程序编译。生成的 Android 测试程序包含设备分组和 LocalAPI 契约用例，未在设备上执行。
+
+## 2026-12-19 隔离联调记录
+
+本次验证使用基于 0.6.8 的未发布工作区。下方历史记录各自对应当时的构建和环境。需要显式开启的测试见[开发说明](development.md)。
+
+首轮 macOS CI 的用户态守护进程和特权助手冒烟测试均通过，两个界面测试夹具失败。停止进程用例使用了 106 字节的
+套接字路径，超过 103 字节上限，现改用短路径私有目录。标题栏用例按系统实际负责绘制按钮的一方验证两种边距布局。
+零边距时 macOS 仍由 AppKit 提供窗口按钮，Windows 和 Linux 由应用绘制一个关闭按钮。
+[后续 CI](https://github.com/YuanZhe-99/Easytier-MyGo/actions/runs/50558052378) 的八项作业全部通过，
+包括 macOS 构建与测试、用户态守护进程和特权助手的独立冒烟步骤。这些检查均在临时工作机上执行，宿主原有服务保持不变。
+
+| 范围 | 观察结果 | 验证边界 |
+|---|---|---|
+| WSL Debian ARM64 真实对端 | 用户态 daemon 无任何 Linux 能力，同时运行 `no_tun` 模式的 EasyTier 2.6.4 和用户态 Tailscale 1.106.6。两个网络命名空间通过 veth 互连，无默认路由。`TestLiveCore` 通过，`TestLiveLocalAPI` 在 `NeedsLogin` 和 `Running` 均通过。融合代理通过 HTTP CONNECT 取回两个对端各自的 HTTP 正文。 | 使用本地 Tailscale `testcontrol`、DERP、STUN 和一次性身份。未使用生产账户、系统 TUN 或公网出口。 |
+| DNS 与断网 | EasyTier A/PTR、私有名称 NXDOMAIN、Tailscale A/AAAA 及 `mesh.test` MagicDNS 均符合预期。每次完成实验，受控上游只收到一次 `outside.example`。关闭对端链路后两路 HTTP 均不可达，EasyTier 撤回对端名称，Tailscale 仍能解析其对端。链路恢复后原进程恢复两路响应。 | 仅凭名称可解析无法确认连通性。DNS 经 daemon API 和受控上游核验。 |
+| 恢复与模式切换 | 结束两个托管子进程后，名称撤回，替代进程恢复服务。崩溃恢复、融合 → 独立 → 融合和重连会话后，Tailscale 节点 ID 均未改变。每次切换后两个名称均恢复，独立模式关闭融合代理。重新接入会话时，手动停止的 EasyTier 保持停止，Tailscale 恢复。 | 隔离环境的 IPv4 路由表未变。仅覆盖同机用户态场景。 |
+| 出口路由与 DNS 归属 | Linux 竞态检测下，`TestRouteRecovery` 的 19 个场景和 `TestPrivateNetlinkRecovery` 均通过两轮。内核保留不同 metric 的并存路由、已有的单条非托管 `/1` 和更换 TUN 后新增的路由。`TestLinuxDNSOwnership` 使用真实 dummy 网卡及 `resolvectl` 替身。 | 路由变更发生在独立路由表中。未更改系统 DNS，未承载实际出口流量。 |
+| 普通用户 | Linux 对两种引擎的 TUN 和后台运行均返回 `needs-helper`，对 Android 专用操作返回 `forbidden`，对导出使用中的身份和删除运行中的版本返回 `busy`。Windows ARM64 追加两轮 `TestLiveOperator`，经 AF_UNIX 连接独立非提升助手。关闭助手及三项 Android 专用请求被拒绝，已停止的意愿不变，随后仍可正常管理。 | Windows 观察到已分配地址的 `connecting` 和 `stopped`。未测试 Windows 对端、提权服务或 WinTun。Windows ARM64 的 Go 工具链不支持竞态检测。 |
+| 宿主上的 Android 行为验证 | `TestSettledLinkPolicy` 经真实控制套接字连接模拟端点，覆盖失联、仅 Wi-Fi 网络转移动数据后暂停、切回恢复、待机、手停及撤权。`TestStandbyDNSPrivacy` 与 `TestStandbyDNSTimeout` 用回环 DNS 服务器和模拟时钟检查本地 `SERVFAIL`、普通查询回退、唤醒及超时。 | 在 Android 之外运行，链路测试直接注入稳定后的事件。 |
+| 既有 API 36 ARM64 模拟器记录 | VPN 仅覆盖系统设置，开机、覆盖安装和进程恢复后均有已连接的 VPN 及带断开操作的最简通知。默认网络经历 `100 → none → 121`，VPN 120、`tun0` 和前台服务一直存在。 | 仅证明服务状态。本次构建仍需验证真机 Wi-Fi 与移动数据切换、Android 数据恢复、默认应用范围及长期始终开启恢复。 |
+| macOS | `TestDarwinResolverOwnership` 与 `TestDarwinRouteOwnership` 通过文件系统和路由命令夹具复现归属问题，修复后通过。 | 本次修复仍需在 macOS 原生环境中验证。 |
+
 ## Linux
 
 - 开发机：Debian 13，X11 上的 XFCE，有 StatusNotifier 托盘宿主，有 pkexec。
@@ -47,6 +76,8 @@
 | 证书（WSL Debian 13 aarch64，2026-11-27） | `internal/certmanager` 测试（CA、SAN、续期判断、原子写入、TLS 握手、超时结束进程组的 Hook）与 daemon 测试（任务跟随运行中网络的名称；助手拒绝 Hook 和输出目录）通过；未运行安装到信任库（需要 root） |
 
 ## macOS 与 Windows
+
+此前在 Windows ARM64 下，`TestLiveOperator` 使用非提升客户端、独立非提升助手进程和 2.6.4 内核及 CLI 连续五轮通过。操作员能新建、改名和删除网络，接入与离开会话，切换跟随界面和后台运行，手动断开后重新连接。每次启动都核对内核返回的虚拟地址。实验网络未使用其他节点或 TUN，未覆盖以 LocalSystem 安装的服务和节点间连通性。复测时将 `MYGO_TEST_CORE_DIR` 指向配套内核与 CLI 目录。
 
 - **macOS：** 助手是 LaunchDaemon `com.yuanzhe.easytiermygo.helper`（`/Library/LaunchDaemons`，二进制在 `/Library/Application Support/EasyTier MyGo/bin`），始终加载（`RunAtLoad`/`KeepAlive`）：launchd 的 socket 激活需要 C API，因此“随界面”由 daemon 保证（除非开启后台方式，否则只有会话连接时才运行网络）。Socket 为 `/var/run/easytier-mygo/ctl.sock`；用 `LOCAL_PEERCRED` 识别调用者。由于 `osascript` 不带 `SUDO_UID`，operator 通过 `--operator` 传入。
 - **Windows：** 助手是自动启动的服务 `EasyTierMyGoHelper`（二进制在 `%ProgramFiles%\EasyTier MyGo\helper`，状态在 `%ProgramData%\EasyTier MyGo\state`，用 `icacls` 限制权限，服务日志在 `state\helper.log`），失败时重启。管理员提权直接调用绑定到 GUI 窗口的 Win32 `ShellExecuteExW`（`runas`）而非 PowerShell，且安装会等待助手 socket 响应。本地 API 为 AF_UNIX socket；通过 `SIO_AF_UNIX_GETPEERPID` 与其令牌（用户 SID、Administrators 成员身份）识别调用者。用户态 daemon 监视 GUI 进程（`--parent-pid`），因为管道无法传给子进程，切换运行方式时通过 `RequestShutdown` 停止；内核运行在关闭即终止的作业对象中。自更新会先把运行中的可执行文件改名移开，然后退出，由服务管理器重启。

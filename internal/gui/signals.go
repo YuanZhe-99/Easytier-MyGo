@@ -12,6 +12,9 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/MyGo-UI/forms"
+	handset "github.com/YuanZhe-99/MyGo-UI/mobile"
+	"github.com/YuanZhe-99/MyGo-UI/reactive"
 )
 
 // connSnap snapshots connection, mode, helper, and stale status for reactive
@@ -50,7 +53,7 @@ func toastSnapEqual(a, b toastSnap) bool {
 }
 
 func focusSnapEqual(a, b settingsFocus) bool {
-	return a.title == b.title && a.shown == b.shown && a.until.Equal(b.until)
+	return a.title == b.title && a.until.Equal(b.until)
 }
 
 // tourSnap snapshots App.tour so the welcome tour and replay sheet follow
@@ -167,6 +170,9 @@ type appSignals struct {
 	appUpd   *ui.Signal[appUpdSnap]
 
 	phoneTab    *ui.Signal[int]
+	phoneRouter *ui.Router
+	posture     *ui.Signal[handset.Posture]
+	phoneScroll reactive.ScrollRegistry
 	phoneOpen   *ui.Signal[string]
 	phoneAdding *ui.Signal[bool]
 	phonePage   *ui.Signal[string]
@@ -421,6 +427,7 @@ func (a *App) initSignals() *appSignals {
 	lastDNS := cloneDNSState(a.dnsView)
 	lastTS := tsState{
 		loaded:      a.tsView.loaded,
+		api:         a.tsView.api,
 		cores:       slices.Clone(a.tsView.cores),
 		releases:    slices.Clone(a.tsView.releases),
 		checked:     a.tsView.checked,
@@ -499,6 +506,8 @@ func (a *App) initSignals() *appSignals {
 		appUpd:   ui.NewSignal(updSnap),
 
 		phoneTab:    ui.NewSignal(pTab),
+		posture:     ui.NewSignal(handset.Posture{}),
+		phoneScroll: make(reactive.ScrollRegistry),
 		phoneOpen:   ui.NewSignal(pOpen),
 		phoneAdding: ui.NewSignal(pAdding),
 		phonePage:   ui.NewSignal(pPage),
@@ -600,15 +609,7 @@ func (a *App) initTraySignals() *trayPanelSignals {
 		settings: ui.NewSignalFunc(settings, func(x, y localapi.Settings) bool { return reflect.DeepEqual(x, y) }),
 	}
 
-	a.mu.Lock()
-	a.traySigs = append(a.traySigs, ts)
-	a.mu.Unlock()
-	ui.OnCleanup(func() {
-		a.mu.Lock()
-		a.traySigs = slices.DeleteFunc(a.traySigs, func(x *trayPanelSignals) bool { return x == ts })
-		a.mu.Unlock()
-	})
-	return ts
+	return a.traySigs.Mount(func() *trayPanelSignals { return ts })
 }
 
 // syncSignals snapshots App state under App.mu, releases App.mu, and updates
@@ -619,8 +620,12 @@ func (a *App) initTraySignals() *trayPanelSignals {
 // never while holding App.mu so signal effects never re-enter App.mu.
 func (a *App) syncSignals() {
 	a.mu.Lock()
+	if !a.visible && a.phoneLayout() {
+		a.mu.Unlock()
+		return // A frame queued before onStop must also wait for onResume.
+	}
 	s := a.sig
-	trays := slices.Clone(a.traySigs)
+	trays := a.traySigs.Snapshot()
 	if s == nil && len(trays) == 0 {
 		a.mu.Unlock()
 		return
@@ -833,6 +838,7 @@ func (a *App) syncSignals() {
 
 	tsChanged := a.tsVer != s.lastTSVer ||
 		s.lastTS.loaded != a.tsView.loaded ||
+		s.lastTS.api != a.tsView.api ||
 		s.lastTS.checked != a.tsView.checked ||
 		s.lastTS.unstable != a.tsView.unstable ||
 		!s.lastTS.sysAt.Equal(a.tsView.sysAt) ||
@@ -849,6 +855,7 @@ func (a *App) syncSignals() {
 		a.tsVer++
 		tsCopy = tsState{
 			loaded:      a.tsView.loaded,
+			api:         a.tsView.api,
 			cores:       slices.Clone(a.tsView.cores),
 			releases:    slices.Clone(a.tsView.releases),
 			checked:     a.tsView.checked,
@@ -1077,35 +1084,20 @@ func (a *App) syncSignals() {
 // dialogOverlay mounts a modal ui.DialogBase whose Escape or backdrop dismissal
 // invokes onClose so App state stays synchronized with open.
 func dialogOverlay(open *ui.Signal[bool], onClose func(), fn func(backdrop, panel ui.Element)) {
-	ui.Watch(open.Get, func(v, prev bool) {
-		if prev && !v && onClose != nil {
-			onClose()
-		}
-	})
-	ui.DialogBase(open, fn)
+	forms.SettingsSheet(open, onClose, fn)
 }
 
 // phoneSheetOverlay mounts a mobile.Sheet whose drag or outside dismissal
 // invokes onClose so App.phone.sheets stays synchronized with open.
 func phoneSheetOverlay(open *ui.Signal[bool], onClose func(), o mobile.SheetOptions, content func()) {
-	ui.Watch(open.Get, func(v, prev bool) {
-		if prev && !v && onClose != nil {
-			onClose()
-		}
-	})
-	mobile.Sheet(open, o, content)
+	handset.SheetHost(open, onClose, o, content)
 }
 
 // syncSwitch creates a desktop switch synced to get and calling onChange on
 // user flips.
 // Inputs: get must read at least one reactive signal; label may be empty.
 func syncSwitch(get func() bool, label string, onChange func(bool)) ui.Element {
-	sig := ui.NewSignal(ui.Untrack(get))
-	ui.Watch(get, func(v, _ bool) {
-		if sig.Peek() != v {
-			sig.Set(v)
-		}
-	})
+	sig := reactive.SyncedSignal(get)
 	return ui.Switch(sig, label).OnChange(func() {
 		if onChange != nil {
 			onChange(sig.Peek())
@@ -1117,12 +1109,7 @@ func syncSwitch(get func() bool, label string, onChange func(bool)) ui.Element {
 // onChange when the user picks another segment.
 // Inputs: get must read at least one reactive signal.
 func syncSegmented(get func() int, onChange func(int), labels ...string) *ui.ChoiceElement {
-	sig := ui.NewSignal(ui.Untrack(get))
-	ui.Watch(get, func(v, _ int) {
-		if sig.Peek() != v {
-			sig.Set(v)
-		}
-	})
+	sig := reactive.SyncedSignal(get)
 	ch := ui.Segmented(sig, labels...)
 	ch.OnChange(func() {
 		if onChange != nil {
@@ -1136,12 +1123,7 @@ func syncSegmented(get func() int, onChange func(int), labels ...string) *ui.Cho
 // the user picks an option.
 // Inputs: get must read at least one reactive signal.
 func syncSelect[V ui.ListValue[string]](get func() string, options V, onChange func(string)) ui.Element {
-	sig := ui.NewSignal(ui.Untrack(get))
-	ui.Watch(get, func(v, _ string) {
-		if sig.Peek() != v {
-			sig.Set(v)
-		}
-	})
+	sig := reactive.SyncedSignal(get)
 	return ui.Select(sig, options).OnChange(func() {
 		if onChange != nil {
 			onChange(sig.Peek())

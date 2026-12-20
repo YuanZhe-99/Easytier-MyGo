@@ -5,11 +5,15 @@
 multi-step plan is active it lives only in the repository's `PLAN.md`.
 
 EasyTier MyGo is a native client for [EasyTier](https://github.com/EasyTier/EasyTier), EasyTier mini,
-and [Tailscale](https://tailscale.com) (Beta), built in Go with
+and [Tailscale](https://tailscale.com), built in Go with
 [MyGo](https://github.com/egoist/mygo). Linux is the primary platform; the Windows and macOS
 backends are experimental and partly verified on real machines, and an Android app (Beta, arm64,
 Android 10 and later) runs both engines under one VPN (see [platform-notes.md](platform-notes.md)
 and [android.md](android.md)).
+
+[0.7.0](version-history.md) shows [friendly computer headings](same-computer.md#display-names)
+and the [Tailscale interface](tailscale-upstream.md#localapi-contract). Fusion mode, Exit node
+and Same computer retain their Beta labels.
 
 | Document | Covers |
 |---|---|
@@ -37,6 +41,7 @@ and [android.md](android.md)).
 | Component | Version | Source of truth |
 |---|---|---|
 | Go | 1.27.5 | `go.mod` |
-| MyGo | v1.0.0-beta.13 | `go.mod` |
+| MyGo | v1.0.0-beta.14 | `go.mod` |
 | EasyTier (bundled) | v2.6.4 (desktop) / v2.7.1 (Android) | `third_party/easytier.json` |
-| Tailscale (pinned) | 1.106.5 | `third_party/tailscale.json` |
+| Tailscale desktop fallback / Android `tsnet` | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |
+| Tailscale LocalAPI / reference implementation | v0 / 1.106.6 | `internal/tailscaleadapter/client.go` |

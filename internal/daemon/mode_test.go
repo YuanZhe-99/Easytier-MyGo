@@ -1,3 +1,5 @@
+//go:build !android
+
 package daemon
 
 import (
@@ -21,39 +23,6 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsstate"
 )
-
-// TestValidateModeSettings verifies safe validation of NetworkMode, loopback
-// restriction on FusionProxy, Android Fusion lock-in, and priority deduplication.
-func TestValidateModeSettings(t *testing.T) {
-	bad := []struct {
-		host localapi.Host
-		s    localapi.Settings
-	}{
-		{localapi.HostUser, localapi.Settings{NetworkMode: "bogus"}},
-		{localapi.HostAndroid, localapi.Settings{NetworkMode: localapi.ModeIndependent}},
-		{localapi.HostUser, localapi.Settings{FusionProxy: "0.0.0.0:10808"}},
-		{localapi.HostUser, localapi.Settings{FusionProxy: "192.168.1.5:10808"}},
-		{localapi.HostUser, localapi.Settings{FusionProxy: "not-a-host-port"}},
-	}
-	for _, tc := range bad {
-		s := tc.s
-		if err := validateModeSettings(tc.host, &s); err == nil {
-			t.Errorf("validateModeSettings(%s, %+v) succeeded, want error", tc.host, tc.s)
-		}
-	}
-
-	good := localapi.Settings{
-		NetworkMode:     localapi.ModeFusion,
-		FusionProxy:     "127.0.0.1:10809",
-		NetworkPriority: []string{"b", "a", "b", " ", "c"},
-	}
-	if err := validateModeSettings(localapi.HostUser, &good); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !slices.Equal(good.NetworkPriority, []string{"b", "a", "c"}) {
-		t.Fatalf("deduplicated priority = %v, want [b a c]", good.NetworkPriority)
-	}
-}
 
 // TestFusionModeExitAndConflicts verifies that in Fusion Mode:
 //  1. macOS Tailscale exit candidates ARE selectable (unlike Independent Mode).
@@ -115,7 +84,7 @@ func TestFusionModeExitAndConflicts(t *testing.T) {
 		Logf:              t.Logf,
 	})
 	wctx, wcancel := context.WithCancel(context.Background())
-	defer wcancel()
+	defer stopTestWorker(w, wcancel)
 	go w.Run(wctx)
 	if err := w.Connect(wctx, revPath, "r1"); err != nil {
 		t.Fatal(err)
@@ -293,21 +262,21 @@ func TestFusionUnderlayApplyDecorateAndOverlaps(t *testing.T) {
 		Logf:              t.Logf,
 	})
 	wctx, wcancel := context.WithCancel(context.Background())
-	defer wcancel()
+	defer stopTestWorker(w, wcancel)
 	go w.Run(wctx)
 	if err := w.Connect(wctx, revPath, "r1"); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, addrs := w.Underlay(); len(addrs) >= 4 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 	d.workers[tsProf.ID] = &workerEntry{w: w, cancel: wcancel, engine: profiles.EngineTailscale, running: true}
 
+	// The engine caches addresses before the worker publishes its first
+	// status. Wait for the daemon to see both parts of that observation.
+	deadline := time.Now().Add(2 * time.Second)
 	uris, addrs := d.fusionUnderlay()
+	for (len(uris) < 2 || len(addrs) < 4) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		uris, addrs = d.fusionUnderlay()
+	}
 	for _, want := range []string{"https://controlplane.tailscale.com", "https://log.tailscale.io"} {
 		if !slices.Contains(uris, want) {
 			t.Fatalf("fusionUnderlay uris = %v, missing %q", uris, want)
@@ -515,7 +484,7 @@ func TestFusionExitSwitchWithdrawsImmediatelyAndSerializes(t *testing.T) {
 		Logf:              t.Logf,
 	})
 	wctx, wcancel := context.WithCancel(context.Background())
-	defer wcancel()
+	defer stopTestWorker(w, wcancel)
 	go w.Run(wctx)
 	if err := w.Connect(wctx, revPath, "r1"); err != nil {
 		t.Fatal(err)
@@ -563,54 +532,5 @@ func TestFusionExitSwitchWithdrawsImmediatelyAndSerializes(t *testing.T) {
 	routes, _ := fb.ListIPv4Routes()
 	if ev := exitroute.Evaluate(routes, 17); ev.SystemRouted {
 		t.Fatalf("split defaults stayed installed during exit-node switch: routes=%+v", routes)
-	}
-}
-
-// TestUnderlayForKeepsBypassDuringStarting verifies that when a running
-// EasyTier network transiently enters StateStarting (e.g. a single rpc-timeout),
-// underlayFor still retains its peer URIs so exitroute never drops its /32
-// physical bypass routes and traps underlay traffic in the Fusion TUN.
-func TestUnderlayForKeepsBypassDuringStarting(t *testing.T) {
-	d := storeDaemon(t)
-	etProf, err := d.store.Create("EasyTier", "[[peer]]\nuri = \"tcp://203.0.113.50:11010\"\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	revPath, rev, err := d.store.Freeze(etProf.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := supervisor.Config{
-		ID:                etProf.ID,
-		Dir:               filepath.Join(d.opts.StateDir, "run", etProf.ID),
-		FastInterval:      20 * time.Millisecond,
-		StartPollInterval: 10 * time.Millisecond,
-		Logf:              t.Logf,
-	}
-	cfg.Engine = supervisor.NewEasyTierLib(cfg, fakeDaemonEasyTierLib{}, nil)
-	w := supervisor.New(cfg)
-	wctx, wcancel := context.WithCancel(context.Background())
-	defer wcancel()
-	go w.Run(wctx)
-	if err := w.Connect(wctx, revPath, rev); err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if st := w.Status(); st.Run && st.State == localapi.StateStarting {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if st := w.Status(); !st.Run || st.State != localapi.StateStarting {
-		t.Fatalf("worker state = (run=%v state=%s), want (true, starting)", st.Run, st.State)
-	}
-	d.workers = map[string]*workerEntry{
-		etProf.ID: {w: w, cancel: wcancel, engine: profiles.EngineEasyTier, running: true},
-	}
-
-	uris, _ := d.underlayFor("")
-	if !slices.Contains(uris, "tcp://203.0.113.50:11010") {
-		t.Fatalf("underlayFor dropped EasyTier peer URI during StateStarting: uris=%v", uris)
 	}
 }

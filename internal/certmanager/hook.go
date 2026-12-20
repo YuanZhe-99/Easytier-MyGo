@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Hook limits.
@@ -97,7 +97,7 @@ func (h Hook) Validate() error {
 	if len(h.Args) > 0 && strings.TrimSpace(h.Args[0]) == "" {
 		return errors.New("the hook's program is empty")
 	}
-	if h.TimeoutSeconds < 0 || time.Duration(h.TimeoutSeconds)*time.Second > MaxHookTimeout {
+	if h.TimeoutSeconds < 0 || h.TimeoutSeconds > int(MaxHookTimeout/time.Second) {
 		return fmt.Errorf("the hook timeout must be 0 to %d seconds", int(MaxHookTimeout/time.Second))
 	}
 	switch h.Shell {
@@ -247,11 +247,10 @@ func RunHook(ctx context.Context, h Hook, vars HookVars) HookResult {
 func RunHookWithOptions(ctx context.Context, h Hook, vars HookVars, opts HookRunOptions) HookResult {
 	start := time.Now()
 	res := HookResult{Time: start, ExitCode: -1}
-	timeout := time.Duration(h.TimeoutSeconds) * time.Second
+	timeout := time.Duration(min(max(h.TimeoutSeconds, 0), int(MaxHookTimeout/time.Second))) * time.Second
 	if timeout <= 0 {
 		timeout = DefaultHookTimeout
 	}
-	timeout = min(timeout, MaxHookTimeout)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd, cleanup, err := h.command(ctx, vars, opts.Restricted)

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // System routes this computer's DNS queries for some zones (or all of

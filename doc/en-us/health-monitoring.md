@@ -59,6 +59,10 @@ defaults):
 
 ## Recovery rules
 
+An engine must acknowledge a stop before the worker starts another instance, changes binaries
+or restores an identity. A rejected sleep leaves the network awake. A rejected disconnect
+keeps the stop request in effect and reports the error. The next reconciliation retries it.
+
 1. A `failed` component schedules one action at a time; it runs after its backoff delay. If the
    component recovers to `healthy` before the timer fires, the scheduled action is cancelled and
    `BeginRecovery` refuses non-`scheduled` or non-`failed` components.

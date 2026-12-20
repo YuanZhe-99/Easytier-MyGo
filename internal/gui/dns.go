@@ -353,8 +353,8 @@ func (a *App) dnsPage() {
 				return st.Settings, true
 			}
 
-			r.section("dns-names", L.SectionDNSNames(), nil, func(r *rows) {
-				r.row("dns-on", iconGlobe, L.DNSNamesTitle(), L.DNSNamesAbout(), func() {
+			r.Section("dns-names", L.SectionDNSNames(), nil, func(r *rows) {
+				r.Row("dns-on", iconGlobe, L.DNSNamesTitle(), L.DNSNamesAbout(), func() {
 					syncSwitch(func() bool {
 						ds, ok := dnsSnapshot()
 						return !ok || !ds.status.Settings.Off
@@ -372,8 +372,8 @@ func (a *App) dnsPage() {
 					}
 					st := ds.status
 					title, about, col := dnsStateWords(st, k)
-					subR := rows{n: 1}
-					subR.rowIn("dns-state", iconPulse, title, about, col, func() {
+					subR := rows{Count: 1}
+					subR.RowIn("dns-state", iconPulse, title, about, col, func() {
 						if st.State == dnsmanager.StateUnavailable {
 							ui.Button(L.SettingsRunMode()).Key("dns-runmode").OnClick(func() {
 								a.openSettings(setRunMode)
@@ -398,8 +398,8 @@ func (a *App) dnsPage() {
 					}
 					disabled := busyFn() || st.Settings.Off || (noPriv && !fusionOn)
 					sw := ui.NewSignal(st.Settings.All)
-					subR := rows{n: 1}
-					subR.row("dns-all", iconRoute, L.DNSAllTitle(), about, func() {
+					subR := rows{Count: 1}
+					subR.Row("dns-all", iconRoute, L.DNSAllTitle(), about, func() {
 						ui.Switch(sw, "").Key("dns-all-sw").Label(L.DNSAllTitle()).Disabled(disabled).OnChange(func() {
 							if s, ok := currentSettings(); ok {
 								s.All = sw.Peek()
@@ -408,11 +408,11 @@ func (a *App) dnsPage() {
 						})
 					})
 					if pAbout := dnsPausedWords(st.AllPaused); pAbout != "" {
-						subR.rowIn("dns-all-paused", iconAlert, L.DNSAllPaused(), pAbout, k.warn, nil)
+						subR.RowIn("dns-all-paused", iconAlert, L.DNSAllPaused(), pAbout, k.warn, nil)
 					}
 				})
 			})
-			r.section("dns-nets", L.SectionDNSNetworks(), nil, func(r *rows) {
+			r.Section("dns-nets", L.SectionDNSNetworks(), nil, func(r *rows) {
 				ui.Dynamic(func() {
 					ds, ok := dnsSnapshot()
 					if !ok {
@@ -422,7 +422,7 @@ func (a *App) dnsPage() {
 					st := ds.status
 					var sr rows
 					if len(st.Networks) == 0 {
-						sr.row("dns-nets-none", iconNetwork, L.DNSNoNetworks(), L.DNSNoNetworksAbout(), nil)
+						sr.Row("dns-nets-none", iconNetwork, L.DNSNoNetworks(), L.DNSNoNetworksAbout(), nil)
 					}
 					for _, n := range st.Networks {
 						net := n
@@ -434,7 +434,7 @@ func (a *App) dnsPage() {
 						if net.NoTUN {
 							about, col = about+" "+L.DNSNetworkNoTUN(), k.warn
 						}
-						sr.rowIn("dns-net-"+net.ID, iconNetwork, net.Title, about, col, func() {
+						sr.RowIn("dns-net-"+net.ID, iconNetwork, net.Title, about, col, func() {
 							ui.Button(L.ActionRename()).Key("dns-label-" + net.ID).Disabled(busy).OnClick(func() {
 								label, auto := strings.TrimSuffix(net.Zone, "."+dnsmanager.Zone), dnsmanager.Label(net.Title)
 								if net.LabelAuto {
@@ -457,14 +457,14 @@ func (a *App) dnsPage() {
 				busy := busyFn()
 				st := ds.status
 				var sr rows
-				sr.section("dns-conflicts", L.SectionDNSConflicts(), nil, func(r *rows) {
+				sr.Section("dns-conflicts", L.SectionDNSConflicts(), nil, func(r *rows) {
 					for _, conflict := range st.Conflicts {
 						cf := conflict
 						about := L.DNSConflictAbout(strings.Join(uniq(cf.Hosts), ", "))
 						if cf.Bound != "" {
 							about = L.DNSConflictBound(networkTitle(st, cf.Bound))
 						}
-						r.rowIn("dns-cf-"+cf.Name, iconAlert, cf.Name, about, k.warn, func() {
+						r.RowIn("dns-cf-"+cf.Name, iconAlert, cf.Name, about, k.warn, func() {
 							// Choosing a network settles only a legacy name that
 							// several networks claim; two nodes of one network
 							// must be renamed.
@@ -495,7 +495,7 @@ func (a *App) dnsPage() {
 // dnsAliases is the user's own names, each pointing at another name.
 func (a *App) dnsAliases(r *rows, sig *appSignals) {
 	busyFn := func() bool { return sig.busy.Get()["dns"] }
-	r.section("dns-aliases", L.SectionDNSAliases(), func() {
+	r.Section("dns-aliases", L.SectionDNSAliases(), func() {
 		ui.Button(L.ActionAddAlias()).Key("dns-alias-add").Disabled(busyFn).OnClick(func() {
 			a.update(func() {
 				a.dnsDlg = &dnsDialog{alias: true}
@@ -515,11 +515,11 @@ func (a *App) dnsAliases(r *rows, sig *appSignals) {
 			s := st.Settings
 			var sr rows
 			if len(s.Aliases) == 0 {
-				sr.row("dns-alias-none", iconTag, L.DNSAliasesNone(), L.DNSAliasesNoneAbout(), nil)
+				sr.Row("dns-alias-none", iconTag, L.DNSAliasesNone(), L.DNSAliasesNoneAbout(), nil)
 			}
 			for _, kName := range slices.Sorted(maps.Keys(s.Aliases)) {
 				name := kName
-				sr.row("dns-alias-"+name, iconTag, name, L.DNSAliasAbout(s.Aliases[name]), func() {
+				sr.Row("dns-alias-"+name, iconTag, name, L.DNSAliasAbout(s.Aliases[name]), func() {
 					ui.Button(L.ActionRemove()).Key("dns-alias-rm-" + name).Disabled(busy).OnClick(func() {
 						next := s
 						next.Aliases = maps.Clone(s.Aliases)
@@ -582,7 +582,7 @@ func (a *App) dnsForwarding(r *rows, sig *appSignals, stratSig *ui.Signal[string
 		a.setDNS(next)
 	}
 
-	r.section("dns-fwd", L.SectionDNSForwarding(), func() {
+	r.Section("dns-fwd", L.SectionDNSForwarding(), func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Dynamic(func() {
 				_ = sig.dnsVer.Get()
@@ -640,7 +640,7 @@ func (a *App) dnsForwarding(r *rows, sig *appSignals, stratSig *ui.Signal[string
 				hint = L.DNSServersHintOff()
 			}
 			if hint != "" {
-				sr.block("dns-servers-hint", func() {
+				sr.Block("dns-servers-hint", func() {
 					ui.Text(hint).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
 				})
 			}
@@ -658,7 +658,7 @@ func (a *App) dnsForwarding(r *rows, sig *appSignals, stratSig *ui.Signal[string
 			if dnsmanager.EffectiveStrategy(s.UpstreamStrategy) == dnsmanager.StrategyParallel && hasDirect && hasExit {
 				stratAbout += " " + L.DNSStrategyParallelMixedHint()
 			}
-			sr.row("dns-strategy", iconSplit, L.DNSStrategyTitle(), stratAbout, func() {
+			sr.Row("dns-strategy", iconSplit, L.DNSStrategyTitle(), stratAbout, func() {
 				optsFn := func() []string {
 					return []string{
 						L.DNSStrategyFallback(),
@@ -693,7 +693,7 @@ func (a *App) dnsForwarding(r *rows, sig *appSignals, stratSig *ui.Signal[string
 					if len(st.SystemUpstreams) > 0 {
 						about = L.DNSSystemDefaultAbout(strings.Join(st.SystemUpstreams, ", "))
 					}
-					sr.row("dns-up-sys-"+strconv.Itoa(idx), iconGlobe, fmt.Sprintf("%d. %s", idx+1, L.DNSSystemDefault()), about, func() {
+					sr.Row("dns-up-sys-"+strconv.Itoa(idx), iconGlobe, fmt.Sprintf("%d. %s", idx+1, L.DNSSystemDefault()), about, func() {
 						ui.Row().Style(style.Gap(4)).Children(func() {
 							ui.Button(L.FusionPriorityMoveUp()).Key("dns-up-mvup-sys").Disabled(busy || idx == 0).OnClick(func() {
 								updateUpstreams(func(list []dnsmanager.UpstreamEntry) []dnsmanager.UpstreamEntry {
@@ -732,7 +732,7 @@ func (a *App) dnsForwarding(r *rows, sig *appSignals, stratSig *ui.Signal[string
 					col = k.warn
 				}
 				rowKey := "dns-up-" + strconv.Itoa(idx) + "-" + entry.Address
-				sr.rowIn(rowKey, iconServer, title, about, col, func() {
+				sr.RowIn(rowKey, iconServer, title, about, col, func() {
 					ui.Row().Style(style.Gap(4)).Children(func() {
 						ui.Button(L.FusionPriorityMoveUp()).Key("dns-up-mvup-" + strconv.Itoa(idx)).Disabled(busy || idx == 0).OnClick(func() {
 							updateUpstreams(func(list []dnsmanager.UpstreamEntry) []dnsmanager.UpstreamEntry {
@@ -759,7 +759,7 @@ func (a *App) dnsForwarding(r *rows, sig *appSignals, stratSig *ui.Signal[string
 			// Domain forwarding rules.
 			for _, rItem := range s.Rules {
 				rule := rItem
-				sr.row("dns-rule-"+rule.Suffix, iconRoute, rule.Suffix, L.DNSRuleAbout(strings.Join(rule.Servers, ", ")), func() {
+				sr.Row("dns-rule-"+rule.Suffix, iconRoute, rule.Suffix, L.DNSRuleAbout(strings.Join(rule.Servers, ", ")), func() {
 					ui.Button(L.ActionRemove()).Key("dns-rule-rm-" + rule.Suffix).Disabled(busy).OnClick(func() {
 						next := s
 						next.Rules = slices.DeleteFunc(slices.Clone(s.Rules), func(x dnsmanager.ForwardRule) bool { return x.Suffix == rule.Suffix })
@@ -849,8 +849,8 @@ func (a *App) dnsLookup(r *rows, sig *appSignals, lookupSig *ui.Signal[string]) 
 			a.lookUpName(name)
 		}
 	}
-	r.section("dns-lookup", L.SectionDNSLookup(), nil, func(r *rows) {
-		r.row("dns-lookup-row", iconSearch, L.DNSLookupTitle(), L.DNSLookupAbout(), func() {
+	r.Section("dns-lookup", L.SectionDNSLookup(), nil, func(r *rows) {
+		r.Row("dns-lookup-row", iconSearch, L.DNSLookupTitle(), L.DNSLookupAbout(), func() {
 			in := ui.TextInput(lookupSig).Placeholder("nas.home.mygo.internal").OnSubmit(goLookup).OnChange(func() {
 				a.update(func() {
 					a.dnsView.lookup = lookupSig.Peek()
@@ -872,7 +872,7 @@ func (a *App) dnsLookup(r *rows, sig *appSignals, lookupSig *ui.Signal[string]) 
 				return
 			}
 			var sr rows
-			sr.block("dns-lookup-result", func() {
+			sr.Block("dns-lookup-result", func() {
 				answers := L.DNSLookupNone()
 				if len(q.Answers) > 0 {
 					answers = strings.Join(q.Answers, ", ")
@@ -1126,14 +1126,14 @@ func (a *App) dnsDialogView() {
 				a.mu.Unlock()
 			})
 
-			r.list("dns-dlg-fields", func(r *rows) {
+			r.List("dns-dlg-fields", func(r *rows) {
 				switch {
 				case d.network != "":
-					r.row("dns-dlg-label", nil, L.FieldDNSLabel(), L.DNSLabelAutoAbout(d.auto), func() {
+					r.Row("dns-dlg-label", nil, L.FieldDNSLabel(), L.DNSLabelAutoAbout(d.auto), func() {
 						in := ui.TextInput(ds.label).Placeholder(d.auto).OnChange(func() { d.label = ds.label.Peek() })
 						in.Key("dns-dlg-label-in").Style(style.Width(rowControlW)).AutoFocus()
 					})
-					r.block("dns-dlg-label-preview", func() {
+					r.Block("dns-dlg-label-preview", func() {
 						ui.Text(func() string {
 							label := strings.TrimSpace(ds.label.Get())
 							if label == "" {
@@ -1143,27 +1143,27 @@ func (a *App) dnsDialogView() {
 						}).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
 					})
 				case d.alias:
-					r.row("dns-dlg-alias", nil, L.FieldDNSAlias(), L.DNSAliasFieldAbout(), func() {
+					r.Row("dns-dlg-alias", nil, L.FieldDNSAlias(), L.DNSAliasFieldAbout(), func() {
 						in := ui.TextInput(ds.name).Placeholder("files.mygo.internal").OnChange(func() { d.name = ds.name.Peek() })
 						in.Key("dns-dlg-alias-in").Style(style.Width(rowControlW)).AutoFocus()
 					})
-					r.row("dns-dlg-target", nil, L.FieldDNSTarget(), L.DNSTargetAbout(), func() {
+					r.Row("dns-dlg-target", nil, L.FieldDNSTarget(), L.DNSTargetAbout(), func() {
 						in := ui.TextInput(ds.target).Placeholder("nas.home.mygo.internal").OnChange(func() { d.target = ds.target.Peek() })
 						in.Key("dns-dlg-target-in").Style(style.Width(rowControlW))
 					})
 				case d.upstream:
-					r.row("dns-dlg-addr", nil, L.FieldDNSAddress(), L.DNSAddressAbout(), func() {
+					r.Row("dns-dlg-addr", nil, L.FieldDNSAddress(), L.DNSAddressAbout(), func() {
 						in := ui.TextInput(ds.address).Placeholder("1.1.1.1 / tls://1.1.1.1 / https://1.1.1.1/dns-query").OnChange(func() { d.address = ds.address.Peek() })
 						in.Key("dns-dlg-addr-in").Style(style.Width(rowControlW)).AutoFocus()
 					})
 					ui.Show(func() bool { return needsBootstrapAddr(ds.address.Get()) }, func() {
-						subR := rows{n: 1}
-						subR.row("dns-dlg-boot", nil, L.FieldDNSBootstrap(), L.DNSBootstrapAbout(), func() {
+						subR := rows{Count: 1}
+						subR.Row("dns-dlg-boot", nil, L.FieldDNSBootstrap(), L.DNSBootstrapAbout(), func() {
 							in := ui.TextInput(ds.bootstrap).Placeholder("8.8.8.8").OnChange(func() { d.bootstrap = ds.bootstrap.Peek() })
 							in.Key("dns-dlg-boot-in").Style(style.Width(rowControlW))
 						})
 					})
-					r.row("dns-dlg-route", nil, L.FieldDNSRoute(), L.DNSRouteAbout(), func() {
+					r.Row("dns-dlg-route", nil, L.FieldDNSRoute(), L.DNSRouteAbout(), func() {
 						ui.Segmented(ds.routeIdx, L.DNSRouteDirect(), L.DNSRouteExit()).Key("dns-dlg-route-seg").Label(L.FieldDNSRoute()).OnChange(func() {
 							d.routeIdx = ds.routeIdx.Peek()
 						})
@@ -1177,24 +1177,24 @@ func (a *App) dnsDialogView() {
 								needsFusion = true
 							}
 						}
-						subR := rows{n: 1}
-						subR.row("dns-dlg-exit", nil, L.FieldDNSExitNode(), L.DNSExitNodeAbout(), func() {
+						subR := rows{Count: 1}
+						subR.Row("dns-dlg-exit", nil, L.FieldDNSExitNode(), L.DNSExitNodeAbout(), func() {
 							ui.Select(ds.exitLabel, labels).Key("dns-dlg-exit-sel").Style(style.Width(rowControlW)).Label(L.FieldDNSExitNode()).OnChange(func() {
 								d.exitLabel = ds.exitLabel.Peek()
 							})
 						})
 						if needsFusion {
-							subR.block("dns-dlg-fusion-hint", func() {
+							subR.Block("dns-dlg-fusion-hint", func() {
 								ui.Text(L.DNSExitNeedsFusionHint()).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
 							})
 						}
 					})
 				default:
-					r.row("dns-dlg-suffix", nil, L.FieldDNSSuffix(), L.DNSSuffixAbout(), func() {
+					r.Row("dns-dlg-suffix", nil, L.FieldDNSSuffix(), L.DNSSuffixAbout(), func() {
 						in := ui.TextInput(ds.suffix).Placeholder("corp.example").OnChange(func() { d.suffix = ds.suffix.Peek() })
 						in.Key("dns-dlg-suffix-in").Style(style.Width(rowControlW)).AutoFocus()
 					})
-					r.row("dns-dlg-servers", nil, L.FieldDNSServers(), L.DNSRuleServersAbout(), func() {
+					r.Row("dns-dlg-servers", nil, L.FieldDNSServers(), L.DNSRuleServersAbout(), func() {
 						in := ui.TextInput(ds.servers).Placeholder("10.0.0.53").OnChange(func() { d.servers = ds.servers.Peek() })
 						in.Key("dns-dlg-servers-in").Style(style.Width(rowControlW))
 					})

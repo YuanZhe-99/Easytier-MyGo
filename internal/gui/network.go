@@ -672,7 +672,7 @@ func (a *App) stoppedView(id string) {
 			})
 			ui.Column().Key("stopped-notes").Style(style.Width(style.Fill), style.Gap(8), style.Margin(14, 0, 0, 0)).Children(func() { a.networkNotes(n) })
 			var r rows
-			r.section("summary", L.SummaryTitle(), func() {
+			r.Section("summary", L.SummaryTitle(), func() {
 				ui.Button(L.EditConfiguration()).Key("summary-edit").OnClick(func() {
 					a.openEditor(n.ID)
 				})
@@ -681,27 +681,27 @@ func (a *App) stoppedView(id string) {
 					a.tsSummary(r, *s.ts)
 					return
 				}
-				r.row("sum-name", iconTag, L.FieldNetworkName(), L.FieldSecretHint(), func() {
+				r.Row("sum-name", iconTag, L.FieldNetworkName(), L.FieldSecretHint(), func() {
 					ui.Text(orDash(n.NetworkName)).Selectable()
 				})
 				if !have || s.failed {
-					r.row("sum-more", iconInfo, L.SummaryUnavailable(), "", nil)
+					r.Row("sum-more", iconInfo, L.SummaryUnavailable(), "", nil)
 					return
 				}
-				r.row("sum-peers", iconServer, L.FieldPeers(), L.SummaryPeersAbout(), func() {
+				r.Row("sum-peers", iconServer, L.FieldPeers(), L.SummaryPeersAbout(), func() {
 					ui.Text(orDash(strings.Join(s.peers, "\n"))).Style(style.FontSize(sizeSmall), style.MaxWidth(rowControlW+80), style.TextAlign(style.End)).Selectable()
 				})
 				addr := L.SummaryAddressAuto()
 				if !s.dhcp {
 					addr = orDash(s.ipv4)
 				}
-				r.row("sum-addr", iconPin, L.SummaryAddress(), L.SummaryAddressAbout(), func() { ui.Text(addr).Selectable() })
+				r.Row("sum-addr", iconPin, L.SummaryAddress(), L.SummaryAddressAbout(), func() { ui.Text(addr).Selectable() })
 				device, about := L.StateOn(), L.SummaryDeviceOn()
 				if n.NoTUN {
 					device, about = L.StateOff(), L.FieldNoTunHint()
 				}
-				r.row("sum-device", iconDevice, L.SummaryDevice(), about, func() { ui.Text(device) })
-				r.row("sum-listen", iconEar, L.FieldListeners(), L.SummaryListenersAbout(), func() {
+				r.Row("sum-device", iconDevice, L.SummaryDevice(), about, func() { ui.Text(device) })
+				r.Row("sum-listen", iconEar, L.FieldListeners(), L.SummaryListenersAbout(), func() {
 					ui.Text(orDash(strings.Join(s.listeners, "\n"))).Style(style.FontSize(sizeSmall), style.MaxWidth(rowControlW+80), style.TextAlign(style.End)).Selectable()
 				})
 				if len(s.exits) > 0 || s.actingExit {
@@ -710,7 +710,7 @@ func (a *App) stoppedView(id string) {
 					if s.actingExit {
 						lines = append(lines, L.SummaryActingAsExit())
 					}
-					r.row("sum-exit", iconExit, L.FieldExitNodes(), L.SummaryExitAbout(), func() {
+					r.Row("sum-exit", iconExit, L.FieldExitNodes(), L.SummaryExitAbout(), func() {
 						ui.Text(strings.Join(lines, "\n")).Style(style.FontSize(sizeSmall), style.MaxWidth(rowControlW+80), style.TextAlign(style.End)).Selectable()
 					})
 				}
@@ -729,8 +729,8 @@ func (a *App) tsSummary(r *rows, s tsdoc.Settings) {
 	if s.Mode == tsdoc.ModeTUN {
 		mode, about = L.TSWholeComputer(), L.CreateTSWholeAbout()
 	}
-	r.row("sum-ts-mode", iconDevice, L.FieldTSMode(), about, func() { ui.Text(mode) })
-	r.row("sum-ts-host", iconTag, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
+	r.Row("sum-ts-mode", iconDevice, L.FieldTSMode(), about, func() { ui.Text(mode) })
+	r.Row("sum-ts-host", iconTag, L.FieldTSHostname(), L.FieldTSHostnameAbout(), func() {
 		ui.Text(orDash(s.Hostname)).Selectable()
 	})
 	if s.Mode != tsdoc.ModeTUN {
@@ -741,7 +741,7 @@ func (a *App) tsSummary(r *rows, s tsdoc.Settings) {
 		if s.HTTPProxy.IsValid() {
 			px = append(px, "HTTP "+s.HTTPProxy.String())
 		}
-		r.row("sum-ts-proxy", iconEar, L.SummaryTSProxies(), L.FieldTSProxyAbout(), func() {
+		r.Row("sum-ts-proxy", iconEar, L.SummaryTSProxies(), L.FieldTSProxyAbout(), func() {
 			ui.Text(orDash(strings.Join(px, "\n"))).Style(style.FontSize(sizeSmall), style.TextAlign(style.End)).Selectable()
 		})
 	}
@@ -753,12 +753,12 @@ func (a *App) tsSummary(r *rows, s tsdoc.Settings) {
 		routes = append(routes, L.SummaryActingAsExit())
 	}
 	if len(routes) > 0 {
-		r.row("sum-ts-routes", iconRoute, L.FieldAdvertiseRoutes(), L.FieldAdvertiseRoutesAbout(), func() {
+		r.Row("sum-ts-routes", iconRoute, L.FieldAdvertiseRoutes(), L.FieldAdvertiseRoutesAbout(), func() {
 			ui.Text(strings.Join(routes, "\n")).Style(style.FontSize(sizeSmall), style.TextAlign(style.End)).Selectable()
 		})
 	}
 	if s.ControlURL != "" {
-		r.rowIn("sum-ts-control", iconServer, L.FieldControlURL(), a.str1(L.TSControlNote, L.PhoneTSControlNote, tsdoc.ControlHost(s.ControlURL)), tok().warn, nil)
+		r.RowIn("sum-ts-control", iconServer, L.FieldControlURL(), a.str1(L.TSControlNote, L.PhoneTSControlNote, tsdoc.ControlHost(s.ControlURL)), tok().warn, nil)
 	}
 }
 

@@ -1,5 +1,15 @@
 # 架构
 
+macOS 添加路由前不会删除其他路由。删除时带上记录中的接口或网关，命令成功退出但路由套接字报告错误时仍反馈失败。已不存在的路由视为清理完成。
+
+融合模式在阻塞读包返回后核验当前连接。更换主机 TUN、更换网络链路、休眠或移除网络都会使原读取端失效。若优先级变化使目的地址改由另一网络处理，则丢弃唤醒前排队的旧包。新包立即按新优先级路由。
+
+出口路由在修改内核路由前写入恢复记录，覆盖第一条半段默认路由。唤醒时管理器复查实际路由表，保留已有主机路由，补回丢失的托管绕行路由。清理失败时保留恢复记录和当前管理器持有的租约，启动或再次清理时重试。更换 TUN 前先确认旧的双半段默认路由已移除。若两条预设的半段默认路由都生效，管理器可以直接使用，无需接管。后端成对安装和移除两条路由，因此即使在选定的 TUN 上，只要已有一条非本实例管理的 `/1` 且另一条缺失，就会报告冲突。
+
+更换 TUN 时，内核确认旧的两条半段默认路由已移除后，管理器立即从恢复记录中移除这两条路由。即使新 TUN 的两条路由都已配置好，无需再次安装，也要更新记录。写入失败时报告错误，重试时只更新记录，避免再次删除旧网卡上的路由。
+
+物理默认网关或网卡变化时，管理器将当前 `/32` 路由与恢复记录中的**原路由**逐条核对。匹配的绕行路由在同一轮同步中迁移到新网关。若已有其他路由覆盖该主机，管理器只撤回自己的旧路径，不把其他路由纳入恢复记录。Linux 删除路由时还指定原 metric，保留目标相同但 metric 不同的并存路由。
+
 ## 进程
 
 | 进程 | 二进制 | 运行身份 | 职责 |
@@ -42,7 +52,7 @@ Daemon 按运行方式（[run-modes.md](run-modes.md)）运行在两种权限环
 | `internal/androidvpn` | Android 的 `VpnService`、通知和快捷设置磁贴，作为 Kotlin 写的 MyGo 原生模块。 |
 | `internal/etffi` | 在 Android 上打开的 EasyTier C 库（`libeasytier_ffi.so`）。 |
 | `internal/tsengine` | 进程内的 Tailscale 引擎（tsnet），仅 Android，经零系统调用 `MemTun` 桥接到 `netmux`。 |
-| `internal/fsutil` | 原子写入（含 `os.Root` 作用域写入）、JSON 文档、有界防符号链接读取、受信任系统可执行文件解析与仅管理员路径/ACL 校验。 |
+| `MyGo-Helper/fsutil` | 原子写入（含 `os.Root` 作用域写入）、JSON 文档、有界防符号链接读取、受信任系统可执行文件解析与仅管理员路径/ACL 校验。 |
 | `internal/gui` | GUI：连接 daemon、会话、视图、托盘。 |
 | `internal/version` | 唯一的产品版本。 |
 | `third_party` | 内嵌的 EasyTier 发布清单。 |
@@ -62,9 +72,17 @@ Daemon 运行设置中所选的内核：内置内核（默认）、按请求下�
 
 EasyTier mini（[easytier-upstream.md](easytier-upstream.md)）是可选的，从不内置：内核管理从 `EasyTier/easytier-mini` 下载它，连同完整版同 tag 的 `easytier-cli`，两者都经校验，放在 `<state>/cores/mini-<tag>/`。它从不是所选内核。只有作为 mini 副本创建的网络（`profiles.Profile.Mini`、`network.mini-copy`）才在其上运行；这些网络总是使用最新安装的 mini，不受内核切换影响，只用 `-c` 在 mini 固定的 15888 端口启动，用 `configdoc.Parse` 代替 `--check-config` 检查，并且同一时间只运行一个（`Daemon.checkMini`）。原网络保持不变。
 
-Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不内置，并单独存放在 `<state>/cores/tailscale/<version>/`（tailscaled、tailscale，Windows 上还有 `wintun.dll`），因此 EasyTier 的内核列表与切换永远看不到它们。内核管理按请求从 pkgs.tailscale.com 安装某个版本（`Manager.InstallTailscale`）：包的 SHA-256 必须与官方公布的一致，其分发签名必须能追溯到 `third_party/tailscale.json` 中固定的根密钥。Linux 使用压缩包；Windows 使用 MSI，以 `msiexec /a` 解包（仅提取）；macOS 没有官方的独立 tailscaled。安装一个版本时保留其他版本，因此网络可以回滚到其中之一。Tailscale 网络运行在它固定的版本上（`network.core`、`profiles.Profile.TailscaleCore`），否则运行在已安装的最新版本上；安装新版本会把未固定的网络逐个迁移过去，迁移前先备份各自的身份；有网络在用的版本不能删除。EasyTier 的内核切换从不影响 Tailscale 网络。特权助手自行下载并校验 Tailscale 内核，与 EasyTier 内核相同。
+桌面 Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）单独安装在 `<state>/cores/tailscale/<version>/`（tailscaled、tailscale，Windows 上还有 `wintun.dll`），因此 EasyTier 的内核列表与切换永远看不到它们。内核管理按请求从 pkgs.tailscale.com 安装某个版本（`Manager.InstallTailscale`）：包的 SHA-256 必须与官方公布的一致，其分发签名必须能追溯到 `third_party/tailscale.json` 中固定的根密钥。Linux 使用压缩包；Windows 使用 MSI，以 `msiexec /a` 解包（仅提取）；macOS 没有官方的独立 tailscaled。安装一个版本时保留其他版本，因此网络可以回滚到其中之一。Tailscale 网络运行在它固定的版本上（`network.core`、`profiles.Profile.TailscaleCore`），否则运行在已安装的最新版本上；安装新版本会把未固定的网络逐个迁移过去，迁移前先备份各自的身份；有网络在用的版本不能删除。EasyTier 的内核切换从不影响 Tailscale 网络。特权助手自行下载并校验 Tailscale 内核，与 EasyTier 内核相同。
 
-内核更新（PLAN.md D6）在 daemon 设置中按引擎各有一项策略（`Settings.EasyTierUpdates`、`TailscaleUpdates`）：一个更新渠道（稳定版，或同时包括预发布版：EasyTier 的预发布版、Tailscale 的 unstable 线）和一个无人值守安装开关，默认关闭。关闭时不下载任何东西：界面的每日检查读取该渠道的发布版本，每个版本只通知一次。开启时，daemon（`Daemon.runCoreUpdates`）每天检查一次——启动两分钟后，以及开关打开时立即检查——当渠道的最新版本比正在运行的版本新时安装它（从不降级）。EasyTier：安装后像在设置中选择一样选中它，此前在线的每个 EasyTier 网络都必须在两分钟内在其上重新连上，否则重新选中之前的内核。已选用的自定义构建从不被替换，EasyTier mini 也不以这种方式更新。Tailscale（仅当已安装某个版本时）：未固定版本的网络逐个迁到新版本，每个都要确认；有一个失败时，所有已迁移的网络都退回之前的版本，并恢复更换前备份的身份（`Worker.RollBackBinaries`、`tsstate.Identity.Restore`），新版本被删除。两种引擎回退时，都会立即在之前的版本上启动每个应当运行的网络，包括进程已被失败版本留在退出状态的网络。被回退的版本会被跳过，直到出现更新的版本；下载失败则第二天再试。各引擎上次的结果保存在 `<state>/core-updates.json`（`cores.updates`）。
+GUI 和 CLI 使用 MyGo 本地协议 **2**。Tailscale 内核列表、发布列表及 `cores.updates` 响应可附带一个 `tailscale_api` 对象，其中 `version` 为适配器接口版本（`v0`），`reference` 为参考实现（`1.106.6`）。尚未安装内核时也可查看。只有 EasyTier 返回 `tested` 布尔值，包括明确的 `false`。daemon 忽略旧 Tailscale 更新记录的 `untested` 标记，保留更新历史和失败版本保护。`ts-cores`、`ts-releases`、`tailscale cores`、`tailscale releases` 和 `updates` 会报告接口依据。`computers` 条目可附带 `display_name`，原 `name` 和 `id` 保持不变。
+
+内核更新（PLAN.md D6）在 daemon 设置中按引擎各有一项策略（`Settings.EasyTierUpdates`、`TailscaleUpdates`）。可以选择稳定版或同时包括预发布版（EasyTier 的预发布版、Tailscale 的 unstable 线），无人值守安装默认关闭。关闭时不下载任何东西，界面的每日检查读取该渠道的发布版本，每个版本只通知一次。开启后，daemon（`Daemon.runCoreUpdates`）每天检查一次，启动两分钟后以及开关打开时立即检查。当渠道的最新版本比正在运行的版本新时安装它，从不降级。EasyTier 安装后像在设置中选择一样选中它，此前在线的每个 EasyTier 网络都必须在两分钟内在其上重新连上，否则重新选中之前的内核。已选用的自定义构建从不被替换，EasyTier mini 也不以这种方式更新。已安装 Tailscale 时，未固定版本的网络逐个迁到新版本，每个都要确认。有一个失败时，所有已迁移的网络都退回之前的版本，并恢复更换前备份的身份（`Worker.RollBackBinaries`、`tsstate.Identity.Restore`）。所有网络回退成功后才删除新版本。两种引擎回退时，都会立即在之前的版本上启动每个应当运行的网络，包括进程已被失败版本留在退出状态的网络。被回退的版本会被跳过，直到出现更新的版本。下载失败则第二天再试。各引擎上次的结果保存在 `<state>/core-updates.json`（`cores.updates`）。
+
+工作线程等旧进程退出后再保存升级快照，包含退出时的最后一次写入。身份文件损坏或备份失败会阻止切换。回退到当前版本时保留现有身份。恢复失败时保留备份供重试。时钟读数重复时也保留早先的副本。切换中途取消请求时，恢复操作有独立的超时限制，结果会一并报告回退错误。固定版本失败时保留原选择。
+
+内核管理器同时保护已选版本、固定版本以及各工作线程实际使用的可执行文件。Tailscale 版本号可带或不带 `v`，保留目录名的大小写变体也受到保护。内核切换期间，创建或删除网络及身份变更会返回忙碌。手动断开仍可用。每次重启清空旧地址、节点与流量速率。本地故障、进程无响应及采集失败均不能作为升级成功的依据。
+
+桌面网络模式切换要等全部旧工作线程停止内核后才替换工作线程。Windows 助手更新先验证签名包，确认所有内核停止后才替换文件。切换失败时保留旧工作线程，并按持久化意愿恢复。Windows 更新成功后，内核等服务重启再运行。
 
 每个引擎的自动安装可以在任意时间进行（距上次检查满一天），也可以限定在电脑本地时间的某一小时内（`CoreUpdatePolicy.Daily`、`Hour`；`updateDue`）；循环每十分钟看一次，因此几分钟的运行不会错过整个小时。两个引擎同时到期时，先 EasyTier 后 Tailscale，每个都确认或回退之后才开始下一个。`cores.updates` 还报告 `Running` 和 `Next`（下次检查的时间，`nextUpdate`），界面自身的自动安装会在有内核更新正在运行或 15 分钟内到期时等待（`coresHold`），因此为应用更新而重启绝不会打断内核更新。daemon 在设定的小时内没有运行时，等到第二天。
 
@@ -76,6 +94,8 @@ Tailscale 内核（[tailscale-upstream.md](tailscale-upstream.md)）同样从不
 - 内核自己的 `--rpc-portal`（回环 TCP）是另一个入口，本机用户都能访问；本应用不声称将其关闭。
 
 ## 跨模块规则
+
+删除网络前必须确认工作线程已停止。若停止或保存列表失败，保留原网络及身份供重试。设置写入失败时，内存中的内核选择与运行方式维持原值。若系统后台设置已经变更，则请求恢复原值，并报告恢复时发生的错误。
 
 - **健康语义是产品契约**——见 [health-monitoring.md](health-monitoring.md)。
 - **绝不把陈旧数据当作当前状态。** 每个快照都带采样时间；GUI 会标出过期数据和断开的连接。

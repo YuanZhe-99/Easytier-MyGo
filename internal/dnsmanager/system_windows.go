@@ -2,6 +2,7 @@ package dnsmanager
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"strconv"
@@ -24,10 +25,13 @@ const (
 	winAddr   = "127.0.0.153"
 )
 
-type nrpt struct{ run runner }
+type nrpt struct {
+	run  runner
+	root registry.Key
+}
 
 // DefaultSystem is the platform's adapter (NRPT on Windows).
-func DefaultSystem() System { return &nrpt{run: execRun} }
+func DefaultSystem() System { return &nrpt{run: execRun, root: registry.LOCAL_MACHINE} }
 
 // DefaultUpstreams reads this computer's DNS servers without requiring
 // administrator rights (used in No privileges mode and for system DNS display).
@@ -35,16 +39,31 @@ func DefaultUpstreams() []netip.AddrPort { return (&nrpt{run: execRun}).Upstream
 
 func (n *nrpt) Name() string { return "NRPT" }
 
+// rules returns an empty set only for an absent or empty NRPT branch.
+func (n *nrpt) rules(path string) ([]string, error) {
+	k, err := registry.OpenKey(n.root, path, registry.ENUMERATE_SUB_KEYS)
+	if errors.Is(err, registry.ErrNotExist) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open NRPT: %w", err)
+	}
+	defer k.Close()
+	names, err := k.ReadSubKeyNames(-1)
+	if err != nil {
+		return nil, fmt.Errorf("enumerate NRPT: %w", err)
+	}
+	return names, nil
+}
+
 // Supported refuses a computer whose NRPT group policy holds rules of its
 // own: Windows then reads only the policy table, which this app does not
 // write.
 func (n *nrpt) Supported() error {
-	k, err := registry.OpenKey(registry.LOCAL_MACHINE, nrptGP, registry.READ)
+	names, err := n.rules(nrptGP)
 	if err != nil {
-		return nil
+		return err
 	}
-	defer k.Close()
-	names, _ := k.ReadSubKeyNames(-1)
 	for _, s := range names {
 		if !isOwnedNRPTKey(s) {
 			return unsupported{"group policy manages DNS rules on this computer"}
@@ -69,7 +88,7 @@ func (n *nrpt) Route(addr string, zones []string, all bool) error {
 	for i, chunk := range rules {
 		id := fmt.Sprintf("%s%08x}", nrptPrefix, i)
 		want[id] = true
-		k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, nrptLocal+`\`+id, registry.SET_VALUE)
+		k, _, err := registry.CreateKey(n.root, nrptLocal+`\`+id, registry.SET_VALUE)
 		if err != nil {
 			return fmt.Errorf("NRPT rule: %w", err)
 		}
@@ -103,16 +122,14 @@ func (n *nrpt) Clear() error {
 }
 
 func (n *nrpt) deleteRules(match func(id string) bool) error {
-	k, err := registry.OpenKey(registry.LOCAL_MACHINE, nrptLocal, registry.READ)
+	ids, err := n.rules(nrptLocal)
 	if err != nil {
-		return nil
+		return err
 	}
-	ids, _ := k.ReadSubKeyNames(-1)
-	k.Close()
 	for _, id := range ids {
 		l := strings.ToLower(id)
 		if isOwnedNRPTKey(l) && match(l) {
-			if err := registry.DeleteKey(registry.LOCAL_MACHINE, nrptLocal+`\`+id); err != nil {
+			if err := registry.DeleteKey(n.root, nrptLocal+`\`+id); err != nil {
 				return fmt.Errorf("remove NRPT rule: %w", err)
 			}
 		}

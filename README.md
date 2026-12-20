@@ -1,20 +1,31 @@
 # EasyTier MyGo
 
 A native client for [EasyTier](https://github.com/EasyTier/EasyTier), EasyTier mini, and
-[Tailscale](https://tailscale.com) (Beta) on desktop and Android (Beta), built in Go with
+[Tailscale](https://tailscale.com) on desktop and Android (Beta), built in Go with
 [MyGo](https://github.com/egoist/mygo). A daemon runs the network engines, watches their health,
 and recovers local faults without ever overriding what you asked for.
 
-> **Status:** 0.6.6. Linux is the primary, fully tested platform; Windows (x64, ARM64) and macOS
-> pass CI smoke tests and are partly verified on real machines; **Android (arm64, Beta)** supports
-> Android 10 and later (any number of EasyTier and Tailscale networks under one VPN in Fusion mode,
-> verified on emulator and real phones; see [doc/en-us/android.md](doc/en-us/android.md) and
-> [doc/en-us/platform-notes.md](doc/en-us/platform-notes.md)). Tailscale, Fusion mode, Exit node,
-> and Same computer are also labelled Beta.
+> **0.7.0** · [English documentation](doc/en-us/README.md) · [中文文档](doc/zh-cn/README.md) · [Changes](doc/en-us/version-history.md)
+>
+> Linux is the primary desktop platform. Windows (x64, ARM64) and macOS have CI smoke tests and
+> partial hardware coverage. [Android](doc/en-us/android.md) supports arm64 devices on Android 10
+> or later. Android, Fusion mode, Exit node and Same computer retain their Beta labels.
+> See the [platform notes](doc/en-us/platform-notes.md) for verification details.
+
+### Tailscale compatibility
+
+EasyTier MyGo uses [LocalAPI v0](doc/en-us/tailscale-upstream.md#localapi-contract), based on
+the interface in **Tailscale 1.106.6**. Other versions can work when the required calls, fields
+and behavior remain compatible. The path alone gives no guarantee for future releases. Settings
+and the CLI show this reference separately from the installed version. Desktop first install
+chooses the newest downloadable stable release. Android includes `tsnet`. Package verification,
+identity backups and rollback remain in place. EasyTier and EasyTier mini keep their own version checks.
+
+在 **0.7.0** 中，Tailscale 使用 [LocalAPI v0](doc/zh-cn/tailscale-upstream.md#localapi-契约)，接口参考实现为 Tailscale 1.106.6。其他版本只要保留所需调用、字段及行为也可以使用，不能仅凭路径保证未来版本兼容。设置和命令行分别显示接口依据与内核版本。“同一台电脑”优先使用已有别名或设备名，重名时附加路径地址。详见[更新记录](doc/zh-cn/version-history.md)。
 
 ## Highlights
 
-- Multiple EasyTier networks, optional EasyTier mini, and **Tailscale (Beta)** networks (multiple
+- Multiple EasyTier networks, optional EasyTier mini, and **Tailscale** networks (multiple
   tailnets and custom control servers such as Headscale) side by side, each with live traffic, nodes
   and shared subnets.
 - **Fusion mode (Beta)**: alongside desktop **Independent mode**, merge any number of EasyTier and
@@ -34,7 +45,9 @@ and recovers local faults without ever overriding what you asked for.
 - **Exit nodes (Beta)**: cross-engine exit node selection for the whole computer or phone, with OS
   split-default routing, underlay bypass, and independent per-DNS-server exit routing.
 - **Same computer (Beta)**: automatic peer recognition across networks without pairing and weighted
-  connection spreading over working paths (in Fusion mode).
+  connection spreading over working paths (in Fusion mode). Settings prefers a peer's existing
+  alias or readable device name, formats `MacBook-Pro.local` as **MacBook Pro** and distinguishes
+  computers with the same name by their path addresses. Network names and routing stay unchanged.
 - **Android (Beta)**: single-process arm64 APK for Android 10+, running any number of EasyTier and
   Tailscale networks under one Android VPN (Fusion mode with `MemTun`), Material Design 3 phone and
   tablet UI, MyGo DNS (`100.100.100.53`), Always-on VPN, Quick Settings tile, Trusted Wi-Fi,

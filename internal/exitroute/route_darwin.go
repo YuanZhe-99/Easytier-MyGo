@@ -3,6 +3,7 @@
 package exitroute
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -10,10 +11,14 @@ import (
 	"strings"
 )
 
-type darwinBackend struct{}
+type darwinBackend struct {
+	route func(args ...string) ([]byte, error)
+}
 
 // DefaultBackend returns the host OS routing backend.
-func DefaultBackend() Backend { return darwinBackend{} }
+func DefaultBackend() Backend {
+	return darwinBackend{route: func(args ...string) ([]byte, error) { return exec.Command("/sbin/route", args...).CombinedOutput() }}
+}
 
 func (darwinBackend) FindTUN(tunIP netip.Addr) (int, string, bool) {
 	return FindTUNByInterfaces(tunIP)
@@ -65,13 +70,12 @@ func darwinRouteError(out []byte, err error) (string, bool) {
 	return text, false
 }
 
-func (darwinBackend) AddSplitDefault(_ int, tunIfName string, _ netip.Addr) error {
+func (d darwinBackend) AddSplitDefault(_ int, tunIfName string, _ netip.Addr) error {
 	if tunIfName == "" {
 		return fmt.Errorf("missing TUN interface name")
 	}
 	for _, netCIDR := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
-		_ = exec.Command("/sbin/route", "-n", "delete", "-net", netCIDR).Run()
-		out, err := exec.Command("/sbin/route", "-n", "add", "-net", netCIDR, "-interface", tunIfName).CombinedOutput()
+		out, err := d.route("-n", "add", "-net", netCIDR, "-interface", tunIfName)
 		if text, failed := darwinRouteError(out, err); failed {
 			if err != nil {
 				return fmt.Errorf("route add %s: %w: %s", netCIDR, err, text)
@@ -82,31 +86,42 @@ func (darwinBackend) AddSplitDefault(_ int, tunIfName string, _ netip.Addr) erro
 	return nil
 }
 
-func (darwinBackend) DelSplitDefault(_ int, tunIfName string, _ netip.Addr) error {
-	for _, netCIDR := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
-		if tunIfName != "" {
-			out, err := exec.Command("/sbin/route", "-n", "delete", "-net", netCIDR, "-interface", tunIfName).CombinedOutput()
-			if _, failed := darwinRouteError(out, err); !failed {
-				continue
-			}
-		}
-		_ = exec.Command("/sbin/route", "-n", "delete", "-net", netCIDR).Run()
+// remove treats an absent route as success but retains the journal on any other failure.
+func (d darwinBackend) remove(args ...string) error {
+	out, err := d.route(append([]string{"-n", "delete"}, args...)...)
+	text, failed := darwinRouteError(out, err)
+	if !failed || strings.Contains(strings.ToLower(text), "not in table") {
+		return nil
 	}
-	return nil
+	if err != nil {
+		return fmt.Errorf("route delete %s: %w: %s", args[1], err, text)
+	}
+	return fmt.Errorf("route delete %s: %s", args[1], text)
 }
 
-func (darwinBackend) AddBypassHost(dst, gw netip.Addr, _ int, physIfName string) error {
+// DelSplitDefault removes both recorded halves without an unqualified fallback.
+func (d darwinBackend) DelSplitDefault(_ int, tunIfName string, _ netip.Addr) error {
+	if tunIfName == "" {
+		return fmt.Errorf("missing TUN interface name")
+	}
+	var err error
+	for _, netCIDR := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
+		err = errors.Join(err, d.remove("-net", netCIDR, "-interface", tunIfName))
+	}
+	return err
+}
+
+func (d darwinBackend) AddBypassHost(dst, gw netip.Addr, _ int, physIfName string) error {
 	ip := dst.Unmap().String()
-	_ = exec.Command("/sbin/route", "-n", "delete", "-host", ip).Run()
-	var cmd *exec.Cmd
+	var out []byte
+	var err error
 	if gw.IsValid() && gw.Is4() {
-		cmd = exec.Command("/sbin/route", "-n", "add", "-host", ip, gw.String())
+		out, err = d.route("-n", "add", "-host", ip, gw.String())
 	} else if physIfName != "" {
-		cmd = exec.Command("/sbin/route", "-n", "add", "-host", ip, "-interface", physIfName)
+		out, err = d.route("-n", "add", "-host", ip, "-interface", physIfName)
 	} else {
 		return fmt.Errorf("no physical gateway or interface for bypass %s", ip)
 	}
-	out, err := cmd.CombinedOutput()
 	if text, failed := darwinRouteError(out, err); failed {
 		if err != nil {
 			return fmt.Errorf("route add host %s: %w: %s", ip, err, text)
@@ -116,7 +131,14 @@ func (darwinBackend) AddBypassHost(dst, gw netip.Addr, _ int, physIfName string)
 	return nil
 }
 
-func (darwinBackend) DelBypassHost(dst, _ netip.Addr, _ int, _ string) error {
-	_ = exec.Command("/sbin/route", "-n", "delete", "-host", dst.Unmap().String()).Run()
-	return nil
+// DelBypassHost selects the same next hop that AddBypassHost installed.
+func (d darwinBackend) DelBypassHost(dst, gw netip.Addr, _ int, physIfName string) error {
+	ip := dst.Unmap().String()
+	if gw.Is4() {
+		return d.remove("-host", ip, gw.String())
+	}
+	if physIfName != "" {
+		return d.remove("-host", ip, "-interface", physIfName)
+	}
+	return fmt.Errorf("no physical gateway or interface for bypass %s", ip)
 }

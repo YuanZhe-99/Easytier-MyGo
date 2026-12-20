@@ -175,6 +175,5 @@ func (m *Manager) addTailscale(dir, version, track, pkg string, source Source) (
 		return TailscaleCore{}, err
 	}
 	c.Dir = filepath.Join(root, version)
-	c.Tested = isTestedTailscale(version)
 	return c, nil
 }

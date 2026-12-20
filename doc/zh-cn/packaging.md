@@ -21,6 +21,8 @@ macOS 签名会改写附带的可执行文件，因此特权助手的构建包�
 
 ## 许可证
 
+应用使用 MIT 许可的 MyGo-UI 和 MyGo-Helper。Android 安装包还使用 Apache-2.0 许可的 AndroidX Window 1.4.0 检测折叠姿态。分发应用时保留各模块的许可声明。
+
 EasyTier MyGo 采用 GPL-3.0。内置的 EasyTier 二进制（以及 Android APK 中的 `libeasytier_ffi.so`）为 LGPL-3.0：每个分发包都附带其许可证文本和 `third_party/easytier.json` 中记录的源码地址。图标来自 EasyTier-iOS（GPL-3.0-or-later）；见 `resources/NOTICE`。内置的 `upx` 为 GPL-2.0-or-later 并带 UPX 例外条款，其许可证以 `upx-COPYING` 随附。`internal/tailscaleadapter` 中有少量结构体复制自 Tailscale（BSD-3-Clause，`LICENSE.tailscale`），Android APK 也内嵌了 Tailscale 引擎（`tsnet`，BSD-3-Clause）；该声明在 `resources/NOTICE` 中重复（EasyTier MyGo 与 Tailscale Inc. 无关）。界面图标来自 Lucide（ISC）。厂商标志不属于 GPL-3.0 源码；见下文。
 
 ## 厂商标志

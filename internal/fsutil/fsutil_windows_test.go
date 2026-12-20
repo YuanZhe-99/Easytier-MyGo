@@ -1,9 +1,10 @@
 //go:build windows
 
-package fsutil
+package fsutil_test
 
 import (
 	"errors"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,26 +13,26 @@ import (
 )
 
 func TestWindowsSystemPathsAndJunctions(t *testing.T) {
-	cmdExe, err := SystemBin("cmd")
+	cmdExe, err := fsutil.SystemBin("cmd")
 	if err != nil {
-		t.Fatalf("SystemBin(cmd): %v", err)
+		t.Fatalf("fsutil.SystemBin(cmd): %v", err)
 	}
-	if !strings.EqualFold(filepath.Dir(cmdExe), SystemDir()) {
-		t.Fatalf("SystemBin(cmd) = %q, not in %q", cmdExe, SystemDir())
+	if !strings.EqualFold(filepath.Dir(cmdExe), fsutil.SystemDir()) {
+		t.Fatalf("fsutil.SystemBin(cmd) = %q, not in %q", cmdExe, fsutil.SystemDir())
 	}
-	ps, err := SystemBin("powershell")
+	ps, err := fsutil.SystemBin("powershell")
 	if err != nil {
-		t.Fatalf("SystemBin(powershell): %v", err)
+		t.Fatalf("fsutil.SystemBin(powershell): %v", err)
 	}
-	if !strings.HasPrefix(strings.ToLower(ps), strings.ToLower(SystemDir())) {
-		t.Fatalf("SystemBin(powershell) = %q, not under %q", ps, SystemDir())
+	if !strings.HasPrefix(strings.ToLower(ps), strings.ToLower(fsutil.SystemDir())) {
+		t.Fatalf("fsutil.SystemBin(powershell) = %q, not under %q", ps, fsutil.SystemDir())
 	}
-	if err := VerifyAdminOnlyPath(cmdExe, false); err != nil {
-		t.Fatalf("System32 cmd.exe failed VerifyAdminOnlyPath: %v", err)
+	if err := fsutil.VerifyAdminOnlyPath(cmdExe, false); err != nil {
+		t.Fatalf("System32 cmd.exe failed fsutil.VerifyAdminOnlyPath: %v", err)
 	}
-	if pf := ProgramFilesDir(); pf != "" {
-		if err := VerifyAdminOnlyPath(pf, true); err != nil {
-			t.Fatalf("ProgramFiles %q failed VerifyAdminOnlyPath: %v", pf, err)
+	if pf := fsutil.ProgramFilesDir(); pf != "" {
+		if err := fsutil.VerifyAdminOnlyPath(pf, true); err != nil {
+			t.Fatalf("ProgramFiles %q failed fsutil.VerifyAdminOnlyPath: %v", pf, err)
 		}
 	}
 	// Real Windows NTFS directory junction detection & resolution (unprivileged).
@@ -44,28 +45,28 @@ func TestWindowsSystemPathsAndJunctions(t *testing.T) {
 	if out, err := exec.Command(cmdExe, "/C", "mklink", "/J", junc, target).CombinedOutput(); err != nil {
 		t.Fatalf("mklink /J: %v: %s", err, out)
 	}
-	rp, err := IsReparseOrSymlink(junc)
+	rp, err := fsutil.IsReparseOrSymlink(junc)
 	if err != nil || !rp {
-		t.Fatalf("IsReparseOrSymlink(junction) = (%v, %v), want (true, nil)", rp, err)
+		t.Fatalf("fsutil.IsReparseOrSymlink(junction) = (%v, %v), want (true, nil)", rp, err)
 	}
-	resolved, err := ResolveRealPath(junc)
+	resolved, err := fsutil.ResolveRealPath(junc)
 	if err != nil {
-		t.Fatalf("ResolveRealPath(junction): %v", err)
+		t.Fatalf("fsutil.ResolveRealPath(junction): %v", err)
 	}
-	resolvedTarget, err := ResolveRealPath(target)
+	resolvedTarget, err := fsutil.ResolveRealPath(target)
 	if err != nil {
-		t.Fatalf("ResolveRealPath(target): %v", err)
+		t.Fatalf("fsutil.ResolveRealPath(target): %v", err)
 	}
 	if !strings.EqualFold(resolved, resolvedTarget) {
-		t.Fatalf("ResolveRealPath(junction) = %q, want %q", resolved, resolvedTarget)
+		t.Fatalf("fsutil.ResolveRealPath(junction) = %q, want %q", resolved, resolvedTarget)
 	}
-	if err := VerifyAdminOnlyPath(junc, true); !errors.Is(err, ErrSymlink) {
-		t.Fatalf("VerifyAdminOnlyPath(junction) = %v, want ErrSymlink", err)
+	if err := fsutil.VerifyAdminOnlyPath(junc, true); !errors.Is(err, fsutil.ErrSymlink) {
+		t.Fatalf("fsutil.VerifyAdminOnlyPath(junction) = %v, want fsutil.ErrSymlink", err)
 	}
 	inside := filepath.Join(target, "inner.txt")
 	_ = os.WriteFile(inside, []byte("x"), 0o600)
-	if err := VerifyAdminOnlyPath(filepath.Join(junc, "inner.txt"), false); !errors.Is(err, ErrSymlink) {
-		t.Fatalf("VerifyAdminOnlyPath(junction/inner.txt) = %v, want ErrSymlink", err)
+	if err := fsutil.VerifyAdminOnlyPath(filepath.Join(junc, "inner.txt"), false); !errors.Is(err, fsutil.ErrSymlink) {
+		t.Fatalf("fsutil.VerifyAdminOnlyPath(junction/inner.txt) = %v, want fsutil.ErrSymlink", err)
 	}
-	HardenDLLSearchOrder()
+	fsutil.HardenDLLSearchOrder()
 }

@@ -10,8 +10,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // appleScriptString formats s as an AppleScript double-quoted string literal,

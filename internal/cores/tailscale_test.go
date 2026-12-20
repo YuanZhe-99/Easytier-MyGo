@@ -174,7 +174,7 @@ func TestInstallTailscaleKeepsVersions(t *testing.T) {
 		}
 	}
 	got := m.TailscaleCores()
-	if len(got) != 2 || got[0].Version != "1.104.8" || got[1].Version != "1.104.7" || !got[1].Tested {
+	if len(got) != 2 || got[0].Version != "1.104.8" || got[1].Version != "1.104.7" || got[1].Origin() != SourceOfficial {
 		t.Fatalf("installed: %+v", got)
 	}
 	daemon, _ := got[1].Binaries()

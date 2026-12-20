@@ -87,7 +87,7 @@ func (a *App) coreUpdateRows(r *rows, engine, name string) {
 	polOf := func() localapi.CoreUpdatePolicy { return updatePolicy(sig.settings.Get(), engine) }
 	offFn := func() bool { return !sig.conn.Get().connected || sig.busy.Get()["core-policy"] }
 
-	r.row("upd-channel-"+engine, iconTag, L.UpdateChannel(), L.UpdateChannelAbout(), func() {
+	r.Row("upd-channel-"+engine, iconTag, L.UpdateChannel(), L.UpdateChannelAbout(), func() {
 		ch := syncSegmented(func() int {
 			if polOf().PreRelease {
 				return 1
@@ -104,7 +104,7 @@ func (a *App) coreUpdateRows(r *rows, engine, name string) {
 	if engine == engineTailscale {
 		about = L.AutoInstallTSAbout()
 	}
-	r.row("upd-auto-"+engine, iconDownload, L.AutoInstallCore(), about, func() {
+	r.Row("upd-auto-"+engine, iconDownload, L.AutoInstallCore(), about, func() {
 		syncSwitch(func() bool { return polOf().Auto }, "", func(on bool) {
 			pol := updatePolicy(sig.settings.Peek(), engine)
 			pol.Auto = on
@@ -116,8 +116,8 @@ func (a *App) coreUpdateRows(r *rows, engine, name string) {
 		hours = append(hours, fmt.Sprintf("%02d:00", h))
 	}
 	ui.Show(func() bool { return polOf().Auto }, func() {
-		hourR := rows{n: 1, focus: r.focus}
-		hourR.row("upd-hour-"+engine, iconClock, L.SettingsAutoInstallTime(), L.CoreInstallTimeAbout(), func() {
+		hourR := rows{Count: 1, Focus: r.Focus}
+		hourR.Row("upd-hour-"+engine, iconClock, L.SettingsAutoInstallTime(), L.CoreInstallTimeAbout(), func() {
 			syncSelect(func() string {
 				pol := polOf()
 				if pol.Daily {
@@ -137,7 +137,7 @@ func (a *App) coreUpdateRows(r *rows, engine, name string) {
 		a.mu.Lock()
 		uv := a.updView
 		a.mu.Unlock()
-		subR := rows{n: 1, focus: r.focus}
+		subR := rows{Count: 1, Focus: r.Focus}
 		for _, u := range uv.list {
 			if u.Engine != engine {
 				continue
@@ -151,8 +151,8 @@ func (a *App) coreUpdateRows(r *rows, engine, name string) {
 				col = k.warn
 			}
 			u := u
-			subR.rowIn("upd-last-"+engine, iconRefresh, L.UpdateLast(), text, col, func() {
-				if u.Failed == "" && u.Installed != "" && u.Untested {
+			subR.RowIn("upd-last-"+engine, iconRefresh, L.UpdateLast(), text, col, func() {
+				if engine != engineTailscale && u.Failed == "" && u.Installed != "" && u.Untested {
 					pill(L.CoreUntested(), k.warn)
 				}
 				if u.Failed != "" && u.Error != "" {

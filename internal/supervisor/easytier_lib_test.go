@@ -3,17 +3,65 @@
 package supervisor
 
 import (
+	"errors"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/coreadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
 )
+
+// rejectingLibrary fails one native stop before returning to normal.
+type rejectingLibrary struct {
+	fakeLib
+	reject bool
+}
+
+// Retain simulates a failure while the library still has the descriptor installed.
+func (l *rejectingLibrary) Retain(names ...string) error {
+	if l.reject {
+		return os.ErrPermission
+	}
+	return l.fakeLib.Retain(names...)
+}
+
+// TestRetainFailureKeepsBorrowedFD checks that a rejected stop cannot recycle a live descriptor.
+func TestRetainFailureKeepsBorrowedFD(t *testing.T) {
+	for _, standby := range []bool{false, true} {
+		lib := &rejectingLibrary{reject: true}
+		mine, theirs, err := packetPair()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeFD(mine)
+		r := &libRunner{name: "rejected", lib: lib, running: true, tunFD: theirs, attached: true}
+		libRunning.Lock()
+		libRunning.names[r.name] = true
+		libRunning.Unlock()
+		if standby {
+			err = r.Sleep(0)
+		} else {
+			err = r.Stop(0)
+		}
+		libRunning.Lock()
+		tracked := libRunning.names[r.name]
+		libRunning.Unlock()
+		var stat syscall.Stat_t
+		if !errors.Is(err, os.ErrPermission) || !tracked || syscall.Fstat(theirs, &stat) != nil {
+			t.Errorf("standby=%t: rejected stop dropped a live instance or fd, err=%v", standby, err)
+		}
+		lib.reject = false
+		if err := r.Stop(0); err != nil || lib.stops != 1 || syscall.Fstat(theirs, &stat) != syscall.EBADF {
+			t.Errorf("retry did not release the instance once: %v", err)
+		}
+	}
+}
 
 // fakeLib is EasyTier's library with one scripted instance.
 type fakeLib struct {

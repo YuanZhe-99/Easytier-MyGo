@@ -31,23 +31,29 @@ var nameWords = map[string]string{
 // alone, because their intended capitalization cannot be guessed. "mini"
 // stays lower-case after "Mac" and "iPad", as Apple writes it.
 func friendlyName(host string) string {
-	if host == "" {
+	parts := machineWords(host)
+	if len(parts) == 0 {
 		return host
-	}
-	for _, r := range host {
-		if !(r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)) || r == '-' || r == '_') {
-			return host
-		}
-	}
-	parts := strings.FieldsFunc(host, func(r rune) bool { return r == '-' || r == '_' })
-	if len(parts) != strings.Count(host, "-")+strings.Count(host, "_")+1 {
-		return host // leading, trailing or doubled separators
 	}
 	out := make([]string, len(parts))
 	for i, w := range parts {
 		out[i] = friendlyWord(w, i > 0 && (out[i-1] == "Mac" || out[i-1] == "iPad"))
 	}
 	return strings.Join(out, " ")
+}
+
+// machineWords splits a single ASCII hostname label or returns nil for custom text.
+func machineWords(host string) []string {
+	for _, r := range host {
+		if !(r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)) || r == '-' || r == '_') {
+			return nil
+		}
+	}
+	parts := strings.FieldsFunc(host, func(r rune) bool { return r == '-' || r == '_' })
+	if len(parts) != strings.Count(host, "-")+strings.Count(host, "_")+1 {
+		return nil // leading, trailing or doubled separators
+	}
+	return parts
 }
 
 // friendlyWord writes one hostname word for people (see friendlyName).

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Administrator approvals (doc/en-us/certificates.md, "Privileged helper").

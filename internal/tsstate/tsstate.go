@@ -29,7 +29,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // MaxBackups is how many backups of one identity are kept.
@@ -116,8 +116,7 @@ func (i Identity) Check(now time.Time) (restored string, err error) {
 		return "", nil
 	}
 	if damaged {
-		aside := filepath.Join(i.Root, "unreadable-"+stamp(now)+".state")
-		if err := os.Rename(i.StateFile(), aside); err != nil {
+		if err := i.keepAside("unreadable", now, data); err != nil {
 			return "", err
 		}
 	}
@@ -137,12 +136,32 @@ func (i Identity) Check(now time.Time) (restored string, err error) {
 // "key-changed", "before-upgrade").
 // Returns: the backup's name ("" when nothing was written).
 func (i Identity) Backup(why string, now time.Time) (string, error) {
+	return i.backup(why, now, false)
+}
+
+// BackupForUpgrade captures the stopped daemon's identity, including its final writes.
+// Returns: the exact snapshot name even on deduplication, or empty for a new network.
+func (i Identity) BackupForUpgrade(now time.Time) (string, error) {
+	return i.backup("before-upgrade", now, true)
+}
+
+// backup distinguishes optional periodic copies from mandatory upgrade snapshots.
+func (i Identity) backup(why string, now time.Time, upgrade bool) (string, error) {
 	data, err := os.ReadFile(i.StateFile())
-	if errors.Is(err, os.ErrNotExist) || (err == nil && !Valid(data)) {
-		return "", nil // nothing worth keeping, and never a damaged copy
+	if errors.Is(err, os.ErrNotExist) {
+		if upgrade {
+			return i.newestGood()
+		}
+		return "", nil
 	}
 	if err != nil {
 		return "", err
+	}
+	if !Valid(data) {
+		if upgrade {
+			return "", ErrInvalid
+		}
+		return "", nil
 	}
 	if err := i.Ensure(); err != nil {
 		return "", err
@@ -153,7 +172,16 @@ func (i Identity) Backup(why string, now time.Time) (string, error) {
 	}
 	if len(names) > 0 {
 		if last, err := os.ReadFile(filepath.Join(i.backupDir(), names[0])); err == nil && bytes.Equal(last, data) {
+			if upgrade {
+				return names[0], nil
+			}
 			return "", nil
+		}
+		// A clock correction must not overwrite a copy or put it behind older backups.
+		if prefix, _, ok := strings.Cut(names[0], "-"); ok {
+			if latest, err := time.Parse(stampLayout, prefix); err == nil && !now.After(latest) {
+				now = latest.Add(time.Nanosecond)
+			}
 		}
 	}
 	name := stamp(now) + "-" + sanitize(why) + ".state"
@@ -189,13 +217,28 @@ func (i Identity) Restore(name string, now time.Time) error {
 	case err == nil && bytes.Equal(cur, b):
 		return nil
 	case err == nil:
-		if err := os.Rename(i.StateFile(), filepath.Join(i.Root, "replaced-"+stamp(now)+".state")); err != nil {
+		if err := i.keepAside("replaced", now, cur); err != nil {
 			return err
 		}
 	case !errors.Is(err, os.ErrNotExist):
 		return err
 	}
 	return fsutil.WriteFileAtomic(i.StateFile(), b, 0o600)
+}
+
+// keepAside writes a unique private copy before atomic replacement, leaving the live path intact on failure.
+func (i Identity) keepAside(kind string, now time.Time, data []byte) error {
+	f, err := os.CreateTemp(i.Root, kind+"-"+stamp(now)+"-*.state")
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		_ = os.Remove(f.Name())
+	}
+	return err
 }
 
 // Backups lists the backups, newest first.
@@ -292,8 +335,11 @@ func (i Identity) ClearBackups() error {
 // deleting the network (or a purge) calls it.
 func (i Identity) Remove() error { return os.RemoveAll(i.Root) }
 
-// stamp is a sortable UTC time for file names.
-func stamp(t time.Time) string { return t.UTC().Format("20060102T150405.000000000Z") }
+// stampLayout orders backup file names by UTC creation time.
+const stampLayout = "20060102T150405.000000000Z"
+
+// stamp returns a sortable UTC timestamp for identity snapshots.
+func stamp(t time.Time) string { return t.UTC().Format(stampLayout) }
 
 func sanitize(why string) string {
 	out := strings.Map(func(r rune) rune {

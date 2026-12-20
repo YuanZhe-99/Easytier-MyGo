@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -60,6 +61,23 @@ type samePeer struct {
 	reported      bool // the path's up state the event log last showed
 	reportedKnown bool
 	networkName   string
+	label         string // display only, taken from the peer on this path
+	alias         bool
+}
+
+// peerLabel prefers a chosen tailnet name and otherwise keeps a human-readable
+// device name from the peer list. Machine hostnames use the recognition reply.
+func peerLabel(p localapi.PeerInfo) (string, bool) {
+	if name := strings.TrimSpace(p.Name()); name != "" && name != strings.TrimSpace(p.Hostname) {
+		return name, true
+	}
+	host := strings.TrimSpace(p.Hostname)
+	if strings.IndexFunc(host, func(r rune) bool {
+		return unicode.IsSpace(r) || r > unicode.MaxASCII || r == '\''
+	}) >= 0 {
+		return host, false
+	}
+	return "", false
 }
 
 // sameNet is one running network as the same-computer loop sees it.
@@ -392,6 +410,7 @@ func (d *Daemon) sameRound(ctx context.Context) time.Duration {
 				sp.asked = time.Time{} // back: ask again before trusting it
 			}
 			sp.seen, sp.relayed, sp.networkName = now, !peer.Direct, n.name
+			sp.label, sp.alias = peerLabel(peer)
 			due := sp.asked.IsZero() || (sp.found.ID != "" && now.Sub(sp.asked) > askVerified) ||
 				(sp.found.ID == "" && now.Sub(sp.asked) > askOthers)
 			if due && !sp.asking {
@@ -526,6 +545,7 @@ func (d *Daemon) setSameView(count map[string]int) {
 		return a.addr.Compare(b.addr)
 	})
 	excluded := map[string]bool{}
+	aliased := map[string]bool{}
 	for _, id := range settings.NoBalanceComputers {
 		excluded[id] = true
 	}
@@ -549,6 +569,11 @@ func (d *Daemon) setSameView(count map[string]int) {
 			c = &localapi.ComputerInfo{ID: sp.found.ID, Name: sp.found.Name, Excluded: excluded[sp.found.ID]}
 			list[sp.found.ID] = c
 			tgt[sp.found.ID] = &netmux.ComputerTarget{ID: sp.found.ID}
+		}
+		// Iterate in stable path order. A chosen alias outranks an automatic
+		// device name even when its path sorts last. Never name a group from a down path.
+		if sp.up && sp.label != "" && (c.DisplayName == "" || sp.alias && !aliased[c.ID]) {
+			c.DisplayName, aliased[c.ID] = sp.label, sp.alias
 		}
 		c.Paths = append(c.Paths, localapi.ComputerPath{
 			Network: k.network, NetworkName: sp.networkName, Addr: k.addr.String(), Up: sp.up,
@@ -640,7 +665,7 @@ func sameViews(a, b localapi.Computers) bool {
 	}
 	for i := range a.List {
 		x, y := a.List[i], b.List[i]
-		if x.ID != y.ID || x.Name != y.Name || x.Balanced != y.Balanced || x.Excluded != y.Excluded || len(x.Paths) != len(y.Paths) {
+		if x.ID != y.ID || x.Name != y.Name || x.DisplayName != y.DisplayName || x.Balanced != y.Balanced || x.Excluded != y.Excluded || len(x.Paths) != len(y.Paths) {
 			return false
 		}
 		for j := range x.Paths {

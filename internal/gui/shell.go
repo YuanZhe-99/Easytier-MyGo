@@ -10,6 +10,8 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+	"github.com/YuanZhe-99/MyGo-UI/chrome"
+	"github.com/YuanZhe-99/MyGo-UI/forms"
 )
 
 // view is the whole window (doc/en-us/gui.md, "Window"): the navigation on
@@ -29,24 +31,14 @@ func (a *App) view() {
 		a.phoneView()
 		return
 	}
+	c.SetThemes(desktopLightTheme, desktopDarkTheme)
 	ui.Show(func() bool { return sig.page.Get() == pageWelcome },
 		a.welcomeShell,
 		func() {
-			ui.DynamicOn(a.navLayout, func(layout string) {
-				if layout == navTop {
-					ui.Column().Key("shell-top").Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
-						a.topTabsView()
-						ui.Column().Key("main").Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(0, paneMargin, paneMargin, paneMargin)).Children(a.pageView)
-					})
-					return
-				}
-				ui.Row().Key("shell").Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
-					a.sidebar()
-					ui.Column().Key("main").Style(
-						s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(paneMargin, paneMargin, paneMargin, 0),
-						s.PaddingTop(func() float32 { return paneTop(a.titleRoom()) }),
-					).Children(a.pageView)
-				})
+			chrome.DesktopShell(chrome.Shell{
+				Layout:  func() chrome.Layout { return chrome.Layout(a.navLayout()) },
+				Sidebar: a.sidebar, TopTabs: a.topTabsView, Page: a.pageView, Margin: paneMargin,
+				PaneTop: func() float32 { return paneTop(a.titleRoom()) },
 			})
 			a.settingsSheet()
 			a.tourSheet()
@@ -117,7 +109,7 @@ type paneHead struct {
 // Notes: its corners meet the window's and follow paneCorner.
 func (a *App) pane(h paneHead, body func()) {
 	ui.Column().Key("pane").Style(
-		s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Radius(paneCorner(runtime.GOOS)), s.Overflow(s.Clip),
+		s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Radius(func() float32 { return chrome.PaneCorner(runtime.GOOS, a.sig.fullScreen.Get()) }), s.Overflow(s.Clip),
 		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: 0, Color: paneShadow}),
 	).Children(func() {
@@ -604,60 +596,33 @@ func noticeCard(key, msg string, actions func()) {
 // error, over any sheet or dialog open when it came.
 // Side effects: clears the message once its time is up.
 func (a *App) toastView() {
-	c := ui.Current()
-	sig := a.sig
-	var cancelTimer func()
-	cancel := func() {
-		if cancelTimer != nil {
-			cancelTimer()
-			cancelTimer = nil
-		}
-	}
-	ui.OnCleanup(cancel)
-	ui.Watch(sig.toast.Get, func(t, _ toastSnap) {
-		cancel()
+	forms.ToastManager(a.sig.toast.Get, func(t toastSnap) time.Duration {
 		if t.text == "" {
-			return
+			return 0
 		}
-		rem := 5*time.Second - time.Since(t.at)
-		if rem <= 0 {
-			c.Post(func() { a.update(func() { a.toast = "" }) })
-			return
-		}
-		cancelTimer = c.After(rem, func() {
-			a.update(func() {
-				if a.toastAt.Equal(t.at) && a.toast == t.text {
-					a.toast = ""
-				}
-			})
+		return 5*time.Second - time.Since(t.at)
+	}, func(t toastSnap) {
+		a.update(func() {
+			if a.toastAt.Equal(t.at) && a.toast == t.text {
+				a.toast = ""
+			}
 		})
-	})
-
-	// Each message gets an overlay of its own, made as it comes, so that it
-	// shows above the Settings sheet or a dialog open then (regression: it
-	// sat at the pane's foot, dimmed and covered by the sheet that had asked
-	// for it). The row across the window lets clicks through around the card.
-	ui.DynamicOn(sig.toast.Get, func(t toastSnap) {
-		if t.text == "" || time.Since(t.at) > 5*time.Second {
-			return
-		}
+	}, func(t toastSnap) {
 		k := tok()
 		col, text := s.Palette.Inverse, s.Palette.InverseText
 		if t.err {
 			col, text = k.bad, k.onBad
 		}
-		ui.Overlay(func() {
-			ui.Row().Key("toast").Style(
-				s.Position(s.Absolute), s.Left(toastInset), s.Right(toastInset), s.Bottom(toastInset), s.Justify(s.Center),
-			).PassThrough(true).Children(func() {
-				ui.Row().Key("toast-card").Style(
-					s.MaxWidth(toastMaxW), s.MinWidth(0), s.Padding(10, 14), s.Radius(toastRadius), s.Gap(8), s.Align(s.Center),
-					s.Background(col), s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: 0, Color: toastShadow}),
-				).Children(func() {
-					ui.Text(t.text).Style(s.TextColor(text), s.FontSize(sizeSmall), s.Grow(1), s.MinWidth(0))
-					ui.Button(L.ActionDismiss()).OnClick(func() {
-						a.update(func() { a.toast = "" })
-					})
+		ui.Row().Key("toast").Style(
+			s.Position(s.Absolute), s.Left(toastInset), s.Right(toastInset), s.Bottom(toastInset), s.Justify(s.Center),
+		).PassThrough(true).Children(func() {
+			ui.Row().Key("toast-card").Style(
+				s.MaxWidth(toastMaxW), s.MinWidth(0), s.Padding(10, 14), s.Radius(toastRadius), s.Gap(8), s.Align(s.Center),
+				s.Background(col), s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: 0, Color: toastShadow}),
+			).Children(func() {
+				ui.Text(t.text).Style(s.TextColor(text), s.FontSize(sizeSmall), s.Grow(1), s.MinWidth(0))
+				ui.Button(L.ActionDismiss()).OnClick(func() {
+					a.update(func() { a.toast = "" })
 				})
 			})
 		})

@@ -3,8 +3,38 @@ package profiles
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
+
+// TestDeleteSaveFailure keeps every profile and document accessible after a failed metadata write.
+func TestDeleteSaveFailure(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a", "b", "c"} {
+		if _, err := s.Create(name, "instance_name = \"lab\"\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := s.List()
+	if err := os.Rename(s.metaPath(), s.metaPath()+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(s.metaPath(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(before[1].ID); err == nil {
+		t.Fatal("unexpected success")
+	}
+	if !slices.Equal(before, s.List()) {
+		t.Fatal("failed delete changed the live list")
+	}
+	if _, _, err := s.Config(before[1].ID); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // Entries written before engines existed must keep running EasyTier.
 func TestEngineOfOlderEntriesIsEasyTier(t *testing.T) {

@@ -206,6 +206,7 @@ func parseNetlinkRoute(data []byte, family uint8, ifNames map[int]string) (OSRou
 	}, true
 }
 
+// netlinkRoute adds or removes a main-table route with the given next hop and metric.
 func netlinkRoute(cmd, flags uint16, dst netip.Prefix, gw netip.Addr, ifIndex int, metric uint32) error {
 	fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_RAW|unix.SOCK_CLOEXEC, unix.NETLINK_ROUTE)
 	if err != nil {
@@ -245,7 +246,8 @@ func netlinkRoute(cmd, flags uint16, dst netip.Prefix, gw netip.Addr, ifIndex in
 		binary.LittleEndian.PutUint32(b[:], uint32(ifIndex))
 		body = appendRtAttr(body, unix.RTA_OIF, b[:])
 	}
-	if metric > 0 && cmd == unix.RTM_NEWROUTE {
+	// Without RTA_PRIORITY a delete can remove a different route to the same next hop.
+	if metric > 0 {
 		var b [4]byte
 		binary.LittleEndian.PutUint32(b[:], metric)
 		body = appendRtAttr(body, unix.RTA_PRIORITY, b[:])

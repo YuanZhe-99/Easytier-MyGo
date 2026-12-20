@@ -149,7 +149,7 @@ func (a *App) navDot(it navItem) s.Color {
 	if ns.State == localapi.StateUnknown {
 		return s.Palette.TextMuted
 	}
-	return stateColor(tok(), ns.State)
+	return stateDot(ns.State)
 }
 
 // navTip is a network's name and its state in words, the tooltip of its

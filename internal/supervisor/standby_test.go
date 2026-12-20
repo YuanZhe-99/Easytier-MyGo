@@ -2,10 +2,13 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,10 +16,11 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/telemetry"
 )
 
 type fakeStandbyEngine struct {
-	readyCount   int
+	readyCount   atomic.Int32
 	stoppedCount int
 	sleepCount   int
 	online       bool
@@ -24,14 +28,14 @@ type fakeStandbyEngine struct {
 
 func (f *fakeStandbyEngine) Kind() string                            { return "easytier" }
 func (f *fakeStandbyEngine) Binary() string                          { return "" }
-func (f *fakeStandbyEngine) SetBinaries(string, string) bool         { return false }
+func (f *fakeStandbyEngine) SetBinaries(string, string) error        { return nil }
 func (f *fakeStandbyEngine) Preflight(context.Context, string) error { return nil }
 func (f *fakeStandbyEngine) Args(p string) []string                  { return []string{p} }
 func (f *fakeStandbyEngine) Prepare(string) error                    { return nil }
 func (f *fakeStandbyEngine) Started(string)                          {}
 func (f *fakeStandbyEngine) Stopped()                                { f.stoppedCount++ }
 func (f *fakeStandbyEngine) Withdraw()                               {}
-func (f *fakeStandbyEngine) Ready() bool                             { f.readyCount++; return true }
+func (f *fakeStandbyEngine) Ready() bool                             { f.readyCount.Add(1); return true }
 func (f *fakeStandbyEngine) newRunner(string) runner                 { return &fakeStandbyRunner{eng: f} }
 func (f *fakeStandbyEngine) Observe(context.Context, bool) Round {
 	r := Round{
@@ -77,6 +81,89 @@ func (r *fakeStandbyRunner) Sleep(time.Duration) error {
 func (r *fakeStandbyRunner) Alive() (bool, string)   { return r.running, "" }
 func (r *fakeStandbyRunner) StartedAt() time.Time    { return r.started }
 func (r *fakeStandbyRunner) Exited() <-chan struct{} { return r.exited }
+
+// TestRestartDropsOldFacts checks the status between a restart and its first answer.
+func TestRestartDropsOldFacts(t *testing.T) {
+	w := New(Config{ID: "n", Dir: t.TempDir(), Engine: &fakeStandbyEngine{online: true}})
+	if err := w.handle(t.Context(), command{kind: "connect", rev: revision{Path: "first", Rev: "one"}}); err != nil {
+		t.Fatal(err)
+	}
+	w.ring.Add(telemetry.Point{RxBytesPS: 42, TxBytesPS: 12})
+	w.check(t.Context())
+	if s := w.Status(); s.PeerCount == 0 || s.VirtualIPv4 == "" || s.RxRate != 42 {
+		t.Fatal("missing first answer")
+	}
+	if err := w.start(revision{Path: "next", Rev: "two"}, revision{}); err != nil {
+		t.Fatal(err)
+	}
+	// Two launches can have the same timestamp on a coarse clock.
+	w.proc.(*fakeStandbyRunner).started = w.Status().StartedAt
+	w.publish()
+	if s := w.Status(); s.PeerCount != 0 || s.VirtualIPv4 != "" {
+		t.Errorf("new core inherited %d old peers and address %q", s.PeerCount, s.VirtualIPv4)
+	}
+	w.check(t.Context())
+	if s := w.Status(); s.RxRate != 0 || s.TxRate != 0 || s.PeerCount != 1 {
+		t.Errorf("first answer included stale traffic: %v down, %v up, peers %d", s.RxRate, s.TxRate, s.PeerCount)
+	}
+}
+
+// failedStopRunner holds the running process until a later stop succeeds.
+type failedStopRunner struct{ *fakeStandbyRunner }
+
+// Stop leaves the instance alive on a rejected stop.
+func (r failedStopRunner) Stop(time.Duration) error { return os.ErrPermission }
+
+// Sleep leaves the instance awake on a rejected suspend.
+func (r failedStopRunner) Sleep(time.Duration) error { return os.ErrPermission }
+
+// TestFailedEngineTransition prevents false standby and replacing a live process after a stop error.
+func TestFailedEngineTransition(t *testing.T) {
+	for _, kind := range []string{"sleep", "restart"} {
+		eng := &fakeStandbyEngine{}
+		w := New(Config{ID: "blocked", Dir: t.TempDir(), Engine: eng})
+		r := failedStopRunner{&fakeStandbyRunner{eng: eng, running: true}}
+		w.proc = r
+		w.current = revision{Rev: "old", Path: "old.toml"}
+		w.setRun(true)
+		err := w.handle(t.Context(), command{kind: kind})
+		if !errors.Is(err, os.ErrPermission) || !w.run || w.standby || !r.started.IsZero() {
+			t.Errorf("%s after failure: err %v running %v standby %v replacement %v", kind, err, w.run, w.standby, !r.started.IsZero())
+		}
+	}
+}
+
+// TestSwitchRequiresStoppedEngine protects the installed binary pair and the running process.
+func TestSwitchRequiresStoppedEngine(t *testing.T) {
+	for _, kind := range []string{"binaries", "rollback"} {
+		eng := &fakeStandbyEngine{}
+		w := New(Config{ID: "blocked", Dir: t.TempDir(), Engine: eng})
+		r := failedStopRunner{&fakeStandbyRunner{eng: eng, running: true}}
+		w.proc = r
+		w.eng = newEasyTier(Config{ID: "blocked", Dir: t.TempDir()})
+		old := w.eng.Binary()
+		err := w.handle(t.Context(), command{kind: kind, core: "new", cli: "new-cli"})
+		if !errors.Is(err, os.ErrPermission) || w.proc != r || w.eng.Binary() != old {
+			t.Errorf("%s: lost running process or changed binaries, err %v", kind, err)
+		}
+	}
+}
+
+// TestColdStandby exercises trusted Wi-Fi before the process has ever started a worker.
+func TestColdStandby(t *testing.T) {
+	eng := &fakeStandbyEngine{online: true}
+	w := New(Config{ID: "cold", Dir: t.TempDir(), Engine: eng})
+	if err := w.handle(t.Context(), command{kind: "sleep"}); err != nil {
+		t.Fatal(err)
+	}
+	w.check(t.Context())
+	if got := w.Status().State; got != localapi.StateStandby {
+		t.Errorf("policy cannot wake cold worker in %s", got)
+	}
+	if eng.sleepCount != 0 {
+		t.Error("touched an engine that has not started")
+	}
+}
 
 func TestWorkerStandbyWakeAndIdleTimer(t *testing.T) {
 	dir := t.TempDir()
@@ -129,7 +216,7 @@ func TestWorkerStandbyWakeAndIdleTimer(t *testing.T) {
 	if err := w.Wake(ctx, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	eventually("woke", func() bool { return w.Status().State == localapi.StateConnected && eng.readyCount == 1 })
+	eventually("woke", func() bool { return w.Status().State == localapi.StateConnected && eng.readyCount.Load() == 1 })
 
 	// Disconnect from Standby still calls Stopped() to detach TUN ranges.
 	if err := w.Sleep(ctx); err != nil {
@@ -218,10 +305,35 @@ func TestWorkerNextWakeIntervals(t *testing.T) {
 
 type fakeMeshWakeEngine struct {
 	fakeStandbyEngine
+	mu    sync.Mutex
 	peers []localapi.PeerInfo
 }
 
+// addPeer simulates a peer arriving during observation.
+func (f *fakeMeshWakeEngine) addPeer(peer localapi.PeerInfo) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.peers = append(f.peers, peer)
+}
+
+// TestConcurrentWakeObservation exercises concurrent peer delivery, observation and readiness.
+func TestConcurrentWakeObservation(t *testing.T) {
+	eng := &fakeMeshWakeEngine{peers: []localapi.PeerInfo{{Local: true}}}
+	done := make(chan struct{})
+	go func() { defer close(done); eng.addPeer(localapi.PeerInfo{Hostname: "peer"}); eng.Ready() }()
+	_ = eng.Observe(t.Context(), false)
+	if eng.readyCount.Load() > 1 {
+		t.Error("duplicate ready")
+	}
+	<-done
+	if got := eng.Observe(t.Context(), false); got.Facts.PeerCount != 1 || eng.readyCount.Load() != 1 {
+		t.Fatal("missed an update")
+	}
+}
+
 func (f *fakeMeshWakeEngine) Observe(context.Context, bool) Round {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	r := Round{
 		Core:     health.Observation{Lifecycle: health.LifecycleRunning, Level: health.LevelHealthy},
 		Instance: health.Observation{Lifecycle: health.LifecycleRunning, Level: health.LevelHealthy},
@@ -280,18 +392,19 @@ func TestWorkerWakeWaitsForRealMeshPeer(t *testing.T) {
 	}
 	// PublicServer alone must NOT trigger Ready prematurely.
 	time.Sleep(150 * time.Millisecond)
-	if eng.readyCount != 0 {
-		t.Fatalf("PublicServer alone triggered Ready %d times", eng.readyCount)
+	if count := eng.readyCount.Load(); count != 0 {
+		t.Fatalf("PublicServer alone triggered Ready %d times", count)
 	}
 
 	// Real non-PublicServer mesh peer arrives -> Ready fires once.
-	eng.peers = append(eng.peers, localapi.PeerInfo{Hostname: "nas", IPv4: "10.144.9.2"})
+	eng.addPeer(localapi.PeerInfo{Hostname: "nas", IPv4: "10.144.9.2"})
+	w.Refresh()
 	dl = time.Now().Add(2 * time.Second)
-	for time.Now().Before(dl) && eng.readyCount == 0 {
+	for time.Now().Before(dl) && eng.readyCount.Load() == 0 {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if eng.readyCount != 1 {
-		t.Fatalf("expected Ready after real mesh peer arrived, got %d", eng.readyCount)
+	if count := eng.readyCount.Load(); count != 1 {
+		t.Fatalf("expected Ready after real mesh peer arrived, got %d", count)
 	}
 }
 

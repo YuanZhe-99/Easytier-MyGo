@@ -2,12 +2,13 @@ package dnsmanager
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
 	"strings"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // macOS routes zones through /etc/resolver files (one per zone, marked
@@ -74,6 +75,13 @@ func (m *resolverFiles) Route(addr string, zones []string, all bool) error {
 			return fmt.Errorf("invalid DNS zone %q", z)
 		}
 		want[z] = true
+		previous, readErr := fsutil.ReadRegularFileInRoot(root, z, 64<<10)
+		if readErr == nil && !strings.HasPrefix(string(previous), resolverHeader) {
+			return fmt.Errorf("resolver for %s is already in use", z)
+		}
+		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			return readErr
+		}
 		body := fmt.Sprintf("%snameserver %s\nport %d\n", resolverHeader, ap.Addr(), ap.Port())
 		if err := fsutil.WriteFileAtomicInRoot(root, z, []byte(body), 0o644); err != nil {
 			return err
@@ -102,36 +110,55 @@ func (m *resolverFiles) scutil(script string) error {
 
 // Clear removes our resolver files and the dynamic-store entry.
 func (m *resolverFiles) Clear() error {
-	if err := m.removeFiles(func(string) bool { return true }); err != nil {
-		return err
-	}
-	return m.scutil("remove " + macServiceKey + "\n")
+	return errors.Join(m.removeFiles(func(string) bool { return true }), m.scutil("remove "+macServiceKey+"\n"))
 }
 
+// removeFiles enumerates the opened directory and only deletes files marked by this resolver.
 func (m *resolverFiles) removeFiles(match func(zone string) bool) error {
+	if link, err := fsutil.IsReparseOrSymlink(m.dir); err != nil {
+		return err
+	} else if link {
+		return fmt.Errorf("resolver directory: %w", fsutil.ErrSymlink)
+	}
 	root, err := os.OpenRoot(m.dir)
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
+	}
+	if err != nil {
+		return err
 	}
 	defer root.Close()
-	entries, err := os.ReadDir(m.dir)
+	dir, err := root.Open(".")
 	if err != nil {
-		return nil
+		return err
 	}
+	defer dir.Close()
+	entries, err := dir.ReadDir(-1)
+	if err != nil {
+		return err
+	}
+	var failures []error
 	for _, e := range entries {
 		name := e.Name()
-		if !fsutil.SafePathComponent(name) {
+		if !fsutil.SafePathComponent(name) || !match(name) || !e.Type().IsRegular() {
 			continue
 		}
 		b, err := fsutil.ReadRegularFileInRoot(root, name, 64<<10)
-		if err != nil || !strings.HasPrefix(string(b), resolverHeader) || !match(name) {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, fsutil.ErrTooLarge) {
 			continue
 		}
-		if err := root.Remove(name); err != nil {
-			return err
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		if !strings.HasPrefix(string(b), resolverHeader) {
+			continue
+		}
+		if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			failures = append(failures, err)
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 
 // Upstreams are the servers in /etc/resolv.conf, which macOS keeps as the

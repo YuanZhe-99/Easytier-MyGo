@@ -23,9 +23,9 @@ type Engine interface {
 	Kind() string
 	// Binary is the executable the network's process runs.
 	Binary() string
-	// SetBinaries switches the executables.
-	// Returns: false when they are already in use.
-	SetBinaries(core, cli string) bool
+	// SetBinaries switches the executables after the old process exits.
+	// Returns: an error if the old pair must be retained.
+	SetBinaries(core, cli string) error
 	// Preflight checks a revision file before it is started.
 	// Returns: a *ConfigError when the engine refuses it.
 	Preflight(ctx context.Context, path string) error

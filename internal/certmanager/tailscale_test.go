@@ -26,6 +26,95 @@ type fakeTailscale struct {
 	calls  []time.Duration // the minValidity of each request
 }
 
+// TestRetiredRenewal keeps the network fetch in flight while a user changes or removes a job.
+func TestRetiredRenewal(t *testing.T) {
+	for _, mode := range []string{"remove", "replace", "cancel", "queued"} {
+		t.Run(mode, func(t *testing.T) {
+			const domain = "laptop.tail1234.ts.net"
+			ts := &fakeTailscale{t: t, le: mustCA(t, CAOptions{CommonName: "E7", Organization: "Let's Encrypt"}, t0.Add(-time.Hour)), domain: domain}
+			ts.issue(t0, 90)
+			names := &fakeNames{names: map[string]NetworkNames{"ts1": {TLSDomain: domain}}}
+			entered, release := make(chan struct{}), make(chan struct{})
+			var once sync.Once
+			fetch := func(ctx context.Context, network, name string, minValidity time.Duration) ([]byte, []byte, error) {
+				once.Do(func() { close(entered); <-release })
+				return ts.fetch(ctx, network, name, minValidity)
+			}
+			dir := t.TempDir()
+			m, err := New(Options{Dir: dir, Names: names.get, Fetch: fetch, Now: func() time.Time { return t0 }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := filepath.Join(dir, "old")
+			job, err := m.SetJob(Job{Issuer: IssuerTailscale, Network: "ts1", OutDir: out})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- m.Check(ctx, job.ID, false) }()
+			select {
+			case <-entered:
+			case err := <-done:
+				t.Fatal("no fetch", err)
+			}
+			switch mode {
+			case "remove":
+				err = m.RemoveJob(job.ID)
+			case "replace":
+				job.OutDir = filepath.Join(dir, "new")
+				_, err = m.SetJob(job)
+			case "cancel":
+				cancel()
+			case "queued":
+				expired, stop := context.WithCancel(t.Context())
+				stop()
+				queued := make(chan error, 1)
+				go func() { queued <- m.Check(expired, job.ID, true) }()
+				select {
+				case e := <-queued:
+					if !errors.Is(e, context.Canceled) {
+						t.Error("cancelled check", e)
+					}
+				case <-time.After(time.Second):
+					t.Error("cancelled check blocked behind renewal")
+				}
+			}
+			close(release)
+			<-done
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "queued" {
+				return
+			}
+			if _, e := os.Stat(filepath.Join(out, "cert.pem")); !os.IsNotExist(e) {
+				t.Fatal("obsolete certificate written", e)
+			}
+			if mode == "remove" {
+				if len(m.Status().Jobs) != 0 {
+					t.Fatal("removed job returned")
+				}
+				return
+			}
+			if e := m.Check(t.Context(), job.ID, false); e != nil || m.Status().Jobs[0].Phase != PhaseOK {
+				t.Fatal("fresh check unavailable", e)
+			}
+		})
+	}
+}
+
+// TestHookDurationRange covers seconds that would overflow time.Duration during conversion.
+func TestHookDurationRange(t *testing.T) {
+	for _, n := range []int{0, 600, 601, int(^uint(0) >> 1)} {
+		h := Hook{Enabled: true, Command: "echo done", TimeoutSeconds: n}
+		if (h.Validate() == nil) != (n <= 600) {
+			t.Errorf("timeout %d accepted outside 0..600", n)
+		}
+	}
+}
+
 func (f *fakeTailscale) issue(now time.Time, days int) {
 	f.t.Helper()
 	leaf, err := Issue(f.le, LeafRequest{SANs: SANs{DNS: []string{f.domain}}, Days: days}, now)

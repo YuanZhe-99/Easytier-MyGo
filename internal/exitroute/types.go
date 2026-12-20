@@ -68,6 +68,7 @@ type PersistedState struct {
 // Evaluation summarizes the OS routing table relative to a TUN interface.
 type Evaluation struct {
 	SystemRouted   bool
+	SplitConflict  bool
 	PhysGateway    netip.Addr
 	PhysIfIndex    int
 	PhysIfName     string
@@ -84,6 +85,14 @@ var (
 // physical 0.0.0.0/0 gateway.
 func Evaluate(routes []OSRoute, tunIfIndex int) Evaluation {
 	var ev Evaluation
+	for _, r := range routes {
+		if r.Prefix != splitLow && r.Prefix != splitHigh {
+			continue
+		}
+		if tunIfIndex <= 0 || r.IfIndex != tunIfIndex {
+			ev.SplitConflict = true
+		}
+	}
 
 	// Determine winning route for 0.0.0.0/1 and 128.0.0.0/1 via longest
 	// prefix match (only /0 and /1 cover the entire half) then lowest metric.

@@ -2,12 +2,13 @@ package dnsmanager
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"os"
 	"strings"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Linux routes zones through systemd-resolved: a dummy interface (etmdns)
@@ -15,8 +16,9 @@ import (
 // zones there. Deleting the interface removes every setting, so Clear is
 // complete even after a crash.
 const (
-	linuxLink = "etmdns"
-	linuxAddr = "169.254.53.53"
+	linuxLink  = "etmdns"
+	linuxAddr  = "169.254.53.53"
+	linuxOwner = "EasyTier-MyGo"
 )
 
 type resolved struct {
@@ -91,11 +93,62 @@ func nssResolveFirst(path string) bool {
 	return false
 }
 
+// link checks the owner marker and accepts the exact address of pre-marker installations.
+func (r *resolved) link(ctx context.Context) (exists, owned bool, err error) {
+	out, err := r.run(ctx, "ip", "-j", "-d", "addr", "show")
+	if err != nil {
+		return false, false, err
+	}
+	var links []struct {
+		Name  string `json:"ifname"`
+		Alias string `json:"ifalias"`
+		Info  struct {
+			Kind string `json:"info_kind"`
+		} `json:"linkinfo"`
+		Addresses []struct {
+			Local  string `json:"local"`
+			Prefix int    `json:"prefixlen"`
+		} `json:"addr_info"`
+	}
+	if err = json.Unmarshal([]byte(out), &links); err != nil {
+		return false, false, err
+	}
+	for _, l := range links {
+		if l.Name != linuxLink {
+			continue
+		}
+		if l.Info.Kind != "dummy" {
+			return true, false, nil
+		}
+		if l.Alias != "" {
+			return true, l.Alias == linuxOwner, nil
+		}
+		for _, a := range l.Addresses {
+			if a.Local == linuxAddr && a.Prefix == 32 {
+				return true, true, nil
+			}
+		}
+		return true, false, nil
+	}
+	return false, false, nil
+}
+
 // Prepare creates the dummy interface with the resolver's address.
 func (r *resolved) Prepare() (string, error) {
 	ctx := context.Background()
-	if _, err := r.run(ctx, "ip", "link", "show", "dev", linuxLink); err != nil {
+	exists, owned, err := r.link(ctx)
+	if err != nil {
+		return "", err
+	}
+	if exists && !owned {
+		return "", fmt.Errorf("DNS interface %s is already in use", linuxLink)
+	}
+	if !exists {
 		if _, err := r.run(ctx, "ip", "link", "add", linuxLink, "type", "dummy"); err != nil {
+			return "", err
+		}
+		if _, err := r.run(ctx, "ip", "link", "set", "dev", linuxLink, "alias", linuxOwner); err != nil {
+			_, _ = r.run(ctx, "ip", "link", "del", "dev", linuxLink)
 			return "", err
 		}
 	}
@@ -154,8 +207,8 @@ func (r *resolved) Route(addr string, zones []string, all bool) error {
 // Clear deletes the interface, which drops its resolved settings.
 func (r *resolved) Clear() error {
 	ctx := context.Background()
-	if _, err := r.run(ctx, "ip", "link", "show", "dev", linuxLink); err != nil {
-		return nil // not there
+	if _, owned, err := r.link(ctx); err != nil || !owned {
+		return err
 	}
 	if _, err := r.run(ctx, "ip", "link", "del", "dev", linuxLink); err != nil {
 		return err

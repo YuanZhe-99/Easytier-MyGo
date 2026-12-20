@@ -12,11 +12,12 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Unattended core updates (PLAN.md D6). Each engine has a policy in the
@@ -49,7 +50,7 @@ type updateState struct {
 
 // coreUpdater serializes unattended updates and holds their state.
 type coreUpdater struct {
-	run   sync.Mutex // one update at a time
+	run   sync.RWMutex // one update at a time, readers keep profiles stable during identity operations
 	mu    sync.Mutex
 	state updateState
 	// running is the engine being checked or installed ("": none).
@@ -69,6 +70,7 @@ func (d *Daemon) loadUpdates() {
 	}
 	d.upd.state.EasyTier.Engine = string(profiles.EngineEasyTier)
 	d.upd.state.Tailscale.Engine = string(profiles.EngineTailscale)
+	d.upd.state.Tailscale.Untested = false // Ignore the legacy label without losing rollback history.
 }
 
 // coreUpdates answers cores.updates: what each engine last did, whether
@@ -137,14 +139,13 @@ func hourStart(t time.Time, hour int) time.Time {
 // record changes one engine's update state and saves it.
 func (d *Daemon) record(engine profiles.Engine, change func(*localapi.CoreUpdateStatus)) {
 	d.upd.mu.Lock()
+	defer d.upd.mu.Unlock()
 	s := &d.upd.state.EasyTier
 	if engine == profiles.EngineTailscale {
 		s = &d.upd.state.Tailscale
 	}
 	change(s)
-	st := d.upd.state
-	d.upd.mu.Unlock()
-	if err := fsutil.WriteJSON(d.updatesPath(), st); err != nil {
+	if err := fsutil.WriteJSON(d.updatesPath(), d.upd.state); err != nil {
 		d.opts.Logf("core updates: %v", err)
 	}
 }
@@ -257,19 +258,25 @@ func (d *Daemon) updateEasyTier(ctx context.Context, pol localapi.CoreUpdatePoli
 	d.mu.Unlock()
 	ids := d.upNetworks(func(e *workerEntry) bool { return !e.mini && e.engine != profiles.EngineTailscale })
 	var since time.Time
+	var switched bool
 	err = rollout([]step{{
 		apply: func() error {
-			since = time.Now().Add(-time.Second)
-			return d.selectCore(ctx, r.Tag, false)
+			since = time.Now()
+			err := d.selectCore(ctx, r.Tag, false)
+			switched = err == nil
+			return err
 		},
 		confirm: func() error { return d.confirmUp(ctx, ids, since) },
-		undo: func() {
-			if err := d.selectCore(ctx, old, true); err != nil {
-				d.opts.Logf("core updates: roll back to EasyTier %q: %v", old, err)
-			}
+		undo: func() error {
+			if !switched {
+				return nil
+			} // selectCore already unwound a failed switch.
+			recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), updateConfirm)
+			defer cancel()
+			return d.selectCore(recovery, old, true)
 		},
 	}})
-	d.finish(profiles.EngineEasyTier, r.Tag, man.IsTested(r.Tag, goos), err)
+	d.finish(profiles.EngineEasyTier, r.Tag, !man.IsTested(r.Tag, goos), err)
 }
 
 // updateTailscale installs the channel's newest Tailscale when it is newer
@@ -277,19 +284,18 @@ func (d *Daemon) updateEasyTier(ctx context.Context, pol localapi.CoreUpdatePoli
 // newest stable one here instead, keeping the build tools when
 // Settings.KeepTailscaleBuild says so), then moves the networks that are not
 // pinned to it one at a time, confirming each that was up; on a failure it
-// moves every one back (identity included) and removes the new version.
+// moves every one back (identity included) before removing the new version.
 // Notes: with no Tailscale version installed nothing uses one, and nothing
 // is installed.
 func (d *Daemon) updateTailscale(ctx context.Context, pol localapi.CoreUpdatePolicy) {
 	d.upd.run.Lock()
 	defer d.upd.run.Unlock()
 	m := d.opts.Cores
-	all := m.TailscaleCores()
-	if len(all) == 0 {
+	prev, available := d.tailscaleCore(profiles.Profile{})
+	if !available {
 		d.record(profiles.EngineTailscale, func(s *localapi.CoreUpdateStatus) { s.Checked, s.Skipped = time.Now(), "" })
 		return
 	}
-	prev := all[0]
 	if prev.Origin() == cores.SourceHomebrew {
 		// Homebrew keeps its own up to date; the user copies it in again.
 		d.record(profiles.EngineTailscale, func(s *localapi.CoreUpdateStatus) { s.Checked, s.Skipped = time.Now(), "homebrew" })
@@ -351,7 +357,6 @@ func (d *Daemon) updateTailscale(ctx context.Context, pol localapi.CoreUpdatePol
 		return
 	}
 	newDaemon, newCLI := next.Binaries()
-	oldDaemon, oldCLI := prev.Binaries()
 	up := d.upNetworks(func(e *workerEntry) bool { return e.engine == profiles.EngineTailscale })
 	var steps []step
 	for _, p := range d.store.List() {
@@ -365,10 +370,14 @@ func (d *Daemon) updateTailscale(ctx context.Context, pol localapi.CoreUpdatePol
 			continue
 		}
 		id, w := p.ID, e.w
+		oldDaemon, oldCLI := prev.Binaries()
+		if old, ok := d.workerTailscale(id); ok {
+			oldDaemon, oldCLI = old.Binaries()
+		}
 		var since time.Time
 		steps = append(steps, step{
 			apply: func() error {
-				since = time.Now().Add(-time.Second)
+				since = time.Now()
 				return w.SetBinaries(ctx, newDaemon, newCLI)
 			},
 			confirm: func() error {
@@ -377,30 +386,28 @@ func (d *Daemon) updateTailscale(ctx context.Context, pol localapi.CoreUpdatePol
 				}
 				return d.confirmUp(ctx, []string{id}, since)
 			},
-			undo: func() {
-				if err := w.RollBackBinaries(ctx, oldDaemon, oldCLI); err != nil {
-					d.opts.Logf("core updates: roll back network %s to Tailscale %s: %v", id, prev.Version, err)
-				}
+			undo: func() error {
+				return restoreTailscale(ctx, w, oldDaemon, oldCLI)
 			},
 		})
 	}
 	err = rollout(steps)
-	if err != nil {
+	if err != nil && !errors.Is(err, errRollback) {
 		// Every network runs the previous version again: the new one
 		// goes, so that "the newest installed" names the previous one.
 		if rerr := m.RemoveTailscale(v); rerr != nil {
-			d.opts.Logf("core updates: remove Tailscale %s: %v", v, rerr)
+			err = errors.Join(err, fmt.Errorf("remove Tailscale %s: %w", v, rerr))
 		}
 	}
 	d.notify()
-	d.finish(profiles.EngineTailscale, v, next.Tested, err)
+	d.finish(profiles.EngineTailscale, v, false, err)
 }
 
 // finish records the outcome of an unattended install.
-func (d *Daemon) finish(engine profiles.Engine, version string, tested bool, err error) {
+func (d *Daemon) finish(engine profiles.Engine, version string, untested bool, err error) {
 	now := time.Now()
 	if err != nil {
-		d.opts.Logf("core updates: %s %s rolled back: %v", engine, version, err)
+		d.opts.Logf("core updates: %s %s failed: %v", engine, version, err)
 		d.record(engine, func(s *localapi.CoreUpdateStatus) {
 			s.Checked, s.Skipped, s.Failed, s.Error = now, "", version, supervisor.ScrubDetail(err.Error())
 		})
@@ -409,7 +416,7 @@ func (d *Daemon) finish(engine profiles.Engine, version string, tested bool, err
 	d.opts.Logf("core updates: %s %s installed", engine, version)
 	d.record(engine, func(s *localapi.CoreUpdateStatus) {
 		s.Checked, s.Skipped, s.Failed, s.Error = now, "", "", ""
-		s.Installed, s.InstalledAt, s.Untested = version, now, !tested
+		s.Installed, s.InstalledAt, s.Untested = version, now, untested
 	})
 }
 
@@ -418,16 +425,52 @@ func (d *Daemon) finish(engine profiles.Engine, version string, tested bool, err
 // Inputs: rollBack returns to tag after a failed update: networks that
 // should run start on it even when the failed core had exited.
 func (d *Daemon) selectCore(ctx context.Context, tag string, rollBack bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	d.settingsMu.Lock()
+	defer d.settingsMu.Unlock()
+	d.lifecycle.Lock()
+	defer d.lifecycle.Unlock()
 	d.mu.Lock()
-	d.settings.Core = tag
+	old := d.settings
 	s := d.settings
 	d.mu.Unlock()
+	oldCore, oldCLI := d.binaries()
+	s.Core = tag
 	if err := fsutil.WriteJSON(d.settingsPath(), s); err != nil {
 		return err
 	}
+	d.mu.Lock()
+	d.settings = s
+	d.mu.Unlock()
 	core, cli := d.binaries()
-	d.switchWorkers(ctx, false, core, cli, rollBack)
+	if err := d.switchWorkers(ctx, false, core, cli, rollBack); err != nil {
+		if rollBack {
+			return err
+		} // Never move successful recoveries back to the failed version.
+		restoreErr := d.restoreWorkers(ctx, oldCore, oldCLI)
+		d.mu.Lock()
+		d.settings = old
+		d.mu.Unlock()
+		persistErr := fsutil.WriteJSON(d.settingsPath(), old)
+		return errors.Join(err, restoreErr, persistErr)
+	}
 	return nil
+}
+
+// restoreWorkers gives recovery a bounded window independent of the failed request.
+func (d *Daemon) restoreWorkers(ctx context.Context, core, cli string) error {
+	recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), updateConfirm)
+	defer cancel()
+	return d.switchWorkers(recovery, false, core, cli, true)
+}
+
+// restoreTailscale serializes an identity rollback behind any accepted, unfinished change.
+func restoreTailscale(ctx context.Context, w *supervisor.Worker, core, cli string) error {
+	recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), updateConfirm)
+	defer cancel()
+	return w.RollBackBinaries(recovery, core, cli)
 }
 
 // upNetworks lists the networks of a kind that are up now: what an update
@@ -525,19 +568,23 @@ func upVerdict(s localapi.NetworkStatus, since time.Time) (done bool, err error)
 		return false, fmt.Errorf("it failed (%s)", s.Reason)
 	case s.StartedAt.Before(since):
 		return false, nil
+	case s.Cause == health.CauseLocalFault || s.Cause == health.CauseUnresponsive || s.Cause == health.CauseCollector:
+		return false, nil
 	}
 	return isUp(s), nil
 }
 
 // step is one change of an update: apply it, confirm it worked, undo it.
 type step struct {
-	apply, confirm func() error
-	undo           func()
+	apply, confirm, undo func() error
 }
+
+// errRollback prevents removal of binaries still needed after incomplete recovery.
+var errRollback = errors.New("core rollback incomplete")
 
 // rollout applies the steps in order, confirming each; when one fails it
 // undoes that one and every earlier one, the newest first.
-// Returns: the first failure.
+// Returns: the triggering failure joined with all rollback failures.
 func rollout(steps []step) error {
 	for i, s := range steps {
 		err := s.apply()
@@ -546,7 +593,9 @@ func rollout(steps []step) error {
 		}
 		if err != nil {
 			for j := i; j >= 0; j-- {
-				steps[j].undo()
+				if restoreErr := steps[j].undo(); restoreErr != nil {
+					err = errors.Join(err, fmt.Errorf("%w: %w", errRollback, restoreErr))
+				}
 			}
 			return err
 		}

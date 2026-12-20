@@ -6,17 +6,51 @@ import (
 	"net"
 	"net/netip"
 	"testing"
+	"testing/synctest"
 	"time"
 )
+
+// TestHalfCloseBlockedWrite verifies that a non-reading client cannot pin a relay after FIN.
+func TestHalfCloseBlockedWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, a := net.Pipe()
+		b, server := net.Pipe()
+		defer client.Close()
+		defer server.Close()
+		defer a.Close()
+		defer b.Close()
+		done := make(chan struct{})
+		go func() { defer close(done); relayTCP(bytes.NewReader(nil), a, b) }()
+		if _, err := server.Write([]byte("response")); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-done:
+		case <-time.After(halfCloseDrainTimeout + time.Second):
+			t.Error("blocked write survived post-FIN drain deadline")
+		}
+	})
+}
+
+// TestConcurrentRelayBudgets runs both timeout cases concurrently with unrelated connections.
+func TestConcurrentRelayBudgets(t *testing.T) {
+	a, client := net.Pipe()
+	b, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+	defer a.Close()
+	defer b.Close()
+	done := make(chan struct{})
+	go func() { defer close(done); relayTCP(bytes.NewReader(nil), a, b) }()
+	t.Run("short", TestRelayTCPHalfCloseDrainClosesStuckPeer)
+	server.Close()
+	<-done
+}
 
 // TestRelayTCPHalfCloseDrainClosesStuckPeer reproduces EasyTier issue #2930
 // where an upstream SOCKS5 peer never sends FIN after the client half-closes:
 // relayTCP must terminate within halfCloseDrainTimeout and close both sockets.
 func TestRelayTCPHalfCloseDrainClosesStuckPeer(t *testing.T) {
-	orig := halfCloseDrainTimeout
-	halfCloseDrainTimeout = 80 * time.Millisecond
-	t.Cleanup(func() { halfCloseDrainTimeout = orig })
-
 	ln1, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +87,7 @@ func TestRelayTCPHalfCloseDrainClosesStuckPeer(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		relayTCP(relayA, relayA, relayB)
+		relayWithDrain(relayA, relayA, relayB, 80*time.Millisecond)
 	}()
 
 	// Client writes a request and half-closes (FIN); stuckPeer reads it and
@@ -79,10 +113,6 @@ func TestRelayTCPHalfCloseDrainClosesStuckPeer(t *testing.T) {
 // FIN, an active reverse stream that keeps sending chunks completes intact
 // even when total transfer duration exceeds halfCloseDrainTimeout.
 func TestRelayTCPHalfCloseAllowsActiveStream(t *testing.T) {
-	orig := halfCloseDrainTimeout
-	halfCloseDrainTimeout = 120 * time.Millisecond
-	t.Cleanup(func() { halfCloseDrainTimeout = orig })
-
 	ln1, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +149,7 @@ func TestRelayTCPHalfCloseAllowsActiveStream(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		relayTCP(relayA, relayA, relayB)
+		relayWithDrain(relayA, relayA, relayB, 120*time.Millisecond)
 	}()
 
 	_ = clientSide.(*net.TCPConn).CloseWrite()

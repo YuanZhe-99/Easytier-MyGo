@@ -26,7 +26,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Module is Tailscale's Go module.

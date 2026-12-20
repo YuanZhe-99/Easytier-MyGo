@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"runtime"
 	"slices"
@@ -20,6 +22,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+	handset "github.com/YuanZhe-99/MyGo-UI/mobile"
 )
 
 // Phone layout (doc/en-us/gui.md, "Phones"): the Android client's screens
@@ -105,99 +108,135 @@ func (a *App) phoneLayout() bool {
 	return runtime.GOOS == "android" || a.phone.force
 }
 
-// phoneView is the whole window on a phone: a sign-in, an editor, a full
-// screen page, Add network or a network full screen when one is open,
-// else the destination with the floating navigation bar over its bottom,
-// or a navigation rail at its side (Prefs.PhoneNav, Prefs.PhoneRailRight).
-// Back closes what is open, then returns to Networks.
+// phoneWide selects the same split layout for navigation, back handling and content.
+func phoneWide(size ui.Size, posture handset.Posture) bool {
+	return handset.CanSplit(size.Width, size.Height, posture)
+}
+
+// phoneView mounts the active destination and its window-owned overlays.
+// Back dismisses the innermost surface before returning to Networks.
 func (a *App) phoneView() {
 	c := ui.Current()
 	sig := a.sig
-	mc := m3Palette
-	c.SetThemes(m3LightTheme, m3DarkTheme)
+	mc := m3Scheme(c, handset.ObserveDisplay(sig.posture))
 	c.Root().Style(style.Background(mc.Surface))
 
-	wideFn := func() bool { return c.Size().Get().Width >= m3WideW }
-	safeBottomFn := func() float32 { return c.SafeArea().Get().Bottom }
-	handleBack := func() {
-		wide := c.Size().Peek().Width >= m3WideW
-		if a.phoneCanBack(wide) {
-			a.phoneBack(wide)
+	wideFn := func() bool { return phoneWide(c.Size().Get(), sig.posture.Get()) }
+	back := handset.BackRouter{func() bool {
+		wide := phoneWide(c.Size().Peek(), sig.posture.Peek())
+		if !a.phoneCanBack(wide) {
+			return false
 		}
+		a.phoneBack(wide)
+		return true
+	}}
+	prevent := func() bool {
+		s := sig.phoneSheets
+		return sig.dnsDlgOpen.Get() || s.nav.Get() || s.rail.Get() || s.theme.Get() || s.lang.Get() || s.wifi.Get() || s.apps.Get() || s.power.Get()
 	}
-	ui.Shortcut(0, ui.KeyBack, handleBack)
-	ui.Shortcut(0, ui.KeyEscape, handleBack)
-
-	layoutFn := func() string {
-		wide := wideFn()
-		editing := sig.page.Get() == pageEdit && func() bool {
-			_ = sig.editorVer.Get()
-			a.mu.Lock()
-			ok := a.editor != nil
-			a.mu.Unlock()
-			return ok
-		}()
-		signing := sig.signDlgOpen.Get()
-		psPage := sig.phonePage.Get()
-		psAdding := sig.phoneAdding.Get()
-		psOpen := sig.phoneOpen.Get()
-		prefs := sig.prefs.Get()
-		switch {
-		case signing:
-			return "signin"
-		case editing:
-			return "edit"
-		case psPage != "":
-			return "page:" + psPage
-		case psAdding:
-			return "add"
-		case !wide && psOpen != "":
-			return "open:" + psOpen
-		}
-		rail := prefs.PhoneNav == navSide || (prefs.PhoneNav == navSideOnWide && wide)
-		if rail {
-			return "rail:" + strconv.FormatBool(prefs.PhoneRailRight)
-		}
-		return "bottom"
-	}
-
 	ui.Box().Key("phone").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		ui.DynamicOn(layoutFn, func(mode string) {
+		sig.phoneRouter = back.FollowStack(func() []string { return a.phonePaths(wideFn()) }, prevent, func(route *ui.Route) {
+			route.Page().Style(style.Background(mc.Surface))
+			mode := route.Path()
 			switch {
-			case mode == "signin":
+			case mode == "/signin":
 				a.phoneSignIn(mc)
-			case mode == "edit":
+			case mode == "/edit":
 				a.phoneEdit(mc)
-			case strings.HasPrefix(mode, "page:"):
-				a.phonePage(mc, strings.TrimPrefix(mode, "page:"))
-			case mode == "add":
+			case strings.HasPrefix(mode, "/page/"):
+				a.phonePage(mc, strings.TrimPrefix(mode, "/page/"))
+			case mode == "/add":
 				a.phoneAdd(mc)
-			case strings.HasPrefix(mode, "open:"):
-				a.phoneNetworkScreen(mc, strings.TrimPrefix(mode, "open:"), true)
-			case strings.HasPrefix(mode, "rail:"):
-				right := mode == "rail:true"
-				ui.Row().Key("phone-rail-layout").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-					if !right {
-						a.phoneRail(mc)
-						ui.Box().Style(style.Width(1), style.Height(style.Fill), style.Background(mc.OutlineVariant.Alpha(0.5)))
-					}
-					ui.Column().Key("phone-body").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
-						a.phoneTab(mc, wideFn)
-					})
-					if right {
-						ui.Box().Style(style.Width(1), style.Height(style.Fill), style.Background(mc.OutlineVariant.Alpha(0.5)))
-						a.phoneRail(mc)
-					}
-				})
+			case strings.HasPrefix(mode, "/network/"):
+				a.phoneNetworkScreen(mc, strings.TrimPrefix(mode, "/network/"), true)
 			default:
-				ui.Column().Key("phone-body").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-					a.phoneTab(mc, wideFn)
-				})
-				a.phoneIsland(mc, safeBottomFn)
+				tab := tabNetworks
+				if mode == "/settings" {
+					tab = tabSettings
+				} else if mode == "/devices" {
+					tab = tabDevices
+				}
+				a.phoneDestination(mc, wideFn, tab, route)
 			}
 		})
 	})
 	a.phoneOverlays(mc)
+}
+
+// phonePaths returns the screens in the same order that phoneBack dismisses them.
+func (a *App) phonePaths(wide bool) []string {
+	sig := a.sig
+	paths := []string{"/"}
+	switch sig.phoneTab.Get() {
+	case tabSettings:
+		paths = append(paths, "/settings")
+	case tabDevices:
+		paths = append(paths, "/devices")
+	}
+	if id := sig.phoneOpen.Get(); !wide && id != "" {
+		paths = append(paths, "/network/"+id)
+	}
+	if sig.phoneAdding.Get() {
+		paths = append(paths, "/add")
+	}
+	if name := sig.phonePage.Get(); name != "" {
+		paths = append(paths, "/page/"+name)
+	}
+	if sig.page.Get() == pageEdit {
+		_ = sig.editorVer.Get()
+		a.mu.Lock()
+		editing := a.editor != nil
+		a.mu.Unlock()
+		if editing {
+			paths = append(paths, "/edit")
+		}
+	}
+	if sig.signDlgOpen.Get() {
+		paths = append(paths, "/signin")
+	}
+	return paths
+}
+
+// phoneDestination keeps each preview's tab and content together through a back gesture.
+func (a *App) phoneDestination(mc m3Colors, wideFn func() bool, tab int, route *ui.Route) {
+	c := ui.Current()
+	sig := a.sig
+	selected := func() int {
+		if route.Active() {
+			return sig.phoneTab.Get()
+		}
+		return tab
+	}
+	ui.DynamicOn(func() string {
+		prefs := sig.prefs.Get()
+		if rail, right := handset.Placement(prefs.PhoneNav).Rail(wideFn(), prefs.PhoneRailRight); rail {
+			return "rail:" + strconv.FormatBool(right)
+		}
+		return "bottom"
+	}, func(mode string) {
+		switch mode {
+		case "rail:true", "rail:false":
+			right := mode == "rail:true"
+			ui.Row().Key("phone-rail-layout").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				if !right {
+					a.phoneRail(mc, selected)
+					ui.Box().Style(style.Width(1), style.Height(style.Fill), style.Background(mc.OutlineVariant.Alpha(0.5)))
+				}
+				ui.Column().Key("phone-body").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
+					a.phoneTab(mc, wideFn, tab)
+				})
+				if right {
+					ui.Box().Style(style.Width(1), style.Height(style.Fill), style.Background(mc.OutlineVariant.Alpha(0.5)))
+					a.phoneRail(mc, selected)
+				}
+			})
+		default:
+			ui.Column().Key("phone-body").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				a.phoneTab(mc, wideFn, tab)
+			})
+			ui.Show(func() bool { return !handset.KeyboardVisible(c.SafeArea().Get().Bottom) }, func() { a.phoneIsland(mc, selected) })
+		}
+	})
 }
 
 // phoneNavInset computes how much space phoneScroll reserves at its bottom for
@@ -205,9 +244,9 @@ func (a *App) phoneView() {
 func (a *App) phoneNavInset() float32 {
 	c := ui.Current()
 	sig := a.sig
-	wide := c.Size().Get().Width >= m3WideW
+	wide := phoneWide(c.Size().Get(), sig.posture.Get())
 	prefs := sig.prefs.Get()
-	rail := prefs.PhoneNav == navSide || (prefs.PhoneNav == navSideOnWide && wide)
+	rail, _ := handset.Placement(prefs.PhoneNav).Rail(wide, prefs.PhoneRailRight)
 	editing := sig.page.Get() == pageEdit && func() bool {
 		_ = sig.editorVer.Get()
 		a.mu.Lock()
@@ -216,10 +255,10 @@ func (a *App) phoneNavInset() float32 {
 		return ok
 	}()
 	full := sig.signDlgOpen.Get() || editing || sig.phonePage.Get() != "" || sig.phoneAdding.Get() || (!wide && sig.phoneOpen.Get() != "")
-	if full || rail {
-		return 0
+	if full {
+		return 24
 	}
-	return m3IslandH + m3IslandBottom + c.SafeArea().Get().Bottom + 8
+	return handset.NavInset(rail, c.SafeArea().Get().Bottom)
 }
 
 // phoneCanBack reports whether Back has something to close.
@@ -227,7 +266,7 @@ func (a *App) phoneCanBack(wide bool) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	ps := a.phone
-	return ps.sheets.anyOpen() || a.signDlg != nil || a.page == pageEdit || ps.page != "" || ps.adding ||
+	return a.dnsDlg != nil || ps.sheets.anyOpen() || a.signDlg != nil || a.page == pageEdit || ps.page != "" || ps.adding ||
 		(!wide && ps.open != "") || ps.tab != tabNetworks
 }
 
@@ -238,6 +277,8 @@ func (a *App) phoneBack(wide bool) {
 	a.update(func() {
 		ps := &a.phone
 		switch {
+		case a.dnsDlg != nil:
+			a.dnsDlg = nil
 		case ps.sheets.anyOpen():
 			ps.sheets = phoneSheets{}
 		case a.signDlg != nil:
@@ -256,18 +297,12 @@ func (a *App) phoneBack(wide bool) {
 	})
 }
 
-// phoneDest is one destination of the navigation.
-type phoneDest struct {
-	label string
-	icon  *ui.SVG
-}
-
-// phoneDests are the destinations, in tab order.
-func phoneDests() []phoneDest {
-	return []phoneDest{
-		{L.PhoneSectionNetworks(), iconNetwork},
-		{L.PhoneNavDevices(), iconLaptop},
-		{L.PageSettings(), iconSettings},
+// phoneDests supplies localized labels and host-owned artwork in tab order.
+func phoneDests() []handset.Destination {
+	return []handset.Destination{
+		{Label: L.PhoneSectionNetworks(), Icon: iconNetwork},
+		{Label: L.PhoneNavDevices(), Icon: iconLaptop},
+		{Label: L.PageSettings(), Icon: iconSettings},
 	}
 }
 
@@ -281,65 +316,10 @@ func (a *App) phoneSetTab(i int) {
 // and over the screen's bottom, on phones and unfolded foldables alike.
 // The chosen destination is a tinted pill with its icon and label; the
 // others show their icon, with the label as a tooltip.
-func (a *App) phoneIsland(mc m3Colors, safeBottomFn func() float32) {
-	sig := a.sig
-	animOpts := ui.Animation{Duration: 250 * time.Millisecond, Ease: ui.EaseInOut}
-	ui.Row().Key("phone-island-wrap").Style(
-		style.Position(style.Absolute), style.Left(m3Pad), style.Right(m3Pad),
-		style.Bottom(func() float32 { return m3IslandBottom + safeBottomFn() }),
-		style.Justify(style.Center),
-	).Children(func() {
-		ui.Row().Key("phone-island").Style(
-			style.Height(m3IslandH), style.Padding(8), style.Gap(4), style.Radius(m3IslandH/2),
-			style.Background(mc.SurfaceContainer),
-			style.Shadow(style.BoxShadow{X: 0, Y: 3, Blur: 10, Spread: 0, Color: m3IslandShadow}),
-		).Role(ui.RoleTabList).Children(func() {
-			for i, d := range phoneDests() {
-				idx := i
-				dest := d
-				onFn := func() bool { return sig.phoneTab.Get() == idx }
-				pad := ui.AnimateTo(func() float32 {
-					if onFn() {
-						return 20
-					}
-					return 16
-				}, animOpts)
-				tint := ui.AnimateTo(func() float32 { return b2f(onFn()) }, animOpts)
-				fgFn := func() style.Color {
-					if onFn() {
-						return mc.OnSecondaryContainer
-					}
-					return mc.OnSurfaceVariant
-				}
-				bgFn := func() style.Color {
-					if v := tint.Get(); v > 0.01 {
-						return mc.SecondaryContainer.Alpha(v)
-					}
-					return style.Transparent
-				}
-				item := ui.Row().Key(fmt.Sprint("phone-nav-", idx)).Style(
-					style.Height(m3IslandH-16), style.Gap(8), style.Radius((m3IslandH-16)/2),
-					style.PaddingLeft(pad.Get), style.PaddingRight(pad.Get),
-					style.Background(bgFn),
-					style.Align(style.Center), style.Overflow(style.Clip),
-				).Role(ui.RoleTab).Label(dest.label).Checked(onFn).Tooltip(func() string {
-					if !onFn() {
-						return dest.label
-					}
-					return ""
-				}).OnClick(func() {
-					a.phoneSetTab(idx)
-				})
-				mobile.Ink(item)
-				item.Children(func() {
-					ui.Icon(dest.icon).Style(style.Width(24), style.Height(24), style.TextColor(fgFn))
-					ui.Show(onFn, func() {
-						ui.Text(dest.label).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(mc.OnSecondaryContainer), style.NoWrap(true))
-					})
-				})
-			}
-		})
-	})
+func (a *App) phoneIsland(mc m3Colors, selected func() int) {
+	colors := handset.IslandColors{SurfaceContainer: mc.SurfaceContainer, SecondaryContainer: mc.SecondaryContainer, OnSecondaryContainer: mc.OnSecondaryContainer, OnSurfaceVariant: mc.OnSurfaceVariant}
+	// The MyGo root has already applied the bottom inset.
+	handset.FloatingIsland("phone", colors, m3Pad, phoneDests(), selected, a.phoneSetTab, func() float32 { return 0 })
 }
 
 // b2f is 1 for true and 0 for false, an animation's target.
@@ -352,8 +332,7 @@ func b2f(b bool) float32 {
 
 // phoneRail is the navigation rail: the destinations stacked in the
 // middle of the window's side, each a pill over its label.
-func (a *App) phoneRail(mc m3Colors) {
-	sig := a.sig
+func (a *App) phoneRail(mc m3Colors, selected func() int) {
 	pillAnimOpts := ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseInOut}
 	ui.Column().Key("phone-rail").Style(
 		style.Width(m3RailW), style.NoShrink(true), style.Height(style.Fill),
@@ -363,7 +342,7 @@ func (a *App) phoneRail(mc m3Colors) {
 		for i, d := range phoneDests() {
 			idx := i
 			dest := d
-			onFn := func() bool { return sig.phoneTab.Get() == idx }
+			onFn := func() bool { return selected() == idx }
 			tint := ui.AnimateTo(func() float32 { return b2f(onFn()) }, pillAnimOpts)
 			fgFn := func() style.Color {
 				if onFn() {
@@ -378,7 +357,7 @@ func (a *App) phoneRail(mc m3Colors) {
 				return style.Transparent
 			}
 			item := ui.Column().Key(fmt.Sprint("phone-rail-", idx)).Style(style.Width(m3RailW), style.Gap(4), style.Align(style.Center)).
-				Role(ui.RoleTab).Label(dest.label).Checked(onFn).OnClick(func() {
+				Role(ui.RoleTab).Label(dest.Label).Checked(onFn).OnClick(func() {
 				a.phoneSetTab(idx)
 			})
 			item.Children(func() {
@@ -389,9 +368,9 @@ func (a *App) phoneRail(mc m3Colors) {
 				)
 				mobile.Ink(pill)
 				pill.Children(func() {
-					ui.Icon(dest.icon).Style(style.Width(24), style.Height(24), style.TextColor(fgFn))
+					ui.Icon(dest.Icon).Style(style.Width(24), style.Height(24), style.TextColor(fgFn))
 				})
-				ui.Text(dest.label).Style(style.FontSize(12), style.FontWeight(func() style.Weight {
+				ui.Text(dest.Label).Style(style.FontSize(12), style.FontWeight(func() style.Weight {
 					if onFn() {
 						return 700
 					}
@@ -403,16 +382,17 @@ func (a *App) phoneRail(mc m3Colors) {
 }
 
 // phoneTab is a destination's screen.
-func (a *App) phoneTab(mc m3Colors, wideFn func() bool) {
+func (a *App) phoneTab(mc m3Colors, wideFn func() bool, tab int) {
 	sig := a.sig
+	if tab == tabDevices {
+		a.phoneDevices(mc)
+		return
+	}
+	if tab == tabSettings {
+		a.phoneSettings(mc)
+		return
+	}
 	modeFn := func() string {
-		tab := sig.phoneTab.Get()
-		if tab == tabDevices {
-			return "devices"
-		}
-		if tab == tabSettings {
-			return "settings"
-		}
 		if wideFn() {
 			return "split"
 		}
@@ -420,13 +400,21 @@ func (a *App) phoneTab(mc m3Colors, wideFn func() bool) {
 	}
 	ui.DynamicOn(modeFn, func(mode string) {
 		switch mode {
-		case "devices":
-			a.phoneDevices(mc)
-		case "settings":
-			a.phoneSettings(mc)
 		case "split":
 			ui.Row().Key("phone-split").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-				ui.Column().Key("phone-split-list").Style(style.Width(m3ListW), style.NoShrink(true), style.Height(style.Fill)).Children(func() {
+				c := ui.Current()
+				listWidth := func() float32 {
+					mid := c.Size().Get().Width / 2
+					prefs := sig.prefs.Get()
+					if rail, _ := handset.Placement(prefs.PhoneNav).Rail(true, prefs.PhoneRailRight); rail && !prefs.PhoneRailRight {
+						mid -= m3RailW + 1
+					}
+					if p := sig.posture.Get(); p.HalfOpened && p.Vertical {
+						return mid
+					}
+					return min(m3ListW, mid)
+				}
+				ui.Column().Key("phone-split-list").Style(style.Width(listWidth), style.NoShrink(true), style.Height(style.Fill)).Children(func() {
 					a.phoneHome(mc, true)
 				})
 				ui.Box().Style(style.Width(1), style.Height(style.Fill), style.Background(mc.OutlineVariant.Alpha(0.5)))
@@ -446,10 +434,10 @@ func (a *App) phoneTab(mc m3Colors, wideFn func() bool) {
 // and at most a readable width on a wide screen; its end clears the
 // floating navigation bar.
 func (a *App) phoneScroll(key string, body func()) {
-	ui.ScrollView().Key(key).Style(
+	a.sig.phoneScroll.Track(ui.ScrollView().Key(key), key).Style(
 		style.Grow(1), style.Width(style.Fill),
 		style.PaddingTop(4), style.PaddingLeft(m3Pad), style.PaddingRight(m3Pad),
-		style.PaddingBottom(func() float32 { return 24 + a.phoneNavInset() }),
+		style.PaddingBottom(a.phoneNavInset),
 		style.Align(style.Center),
 	).Children(func() {
 		ui.Column().Key(key+"-col").Style(style.Width(style.Fill), style.MaxWidth(640), style.Gap(12)).Children(body)
@@ -684,8 +672,7 @@ func (a *App) phoneNetworkCard(mc m3Colors, id string, wide bool) {
 				m3Button(mc, "net-wake-"+id, L.PhoneActionWake(), m3Tonal, func() bool {
 					return busyFn() || staleFn()
 				}, func() {
-					phonehost.Unpause(id)
-					a.do("connect-"+id, localapi.Request{Type: localapi.RequestWake, Network: id}, "", func(*localapi.Response) { phonehost.Retry() })
+					a.phoneActions(localapi.RequestWake, localapi.NetworkStatus{ID: id})
 				})
 			})
 			syncMobileSwitch(func() bool {
@@ -817,28 +804,27 @@ func (a *App) vpnCard(mc m3Colors) {
 	})
 }
 
-// phoneConnectAll turns every saved network on concurrently, or every running
-// network off (the home VPN card's master switch).
+// phoneConnectAll starts saved networks or manually stops every active or held network.
 func (a *App) phoneConnectAll(on bool) {
+	if !on {
+		a.policyIO.stopAll()
+		return
+	}
 	a.mu.Lock()
 	all := slices.Clone(a.networks)
 	a.mu.Unlock()
 	var targets []localapi.NetworkStatus
 	for _, n := range all {
-		if on && !n.Run {
-			targets = append(targets, n)
-		} else if !on && n.Run {
+		if !n.Run {
 			targets = append(targets, n)
 		}
 	}
+	a.phoneActions(localapi.RequestConnect, targets...)
+}
+
+// phoneActions asks for consent once and runs the requested actions off the UI thread.
+func (a *App) phoneActions(action localapi.RequestType, targets ...localapi.NetworkStatus) {
 	if len(targets) == 0 {
-		return
-	}
-	if !on {
-		for _, n := range targets {
-			phonehost.Unpause(n.ID)
-			a.do("connect-"+n.ID, localapi.Request{Type: localapi.RequestDisconnect, Network: n.ID}, "", nil)
-		}
 		return
 	}
 	c := a.client()
@@ -846,20 +832,14 @@ func (a *App) phoneConnectAll(on bool) {
 		a.showToast(msgNotConnected(), true)
 		return
 	}
-	a.mu.Lock()
-	if a.prefs.PhoneSlots == nil {
-		a.prefs.PhoneSlots = map[string]string{}
-	}
-	for _, n := range targets {
-		phonehost.Unpause(n.ID)
-		a.prefs.PhoneSlots[engineOf(n)] = n.ID
-		a.busy["connect-"+n.ID] = true
-	}
-	_ = savePrefs(a.prefs)
-	a.mu.Unlock()
-	a.update(func() {})
+	send := a.policyIO.begin()
+	a.update(func() {
+		for _, n := range targets {
+			a.busy["connect-"+n.ID] = true
+		}
+	})
 	go func() {
-		if !phonehost.Consent(a.ctx) {
+		if action == localapi.RequestConnect && !a.policyIO.consent(a.ctx) {
 			a.update(func() {
 				for _, n := range targets {
 					delete(a.busy, "connect-"+n.ID)
@@ -868,6 +848,17 @@ func (a *App) phoneConnectAll(on bool) {
 			})
 			return
 		}
+		if action == localapi.RequestConnect {
+			a.mu.Lock()
+			if a.prefs.PhoneSlots == nil {
+				a.prefs.PhoneSlots = map[string]string{}
+			}
+			for _, n := range targets {
+				a.prefs.PhoneSlots[engineOf(n)] = n.ID
+			}
+			_ = savePrefs(a.prefs)
+			a.mu.Unlock()
+		}
 		var wg sync.WaitGroup
 		var errs []string
 		var emu sync.Mutex
@@ -875,11 +866,15 @@ func (a *App) phoneConnectAll(on bool) {
 			wg.Add(1)
 			go func(id string) {
 				defer wg.Done()
-				_, err := c.Do(a.ctx, localapi.Request{Type: localapi.RequestConnect, Network: id})
+				err := send(a.ctx, c, localapi.Request{Type: action, Network: id})
 				a.update(func() { delete(a.busy, "connect-"+id) })
-				if err != nil {
+				if err != nil && !errors.Is(err, context.Canceled) {
 					emu.Lock()
-					errs = append(errs, describeError(err))
+					if errors.Is(err, phonehost.ErrPolicySave) {
+						errs = append(errs, L.ToastVpnSaveFailed())
+					} else {
+						errs = append(errs, describeError(err))
+					}
 					emu.Unlock()
 				}
 			}(n.ID)
@@ -985,36 +980,14 @@ func (a *App) sparkline(id string, col style.Color) {
 	})
 }
 
-// phoneConnect connects or disconnects a slot's network. Connecting one
-// while another of its engine runs disconnects that one first: a phone
-// runs one network of each engine.
+// phoneConnect changes one network's intent after any required consent.
 // Side effects: remembers the network as its slot's choice (Prefs).
 func (a *App) phoneConnect(n localapi.NetworkStatus, on bool) {
-	phonehost.Unpause(n.ID) // the user decides again
 	req := localapi.RequestDisconnect
 	if on {
 		req = localapi.RequestConnect
-		a.mu.Lock()
-		if a.prefs.PhoneSlots == nil {
-			a.prefs.PhoneSlots = map[string]string{}
-		}
-		a.prefs.PhoneSlots[engineOf(n)] = n.ID
-		_ = savePrefs(a.prefs)
-		a.mu.Unlock()
 	}
-	if !on {
-		a.do("connect-"+n.ID, localapi.Request{Type: req, Network: n.ID}, "", nil)
-		return
-	}
-	// Android asks the user to allow the VPN the first time (and after
-	// another app's VPN took over).
-	go func() {
-		if !phonehost.Consent(a.ctx) {
-			a.showToast(L.ToastVpnDenied(), true)
-			return
-		}
-		a.do("connect-"+n.ID, localapi.Request{Type: req, Network: n.ID}, "", func(*localapi.Response) { phonehost.Retry() })
-	}()
+	a.phoneActions(req, n)
 }
 
 // phoneNetworkScreen is a network's screen with its top bar: full screen
@@ -1068,7 +1041,7 @@ func (a *App) phoneNetwork(mc m3Colors, id string) {
 		ok, run, standby, running bool
 	}
 
-	a.phoneScroll("phone-net", func() {
+	a.phoneScroll("phone-net-"+id, func() {
 		m3Card(mc, "net-head").Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(m3Pad), style.Align(style.Center)).Children(func() {
 				ui.DynamicOn(func() phoneHeadKey {
@@ -1200,8 +1173,7 @@ func (a *App) phoneNetwork(mc m3Colors, id string) {
 					rows = append(rows, func() {
 						m3ListRow(mc, "net-wake", iconPower, L.PhoneActionWake(), L.PhoneStandbySub(), true, func() {
 							if !busyFn() {
-								phonehost.Unpause(id)
-								a.do("connect-"+id, localapi.Request{Type: localapi.RequestWake, Network: id}, "", func(*localapi.Response) { phonehost.Retry() })
+								a.phoneActions(localapi.RequestWake, localapi.NetworkStatus{ID: id})
 							}
 						})
 					})
@@ -1244,7 +1216,7 @@ func (a *App) phoneNetwork(mc m3Colors, id string) {
 func phoneTile[V ui.StringValue](mc m3Colors, icon *ui.SVG, label string, value V) {
 	m3Tile(mc).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Padding(14, m3Pad), style.Gap(8)).Children(func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-			ui.Icon(icon).Style(style.Width(16), style.Height(16), style.TextColor(mc.Primary))
+			ui.Icon(icon).Style(style.Width(16), style.Height(16), style.TextColor(mc.PrimaryText))
 			ui.Text(label).Style(style.FontSize(12), style.TextColor(mc.OnSurfaceVariant), style.SingleLine(true), style.Ellipsis("…"))
 		})
 		ui.Text(value).Style(style.FontSize(16), style.FontWeight(600), style.TextColor(mc.OnSurface), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"))
@@ -1548,12 +1520,7 @@ func (a *App) phoneOverlays(mc m3Colors) {
 // phoneActionSheetOverlay mounts a mobile.ActionSheet whose dismissal
 // notifies onClose so App.phone.sheets stays synchronized with open.
 func phoneActionSheetOverlay(open *ui.Signal[bool], onClose func(), o mobile.ActionSheetOptions, actions ...mobile.Action) {
-	ui.Watch(open.Get, func(v, prev bool) {
-		if prev && !v && onClose != nil {
-			onClose()
-		}
-	})
-	mobile.ActionSheet(open, o, actions...)
+	handset.ActionSheetHost(open, onClose, o, actions...)
 }
 
 // phoneSheetsView draws the sheets: a slot's saved networks, where the

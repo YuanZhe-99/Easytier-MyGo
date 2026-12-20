@@ -1,5 +1,7 @@
 # 证书
 
+证书检查在排队时可取消，开始时读取最新任务。替换或删除任务会取消该任务正在执行的检查。迟到的网络响应不会写入旧目录或运行旧钩子。钩子超时在转换时间单位前按秒校验，上限 600 秒。
+
 EasyTier 的 MagicDNS 给每台电脑一个名称（`laptop.et.net`），但不提供 HTTPS 证书。daemon内置一个私有证书颁发机构（`internal/certmanager`）：为网络的 MagicDNS 名称、主机名和虚拟 IP 签发 TLS 服务器证书，写到 Web 服务器（Caddy、Nginx、Docker 容器）读取的位置，在到期前续期，并在之后运行一条命令。需要接受这些证书的设备只需信任一次该 CA。
 
 Tailscale 网络也可以改为通过其 tailscaled 从 Let's Encrypt 获取公开受信任的证书，用于本节点自己的 `<host>.<tailnet>.ts.net` 名称（[通过 Tailscale 获取 Let's Encrypt 证书](#通过-tailscale-获取-lets-encrypt-证书)）；由同样的任务写入，运行同样的命令。

@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -77,8 +79,8 @@ func (a *App) computersPage() {
 				}
 			}
 			on := ui.NewSignal(fusionOn && !settings.NoBalance)
-			r.section("comp-balance", L.SectionBalancing(), nil, func(r *rows) {
-				r.row("comp-balance-row", iconSplit, L.BalanceSwitch(), L.BalanceSwitchAbout(), func() {
+			r.Section("comp-balance", L.SectionBalancing(), nil, func(r *rows) {
+				r.Row("comp-balance-row", iconSplit, L.BalanceSwitch(), L.BalanceSwitchAbout(), func() {
 					ui.Switch(on, "").Key("comp-balance-sw").Label(L.BalanceSwitch()).Disabled(busy || !fusionOn).OnChange(func() {
 						v := on.Peek()
 						a.setBalance(func(s *localapi.Settings) { s.NoBalance = !v })
@@ -95,28 +97,25 @@ func (a *App) computersPage() {
 				return
 			}
 			if len(v.List) == 0 {
-				r.section("comp-none", L.SettingsComputers(), nil, func(r *rows) {
-					r.row("comp-none-row", iconMonitor, L.ComputersNone(), L.ComputersNoneAbout(), nil)
+				r.Section("comp-none", L.SettingsComputers(), nil, func(r *rows) {
+					r.Row("comp-none-row", iconMonitor, L.ComputersNone(), L.ComputersNoneAbout(), nil)
 				})
 				return
 			}
-			for _, pc := range v.List {
+			titles := computerTitles(v.List)
+			for i, pc := range v.List {
 				pc := pc
-				title := friendlyName(pc.Name)
-				if title == "" {
-					title = pc.ID
-				}
 				aside := func() {
 					if pc.Balanced && !pc.Excluded {
 						pill(L.ComputerSpreading(), k.good)
 					}
 				}
-				r.section("comp-"+pc.ID, title, aside, func(r *rows) {
+				r.Section("comp-"+pc.ID, titles[i], aside, func(r *rows) {
 					for _, p := range pc.Paths {
-						r.row("comp-"+pc.ID+"-"+p.Network+"-"+p.Addr, iconNetwork, p.NetworkName, pathAbout(p), nil)
+						r.Row("comp-"+pc.ID+"-"+p.Network+"-"+p.Addr, iconNetwork, p.NetworkName, pathAbout(p), nil)
 					}
 					include := ui.NewSignal(!pc.Excluded)
-					r.row("comp-"+pc.ID+"-sw-row", iconSplit, L.ComputerBalance(), "", func() {
+					r.Row("comp-"+pc.ID+"-sw-row", iconSplit, L.ComputerBalance(), "", func() {
 						ui.Switch(include, "").Key("comp-" + pc.ID + "-sw").Label(L.ComputerBalance()).Disabled(busy || !fusionOn || settings.NoBalance).OnChange(func() {
 							id := pc.ID
 							inc := include.Peek()
@@ -132,6 +131,50 @@ func (a *App) computersPage() {
 			}
 		})
 	})
+}
+
+// computerTitle preserves chosen spelling and only strips the mDNS suffix
+// from one valid machine label. Other domains and custom names stay intact.
+func computerTitle(pc localapi.ComputerInfo) string {
+	if name := strings.TrimSpace(pc.DisplayName); name != "" {
+		return name
+	}
+	host := strings.TrimSpace(pc.Name)
+	if label, suffix, ok := strings.Cut(strings.TrimSuffix(host, "."), "."); ok && strings.EqualFold(suffix, "local") && len(label) <= 63 && len(machineWords(label)) != 0 {
+		host = label
+	}
+	return friendlyName(host)
+}
+
+// computerTitles disambiguates namesakes by path address. Overlapping addresses
+// get a number in the daemon's stable computer order. IDs remain the action keys.
+func computerTitles(list []localapi.ComputerInfo) []string {
+	titles := make([]string, len(list))
+	counts := make(map[string]int)
+	for i, pc := range list {
+		titles[i] = computerTitle(pc)
+		counts[strings.ToLower(titles[i])]++
+	}
+	used := make(map[string]bool)
+	for i, pc := range list {
+		name := titles[i]
+		if len(pc.Paths) != 0 && pc.Paths[0].Addr != "" {
+			if name == "" {
+				name = pc.Paths[0].Addr
+			} else if counts[strings.ToLower(name)] > 1 {
+				name += " · " + pc.Paths[0].Addr
+			}
+		}
+		if name == "" {
+			name = L.StateUnknown()
+		}
+		titles[i] = name
+		for n := 2; used[strings.ToLower(titles[i])]; n++ {
+			titles[i] = name + " (" + strconv.Itoa(n) + ")"
+		}
+		used[strings.ToLower(titles[i])] = true
+	}
+	return titles
 }
 
 // balanceMessage says why connections are not spread, or "".

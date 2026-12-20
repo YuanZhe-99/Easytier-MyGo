@@ -23,6 +23,7 @@ func TestDefaultDenyRequestPermissions(t *testing.T) {
 		RequestConfigGet, RequestConfigSave, RequestNetworkCreate, RequestNetworkDelete,
 		RequestNetworkRename, RequestMiniCopy, RequestConnect, RequestDisconnect,
 		RequestSleep, RequestWake, RequestApply, RequestRetry, RequestExitAutoRoute,
+		RequestNetworkChanged, RequestVPNAccess, RequestRestore,
 		RequestExitNodeTest, RequestNetworkCore, RequestIdentity, RequestTSLogin,
 		RequestTSLogout, RequestExitList, RequestExitSet, RequestSettingsGet,
 		RequestSettingsSet, RequestSessionAttach, RequestSessionWatch, RequestCores,

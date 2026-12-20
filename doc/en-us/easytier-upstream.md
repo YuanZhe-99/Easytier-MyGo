@@ -151,7 +151,8 @@ A compact client built from the same source, released apart in `EasyTier/easytie
     `RLIMIT_NOFILE` (`EMFILE`, starving the RPC portal — especially under macOS launchd's default
     256-FD limit). To prevent this, `supervisor.RaiseFileLimit` raises the inherited `RLIMIT_NOFILE`
     limit at daemon startup and `netmux` (`relayTCP`) bounds post-`FIN` idle drain to 5 s before
-    fully closing the loopback SOCKS5 socket.
+    fully closing the loopback SOCKS5 socket. This includes a blocked reverse write to a client
+    that stopped reading. Progress refreshes the per-connection deadline.
 
 ## Android library (v2.7.1)
 
@@ -165,7 +166,12 @@ and enum names handled by `coreadapter`):
   21.5 MB.
 - An `AF_UNIX` socketpair end works as the TUN, both `SOCK_DGRAM` and `SOCK_SEQPACKET`: one IP
   packet per datagram, no packet-information header. EasyTier makes the fd non-blocking and
-  never closes it; the caller owns it.
+  never closes it. The caller owns it until `retain_network_instance` confirms removal. A
+  failed stop keeps the instance registered and its descriptor open for a later retry.
+- The packaged Android ARM64 library identifies itself as `2.7.1-0d9c52b1`.
+  `collect_network_infos` returns the number written, silently truncating at capacity. Free
+  all native strings and retry with more space on a full buffer. Treat an oversized result as
+  a collection error so the supervisor never infers an exit from a partial snapshot.
 - **Attach the fd only after the instance has started.** The fd is set up as soon as it
   arrives, but `Instance::run` replaces the NIC context with a packet sink once its listeners and
   peer manager are up; an fd attached before that is dropped silently: `TunDeviceReady` is still

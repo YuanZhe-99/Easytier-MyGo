@@ -2,8 +2,11 @@ package netmux
 
 import (
 	"encoding/binary"
+	"net"
 	"net/netip"
+	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
@@ -130,6 +133,143 @@ func TestParseDNSQuestionAndMatchZone(t *testing.T) {
 	if matchZone("other-m52.mygo.internal", "m52.mygo.internal") {
 		t.Error("substring label must not match zone")
 	}
+}
+
+// TestStandbyDNSPrivacy checks which packets can reach the phone's DNS while
+// MyGo DNS is unavailable. A loopback responder makes forwarding observable.
+func TestStandbyDNSPrivacy(t *testing.T) {
+	upstream, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer upstream.Close()
+	seen := make(chan uint16, 16)
+	go func() {
+		buf := make([]byte, 1500)
+		for {
+			n, peer, err := upstream.ReadFromUDP(buf)
+			if err != nil {
+				return
+			}
+			if n < 12 {
+				continue
+			}
+			seen <- binary.BigEndian.Uint16(buf[:2])
+			buf[2] |= 0x80
+			_, _ = upstream.WriteToUDP(buf[:n], peer)
+		}
+	}()
+	for i, tc := range []struct {
+		name string
+		want string
+	}{
+		{"Absent.MyGo.Internal.", "SERVFAIL"}, {"mygo.internal.", "SERVFAIL"},
+		{"node.mesh.test.", "SERVFAIL"}, {"mesh.test.", "SERVFAIL"},
+		{"notmesh.test.", "fallback"}, {"outside.example.", "fallback"}, {".", "fallback"},
+		{"ready.mesh.test.", "local"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := New(Options{})
+			link := newMemLink(1)
+			m.SetIngress(link)
+			defer m.CloseIngress()
+			m.SetFallbackDNS(func() []netip.AddrPort {
+				if tc.want != "fallback" {
+					t.Error("consulted fallback for a private name")
+				}
+				return []netip.AddrPort{upstream.LocalAddr().(*net.UDPAddr).AddrPort()}
+			})
+			m.SetZones("tail", []string{"mesh.test"})
+			m.UpsertBackend(BackendSpec{ID: "tail"})
+			m.Sleep("tail")
+			m.OnWake(func(id, _, _ string) {
+				if tc.want == "local" {
+					m.SetDNS(upstream.LocalAddr().String(), nil)
+					m.NotifyDNSReady(id)
+					return
+				}
+				m.Detach(id) // The zone disappears during wake.
+			})
+			q := dnsmessage.Message{
+				Header:    dnsmessage.Header{ID: uint16(i + 1), RecursionDesired: true},
+				Questions: []dnsmessage.Question{{Name: dnsmessage.MustNewName(tc.name), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}},
+			}
+			wire, err := q.Pack()
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.answerDNS(udp4{src: FusionIPv4, dst: DNSAddr, srcPort: 45555, dstPort: 53, payload: wire})
+			select {
+			case id := <-seen:
+				if tc.want == "SERVFAIL" || id != q.ID {
+					t.Errorf("unexpected UDP query, id=%d", id)
+				}
+			default:
+				if tc.want != "SERVFAIL" {
+					t.Errorf("query did not reach %s DNS", tc.want)
+				}
+			}
+			select {
+			case p := <-link.outCh:
+				verifyIPv4AndUDPChecksums(t, p)
+				u, ok := parseUDP4(p)
+				var reply dnsmessage.Message
+				if !ok || u.src != DNSAddr || u.dst != FusionIPv4 || u.srcPort != 53 || u.dstPort != 45555 ||
+					reply.Unpack(u.payload) != nil || !reply.Response || reply.ID != q.ID || !slices.Equal(reply.Questions, q.Questions) {
+					t.Fatal("missing or misdirected DNS reply")
+				}
+				wantCode := dnsmessage.RCodeSuccess
+				if tc.want == "SERVFAIL" {
+					wantCode = dnsmessage.RCodeServerFailure
+				}
+				if reply.RCode != wantCode {
+					t.Errorf("reply %v, want %v", reply.RCode, wantCode)
+				}
+			default:
+				t.Error("no DNS reply")
+			}
+		})
+	}
+}
+
+// TestStandbyDNSTimeout exercises a full wake timeout without delaying the test suite.
+func TestStandbyDNSTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := New(Options{})
+		m.UpsertBackend(BackendSpec{ID: "et"})
+		m.SetZones("et", []string{"lab.mygo.internal"})
+		m.Sleep("et")
+		m.SetFallbackDNS(func() []netip.AddrPort {
+			t.Error("consulted underlying DNS for a private or ambiguous question")
+			return nil
+		})
+		wake := 0
+		m.OnWake(func(id, reason, target string) {
+			if id != "et" || reason != "dns" || target != "box.lab.mygo.internal" {
+				t.Fatal("unexpected wake", id, reason, target)
+			}
+			wake++
+		})
+		private := dnsmessage.Question{Name: dnsmessage.MustNewName("box.lab.mygo.internal."), Type: dnsmessage.TypeAAAA, Class: dnsmessage.ClassINET}
+		outside := dnsmessage.Question{Name: dnsmessage.MustNewName("outside.example."), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}
+		for _, q := range []dnsmessage.Message{
+			{Questions: []dnsmessage.Question{private}},
+			{Questions: []dnsmessage.Question{outside, private}},
+			{Header: dnsmessage.Header{Response: true}, Questions: []dnsmessage.Question{outside}},
+			{Header: dnsmessage.Header{OpCode: 5}, Questions: []dnsmessage.Question{outside}},
+			{},
+		} {
+			wire, err := q.Pack()
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.answerDNS(udp4{src: FusionIPv4, dst: DNSAddr, srcPort: 45555, dstPort: 53, payload: wire})
+		}
+		m.answerDNS(udp4{payload: []byte{1, 2}})
+		if wake != 1 {
+			t.Fatalf("got %d wake requests, want one", wake)
+		}
+	})
 }
 
 func TestFlowClassificationSeparatesProbesAndActiveTraffic(t *testing.T) {

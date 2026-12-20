@@ -58,11 +58,30 @@ func testAuthorizer() localapi.Authorizer {
 	return localapi.Authorizer{OwnerUID: uint32(os.Getuid()), Private: true, OwnerSID: localapi.CurrentSID()}
 }
 
+// testUserSocket keeps the private runtime directory short enough for the
+// 103-byte macOS socket limit even when the test has a long name.
+func testUserSocket(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return filepath.Join(t.TempDir(), "run", "ctl.sock")
+	}
+	dir, err := os.MkdirTemp("/tmp", "etm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	return filepath.Join(dir, "run", "ctl.sock")
+}
+
 // TestUserDaemonStopSendsShutdown guards stopping the user daemon on
 // Windows: the Windows child watches the parent PID instead of a lifeline
 // pipe, so userDaemon.stop must send RequestShutdown over the socket.
 func TestUserDaemonStopSendsShutdown(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "ctl.sock")
+	sock := testUserSocket(t)
 	ln, err := localapi.Listen(sock)
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +106,7 @@ func TestUserDaemonStopSendsShutdown(t *testing.T) {
 // shortly after start, and aborting promptly when ctx is cancelled.
 func TestWaitReady(t *testing.T) {
 	t.Run("becomes ready", func(t *testing.T) {
-		sock := filepath.Join(t.TempDir(), "ctl.sock")
+		sock := testUserSocket(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		h := &shutdownHandler{}
@@ -97,6 +116,8 @@ func TestWaitReady(t *testing.T) {
 			time.Sleep(150 * time.Millisecond)
 			ln, err := localapi.Listen(sock)
 			if err != nil {
+				t.Errorf("start test daemon: %v", err)
+				cancel()
 				return
 			}
 			_ = localapi.ServeWith(ctx, ln, h, testAuthorizer())
@@ -181,7 +202,7 @@ func (f *fakeDaemon) Stream(context.Context, localapi.Request, localapi.Access, 
 
 func serveFake(t *testing.T, f *fakeDaemon) string {
 	t.Helper()
-	sock := filepath.Join(t.TempDir(), "ctl.sock")
+	sock := testUserSocket(t)
 	ln, err := localapi.Listen(sock)
 	if err != nil {
 		t.Fatal(err)

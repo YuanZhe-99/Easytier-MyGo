@@ -2,6 +2,7 @@ package exitroute
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -13,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // DefaultOfflineGrace is how long an active exit route stays installed after
@@ -70,17 +71,19 @@ type Manager struct {
 	lease     Lease
 	networkID string
 	statePath string
+	stateErr  error
 	grace     time.Duration
 	now       func() time.Time
 	resolve   func(string) ([]netip.Addr, error)
 
-	installedSplit bool
-	tunIfIndex     int
-	tunIfName      string
-	tunIP          netip.Addr
-	bypasses       []BypassRoute
-	offlineSince   time.Time
-	resolved       map[string]cachedResolve
+	installedSplit    bool
+	splitJournalDirty bool // The old split was removed. Retry only the journal update.
+	tunIfIndex        int
+	tunIfName         string
+	tunIP             netip.Addr
+	bypasses          []BypassRoute
+	offlineSince      time.Time
+	resolved          map[string]cachedResolve
 }
 
 // ManagerConfig configures a per-network exit-route Manager.
@@ -109,7 +112,7 @@ func NewManager(cfg ManagerConfig) *Manager {
 	if cfg.Dir != "" {
 		statePath = filepath.Join(cfg.Dir, stateFileName)
 	}
-	return &Manager{
+	m := &Manager{
 		backend:   cfg.Backend,
 		lease:     cfg.Lease,
 		networkID: cfg.NetworkID,
@@ -119,6 +122,58 @@ func NewManager(cfg ManagerConfig) *Manager {
 		resolve:   cfg.Resolve,
 		resolved:  map[string]cachedResolve{},
 	}
+	// A previous manager or startup cleanup may have been denied by the OS.
+	if err := m.loadStateLocked(); err != nil {
+		m.stateErr = err
+	}
+	return m
+}
+
+// loadStateLocked reads and validates the durable route journal.
+// Side effects: updates the manager's owned route set after a successful read.
+// Notes: an unreadable journal is returned to the caller so it cannot be overwritten by reconciliation.
+func (m *Manager) loadStateLocked() error {
+	if m.statePath == "" || m.backend == nil {
+		return nil
+	}
+	var st PersistedState
+	ok, err := fsutil.ReadJSON(m.statePath, &st)
+	if err != nil {
+		return fmt.Errorf("read exitroute state: %w", err)
+	}
+	if !ok {
+		return nil
+	}
+	if st.NetworkID != m.networkID {
+		return fmt.Errorf("exitroute state belongs to another network")
+	}
+	if st.SplitInstalled {
+		if st.TUNIfIndex <= 0 || st.TUNIfName == "" {
+			return fmt.Errorf("exitroute state has an invalid TUN identity")
+		}
+		var parseErr error
+		m.tunIP, parseErr = netip.ParseAddr(st.TUNIP)
+		if parseErr != nil || !m.tunIP.Is4() {
+			return fmt.Errorf("exitroute state has an invalid TUN address")
+		}
+	} else {
+		m.tunIP = netip.Addr{}
+	}
+	for _, b := range st.Bypasses {
+		dst, parseErr := netip.ParseAddr(b.Dst)
+		if parseErr != nil || !dst.Is4() || b.IfIndex <= 0 {
+			return fmt.Errorf("exitroute state has an invalid bypass")
+		}
+		if b.Gateway != "" {
+			gw, parseErr := netip.ParseAddr(b.Gateway)
+			if parseErr != nil || !gw.Is4() {
+				return fmt.Errorf("exitroute state has an invalid bypass gateway")
+			}
+		}
+	}
+	m.installedSplit, m.tunIfIndex, m.tunIfName = st.SplitInstalled, st.TUNIfIndex, st.TUNIfName
+	m.bypasses = slices.Clone(st.Bypasses)
+	return nil
 }
 
 func defaultResolve(host string) ([]netip.Addr, error) {
@@ -147,6 +202,12 @@ func (m *Manager) Sync(in SyncInput) SyncOutput {
 	defer m.mu.Unlock()
 	if m.backend == nil {
 		return SyncOutput{}
+	}
+	if m.stateErr != nil {
+		if err := m.loadStateLocked(); err != nil {
+			return SyncOutput{Error: err.Error()}
+		}
+		m.stateErr = nil
 	}
 
 	var tunIdx int
@@ -201,46 +262,77 @@ func (m *Manager) Sync(in SyncInput) SyncOutput {
 	m.offlineSince = time.Time{}
 
 	if m.lease != nil && !m.lease.Acquire(m.networkID) {
-		_ = m.clearLocked()
-		return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Conflict: true}
+		out := SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Conflict: true}
+		if err := m.clearLocked(); err != nil {
+			out.Error = err.Error()
+		}
+		return out
 	}
 
 	if listErr != nil {
 		return SyncOutput{Error: listErr.Error()}
 	}
 	if !tunOK || tunIdx <= 0 || !ev.HasPhysDefault {
-		return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed}
+		if err := m.clearLocked(); err != nil {
+			return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Error: err.Error()}
+		}
+		return SyncOutput{SystemRouted: false, IPv6Bypassed: false}
 	}
-
 	// If the TUN interface changed (core restart), withdraw the old split route first.
 	if m.installedSplit && (m.tunIfIndex != tunIdx || m.tunIfName != tunName || m.tunIP != in.TUNPrefix.Addr()) {
-		_ = m.backend.DelSplitDefault(m.tunIfIndex, m.tunIfName, m.tunIP)
+		if err := m.backend.DelSplitDefault(m.tunIfIndex, m.tunIfName, m.tunIP); err != nil {
+			return SyncOutput{Error: err.Error()}
+		}
 		m.installedSplit = false
+		m.tunIfIndex, m.tunIfName, m.tunIP = 0, "", netip.Addr{}
+		m.splitJournalDirty = true
+	}
+	// A preconfigured replacement TUN may need no further writes. Retire the
+	// old pair now so crash cleanup cannot reclaim a reused interface.
+	if m.splitJournalDirty {
+		if err := m.persist(); err != nil {
+			return SyncOutput{Error: err.Error()}
+		}
+		m.splitJournalDirty = false
+		fresh, err := m.backend.ListIPv4Routes()
+		if err != nil {
+			return SyncOutput{Error: err.Error()}
+		}
+		routes = fresh
+		ev = Evaluate(routes, tunIdx)
+		ipv6Bypassed = ev.SystemRouted && tunIdx > 0 && m.backend.HasNonTUNIPv6Default(tunIdx)
+	}
+	// The backend owns both halves as a pair. Repairing our own partial pair
+	// is safe, but completing somebody else's would claim their existing /1.
+	if !ev.SystemRouted && (ev.SplitConflict || !m.installedSplit && slices.ContainsFunc(routes, func(r OSRoute) bool {
+		return r.Prefix == splitLow || r.Prefix == splitHigh
+	})) {
+		return SyncOutput{Conflict: true}
 	}
 
 	// Compute desired underlay /32 bypass routes.
 	wantBypasses := m.planBypasses(routes, tunIdx, in.TUNPrefix, ev, in.PeerURIs, in.RemoteAddrs, now)
-	if err := m.reconcileBypasses(wantBypasses); err != nil {
+	if err := m.reconcileBypasses(routes, wantBypasses); err != nil {
 		return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Error: err.Error()}
 	}
 
-	if !m.installedSplit || !ev.SystemRouted {
+	if !ev.SystemRouted {
 		m.tunIfIndex, m.tunIfName, m.tunIP = tunIdx, tunName, in.TUNPrefix.Addr()
+		// Record both halves before the first OS call. The backend may install only one.
+		previous := m.installedSplit
+		m.installedSplit = true
 		if err := m.persist(); err != nil {
+			m.installedSplit = previous
 			return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Error: err.Error()}
 		}
 		if err := m.backend.AddSplitDefault(tunIdx, tunName, m.tunIP); err != nil {
-			return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Error: err.Error()}
-		}
-		m.installedSplit = true
-		if err := m.persist(); err != nil {
-			return SyncOutput{SystemRouted: true, IPv6Bypassed: ipv6Bypassed, Error: err.Error()}
+			return SyncOutput{Error: errors.Join(err, m.clearLocked()).Error()}
 		}
 		if routes2, err := m.backend.ListIPv4Routes(); err == nil {
 			ev = Evaluate(routes2, tunIdx)
 			ipv6Bypassed = ev.SystemRouted && m.backend.HasNonTUNIPv6Default(tunIdx)
 		} else {
-			ev.SystemRouted = true
+			return SyncOutput{Error: err.Error()}
 		}
 	}
 
@@ -306,34 +398,65 @@ func (m *Manager) planBypasses(routes []OSRoute, tunIdx int, tunPrefix netip.Pre
 	return out
 }
 
-func (m *Manager) reconcileBypasses(want []BypassRoute) error {
-	if slices.Equal(m.bypasses, want) {
-		return nil
+// matches checks a live host route against the recorded path for its destination.
+// Some backends expose only the interface index.
+func (b BypassRoute) matches(r OSRoute) bool {
+	gw, _ := netip.ParseAddr(b.Gateway)
+	return r.IfIndex == b.IfIndex && r.Gateway == gw && (r.IfName == "" || r.IfName == b.IfName)
+}
+
+// reconcileBypasses journals owned routes and compares them with the live table on every wake.
+func (m *Manager) reconcileBypasses(routes []OSRoute, want []BypassRoute) error {
+	live := make(map[string][]OSRoute)
+	for _, r := range routes {
+		if r.Prefix.Bits() == 32 {
+			ip := r.Prefix.Addr().String()
+			live[ip] = append(live[ip], r)
+		}
 	}
+	// Compare against the previous path. A default gateway change leaves our
+	// old /32 in place, and we must replace it in this same pass.
+	owned := make(map[string]BypassRoute, len(m.bypasses))
+	for _, b := range m.bypasses {
+		owned[b.Dst] = b
+	}
+	want = slices.DeleteFunc(want, func(w BypassRoute) bool {
+		paths := live[w.Dst]
+		if len(paths) == 0 {
+			return false
+		}
+		prev, ok := owned[w.Dst]
+		// A second path may already use the new gateway. Do not adopt it.
+		return !ok || len(paths) != 1 || !prev.matches(paths[0])
+	})
 	// Remove obsolete or changed-gateway bypass routes.
 	for _, cur := range m.bypasses {
-		if !slices.Contains(want, cur) {
-			if dst, err := netip.ParseAddr(cur.Dst); err == nil {
-				gw, _ := netip.ParseAddr(cur.Gateway)
-				_ = m.backend.DelBypassHost(dst, gw, cur.IfIndex, cur.IfName)
+		if slices.Contains(want, cur) || !slices.ContainsFunc(live[cur.Dst], cur.matches) {
+			continue
+		}
+		if dst, err := netip.ParseAddr(cur.Dst); err == nil {
+			gw, _ := netip.ParseAddr(cur.Gateway)
+			if err := m.backend.DelBypassHost(dst, gw, cur.IfIndex, cur.IfName); err != nil {
+				return err
 			}
 		}
 	}
 	// Persist before adding new routes so crash recovery always sees them.
-	next := slices.Clone(want)
 	prev := m.bypasses
-	m.bypasses = next
-	if err := m.persist(); err != nil {
-		m.bypasses = prev
-		return err
+	if !slices.Equal(prev, want) {
+		m.bypasses = want
+		if err := m.persist(); err != nil {
+			m.bypasses = prev
+			return err
+		}
 	}
 	for _, w := range want {
-		if !slices.Contains(prev, w) {
+		gw, _ := netip.ParseAddr(w.Gateway)
+		if !slices.ContainsFunc(live[w.Dst], w.matches) {
 			dst, err := netip.ParseAddr(w.Dst)
 			if err != nil {
 				continue
 			}
-			gw, _ := netip.ParseAddr(w.Gateway)
 			if err := m.backend.AddBypassHost(dst, gw, w.IfIndex, w.IfName); err != nil {
 				return err
 			}
@@ -347,24 +470,33 @@ func (m *Manager) reconcileBypasses(want []BypassRoute) error {
 func (m *Manager) Clear() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.stateErr != nil {
+		if err := m.loadStateLocked(); err != nil {
+			return err
+		}
+		m.stateErr = nil
+	}
 	return m.clearLocked()
 }
 
+// clearLocked retains the journal and lease if any change could not be undone.
 func (m *Manager) clearLocked() error {
-	var firstErr error
 	if m.backend != nil {
 		if m.installedSplit {
 			if err := m.backend.DelSplitDefault(m.tunIfIndex, m.tunIfName, m.tunIP); err != nil {
-				firstErr = err
+				return err
 			}
+			m.installedSplit = false
 		}
-		for _, b := range m.bypasses {
+		for len(m.bypasses) > 0 {
+			b := m.bypasses[0]
 			if dst, err := netip.ParseAddr(b.Dst); err == nil {
 				gw, _ := netip.ParseAddr(b.Gateway)
-				if err := m.backend.DelBypassHost(dst, gw, b.IfIndex, b.IfName); err != nil && firstErr == nil {
-					firstErr = err
+				if err := m.backend.DelBypassHost(dst, gw, b.IfIndex, b.IfName); err != nil {
+					return errors.Join(err, m.persist())
 				}
 			}
+			m.bypasses = m.bypasses[1:]
 		}
 	}
 	m.installedSplit = false
@@ -373,21 +505,25 @@ func (m *Manager) clearLocked() error {
 	m.tunIP = netip.Addr{}
 	m.bypasses = nil
 	m.offlineSince = time.Time{}
-	if m.statePath != "" {
-		_ = os.Remove(m.statePath)
+	if err := m.persist(); err != nil {
+		return err
 	}
+	m.splitJournalDirty = false
 	if m.lease != nil {
 		m.lease.Release(m.networkID)
 	}
-	return firstErr
+	return nil
 }
 
+// persist saves the intended route set before installation, or forgets a completed cleanup.
 func (m *Manager) persist() error {
 	if m.statePath == "" {
 		return nil
 	}
 	if !m.installedSplit && len(m.bypasses) == 0 {
-		_ = os.Remove(m.statePath)
+		if err := os.Remove(m.statePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		return nil
 	}
 	tunIP := ""
@@ -487,8 +623,11 @@ func CleanupAll(runDir string, b Backend) error {
 		}
 		if err := CleanupStates([]PersistedState{st}, b); err != nil {
 			errs = append(errs, err.Error())
+			continue
 		}
-		_ = os.Remove(p)
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err.Error())
+		}
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("exitroute cleanup: %s", strings.Join(errs, "; "))

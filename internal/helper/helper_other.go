@@ -12,7 +12,7 @@ func Uninstall(bool) error { return ErrUnsupported }
 func SetBackground(bool) error { return ErrUnsupported }
 
 // SelfUpdate is not implemented on this platform yet.
-func SelfUpdate(string, string) error { return ErrUnsupported }
+func SelfUpdate(string, string, func() error) error { return ErrUnsupported }
 
 // Inspect reports no helper on this platform.
 func Inspect() Status { return Status{} }

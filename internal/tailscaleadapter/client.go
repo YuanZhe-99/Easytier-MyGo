@@ -2,7 +2,7 @@
 // LocalAPI: HTTP/1.1 and JSON over the instance's own socket. It does not
 // import tailscale.com (about 550 modules); the few structs it needs are
 // copied under Tailscale's BSD license (types.go, LICENSE.tailscale) and
-// pinned to the tested tailscaled versions.
+// follow the LocalAPI contract described in doc/en-us/tailscale-upstream.md.
 //
 // Secrets: an auth key passed to Start and the sign-in URL in Status and
 // Notify are never logged or put into errors; error messages pass through
@@ -27,6 +27,13 @@ import (
 
 // localAPIHost is the Host header tailscaled accepts without a password.
 const localAPIHost = "local-tailscaled.sock"
+
+// LocalAPIVersion is the path segment used on every request, including tsnet.
+const LocalAPIVersion = "v0"
+
+// ReferenceVersion identifies the upstream implementation reviewed for this
+// adapter. It is independent of the distribution pin and the running daemon.
+const ReferenceVersion = "1.106.6"
 
 // maxBody bounds one answer (a large tailnet's status is a few MiB).
 const maxBody = 32 << 20
@@ -122,7 +129,7 @@ func (c *Client) send(ctx context.Context, op, method, path string, body any) (*
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://"+localAPIHost+"/localapi/v0/"+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, "http://"+localAPIHost+"/localapi/"+LocalAPIVersion+"/"+path, rd)
 	if err != nil {
 		return nil, &Error{Kind: ErrUnknown, Op: op, Err: err}
 	}

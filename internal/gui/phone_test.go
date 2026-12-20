@@ -1,18 +1,186 @@
 package gui
 
 import (
+	"context"
 	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+	handset "github.com/YuanZhe-99/MyGo-UI/mobile"
 )
+
+// TestPhonePredictiveBack covers preview, cancellation, sheet priority and a root without history.
+func TestPhonePredictiveBack(t *testing.T) {
+	a := demoApp(t)
+	a.phone.force, a.phone.vpn.loaded = true, true
+	tt := ui.NewTester(a.view, 412, 1400)
+	defer tt.Close()
+	settle := func() { tt.Frame(); tt.Advance(time.Second); tt.Frame() }
+	settle()
+	r := a.sig.phoneRouter
+	if r == nil || r.BeginBack() != nil {
+		t.Fatal("expected a mounted router with no history at Networks")
+	}
+	a.phoneSetTab(tabSettings)
+	settle()
+	if err := tt.Click(L.PhoneAbout()); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if !tt.HasText(L.AboutLicenseAndroid()) {
+		t.Fatal("expected About")
+	}
+	g := r.BeginBack()
+	if g == nil {
+		t.Fatal("missing Settings preview")
+	}
+	g.Update(.55)
+	tt.Frame()
+	if a.phone.page != phonePageAbout {
+		t.Fatal("preview committed the page")
+	}
+	g.Cancel()
+	settle()
+	if !tt.HasText(L.AboutLicenseAndroid()) || a.phone.page != phonePageAbout {
+		t.Fatal("cancel lost About")
+	}
+	r.BeginBack().Finish()
+	settle()
+	if a.phone.page != "" || a.phone.tab != tabSettings || !tt.HasText(L.PhonePowerSaving()) {
+		t.Fatal("commit skipped Settings")
+	}
+	if err := tt.Click(L.PhonePowerSaving()); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	r.BeginBack().Finish()
+	settle()
+	if a.phone.sheets.anyOpen() || a.phone.tab != tabSettings {
+		t.Fatal("back leaked through sheet")
+	}
+	tt.Key(0, ui.KeyBack)
+	settle()
+	if r.BeginBack() != nil || a.phone.tab != tabNetworks {
+		t.Fatal("root captured Back")
+	}
+	tt.Key(0, ui.KeyForward)
+	settle()
+	if r.BeginBack() != nil || a.phone.tab != tabNetworks {
+		t.Fatal("forward resurrected a dismissed screen")
+	}
+	assertCleanUI(t, tt)
+}
+
+// TestPhoneVisibleRefresh checks that window state stays still while hidden and catches up on resume.
+func TestPhoneVisibleRefresh(t *testing.T) {
+	a := demoApp(t)
+	a.phone.force, a.phone.vpn.loaded = true, true
+	tt := ui.NewTester(a.view, 412, 915)
+	tt.Frame()
+	a.SetVisible(false)
+	for _, tab := range []int{tabDevices, tabSettings} {
+		a.phoneSetTab(tab)
+		tt.Frame()
+	}
+	if a.sig.phoneTab.Peek() != tabNetworks {
+		t.Error("hidden phone was redrawn")
+	}
+	a.SetVisible(true)
+	tt.Frame()
+	if a.sig.phoneTab.Peek() != tabSettings {
+		t.Error("resume lost most recent selection")
+	}
+	tt.Close()
+	if a.sig != nil || a.uiCtx != nil {
+		t.Error("phone left window state at unmount")
+	}
+}
+
+// TestPhoneInsetChanges checks the live scroll clearance and the selected tab's screen position.
+func TestPhoneInsetChanges(t *testing.T) {
+	a := demoApp(t)
+	a.phone.force = true
+	a.prefs.PhoneNav = ""
+	var reserved float32
+	tt := ui.NewTester(func() {
+		a.view()
+		ui.Effect(func() { reserved = a.phoneNavInset() })
+	}, 412, 840)
+	defer tt.Close()
+	tt.SetReduceMotion(true)
+	tt.Frame()
+	initial, ok := tt.Find(L.PhoneSectionNetworks())
+	if !ok {
+		t.Fatal("missing selected destination")
+	}
+	for _, tc := range []struct{ bottom, want float32 }{{0, 92}, {32, 92}, {120, 16}, {300, 16}, {24, 92}} {
+		tt.SetInsets(0, 0, tc.bottom, 0)
+		tt.Frame()
+		if reserved != tc.want {
+			t.Errorf("bottom %.0f reserved %.0f, want %.0f", tc.bottom, reserved, tc.want)
+		}
+		if tc.bottom < 120 {
+			if r, ok := tt.Find(L.PhoneSectionNetworks()); !ok || r.Y != initial.Y-tc.bottom {
+				t.Errorf("bottom %.0f shifted selected tab from %v to %v", tc.bottom, initial, r)
+			}
+		}
+	}
+	a.update(func() { a.prefs.PhoneNav = navSideOnWide })
+	tt.Resize(620, 950)
+	tt.Frame()
+	if reserved != 92 {
+		t.Errorf("portrait reserved %v", reserved)
+	}
+	a.sig.posture.Set(handset.Posture{HalfOpened: true, Vertical: true})
+	tt.Frame()
+	if reserved != 20 {
+		t.Errorf("fold reserved %v", reserved)
+	}
+	a.sig.posture.Set(handset.Posture{})
+	tt.Frame()
+	if reserved != 92 {
+		t.Errorf("flat portrait reserved %v", reserved)
+	}
+	tt.Resize(820, 640)
+	tt.Frame()
+	if reserved != 20 {
+		t.Errorf("landscape rail reserved %v", reserved)
+	}
+	assertCleanUI(t, tt)
+}
+
+// TestPhoneScrollRoundTrip returns to a scrolled settings list after visiting another tab.
+func TestPhoneScrollRoundTrip(t *testing.T) {
+	a := demoApp(t)
+	a.phone.force, a.phone.vpn.loaded, a.phone.tab = true, true, tabSettings
+	tt := ui.NewTester(a.view, 412, 610)
+	defer tt.Close()
+	tt.SetReduceMotion(true)
+	tt.Frame()
+	list := a.sig.phoneScroll["phone-settings"]
+	list.ScrollTo(0, 145)
+	tt.Frame()
+	if list.Y() != 145 {
+		t.Fatalf("initial scroll %v, max %v", list.Y(), list.MaxY())
+	}
+	a.phoneSetTab(tabNetworks)
+	tt.Frame()
+	a.phoneSetTab(tabSettings)
+	tt.Frame()
+	if y := a.sig.phoneScroll["phone-settings"].Y(); y != 145 {
+		t.Errorf("settings restored to %v", y)
+	}
+	assertCleanUI(t, tt)
+}
 
 // TestPhoneRowsOpen taps every row of the phone's Settings and Add
 // network, and a slot's Change: each opens its page or sheet, and a sheet
@@ -227,6 +395,87 @@ func TestPhoneRelayToggleAndJoinDefault(t *testing.T) {
 	tt3.Frame()
 	if !tt3.HasText(L.FieldRelayForOthers()) {
 		t.Fatalf("phone form editor missing prominent relay row")
+	}
+}
+
+// TestPhoneManualPolicy checks that an explicit stop overrides a hold and a denied prompt preserves it.
+func TestPhoneManualPolicy(t *testing.T) {
+	for _, name := range []string{"master-off", "consent-denied"} {
+		t.Run(name, func(t *testing.T) {
+			all := name == "master-off"
+			a := demoApp(t)
+			a.phone.force = true
+			a.connected = !all
+			p := phonehost.Policy{AwaitConsent: []string{"n2"}}
+			a.policyIO.begin = func() phonehost.ManualRequest {
+				return func(_ context.Context, _ *localapi.Client, r localapi.Request) error {
+					p.Unpause(r.Network)
+					return nil
+				}
+			}
+			a.policyIO.stopAll = func() { p.Unpause("n2") }
+			a.policyIO.consent = func(context.Context) bool { return false }
+			synctest.Test(t, func(t *testing.T) {
+				if all {
+					a.phoneConnectAll(false)
+				} else {
+					a.phoneConnect(a.networks[1], true)
+				}
+				synctest.Wait()
+				if all && len(p.AwaitConsent) != 0 {
+					t.Error("master stop left a network waiting for consent")
+				}
+				if !all && len(p.AwaitConsent) != 1 {
+					t.Error("denied prompt erased intent")
+				}
+			})
+		})
+	}
+}
+
+// TestPhonePolicyOrdering holds a read or write open while the user makes a later edit.
+func TestPhonePolicyOrdering(t *testing.T) {
+	for _, kind := range []string{"read", "write", "failure"} {
+		t.Run(kind, func(t *testing.T) {
+			a := demoApp(t)
+			a.phone.force = true
+			synctest.Test(t, func(t *testing.T) {
+				var saved phonehost.Policy
+				gate := make(chan struct{})
+				first := true
+				a.policyIO.read = func() phonehost.Policy {
+					p := saved
+					if kind == "read" && first {
+						first = false
+						<-gate
+					}
+					return p
+				}
+				a.policyIO.write = func(p phonehost.Policy) bool {
+					if kind == "failure" {
+						return false
+					}
+					if kind == "write" && p.IdleMinutes == 3 {
+						<-gate
+					}
+					saved = p
+					return true
+				}
+				if kind == "read" {
+					a.loadPhoneVPN()
+				} else if kind == "write" {
+					a.setPolicy(func(p *phonehost.Policy) { p.IdleMinutes = 3 })
+				}
+				synctest.Wait()
+				a.setPolicy(func(p *phonehost.Policy) { p.IdleMinutes = 15 })
+				synctest.Wait()
+				close(gate)
+				synctest.Wait()
+				if got := a.phone.vpn.pol.IdleMinutes; got != saved.IdleMinutes || (kind != "failure" && got != 15) || (kind == "failure" && !a.toastErr) {
+					t.Errorf("view %d, disk %d, error shown %v", got, saved.IdleMinutes, a.toastErr)
+				}
+			})
+		})
 	}
 }
 

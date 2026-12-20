@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"context"
 	"fmt"
 	"net/netip"
 	"slices"
@@ -120,7 +119,7 @@ func (d *Daemon) modeEasyTierExits(p profiles.Profile, st localapi.NetworkStatus
 
 // applyModeSettings reconciles Fusion/Independent mode transitions, priority
 // reordering, and Fusion proxy address changes after settings are persisted.
-func (d *Daemon) applyModeSettings(ctx context.Context, old, cur localapi.Settings) {
+func (d *Daemon) applyModeSettings(old, cur localapi.Settings) {
 	oldMode := old.NetworkMode
 	if oldMode == "" && d.opts.Host != localapi.HostAndroid {
 		oldMode = localapi.ModeIndependent
@@ -133,7 +132,7 @@ func (d *Daemon) applyModeSettings(ctx context.Context, old, cur localapi.Settin
 		d.syncPriority(cur.NetworkPriority)
 	}
 	if oldMode != newMode {
-		d.switchNetworkMode(ctx, newMode)
+		d.switchNetworkMode(newMode)
 		return
 	}
 	if newMode == localapi.ModeFusion && old.FusionProxy != cur.FusionProxy {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -312,6 +313,104 @@ func TestNNetworkStandbyWake(t *testing.T) {
 	}
 	if !m.IsSleeping("n1") || m.IsSleeping("n2") || !m.IsSleeping("n3") {
 		t.Fatal("unexpected sleep states after waking n2")
+	}
+}
+
+// delayedLink lets a successful in-flight read finish after the underlying link closes.
+type delayedLink struct {
+	*memLink
+	complete chan struct{}
+}
+
+// ReadPacket waits until the test releases the buffered packet.
+func (l *delayedLink) ReadPacket(p []byte) (int, error) {
+	n, err := l.memLink.ReadPacket(p)
+	if err == nil {
+		<-l.complete
+	}
+	return n, err
+}
+
+// TestRetiredPacketLinks checks that a late read cannot enter a replacement VPN or backend.
+func TestRetiredPacketLinks(t *testing.T) {
+	for _, mode := range []string{"ingress", "replace", "remove", "sleep"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				m := New(Options{})
+				old := &delayedLink{newMemLink(1), make(chan struct{})}
+				host, network := newMemLink(3), newMemLink(3)
+				defer host.Close()
+				defer network.Close()
+				defer old.Close()
+				spec := BackendSpec{ID: "n", Addrs: []netip.Prefix{netip.MustParsePrefix("10.1.0.1/24")}, Peers: []netip.Addr{netip.MustParseAddr("10.1.0.3")}}
+				m.UpsertBackend(spec)
+				packet := func() []byte { return makeUDP4Packet(FusionIPv4.String(), "10.1.0.3", 41234, 9000, []byte("out")) }
+				if mode == "ingress" {
+					m.SetIngress(old)
+					m.AttachLink("n", network)
+				} else {
+					m.SetIngress(host)
+					m.AttachLink("n", old)
+					packet = func() []byte { return makeUDP4Packet("10.1.0.3", "10.1.0.1", 9000, 41234, []byte("in")) }
+				}
+				old.inCh <- packet()
+				synctest.Wait()
+				switch mode {
+				case "ingress":
+					m.SetIngress(host)
+				case "remove":
+					m.RemoveBackend("n")
+					m.UpsertBackend(spec)
+					m.AttachLink("n", network)
+				case "sleep":
+					m.Sleep("n")
+					m.AttachLink("n", network)
+					m.Ready("n")
+				case "replace":
+					m.AttachLink("n", network)
+				}
+				close(old.complete)
+				synctest.Wait()
+				if len(host.outCh)+len(network.outCh) != 0 {
+					t.Fatalf("retired packet delivered: %+v", m.Counters())
+				}
+				if mode == "ingress" {
+					host.inCh <- packet()
+				} else {
+					network.inCh <- packet()
+				}
+				synctest.Wait()
+				if len(host.outCh)+len(network.outCh) != 1 {
+					t.Fatalf("new packet lost: %+v", m.Counters())
+				}
+			})
+		})
+	}
+}
+
+// TestWakePriorityChange keeps pending data on its original network or drops it when the route moves.
+func TestWakePriorityChange(t *testing.T) {
+	m := New(Options{})
+	a, b := newMemLink(4), newMemLink(4)
+	defer a.Close()
+	defer b.Close()
+	for _, id := range []string{"a", "b"} {
+		m.UpsertBackend(BackendSpec{ID: id, Addrs: []netip.Prefix{netip.MustParsePrefix("10.1.0.1/24")}, Peers: []netip.Addr{netip.MustParseAddr("10.1.0.3")}})
+	}
+	m.SetPriority([]string{"a", "b"})
+	m.AttachLink("b", b)
+	m.Sleep("a")
+	packet := func() []byte { return makeUDP4Packet(FusionIPv4.String(), "10.1.0.3", 41234, 9000, []byte("wake")) }
+	m.Dispatch(packet())
+	m.AttachLink("a", a)
+	m.SetPriority([]string{"b", "a"})
+	m.Ready("a")
+	if len(a.outCh)+len(b.outCh) != 0 {
+		t.Error("pending data delivered after the destination changed networks")
+	}
+	m.Dispatch(packet())
+	if len(b.outCh) != 1 {
+		t.Error("new priority ignored")
 	}
 }
 

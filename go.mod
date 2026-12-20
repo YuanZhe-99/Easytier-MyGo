@@ -5,7 +5,9 @@ go 1.27.5
 tool github.com/egoist/mygo/cmd/mygo
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.13
+	github.com/YuanZhe-99/MyGo-Helper v0.1.0
+	github.com/YuanZhe-99/MyGo-UI v0.1.0
+	github.com/egoist/mygo v1.0.0-beta.14
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/tailscale/wireguard-go v0.0.0-20261204003109-5d2f71d36889
 	golang.org/x/crypto v0.61.0
@@ -13,7 +15,7 @@ require (
 	golang.org/x/sys v0.51.0
 	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 	gvisor.dev/gvisor v0.0.0-20261117040555-0303b2605d5e
-	tailscale.com v1.106.5
+	tailscale.com v1.106.6
 )
 
 require (
@@ -55,6 +57,7 @@ require (
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
 	golang.org/x/image v0.48.0 // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/term v0.49.0 // indirect

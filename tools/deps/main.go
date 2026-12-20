@@ -1,6 +1,6 @@
 // Command deps keeps the upstream pins current: the MyGo module, the
 // bundled EasyTier release (third_party/easytier.json) and the Tailscale
-// version installed by default (third_party/tailscale.json).
+// stable fallback release (third_party/tailscale.json).
 //
 //	go run ./tools/deps check [-strict]          compare pins with the latest releases
 //	go run ./tools/deps update [-easytier TAG] [-tailscale VER]

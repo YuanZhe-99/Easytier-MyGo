@@ -161,7 +161,7 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 			if c.Selected {
 				mark = "*"
 			}
-			fmt.Printf("%s %-12s %-9s tested=%v pre=%v\n", mark, c.Tag, c.Source, c.Tested, c.Pre)
+			fmt.Printf("%s %-12s %-9s tested=%v pre=%v\n", mark, c.Tag, c.Source, c.IsTested(), c.Pre)
 		}
 	case "releases", "mini-releases":
 		mini := args[0] == "mini-releases"
@@ -170,7 +170,7 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 			return err
 		}
 		for _, rel := range r.Releases {
-			fmt.Printf("%-10s %s pre=%v installed=%v tested=%v %.1f MB\n", rel.Tag, rel.Published.Format("2006-01-02"), rel.Prerelease, rel.Installed, rel.Tested, float64(rel.Size)/1e6)
+			fmt.Printf("%-10s %s pre=%v installed=%v tested=%v %.1f MB\n", rel.Tag, rel.Published.Format("2006-01-02"), rel.Prerelease, rel.Installed, rel.IsTested(), float64(rel.Size)/1e6)
 		}
 	case "install-core", "remove-core":
 		need(args, 2)
@@ -209,8 +209,9 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 			if err != nil {
 				return err
 			}
+			fmt.Println(tailscaleAPIText(r.TailscaleAPI))
 			for _, c := range r.Cores {
-				fmt.Printf("%-10s %-10s tested=%v pre=%v in-use=%v\n", c.Tag, c.Source, c.Tested, c.Pre, c.InUse)
+				fmt.Printf("%-10s %-10s pre=%v in-use=%v\n", c.Tag, c.Source, c.Pre, c.InUse)
 			}
 			if r.BuildTools > 0 {
 				fmt.Printf("kept build tools: %d MB\n", r.BuildTools>>20)
@@ -221,8 +222,9 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 		if err != nil {
 			return err
 		}
+		fmt.Println(tailscaleAPIText(r.TailscaleAPI))
 		for _, rel := range r.Releases {
-			fmt.Printf("%-10s pre=%v installed=%v tested=%v not-built=%v\n", rel.Tag, rel.Prerelease, rel.Installed, rel.Tested, rel.NotBuilt)
+			fmt.Printf("%-10s pre=%v installed=%v not-built=%v\n", rel.Tag, rel.Prerelease, rel.Installed, rel.NotBuilt)
 		}
 	case "ts-install", "ts-build", "ts-remove":
 		need(args, 2)
@@ -273,8 +275,12 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 			if !u.Next.IsZero() {
 				next = u.Next.Local().Format("2006-01-02 15:04")
 			}
-			fmt.Printf("%-9s auto=%v pre=%v build=%v at=%s next=%s running=%v checked=%s installed=%s untested=%v failed=%s skipped=%s error=%q\n",
-				u.Engine, p.Auto, p.PreRelease, p.Build, at, next, u.Running, checked, u.Installed, u.Untested, u.Failed, u.Skipped, u.Error)
+			compat := fmt.Sprintf("untested=%v", u.Untested)
+			if u.Engine == string(profiles.EngineTailscale) {
+				compat = tailscaleAPIText(r.TailscaleAPI)
+			}
+			fmt.Printf("%-9s auto=%v pre=%v build=%v at=%s next=%s running=%v checked=%s installed=%s %s failed=%s skipped=%s error=%q\n",
+				u.Engine, p.Auto, p.PreRelease, p.Build, at, next, u.Running, checked, u.Installed, compat, u.Failed, u.Skipped, u.Error)
 		}
 	case "auto-update":
 		need(args, 3)

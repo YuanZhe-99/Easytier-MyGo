@@ -23,6 +23,10 @@ wakes the CPU least.
 
 ## Engines
 
+About shows the built-in `tsnet` engine's [LocalAPI v0](tailscale-upstream.md#localapi-contract)
+and Tailscale 1.106.6 as the interface reference. Android links the Go module into the app and
+updates it with the app. Desktop core installation and version selection do not apply here.
+
 Both engines keep their `supervisor.Engine` and run behind the worker's `runner`: a child
 process on desktops, a library inside the process on Android. The worker, the health engine,
 revisions, confirmation, rollback and recovery are unchanged.
@@ -91,8 +95,14 @@ MyGo DNS ([dns.md](dns.md)) runs as on desktops on a loopback port; its system D
 it. When all networks are in on-demand standby and MyGo DNS's listener stops, `netmux.Mux` keeps the
 sleeping networks' DNS zones in the interface search list, wakes a sleeping network on a matching
 query, and relays unrelated queries directly to the DNS servers of the phone's own connection.
+If the listener is still absent after the wake attempt, the dispatcher returns `SERVFAIL` for
+`mygo.internal`, its subdomains and any zone the query matched on arrival. Disconnecting the
+network during wake cannot send that query to the phone's DNS. Only standard queries with one
+question can use this fallback.
 
 ## Lifecycle
+
+The in-process daemon creates `files/run` with mode `0700` and binds `ctl.sock` with mode `0600`. The surrounding app sandbox stays under Android's control. Existing settings, profiles and network identities remain in `files/state`.
 
 - **Background zero-idle.** The window is always created shown so `SurfaceWindow` attaches to
   `HostImpl.root` before `MyGoActivity` draws (avoiding blank cold starts), while Android starts
@@ -124,21 +134,16 @@ query, and relays unrelated queries directly to the DNS servers of the phone's o
   a DNS query for a sleeping zone (or `mygo.internal` alias) queues cleanly and wakes only that
   network concurrently (`RequestWake`). While waking, `Mux.SetRanges` preserves saved routes
   (unioning new peer `ProxyCIDRs`), EasyTier waits for a real non-relay mesh peer before calling
-  `Mux.Ready` or `Mux.NotifyDNSReady`, and `Mux.answer` retries transient `NXDOMAIN`/`SERVFAIL`
+  `Mux.Ready` or `Mux.NotifyDNSReady`, and `Mux.answerDNS` retries transient `NXDOMAIN`/`SERVFAIL`
   within a short post-wake settling window until delayed OSPF peers populate DNS.
 - **Consent.** Connecting asks for Android's VPN consent when it is needed (the first time, or
   after another VPN took over). Refused, the app says so and nothing runs. A VPN started without
   the window (the daemon at start, the tile, Always-on) takes the VPN with the consent already
   given, or reports that the app must be opened.
-- **Notification.** While the VPN runs, a persistent VPN status notification names the connected
-  and standby networks (or says that none is connected) and offers Disconnect. The service runs as
-  a foreground service of type `systemExempted`. A dedicated **VPN status notification** toggle in
-  Settings › App (`Policy.HideStatusNotification`, mirrored into Android `SharedPreferences` via
-  `VPN.SetStatusNotification`) controls whether this notification is shown (on by default). While
-  on, clearing or swiping the notification (including "Clear all" on Android 14+) triggers its
-  `deleteIntent` (`ACTION_RESTORE_NOTIFICATION`) to automatically restore the notification (unless
-  notifications are disabled at the OS level). While off, the service drops foreground notification
-  presentation (`stopForeground(STOP_FOREGROUND_REMOVE)` + `cancel`).
+- **Notification.** The `systemExempted` foreground service keeps a Disconnect action during
+  handshake and operation. Turning off **Show network names** in Settings › App hides names in
+  both the notification and tile. Android can still suppress notifications. A failed foreground
+  promotion ends the service. A missing route during startup does not cancel a requested connection.
 - **Quick Settings tile.** Shows whether a network runs or stands by, with their names; tapping it
   disconnects them all, or brings back the networks the last Disconnect turned off. Under Always-on
   VPN, Disconnect keeps the interface with no routes rather than stopping the VPN, which Android would
@@ -146,13 +151,42 @@ query, and relays unrelated queries directly to the DNS servers of the phone's o
 - **Always-on VPN.** Android may start the app without a window (after a reboot, or when the
   user turns Always-on on); the daemon then starts the networks the user left connected (`HostAndroid`),
   starting both engines in parallel. The setting is changed in Android's VPN settings, which the app opens.
-- **Revoke.** When another VPN takes over or the user withdraws consent, every network is turned
-  off.
+- **Boot and replacement.** A non-exported receiver accepts `BOOT_COMPLETED` and
+  `MY_PACKAGE_REPLACED` after unlock. It checks saved profiles and holds, including on upgrade
+  from an older build, and existing VPN consent. A force stop or OS background restriction can
+  prevent delivery. Go starts before window creation. The framework retains its VPN binder.
+- **Process loss.** Android 16 can detach a dead VPN service during unbind before scheduling
+  its sticky restart. A private, unbound `VpnSessionService` in the same process keeps a second
+  sticky service record while the VPN is running. It has no timer, network listener or separate
+  notification. On system recreation it requests a foreground start only for a saved, permitted
+  session without a running service. Shutdown removes the record. Neither this fallback nor the
+  receiver starts a VPN for unreadable settings or an unfinished manual stop. Force stop and
+  Android background restrictions still apply.
+- **Revoke.** The host stops workers and records `await_consent`. Reauthorization restores these
+  networks subject to the current link policy. Only an explicit tile start restores `resume`,
+  including ambiguous records written by older apps. A manual decision removes that network from
+  pending lists. An interrupted restore retains unsuccessful entries. A newer stop or revocation
+  closes the permission gate even while an earlier start checks consent. Disconnect writes
+  `stop_pending` before listing networks. Startup finishes interrupted stops before granting
+  access. An unreadable policy or missing daemon response blocks startup until a successful
+  recheck. The host bounds each request, including `vpn.access` and `network.restore`. If access
+  changes while Android creates the interface, the returned descriptor is closed immediately.
+  A failed restoration after consent keeps the link observer alive. On the next link or policy
+  event it retries just the remaining authorized networks. A pending stop takes priority.
+- **Link changes.** Link identity and address changes notify Tailscale. After 750 ms without
+  another change, the host checks consent and applies the current link policy. It requests a
+  `network.changed` observation of active workers only when the underlying link is connected.
+  The observation leaves standby and manually stopped networks idle. `network.restore` and
+  daemon startup preserve the sliding recovery budget. Only a manual
+  start or retry grants more attempts. Native instance registration and retention share a lock.
 - **The phone's own settings**, kept in `<state>/phone.json`:
+  - The UI saves edits in order against the latest stored settings. Older reads cannot overwrite an edit. A failed save reloads the saved value and shows a warning. Denying a consent prompt keeps the previous intent. Turning off the master switch uses the same stop journal as the notification, including networks held by policy or waiting for consent.
+  - A manual connect or wake requires a readable policy, a successful release of any saved hold and a current request. A later stop supersedes a pending consent prompt. Disconnect still runs if the hold cannot be saved and reports the failure.
   - **Trusted Wi-Fi:** on Wi-Fi networks the user lists (the current one, or a name typed in),
     behavior follows Always-on VPN (`phonehost.Policy.DecideFor`):
     - **Without Always-on VPN:** the networks turn off by themselves (`RequestDisconnect`) and the
-      VPN stops completely; leaving the trusted Wi-Fi brings back those the phone turned off,
+      VPN interface closes. The foreground service observes link changes while a network is
+      waiting. Leaving the trusted Wi-Fi brings back those the phone turned off,
       unless Reconnect when leaving is off (`trusted_stay_off`).
     - **With Always-on VPN:** Android keeps the system VPN service up, so instead of disconnecting,
       active networks enter sleep/standby (`RequestSleep` / `StateStandby`, recorded in `Slept`
@@ -160,17 +194,20 @@ query, and relays unrelated queries directly to the DNS servers of the phone's o
       zero-route, zero-DNS shell (`100.100.100.53/32` only) so zero traffic or DNS queries enter
       the app and both engines, MyGo DNS, and timers stay idle with virtually no overhead. Leaving
       the trusted Wi-Fi wakes `Slept` networks (`RequestWake`) and restores `tun0` routes and DNS
-      (moving any `WiFiOnly` networks onto mobile data into `Paused`).
+      (moving any `WiFiOnly` networks onto mobile data into `Paused`). This includes a cold
+      start on trusted Wi-Fi, where the worker enters standby without starting an engine.
     A network the user turned on, woke, or turned off by hand (`Unpause`) is not overridden. Reading
     the Wi-Fi's name needs the location permission (and `ACCESS_BACKGROUND_LOCATION` on Android 10+
     when checked in the background or under Always-on VPN). Always-on VPN's lockdown mode blocks all
     traffic while the VPN carries nothing, so the setting says the two do not go together.
   - **Wi-Fi only** per network: off on mobile data, back on Wi-Fi.
-  - **Apps outside the VPN**; or, written into the file by hand (`inside`), the only apps that use
-    it.
+  - **Apps outside the VPN** or a manual list (`inside`) of the only apps that use it. Android
+    can accept an unknown package name. Resolve the UID of each visible package and exclude
+    the VPN's own UID. If none remain, leave the interface down until the list is usable.
+    Saving a change to the list withdraws the previous interface immediately and invalidates
+    any pending descriptor. Other preferences, including notification detail, leave it in place.
   - **Power saving:** `keep_awake` and `idle_minutes` configure on-demand standby.
-  - **VPN status notification:** `hide_status_notification` toggles the ongoing VPN status
-    notification (false by default).
+  - **Show network names** uses `hide_status_notification` (false by default) to hide details.
 
   Each change of the phone's connection is checked against them (`phonehost.Policy.DecideFor`);
   Android connectivity events also call `tsengine.Host.NetworkChanged` so Tailscale updates
@@ -203,6 +240,6 @@ go tool mygo build -platform android/arm64 .   # build/android/*.apk and *.aab
   APK signed with another key cannot update an installed one. CI finds them in the GitHub secrets
   `EASYTIER_MYGO_ANDROID_KEYSTORE` (the keystore in base64), `EASYTIER_MYGO_ANDROID_KEYSTORE_PASSWORD`,
   `EASYTIER_MYGO_ANDROID_KEY_ALIAS` and `EASYTIER_MYGO_ANDROID_KEY_PASSWORD`.
-- With MyGo v0.11.1 a second build fails while the first build's Gradle daemon still runs: it
-  keeps that build's temporary manifest path, and Gradle reports that `mainManifest` names a file
-  that does not exist. Run `.mygo/android/gradlew --stop` before each build.
+- A reused Gradle daemon can retain a removed `mainManifest` path between MyGo builds
+  (reproduced with v1.0.0-beta.14 on Windows). For that build process set
+  `GRADLE_OPTS=-Dorg.gradle.daemon=false -Dorg.gradle.configuration-cache=false`.

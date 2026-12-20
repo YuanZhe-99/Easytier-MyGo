@@ -1,5 +1,9 @@
 # MyGo DNS
 
+Windows distinguishes an absent NRPT branch from a registry read error. A failed inspection or cleanup stays visible for retry. On macOS a resolver file from another program remains intact, even on a zone name collision. Cleanup refuses a redirected resolver directory and also attempts to withdraw the dynamic store entry when file cleanup fails.
+
+The manager retries a failed cleanup even after DNS is switched off or the last network stops. Status shows a failure until the OS confirms cleanup. On Linux the helper checks the interface type and owner alias before using or removing `etmdns`. It recognizes older dummy interfaces by their original resolver address and `/32` prefix. A conflicting device is left intact.
+
 The daemon runs one DNS resolver for every network (`internal/dnsmanager`). It gives each
 computer of a running network a name, answers the older EasyTier MagicDNS names of networks that
 used them, forwards every other name, and routes this computer's queries for those names to
@@ -52,7 +56,11 @@ itself. EasyTier's own MagicDNS no longer changes the system's DNS while MyGo DN
 
 ## What answers a query
 
-In this order:
+During [Android standby](android.md#dns), the VPN can keep receiving queries after the local
+listener stops. If it remains unavailable, `Mux.answerDNS` returns `SERVFAIL` locally for the
+`mygo.internal` zone and any network suffix matched when the query arrived. This allows a retry
+without disclosing the name to the underlying network. The following order applies while the
+resolver is running.
 
 1. A name under `mygo.internal`: the registry, or "no such name". Never forwarded.
 2. A name in a running network's reverse zone: the registry, or "no such name". Never forwarded.

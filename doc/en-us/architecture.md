@@ -1,5 +1,15 @@
 # Architecture
 
+On macOS, adding a route never removes another route first. Removal supplies the recorded interface or gateway and reports routing socket failures even if the command exits successfully. An already absent route counts as cleared.
+
+Fusion checks the current attachment after a blocked packet read returns. Replacing the host TUN, replacing a network link, sleeping or removing a network invalidates the old reader. A packet queued for wake is discarded if a priority change moved the destination to another network. New packets use the new priority immediately.
+
+Exit routes are journaled before the first kernel change, including the first half of a split default. The manager checks the current routing table on wake, preserves pre-existing host routes and retries missing managed bypasses. An unsuccessful removal keeps the recovery record and the active manager's lease. Startup and subsequent cleanup can retry it. A replacement TUN waits until the previous split default has been removed. Two working preconfigured halves can be used without taking ownership. A single unowned `/1` is a conflict even on the selected TUN, because the backend installs and removes both halves together.
+
+When changing TUNs, the manager removes the old split default from its journal as soon as the kernel confirms removal. This also applies when the next TUN already has both routes and no new installation is needed. A failed journal update is reported and retried without deleting routes from the old adapter again.
+
+When the physical default gateway or adapter changes, the manager compares each live `/32` with the **previous** route in its journal. A matching bypass moves to the new gateway in the same reconciliation. If another route already covers that host, the manager withdraws its old path and leaves the other route outside the journal. On Linux, removal includes the original metric so that a parallel route to the same destination with a different metric survives cleanup.
+
 ## Processes
 
 | Process | Binary | Runs as | Role |
@@ -46,7 +56,7 @@ process, under one VPN ([android.md](android.md)).
 | `internal/androidvpn` | Android's `VpnService`, notification and Quick Settings tile, as a MyGo native module in Kotlin. |
 | `internal/etffi` | EasyTier's C library (`libeasytier_ffi.so`) opened on Android. |
 | `internal/tsengine` | Tailscale's engine (tsnet) inside the process, Android only, bridged to `netmux` via zero-syscall `MemTun`. |
-| `internal/fsutil` | Atomic writes (including `os.Root`-scoped writes), JSON documents, bounded symlink-safe reads, trusted OS executable lookup, and administrator-only path/ACL enforcement. |
+| `MyGo-Helper/fsutil` | Atomic writes (including `os.Root`-scoped writes), JSON documents, bounded symlink-safe reads, trusted OS executable lookup, and administrator-only path/ACL enforcement. |
 | `internal/gui` | The GUI: daemon connection, session, views, tray. |
 | `internal/version` | The single product version. |
 | `third_party` | The embedded EasyTier release manifest. |
@@ -92,7 +102,7 @@ mini, ignore core switches, start with `-c` alone on mini's fixed port 15888, ar
 `configdoc.Parse` instead of `--check-config`, and run one at a time (`Daemon.checkMini`). The
 original network stays as it was.
 
-Tailscale cores ([tailscale-upstream.md](tailscale-upstream.md)) are never bundled either and live
+Desktop Tailscale cores ([tailscale-upstream.md](tailscale-upstream.md)) are installed separately and live
 apart, in `<state>/cores/tailscale/<version>/` (tailscaled, tailscale, and `wintun.dll` on
 Windows), so EasyTier core lists and switches never see them. The core manager installs a version
 on request from pkgs.tailscale.com (`Manager.InstallTailscale`): the package's published SHA-256
@@ -106,6 +116,14 @@ first, and a version a network uses cannot be removed. EasyTier core switches ne
 Tailscale networks. The helper downloads and verifies Tailscale cores itself, as it does
 EasyTier's.
 
+The GUI and CLI use MyGo local protocol **2**. Tailscale core lists, releases and `cores.updates`
+carry one optional `tailscale_api` object with the adapter's `version` (`v0`) and `reference`
+(`1.106.6`). This also works for an empty installation. Only EasyTier returns the `tested`
+boolean, including explicit `false`. The daemon ignores an old Tailscale `untested` flag while
+retaining the update record and failed-version guard. `ts-cores`, `ts-releases`, `tailscale cores`,
+`tailscale releases` and `updates` report the contract. A `computers` entry can also carry an
+optional `display_name` while its original `name` and `id` remain intact.
+
 Core updates (PLAN.md D6) have a policy per engine in the daemon's settings
 (`Settings.EasyTierUpdates`, `TailscaleUpdates`): a channel (stable, or pre-releases too: EasyTier's
 pre-releases, Tailscale's unstable track) and an unattended-install switch, off by default. Off,
@@ -118,10 +136,16 @@ otherwise the previous core is selected again. A selected custom build is never 
 EasyTier mini is not updated this way. Tailscale (only while a version is installed): the
 unpinned networks move to it one at a time, each confirmed; when one fails, every moved network
 goes back to the previous version with the identity backed up before the change
-(`Worker.RollBackBinaries`, `tsstate.Identity.Restore`) and the new version is removed. A
+(`Worker.RollBackBinaries`, `tsstate.Identity.Restore`). The daemon removes the new version only after every rollback succeeds. A
 rollback of either engine starts every network that should run on the previous version at once,
 also one whose process the failed version left exited. A version that was rolled back is skipped until a newer one appears; a failed download is tried
 again the next day. What each engine last did is in `<state>/core-updates.json` (`cores.updates`).
+
+The worker waits for the old daemon to exit before taking the upgrade snapshot, including its final writes. A damaged identity or a failed backup blocks the switch. A rollback to the current pair leaves the identity alone. A failed restore keeps the backup available for another attempt. Repeated clock readings cannot overwrite earlier copies. If a request ends partway through a change, recovery has its own deadline. The result includes any rollback failures. A failed pin leaves the old choice in place.
+
+The core manager protects each worker's actual executable as well as the selected or pinned release. It treats the optional `v` in Tailscale versions consistently and reserves storage directory names across case variants. During a core change, profile creation, removal and identity changes report busy. Manual stops remain available. Each restart clears old addresses, peers and traffic rates. A local fault, an unresponsive process or a failed observation cannot confirm an upgrade.
+
+Desktop mode changes wait for every old worker to stop before replacing the worker set. A Windows helper update verifies the bundle before stopping workers and requires successful stops before replacing files. A failed transition keeps the original workers available and reapplies stored intent. A successful Windows update keeps the cores stopped until service restart.
 
 An engine's automatic installs run at any time (a day after its last check) or within an hour of
 the computer's local time (`CoreUpdatePolicy.Daily`, `Hour`; `updateDue`); the loop looks every ten
@@ -166,6 +190,11 @@ hour waits for the next day.
   users; this application does not claim to close it.
 
 ## Cross-cutting rules
+
+Deleting a network requires a confirmed worker stop. Keep the profile and identity available
+for retry if stopping or committing the profile list fails. A failed settings write leaves the
+previous core selection and run mode in memory. If the operating system already changed the
+background setting, request its previous value and report any failure to restore it.
 
 - **Health semantics are the product contract** — see [health-monitoring.md](health-monitoring.md).
 - **Never show stale data as current.** Every snapshot carries its sample times; the GUI marks

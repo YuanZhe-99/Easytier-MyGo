@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 // SetDNSOff records whether the user explicitly disabled MyGo DNS, so sleeping
@@ -83,10 +85,11 @@ func (m *Mux) broadcastDNSUpdateLocked() {
 
 // answerDNS handles a UDP/53 query addressed to DNSAddr: wakes any matching
 // sleeping network, relays through MyGo DNS (retrying transient NXDOMAIN or
-// SERVFAIL during post-wake mesh convergence), or falls back to underlying DNS
-// servers while all networks sleep.
+// SERVFAIL during post-wake mesh convergence), or uses the underlying network
+// only for unrelated queries while the local listener is stopped.
 func (m *Mux) answerDNS(q udp4) {
 	qname, _ := parseDNSQuestion(q.payload)
+	private := matchZone(qname, "mygo.internal")
 	start := time.Now()
 	type wakeCall struct {
 		id, reason, target string
@@ -111,7 +114,7 @@ func (m *Mux) answerDNS(q udp4) {
 		}
 		if matchID != "" {
 			matchedIDs = []string{matchID}
-		} else if matchZone(qname, "mygo.internal") {
+		} else if private {
 			for id, zs := range m.zones {
 				for _, z := range zs {
 					if _, after, ok := strings.Cut(z, "."); ok && after == "mygo.internal" {
@@ -231,6 +234,26 @@ func (m *Mux) answerDNS(q udp4) {
 			}
 		}
 		if reply != nil {
+			m.toIngress(buildUDP4(q.dst, q.src, q.dstPort, q.srcPort, reply))
+		}
+		return
+	}
+	// The wake lookup examined only the first question. Never forward a second,
+	// unchecked question or a packet that cannot be classified as a query.
+	var query dnsmessage.Message
+	if query.Unpack(q.payload) != nil || query.Response || query.OpCode != 0 || len(query.Questions) != 1 {
+		return
+	}
+	// Keep the original zone match even if the network detached during wake.
+	if private || len(matchedIDs) != 0 {
+		failure := dnsmessage.Message{
+			Header: dnsmessage.Header{
+				ID: query.ID, Response: true, RecursionDesired: query.RecursionDesired,
+				RecursionAvailable: true, RCode: dnsmessage.RCodeServerFailure,
+			},
+			Questions: query.Questions,
+		}
+		if reply, err := failure.Pack(); err == nil {
 			m.toIngress(buildUDP4(q.dst, q.src, q.dstPort, q.srcPort, reply))
 		}
 		return

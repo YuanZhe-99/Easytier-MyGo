@@ -65,7 +65,8 @@ type PeerRangesTunHost interface {
 }
 
 // libRunning is the set of instance names running in the library, which
-// is one per process.
+// is one per process. Hold its lock across each native call, including
+// registration or retention. Never acquire a runner lock while holding it.
 var libRunning = struct {
 	sync.Mutex
 	names map[string]bool
@@ -94,8 +95,11 @@ func NewEasyTierLib(cfg Config, lib EasyTierLib, tun TunHost) Engine {
 // Binary is empty: there is no executable.
 func (e *easyTierLib) Binary() string { return "" }
 
+// usesBinaries prevents a desktop binary selection from restarting the embedded library.
+func (e *easyTierLib) usesBinaries(string, string) bool { return true }
+
 // SetBinaries does nothing: the library ships with the app.
-func (e *easyTierLib) SetBinaries(string, string) bool { return false }
+func (e *easyTierLib) SetBinaries(string, string) error { return nil }
 
 // Preflight checks the document with configdoc and the library's parser.
 func (e *easyTierLib) Preflight(_ context.Context, path string) error {
@@ -115,6 +119,8 @@ func LibPreflight(lib EasyTierLib, path string) error {
 	if _, err := configdoc.Parse(string(text)); err != nil {
 		return &ConfigError{Detail: ScrubDetail(err.Error())}
 	}
+	libRunning.Lock()
+	defer libRunning.Unlock()
 	if err := lib.Parse(string(text)); err != nil {
 		return &ConfigError{Detail: ScrubDetail(firstLine(err.Error()))}
 	}
@@ -191,7 +197,9 @@ func (e *easyTierLib) read() (*coreadapter.NodeInfo, []coreadapter.PeerRoutePair
 	if e.run == nil {
 		return nil, nil, libError(coreadapter.ErrNoInstances, errors.New("not started"))
 	}
+	libRunning.Lock()
 	infos, err := e.lib.Collect()
+	libRunning.Unlock()
 	if err != nil {
 		return nil, nil, libError(coreadapter.ErrUnknown, err)
 	}
@@ -204,7 +212,9 @@ func (e *easyTierLib) read() (*coreadapter.NodeInfo, []coreadapter.PeerRoutePair
 		return nil, nil, libError(coreadapter.ErrParse, err)
 	}
 	if !info.Running && info.ErrorMsg != nil && *info.ErrorMsg != "" {
-		e.run.fail(*info.ErrorMsg)
+		if err := e.run.fail(*info.ErrorMsg); err != nil {
+			return nil, nil, libError(coreadapter.ErrUnknown, err)
+		}
 		return nil, nil, libError(coreadapter.ErrNoInstances, errors.New(*info.ErrorMsg))
 	}
 	if info.MyNodeInfo == nil {
@@ -321,12 +331,12 @@ func (r *libRunner) Start(args []string) error {
 	if r.running {
 		return errors.New("core already running")
 	}
+	libRunning.Lock()
+	defer libRunning.Unlock()
 	if err := r.lib.Run(doc); err != nil {
 		return err
 	}
-	libRunning.Lock()
 	libRunning.names[r.name] = true
-	libRunning.Unlock()
 	r.running, r.why, r.startedAt, r.tunFD, r.attached = true, "", time.Now(), -1, false
 	return nil
 }
@@ -338,8 +348,7 @@ func (r *libRunner) Stop(time.Duration) error {
 	if !r.running {
 		return nil
 	}
-	r.stopLocked("stopped", false)
-	return nil
+	return r.stopLocked("stopped", false)
 }
 
 // Sleep stops the instance while leaving its VPN routes installed for wake.
@@ -349,8 +358,7 @@ func (r *libRunner) Sleep(time.Duration) error {
 	if !r.running {
 		return nil
 	}
-	r.stopLocked("standby", true)
-	return nil
+	return r.stopLocked("standby", true)
 }
 
 func (r *libRunner) isAttached() bool {
@@ -360,15 +368,21 @@ func (r *libRunner) isAttached() bool {
 }
 
 // stopLocked removes the instance from the library (caller holds r.mu).
-func (r *libRunner) stopLocked(why string, standby bool) {
+// Notes: retain may reject the stop while native code still borrows tunFD.
+func (r *libRunner) stopLocked(why string, standby bool) error {
 	libRunning.Lock()
-	delete(libRunning.names, r.name)
 	keep := make([]string, 0, len(libRunning.names))
 	for n := range libRunning.names {
-		keep = append(keep, n)
+		if n != r.name {
+			keep = append(keep, n)
+		}
 	}
+	if err := r.lib.Retain(keep...); err != nil {
+		libRunning.Unlock()
+		return err
+	}
+	delete(libRunning.names, r.name)
 	libRunning.Unlock()
-	_ = r.lib.Retain(keep...)
 	if r.tun != nil && r.attached {
 		if st, ok := r.tun.(StandbyTunHost); ok && standby {
 			st.Sleep(r.id)
@@ -380,21 +394,24 @@ func (r *libRunner) stopLocked(why string, standby bool) {
 		closeFD(r.tunFD)
 	}
 	r.running, r.why, r.tunFD, r.attached = false, why, -1, false
+	return nil
 }
 
 // fail records that the instance stopped by itself.
-func (r *libRunner) fail(msg string) {
+func (r *libRunner) fail(msg string) error {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if !r.running {
-		r.mu.Unlock()
-		return
+		return nil
 	}
-	r.stopLocked("exited: "+msg, false)
-	r.mu.Unlock()
+	if err := r.stopLocked("exited: "+msg, false); err != nil {
+		return err
+	}
 	select {
 	case r.exited <- struct{}{}:
 	default:
 	}
+	return nil
 }
 
 // attach gives the instance its packet socket once it has an address (an
@@ -412,7 +429,10 @@ func (r *libRunner) attach(self netip.Prefix, routes []netip.Prefix, peers []net
 			logf("network %s: packet socket: %v", r.id, err)
 			return
 		}
-		if err := r.lib.SetTunFD(r.name, theirs); err != nil {
+		libRunning.Lock()
+		err = r.lib.SetTunFD(r.name, theirs)
+		libRunning.Unlock()
+		if err != nil {
 			closeFD(mine)
 			closeFD(theirs)
 			logf("network %s: attach packets: %v", r.id, err)

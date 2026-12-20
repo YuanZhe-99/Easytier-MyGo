@@ -101,12 +101,12 @@ func (a *App) coreNotes(e *configEditor) {
 // be copied for EasyTier mini; a mini network says where it runs.
 func (a *App) coreSection(r *rows, e *configEditor) {
 	sig := a.sig
-	r.section("f-core", L.EditSectionCore(), nil, func(r *rows) {
+	r.Section("f-core", L.EditSectionCore(), nil, func(r *rows) {
 		if e.mini {
-			r.row("f-core-mini", iconCPU, L.CoreMini(), L.EditMiniRuns(), nil)
+			r.Row("f-core-mini", iconCPU, L.CoreMini(), L.EditMiniRuns(), nil)
 			return
 		}
-		r.row("f-core-copy", iconCopy, L.ActionMiniCopy(), L.EditMiniCopyAbout(), func() {
+		r.Row("f-core-copy", iconCopy, L.ActionMiniCopy(), L.EditMiniCopyAbout(), func() {
 			ui.Button(L.ActionMiniCopy()).Key("f-mini-copy").Disabled(func() bool {
 				return sig.busy.Get()["mini-copy"]
 			}).OnClick(func() {

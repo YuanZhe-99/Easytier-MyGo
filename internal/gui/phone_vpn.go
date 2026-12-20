@@ -34,42 +34,96 @@ type phoneVPN struct {
 	note string
 }
 
+// phonePolicyIO supplies the host operations for the phone settings view.
+type phonePolicyIO struct {
+	read    func() phonehost.Policy
+	write   func(phonehost.Policy) bool
+	begin   func() phonehost.ManualRequest
+	consent func(context.Context) bool
+	stopAll func()
+	// The view lock orders user actions. One writer drains the queue off the UI thread.
+	edits      []func(*phonehost.Policy)
+	generation uint64
+}
+
 // loadPhoneVPN reads the VPN settings off the UI thread.
 // Side effects: fills a.phone.vpn through a.update.
 func (a *App) loadPhoneVPN() {
 	a.mu.Lock()
 	busy := a.phone.vpn.loading
+	version := a.policyIO.generation
+	reading := len(a.policyIO.edits) == 0
 	a.phone.vpn.loading = true
 	a.mu.Unlock()
 	if busy {
 		return
 	}
 	go func() {
-		pol := phonehost.GetPolicy()
+		pol := a.policyIO.read()
 		on, lock := phonehost.AlwaysOn()
 		loc := phonehost.LocationAccess()
 		a.update(func() {
-			a.phone.vpn.pol, a.phone.vpn.alwaysOn, a.phone.vpn.lockdown, a.phone.vpn.locAccess, a.phone.vpn.loaded, a.phone.vpn.loading = pol, on, lock, loc, true, false
+			if reading && version == a.policyIO.generation {
+				a.phone.vpn.pol = pol
+			}
+			a.phone.vpn.alwaysOn, a.phone.vpn.lockdown, a.phone.vpn.locAccess, a.phone.vpn.loaded, a.phone.vpn.loading = on, lock, loc, true, false
 			a.phoneVPNVer++
 		})
 	}()
 }
 
-// setPolicy saves a changed policy and applies it.
-// Side effects: phonehost.SetPolicy (a file write and a re-evaluation).
+// setPolicy previews and queues an edit. The callback must only change its argument.
 func (a *App) setPolicy(change func(p *phonehost.Policy)) {
-	var pol phonehost.Policy
+	var start bool
 	a.update(func() {
-		p := a.phone.vpn.pol
-		p.TrustedWiFi = slices.Clone(p.TrustedWiFi)
-		p.WiFiOnly = slices.Clone(p.WiFiOnly)
-		p.Outside = slices.Clone(p.Outside)
-		change(&p)
-		a.phone.vpn.pol = p
+		a.phone.vpn.pol = editedPolicy(a.phone.vpn.pol, change)
+		a.policyIO.generation++
+		a.policyIO.edits = append(a.policyIO.edits, change)
+		start = len(a.policyIO.edits) == 1
 		a.phoneVPNVer++
-		pol = p
 	})
-	go phonehost.SetPolicy(pol)
+	if start {
+		go a.savePhonePolicies()
+	}
+}
+
+// editedPolicy isolates editable slices from published views and earlier requests.
+func editedPolicy(p phonehost.Policy, change func(*phonehost.Policy)) phonehost.Policy {
+	p.TrustedWiFi = slices.Clone(p.TrustedWiFi)
+	p.WiFiOnly = slices.Clone(p.WiFiOnly)
+	p.Outside = slices.Clone(p.Outside)
+	p.Inside = slices.Clone(p.Inside)
+	change(&p)
+	return p
+}
+
+// savePhonePolicies applies each queued edit to current disk state and reports failed writes.
+func (a *App) savePhonePolicies() {
+	for {
+		a.mu.Lock()
+		change := a.policyIO.edits[0]
+		a.mu.Unlock()
+		p := editedPolicy(a.policyIO.read(), change)
+		saved := a.policyIO.write(p)
+		if !saved {
+			p = a.policyIO.read()
+		}
+		var done bool
+		a.update(func() {
+			a.policyIO.edits = slices.Delete(a.policyIO.edits, 0, 1)
+			done = len(a.policyIO.edits) == 0
+			if !saved {
+				a.setToast(L.ToastVpnSaveFailed(), true)
+			}
+			if done {
+				a.phone.vpn.pol = p
+				a.phoneVPNVer++
+			}
+		})
+		if done {
+			return
+		}
+	}
 }
 
 // alwaysOnText is the Always-on row's state.

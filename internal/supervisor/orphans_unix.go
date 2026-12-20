@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // CleanupOrphans stops any easytier-core or tailscaled child processes left

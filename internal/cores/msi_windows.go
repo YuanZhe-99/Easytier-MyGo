@@ -7,7 +7,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // extractMSI runs an administrative installation (`msiexec /a`), which

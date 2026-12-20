@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Reason says why a certificate is (or is not) issued. Reasons cross the

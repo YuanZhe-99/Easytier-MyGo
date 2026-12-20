@@ -7,18 +7,14 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/bundlesig"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
+	"github.com/YuanZhe-99/MyGo-Helper/service"
 )
-
-const unitDir = "/etc/systemd/system"
-
-func socketUnitPath() string  { return filepath.Join(unitDir, Unit+".socket") }
-func serviceUnitPath() string { return filepath.Join(unitDir, Unit+".service") }
 
 // ensureRootDir verifies dir is not a symlink, creates it if absent, and
 // enforces root:root ownership and mode so pre-created attacker directories
@@ -52,40 +48,19 @@ func Install(o InstallOptions) error {
 	if os.Geteuid() != 0 {
 		return errors.New("installing the helper needs root")
 	}
-	bundle, signed, err := readInstallBundle(o.From, o.AllowUnsigned)
-	if err != nil {
-		return err
-	}
+	return manager.Install(o.From, o.AllowUnsigned, func(dir string, b bundlesig.Bundle) error {
+		o.From = dir
+		return installVerified(o, b)
+	})
+}
+
+// installVerified prepares protected destinations and registers the validated service.
+func installVerified(o InstallOptions, bundle bundlesig.Bundle) error {
 	if err := ensureRootDir(BinDir, 0o755); err != nil {
 		return err
 	}
-	if signed {
-		if err := installBundle(BinDir, bundle); err != nil {
-			return fmt.Errorf("install verified bundle: %w", err)
-		}
-	} else {
-		for _, name := range Binaries {
-			src := filepath.Join(o.From, name)
-			data, err := fsutil.ReadRegularFileLimited(src, maxHelperBinarySize)
-			if err != nil {
-				return fmt.Errorf("install %s: %w", name, err)
-			}
-			if name == "easytier-mygo-svc" {
-				if err := verifyExecPlatform(data, runtime.GOOS, runtime.GOARCH); err != nil {
-					return fmt.Errorf("install %s: %w", name, err)
-				}
-			}
-			if err := writeRootOwned(filepath.Join(BinDir, name), data); err != nil {
-				return fmt.Errorf("install %s: %w", name, err)
-			}
-		}
-		for _, name := range Optional {
-			if src := filepath.Join(o.From, name); fileExists(src) {
-				if err := copyRootOwned(src, filepath.Join(BinDir, name)); err != nil {
-					return fmt.Errorf("install %s: %w", name, err)
-				}
-			}
-		}
+	if err := installBundle(BinDir, bundle); err != nil {
+		return fmt.Errorf("install helper files: %w", err)
 	}
 	if _, err := user.LookupGroup(Group); err != nil {
 		groupadd, err := fsutil.SystemBin("groupadd")
@@ -99,17 +74,15 @@ func Install(o InstallOptions) error {
 	if err := ensureRootDir(StateDir, 0o700); err != nil {
 		return err
 	}
-	op := o.Operator
-	if err := fsutil.WriteJSON(filepath.Join(StateDir, "helper.json"), map[string]any{"operator": op}); err != nil {
+	appDir := o.From
+	// The temporary SquashFS mount of a Linux AppImage changes after each launch.
+	if strings.HasPrefix(appDir, "/tmp/.mount_") {
+		appDir = ""
+	}
+	if err := fsutil.WriteJSON(filepath.Join(StateDir, "helper.json"), map[string]any{"operator": o.Operator, "app_dir": appDir}); err != nil {
 		return err
 	}
-	if err := fsutil.WriteFileAtomic(socketUnitPath(), []byte(SocketUnit()), 0o644); err != nil {
-		return err
-	}
-	if err := fsutil.WriteFileAtomic(serviceUnitPath(), []byte(ServiceUnit()), 0o644); err != nil {
-		return err
-	}
-	if err := systemctl("daemon-reload"); err != nil {
+	if err := manager.Spec.InstallUnits(); err != nil {
 		return err
 	}
 	// A reinstall replaces a running helper with the new binary.
@@ -119,17 +92,16 @@ func Install(o InstallOptions) error {
 
 // Uninstall stops and removes the helper; purge also deletes its state
 // (networks, events) and the group.
-func Uninstall(purge bool) error {
+func Uninstall(purge bool) error { return manager.Uninstall(purge, uninstall) }
+
+// uninstall removes the registered service and purges state only on explicit request.
+func uninstall(purge bool) error {
 	if os.Geteuid() != 0 {
 		return errors.New("removing the helper needs root")
 	}
-	_ = systemctl("disable", "--now", Unit+".service", Unit+".socket")
-	for _, p := range []string{serviceUnitPath(), socketUnitPath()} {
-		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
+	if err := manager.Spec.RemoveUnits(); err != nil {
+		return err
 	}
-	_ = systemctl("daemon-reload")
 	// The socket's directory under /run stays behind once systemd closed
 	// the socket; remove it only when it is empty.
 	_ = os.Remove(filepath.Dir(localapi.SystemSocketPath))
@@ -149,6 +121,9 @@ func Uninstall(purge bool) error {
 	return nil
 }
 
+// systemctl runs the trusted system manager tool.
+func systemctl(args ...string) error { return service.System("systemctl", args...) }
+
 // SetBackground enables or disables starting the helper at boot.
 func SetBackground(on bool) error {
 	if on {
@@ -158,33 +133,7 @@ func SetBackground(on bool) error {
 }
 
 // Inspect reports the installed helper without privileges.
-func Inspect() Status {
-	var s Status
-	if _, err := os.Stat(socketUnitPath()); err != nil {
-		return s
-	}
-	s.Installed = true
-	if sc, err := fsutil.SystemBin("systemctl"); err == nil {
-		s.Active = exec.Command(sc, "is-active", "--quiet", Unit+".socket").Run() == nil
-		s.Background = exec.Command(sc, "is-enabled", "--quiet", Unit+".service").Run() == nil
-	}
-	if out, err := exec.Command(svcPath(), "version").Output(); err == nil {
-		s.Version = strings.TrimSpace(string(out))
-	}
-	return s
-}
-
-func systemctl(args ...string) error {
-	sc, err := fsutil.SystemBin("systemctl")
-	if err != nil {
-		return err
-	}
-	out, err := exec.Command(sc, args...).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("systemctl %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
-	}
-	return nil
-}
+func Inspect() Status { return manager.Spec.Inspect() }
 
 // SelfUpdate replaces the helper's binaries with a signed bundle from an
 // app directory (no administrator prompt): the bundle's manifest must
@@ -193,26 +142,14 @@ func systemctl(args ...string) error {
 // running one. The helper restarts afterwards; running networks reconnect.
 // Notes: installs the bytes that were verified, read once from the
 // user-writable app directory (installBundle).
-func SelfUpdate(from, running string) error {
-	if !updateMu.TryLock() {
-		return errors.New("a helper update is already in progress")
-	}
-	defer updateMu.Unlock()
-	if err := fsutil.VerifyAdminOnlyPath(BinDir, true); err != nil {
-		return fmt.Errorf("helper binary directory is not safely restricted: %w", err)
-	}
-	b, err := verifiedBundle(from, running)
-	if err != nil {
+func SelfUpdate(from, running string, _ func() error) error {
+	if err := manager.SelfUpdate(from, running, true, nil, prepareBinary); err != nil {
 		return err
 	}
-	if err := installBundle(BinDir, b); err != nil {
-		return err
-	}
-	sc, _ := fsutil.SystemBin("systemctl")
 	go func() {
 		time.Sleep(time.Second)
-		if sc != "" {
-			_ = exec.Command(sc, "--no-block", "restart", Unit+".service").Run()
+		if err := systemctl("--no-block", "restart", Unit+".service"); err != nil {
+			manager.RestartFailed()
 		}
 	}()
 	return nil

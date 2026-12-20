@@ -1,5 +1,7 @@
 # Certificates
 
+Checks wait for their turn with a cancellable context and read the current job when they start. Saving a replacement or removing a job cancels its active check. A late network response cannot write the old output or run its hook. A hook timeout is validated in seconds before conversion, with a maximum of 600 seconds.
+
 EasyTier's MagicDNS gives every computer a name (`laptop.et.net`), but no certificate for HTTPS.
 The daemon runs a private certificate authority (`internal/certmanager`): it issues TLS server
 certificates for a network's MagicDNS name, hostname and virtual IP, writes them where a web server

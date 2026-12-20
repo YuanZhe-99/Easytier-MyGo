@@ -260,7 +260,7 @@ func (d *Daemon) syncPriority(prio []string) {
 
 // switchNetworkMode switches Desktop between Independent Mode and Fusion Mode,
 // rebuilding active workers so their engine projection matches the new mode.
-func (d *Daemon) switchNetworkMode(ctx context.Context, newMode localapi.NetworkMode) {
+func (d *Daemon) switchNetworkMode(newMode localapi.NetworkMode) {
 	if newMode == localapi.ModeFusion {
 		d.mu.Lock()
 		prio := slices.Clone(d.settings.NetworkPriority)
@@ -269,7 +269,7 @@ func (d *Daemon) switchNetworkMode(ctx context.Context, newMode localapi.Network
 	} else {
 		d.stopFusion()
 	}
-	d.rebuildAllWorkers(ctx)
+	d.rebuildAllWorkers()
 	d.wakeSame()
 	d.notify()
 }
@@ -315,33 +315,24 @@ func (d *Daemon) stopFusion() {
 	}
 }
 
-// rebuildAllWorkers stops existing workers and recreates them for the current
-// network mode, preserving each network's stored Run intent.
-func (d *Daemon) rebuildAllWorkers(ctx context.Context) {
+// rebuildAllWorkers retires drained workers before creating any new owner of their routes.
+// Notes: the caller holds lifecycle, has stopped the engines and reconciles stored intent afterwards.
+func (d *Daemon) rebuildAllWorkers() {
 	d.mu.Lock()
-	type oldW struct {
-		id     string
-		e      *workerEntry
-		wasRun bool
-	}
-	var olds []oldW
-	for id, e := range d.workers {
-		olds = append(olds, oldW{id: id, e: e, wasRun: e.running})
-	}
+	olds := d.workers
 	d.workers = map[string]*workerEntry{}
 	d.ports = map[int]string{}
 	d.mu.Unlock()
 
-	for _, o := range olds {
-		if o.wasRun {
-			_ = o.e.w.Disconnect(ctx)
-		}
-		o.e.cancel()
+	for _, e := range olds {
+		e.cancel()
+	}
+	for _, e := range olds {
+		<-e.w.Done()
 	}
 	for _, p := range d.store.List() {
 		d.addWorker(p.ID)
 	}
-	d.reconcile()
 }
 
 // fusionCheckPrivilege enforces Fusion Mode's pre-start rules: every engine

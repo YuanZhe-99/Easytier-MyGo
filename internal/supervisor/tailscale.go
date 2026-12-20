@@ -213,28 +213,23 @@ func (e *tailscale) Kind() string { return string(profiles.EngineTailscale) }
 // Binary is tailscaled.
 func (e *tailscale) Binary() string { return e.daemon }
 
+// usesBinaries checks the current pair without reading or backing up a live identity.
+func (e *tailscale) usesBinaries(core, cli string) bool { return core == e.daemon && cli == e.cli }
+
 // SetBinaries switches to another installed Tailscale version.
 // Side effects: backs the identity up first (a newer tailscaled may
 // rewrite the state in a form an older one cannot read).
-func (e *tailscale) SetBinaries(core, cli string) bool {
-	if core == e.daemon && cli == e.cli {
-		return false
+func (e *tailscale) SetBinaries(core, cli string) error {
+	if e.usesBinaries(core, cli) {
+		return nil
 	}
-	if e.daemon != "" {
-		name, err := e.ident.Backup("before-upgrade", e.now())
-		if err != nil {
-			e.logf("network %s: identity backup before the core change: %v", e.id, err)
-		}
-		if name == "" && err == nil {
-			// Unchanged since the newest backup, which is then the one.
-			if names, _ := e.ident.Backups(); len(names) > 0 {
-				name = names[0]
-			}
-		}
-		e.upgradeBackup = name
+	name, err := e.ident.BackupForUpgrade(e.now())
+	if err != nil {
+		return fmt.Errorf("back up identity before core change: %w", err)
 	}
+	e.upgradeBackup = name
 	e.daemon, e.cli = core, cli
-	return true
+	return nil
 }
 
 // RollBack goes back to an earlier Tailscale version after a failed
@@ -245,15 +240,19 @@ func (e *tailscale) SetBinaries(core, cli string) bool {
 // Notes: the worker calls it with tailscaled stopped, which writes its
 // state on exit.
 func (e *tailscale) RollBack(core, cli string) error {
-	e.daemon, e.cli = core, cli
+	if e.usesBinaries(core, cli) {
+		return nil
+	}
 	name := e.upgradeBackup
-	e.upgradeBackup = ""
 	if name == "" {
+		e.daemon, e.cli = core, cli
 		return nil
 	}
 	if err := e.ident.Restore(name, e.now()); err != nil {
 		return fmt.Errorf("restore identity backup %s: %w", name, err)
 	}
+	e.daemon, e.cli = core, cli
+	e.upgradeBackup = ""
 	e.logf("network %s: Tailscale identity restored from backup %s after a failed upgrade", e.id, name)
 	return nil
 }

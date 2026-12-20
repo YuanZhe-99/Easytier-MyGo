@@ -118,7 +118,7 @@ type fakeWorkerEngine struct {
 
 func (fakeWorkerEngine) Kind() string                            { return "easytier" }
 func (fakeWorkerEngine) Binary() string                          { return "" }
-func (fakeWorkerEngine) SetBinaries(string, string) bool         { return false }
+func (fakeWorkerEngine) SetBinaries(string, string) error        { return nil }
 func (fakeWorkerEngine) Preflight(context.Context, string) error { return nil }
 func (fakeWorkerEngine) Args(p string) []string                  { return []string{p} }
 func (fakeWorkerEngine) Prepare(string) error                    { return nil }
@@ -177,7 +177,7 @@ func TestDaemonSleepWakeAndReconcile(t *testing.T) {
 	cfg.Engine = supervisor.NewEasyTierLib(cfg, fakeDaemonEasyTierLib{}, nil)
 	w := supervisor.New(cfg)
 	wctx, wcancel := context.WithCancel(ctx)
-	defer wcancel()
+	defer stopTestWorker(w, wcancel)
 	d.workers[p.ID] = &workerEntry{w: w, cancel: wcancel, running: true}
 	go w.Run(wctx)
 
@@ -257,7 +257,7 @@ func TestDNSFeedStartingZoneRetentionAndReadyGate(t *testing.T) {
 	cfg.Engine = supervisor.NewEasyTierLib(cfg, lib, tun)
 	w := supervisor.New(cfg)
 	wctx, wcancel := context.WithCancel(ctx)
-	defer wcancel()
+	defer stopTestWorker(w, wcancel)
 	d.workers[p.ID] = &workerEntry{w: w, cancel: wcancel}
 	go w.Run(wctx)
 
@@ -565,7 +565,7 @@ func TestAndroidEasyTierDNSOmitsUnroutedIPv6(t *testing.T) {
 	cfg.Engine = supervisor.NewEasyTierLib(cfg, lib, nil)
 	w := supervisor.New(cfg)
 	wctx, wcancel := context.WithCancel(ctx)
-	defer wcancel()
+	defer stopTestWorker(w, wcancel)
 	d.workers[p.ID] = &workerEntry{w: w, cancel: wcancel}
 	go w.Run(wctx)
 

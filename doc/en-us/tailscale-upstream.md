@@ -1,7 +1,7 @@
 # Tailscale upstream
 
 What this application relies on from Tailscale, and what was verified against a real tailscaled.
-Tailscale networks are being added in 0.4.0; see `PLAN.md` for what is not built yet.
+The adapter uses **LocalAPI v0**, with **Tailscale 1.106.6** as its reference implementation.
 
 ## Licensing
 
@@ -26,8 +26,10 @@ by one of the root keys pinned in `third_party/tailscale.json` (copied from tail
 | Windows | `tailscale-setup-<v>-<arch>.msi` (`x86` for 386) | `tailscaled.exe`, `tailscale.exe`, `wintun.dll` from `msiexec /a`, which needs no administrator rights and installs nothing |
 | macOS | only the GUI app with its system extension; no standalone tailscaled | MyGo's build of the same version (below) |
 
-`tools/deps check` reports the pinned and latest stable versions; a newer one is informational
-and goes into `tested` after its live checks pass.
+`tools/deps check` compares the stable distribution pin with the latest stable release. Desktop
+first install selects the newest downloadable stable version offered by the daemon, including
+the pin as a fallback. Existing installations, explicit pins, release channels, package verification,
+backup and rollback still apply. There is no release allowlist for Tailscale.
 
 ### macOS
 
@@ -68,6 +70,18 @@ Checking for releases lists the newest stable version before its MyGo build is p
 and Install appears once the build is published.
 
 ## LocalAPI contract
+
+The adapter's `LocalAPIVersion` selects the HTTP path. `ReferenceVersion` records the upstream
+source reviewed for this implementation. The installed binary can differ from that reference.
+Android connects through `tsnet.Server.LocalClient()` in the app and uses the same HTTP contract.
+The separate `tailscale.com` dependency in `go.mod` determines the Android implementation.
+
+Upstream [handlerForPath](https://github.com/tailscale/tailscale/blob/v1.106.6/ipn/localapi/localapi.go#L309-L327)
+matches `/localapi/v0/`. The [Go client](https://github.com/tailscale/tailscale/blob/v1.106.6/client/local/local.go#L4-L10)
+documents stability per method. The `Tailscale-Cap` header reports a capability number. Neither
+that number nor the `v0` prefix guarantees that every future build offers the required handlers,
+fields, flags or semantics. A release can work while those requirements hold. Missing endpoints,
+rejected preferences and incompatible responses still follow the normal failure paths.
 
 Each managed tailscaled has its own socket; the daemon talks to it through
 `tailscaleadapter.Client`: HTTP/1.1 and JSON under `/localapi/v0/`, host name
@@ -240,7 +254,14 @@ sandboxed macOS app, and that app publishes a separate read-only LocalAPI token
 times and the DNS query ID, and `TestLiveLocalAPI` passed against it. The MSI (Windows arm64) and
 the tarball (Linux arm64) install verified. The Android engine's `tailscale.com` moved with it and
 builds for android/arm64. No signed-in network was moved (the desktop test identities were
-removed on 2026-12-04), so 1.106.5 is not in `tested` yet.
+removed on 2026-12-04).
+
+For 1.106.6 (2026-12-19) the LocalAPI handlers, preferences, status and IPN notifications,
+daemon flags and signing roots match 1.106.5. Verified both signed ARM64 packages. Recaptured
+the six signed-out fixtures from the Linux tarball. Only the version, session ID, warning time
+and tag, and DNS request ID changed. The real adapter and user-mode engine passed with a
+temporary identity. Android passed the netlink-denied startup, memory tunnel and failed-start
+tests. A signed-in upgrade remains unverified.
 
 Signing in (WSL Debian 13 arm64, 2026-12-02, the maintainer's tailnet, userspace mode, shields
 up; fixtures `status-signedin.json` and `dns-config-signedin.json`, sanitized):

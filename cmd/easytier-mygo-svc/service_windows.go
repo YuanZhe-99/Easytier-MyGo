@@ -8,8 +8,8 @@ import (
 
 	"golang.org/x/sys/windows/svc"
 
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // runService runs the daemon under the Windows service manager when it

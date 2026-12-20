@@ -46,7 +46,9 @@ and Latin words only where it helps readability.
 | health | 健康状态 |
 | bounded recovery | 有限恢复 |
 | save / apply | 保存 / 应用 |
-| tested / untested | 已测试 / 未测试 |
+| tested / untested (EasyTier and mini) | 已测试 / 未测试（EasyTier 和 mini） |
+| LocalAPI version / reference implementation | LocalAPI 版本 / 参考实现 |
+| device name / alias | 设备名 / 别名 |
 | instance ID | 实例 ID |
 | Dock (macOS) | 程序坞 |
 | MagicDNS name | MagicDNS 名称 |
@@ -86,6 +88,10 @@ and Latin words only where it helps readability.
 | sparkline | 迷你折线图 |
 | floating navigation bar | 浮动底栏 |
 | navigation rail | 侧边导航栏 |
+| navigation island | 导航岛 |
+| system tones | 系统色阶 |
+| half-open hinge | 半开铰链 |
+| predictive back | 预测式返回 |
 | trusted Wi-Fi | 受信任的 Wi-Fi |
 | network label (MyGo DNS) | 网络标签（MyGo DNS） |
 | same name (conflict) | 重名（冲突） |

@@ -21,6 +21,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/systs"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
+	"github.com/YuanZhe-99/MyGo-UI/uitest"
 )
 
 // isolateConfig points os.UserConfigDir, and so gui.json and the custom
@@ -161,7 +162,7 @@ func demoTailscale(a *App) {
 	}}
 	a.selected = "n3"
 	a.tsView = tsState{loaded: true, checked: true,
-		cores:    []localapi.CoreInfo{{Engine: engineTailscale, Tag: "1.106.3", Source: "official", Tested: true, InUse: true}},
+		cores:    []localapi.CoreInfo{{Engine: engineTailscale, Tag: "1.106.3", Source: "official", InUse: true}},
 		releases: []localapi.ReleaseInfo{{Engine: engineTailscale, Tag: "1.106.3", Installed: true}, {Engine: engineTailscale, Tag: "1.104.7"}}}
 	a.exitView = exitState{loaded: true, loadedAt: now, page: &localapi.ExitPage{
 		Choice: localapi.ExitChoice{Network: "n1", Node: "10.144.144.1", Name: "nas"},
@@ -187,10 +188,11 @@ func tourPage(tr tour, goos string) func(a *App) {
 // TestViewsRender renders every page in each language and theme; it fails
 // on a panic. With SCREENSHOT_DIR set it writes PNGs for review.
 func TestViewsRender(t *testing.T) {
+	defer i18n.SetLocaleFunc(nil)
 	defer func(goos string) { artPlatform = goos }(artPlatform)
 	own := ownWindowButtons
 	defer func() { ownWindowButtons = own }()
-	dir := os.Getenv("SCREENSHOT_DIR")
+	dir := captureDirectory(t)
 	pages := map[string]func(a *App){
 		"network": func(a *App) {},
 		"stopped": func(a *App) {
@@ -218,7 +220,7 @@ func TestViewsRender(t *testing.T) {
 		"settings-tray-custom": func(a *App) {
 			a.settingsOpen, a.settingsAt = true, setGeneral
 			a.prefs.TrayIcon, a.prefs.TrayIconTemplate = TrayIconCustom, true
-			pngBytes := renderTrayIcons(TrayIconWhite, nil, false, true).icons[trayOn]
+			pngBytes := renderTrayIcons(TrayIconWhite, nil, false, true).Icons[trayOn]
 			a.customTrayPNG = pngBytes
 			a.customTrayBmp, _ = ui.DecodeBitmap(pngBytes)
 		},
@@ -266,7 +268,7 @@ func TestViewsRender(t *testing.T) {
 		"settings-core-mini": func(a *App) {
 			a.settingsOpen, a.settingsAt = true, setCore
 			a.coresView = coresState{loaded: true, miniChecked: true,
-				cores: []localapi.CoreInfo{{Tag: "bundled", Source: "bundled", Tested: true, Selected: true},
+				cores: []localapi.CoreInfo{{Tag: "bundled", Source: "bundled", Tested: new(true), Selected: true},
 					{Tag: "mini-v2.7.0", Source: "official", Pre: true, Mini: true, InUse: true}},
 				mini: []localapi.ReleaseInfo{{Tag: "v2.7.0", Prerelease: true, Published: time.Date(2026, 10, 6, 0, 0, 0, 0, time.UTC), Size: 2395328, Installed: true},
 					{Tag: "v2.7.0-preview.2", Published: time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC), Size: 2301000}}}
@@ -458,9 +460,9 @@ func TestViewsRender(t *testing.T) {
 			a.tsView.brewDir, a.tsView.brewVersion = "/opt/homebrew/Cellar/tailscale/1.106.4/bin", "1.106.4"
 			a.tsView.loaded, a.tsView.checked = true, true
 			a.tsView.cores = []localapi.CoreInfo{
-				{Tag: "1.106.3", Source: "mygo-build", Tested: true, InUse: true, Engine: engineTailscale},
+				{Tag: "1.106.3", Source: "mygo-build", InUse: true, Engine: engineTailscale},
 				{Tag: "1.106.2", Source: "built-here", Engine: engineTailscale},
-				{Tag: "1.104.7", Source: "homebrew", Tested: true, Engine: engineTailscale},
+				{Tag: "1.104.7", Source: "homebrew", Engine: engineTailscale},
 			}
 			a.tsView.releases = []localapi.ReleaseInfo{{Tag: "1.108.0", Engine: engineTailscale}, {Tag: "1.104.8", Engine: engineTailscale}}
 			a.settings.TailscaleUpdates = localapi.CoreUpdatePolicy{Auto: true, Build: true}
@@ -565,9 +567,6 @@ func TestViewsRender(t *testing.T) {
 		for name, setup := range pages {
 			t.Log(lang, name)
 			for _, dark := range []bool{false, true} {
-				if dark && lang != "en" && name != "network" {
-					continue
-				}
 				mac := strings.HasPrefix(name, "mac-")
 				ownWindowButtons = own && !mac
 				a := demoApp(t)
@@ -579,43 +578,62 @@ func TestViewsRender(t *testing.T) {
 				}
 				tt.Frame()
 				assertCleanUI(t, tt)
-				if dir == "" {
-					continue
-				}
-				suffix := ""
-				if dark {
-					suffix = "-dark"
-				}
-				f, err := os.Create(filepath.Join(dir, lang+"-"+name+suffix+".png"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := png.Encode(f, tt.Image()); err != nil {
-					t.Fatal(err)
-				}
-				f.Close()
+				finishCapture(t, tt, dir, lang+"-"+name, dark)
 			}
 		}
 	}
-	i18n.SetLocaleFunc(nil)
+}
+
+// captureDirectory creates an optional output folder even for a single selected test.
+func captureDirectory(t *testing.T) string {
+	t.Helper()
+	dir := os.Getenv("SCREENSHOT_DIR")
+	if dir != "" {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// finishCapture releases the window and all its subscriptions after an optional PNG export.
+func finishCapture(t *testing.T, tt *ui.Tester, dir, name string, dark bool) {
+	t.Helper()
+	defer tt.Close()
+	if dir == "" {
+		return
+	}
+	if dark {
+		name += "-dark"
+	}
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeErr := png.Encode(f, tt.Image())
+	closeErr := f.Close()
+	if writeErr != nil {
+		t.Fatal(writeErr)
+	}
+	if closeErr != nil {
+		t.Fatal(closeErr)
+	}
 }
 
 // TestSettingsHitsShow: every setting the Settings search finds shows on
 // the page it leads to, in each language.
 func TestSettingsHitsShow(t *testing.T) {
+	defer i18n.SetLocaleFunc(nil)
 	for _, lang := range []string{"en", "zh-Hans", "zh-Hant", "ja"} {
-		i18n.SetLocaleFunc(func() string { return lang })
-		for _, h := range settingsHits() {
-			a := demoApp(t)
-			a.settingsOpen, a.settingsAt = true, h.page
-			tt := ui.NewTester(a.view, 1280, 4000)
-			tt.Frame()
-			if !tt.HasText(h.title) {
-				t.Errorf("%s: %q is not on %s", lang, h.title, pageName(h.page))
-			}
-		}
+		t.Run(lang, func(t *testing.T) {
+			i18n.SetLocaleFunc(func() string { return lang })
+			uitest.AssertAllSettingsHitsShow(t, settingsHits(), func(h settingsHit) (string, func()) {
+				a := demoApp(t)
+				a.settingsOpen, a.settingsAt = true, h.page
+				return h.title, a.view
+			}, 1280, 4000)
+		})
 	}
-	i18n.SetLocaleFunc(nil)
 }
 
 // TestSearchSettings: every word must match, and titles that match come
@@ -867,7 +885,7 @@ func TestTailscaleMacSources(t *testing.T) {
 		a.tsView.brewDir, a.tsView.brewVersion = "/opt/homebrew/Cellar/tailscale/1.106.4/bin", "1.106.4"
 		a.tsView.loaded, a.tsView.checked = true, true
 		a.tsView.cores = []localapi.CoreInfo{
-			{Tag: "1.106.3", Source: "mygo-build", Tested: true, InUse: true, Engine: engineTailscale},
+			{Tag: "1.106.3", Source: "mygo-build", InUse: true, Engine: engineTailscale},
 			{Tag: "1.106.2", Source: "built-here", Engine: engineTailscale},
 		}
 		a.tsView.releases = []localapi.ReleaseInfo{{Tag: "1.108.0", Engine: engineTailscale}, {Tag: "1.109.5", Prerelease: true, Engine: engineTailscale}}
@@ -916,7 +934,8 @@ func countText(tt *ui.Tester, s string) int {
 // at a phone's size and, for the wide layout, an unfolded foldable's; it
 // fails on a panic. With SCREENSHOT_DIR set it writes PNGs for review.
 func TestPhoneRender(t *testing.T) {
-	dir := os.Getenv("SCREENSHOT_DIR")
+	defer i18n.SetLocaleFunc(nil)
+	dir := captureDirectory(t)
 	off := func(a *App) {
 		for i := range a.networks {
 			a.networks[i].Run, a.networks[i].State = false, localapi.StateStopped
@@ -949,6 +968,7 @@ uri = "tcp://public.easytier.cn:11010"
 		{"network-ts", 412, 915, func(a *App) { demoTailscale(a); a.phone.open = "n3" }},
 		{"devices", 412, 915, func(a *App) { demoTailscale(a); a.phone.tab = tabDevices }},
 		{"settings", 412, 915, func(a *App) { a.phone.tab = tabSettings }},
+		{"about", 412, 915, func(a *App) { a.phone.tab, a.phone.page = tabSettings, phonePageAbout }},
 		{"add", 412, 915, func(a *App) { a.phone.adding = true }},
 		{"edit", 412, 915, edit},
 		{"wide", 904, 1060, func(a *App) { demoTailscale(a); a.selected = "n1" }},
@@ -963,9 +983,6 @@ uri = "tcp://public.easytier.cn:11010"
 		i18n.SetLocaleFunc(func() string { return lang })
 		for _, pg := range pages {
 			for _, dark := range []bool{false, true} {
-				if dark && lang != "en" {
-					continue
-				}
 				a := demoApp(t)
 				a.phone.force = true
 				pg.set(a)
@@ -974,25 +991,10 @@ uri = "tcp://public.easytier.cn:11010"
 				tt.Frame()
 				tt.Frame()
 				assertCleanUI(t, tt)
-				if dir == "" {
-					continue
-				}
-				suffix := ""
-				if dark {
-					suffix = "-dark"
-				}
-				f, err := os.Create(filepath.Join(dir, "phone-"+lang+"-"+pg.name+suffix+".png"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := png.Encode(f, tt.Image()); err != nil {
-					t.Fatal(err)
-				}
-				f.Close()
+				finishCapture(t, tt, dir, "phone-"+lang+"-"+pg.name, dark)
 			}
 		}
 	}
-	i18n.SetLocaleFunc(nil)
 }
 
 // assertCleanUI fails t if any reactive read occurred outside a binding, any
@@ -1000,15 +1002,7 @@ uri = "tcp://public.easytier.cn:11010"
 // a reactive scope.
 func assertCleanUI(t *testing.T, tt *ui.Tester) {
 	t.Helper()
-	if got := tt.Untracked(); len(got) > 0 {
-		t.Errorf("untracked signal reads:\n%s", strings.Join(got, "\n"))
-	}
-	if got := tt.StaticEffects(); len(got) > 0 {
-		t.Errorf("static Watch/Effect (read no signals):\n%s", strings.Join(got, "\n"))
-	}
-	if got := tt.OwnedWrites(); len(got) > 0 {
-		t.Errorf("signal writes inside owned scope:\n%s", strings.Join(got, "\n"))
-	}
+	uitest.AssertReactive(t, tt)
 }
 
 // TestDesktopFusionModeView verifies Settings › Run mode in Fusion Mode

@@ -1,0 +1,470 @@
+//go:build linux
+
+package phonehost
+
+import (
+	"context"
+	"os"
+	"reflect"
+	"slices"
+	"sync"
+	"testing"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/androidvpn"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
+)
+
+// phoneFixture substitutes the OS and daemon at opposite ends of the real control socket.
+type phoneFixture struct {
+	androidvpn.VPN
+	localapi.Handler
+	mu                       sync.Mutex
+	profiles                 []localapi.NetworkStatus
+	deny                     localapi.RequestType
+	permission, always, auto bool
+	link                     androidvpn.Underlying
+	onPrepare                func()
+	granted                  []string
+	changes                  []localapi.RequestType
+	controller               *host
+	notifications            []bool
+}
+
+// Prepared can deliver a later lifecycle event while an earlier start is pending.
+func (f *phoneFixture) Prepared() bool {
+	if fn := f.onPrepare; fn != nil {
+		f.onPrepare = nil
+		fn()
+	}
+	return f.permission
+}
+
+// AlwaysOn supplies the current VPN setting.
+func (f *phoneFixture) AlwaysOn() androidvpn.AlwaysOn { return androidvpn.AlwaysOn{On: f.always} }
+
+// Underlying supplies a controlled link without device dependencies.
+func (f *phoneFixture) Underlying() androidvpn.Underlying { return f.link }
+
+// SetAutoStart records whether a future boot should attempt restoration.
+func (f *phoneFixture) SetAutoStart(on bool) { f.auto = on }
+
+// SetStatusNotification records only changes issued by the policy editor.
+func (f *phoneFixture) SetStatusNotification(show bool) {
+	f.notifications = append(f.notifications, show)
+}
+
+// TestPolicyEditKeepsHostRecords checks edits from a stale view and refuses to overwrite a corrupt policy.
+func TestPolicyEditKeepsHostRecords(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	old := Policy{Paused: []string{"one"}, Slept: []string{"two"}, Resume: []string{"three"}, AwaitConsent: []string{"four"}, StopPending: true}
+	if !h.savePolicy(old) {
+		t.Fatal("setup")
+	}
+	h.setPolicy(Policy{HideStatusNotification: true, Resume: []string{"stale"}})
+	old.HideStatusNotification = true
+	if !reflect.DeepEqual(h.loadPolicy(), old) || !slices.Equal(f.notifications, []bool{false}) {
+		t.Fatal("settings edit lost pending transitions")
+	}
+	if err := os.WriteFile(h.policyPath(), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h.setPolicy(Policy{})
+	if data, err := os.ReadFile(h.policyPath()); err != nil || string(data) != "{" || len(f.notifications) != 1 {
+		t.Fatal("unreadable policy was applied or overwritten")
+	}
+}
+
+// Stop ends the simulated foreground service.
+func (f *phoneFixture) Stop() {}
+
+// TestPolicyWriteFailure checks that a readable but unwritable policy cannot affect Android.
+func TestPolicyWriteFailure(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission failure requires an unprivileged process")
+	}
+	h, f := newPhoneFixture(t)
+	if err := os.WriteFile(h.policyPath(), []byte(`{"keep_awake":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(h.state, 0500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(h.state, 0700)
+	if !h.loadPolicy().KeepAwake {
+		t.Fatal("setup: policy unreadable")
+	}
+	h.setPolicy(Policy{HideStatusNotification: true})
+	if !h.loadPolicy().KeepAwake || len(f.notifications) > 0 || len(h.kick) != 0 || len(h.eventKick) != 0 {
+		t.Fatal("failed save applied changes")
+	}
+}
+
+// Handle mirrors durable intent and records which profiles the consent gate lets run.
+func (f *phoneFixture) Handle(_ context.Context, req localapi.Request, _ localapi.Access) localapi.Response {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.deny == req.Type {
+		return localapi.Fail(localapi.CodeForbidden, "simulated write failure")
+	}
+	switch req.Type {
+	case localapi.RequestNetworkChanged, localapi.RequestDisconnect, localapi.RequestRestore, localapi.RequestConnect, localapi.RequestSleep, localapi.RequestWake:
+		f.changes = append(f.changes, req.Type)
+	}
+	for i := range f.profiles {
+		p := &f.profiles[i]
+		if req.Type == localapi.RequestVPNAccess && f.controller.ready.Load() && p.Run {
+			f.granted = append(f.granted, p.ID)
+		}
+		if p.ID != req.Network {
+			continue
+		}
+		switch req.Type {
+		case localapi.RequestDisconnect:
+			p.Run = false
+		case localapi.RequestRestore, localapi.RequestConnect:
+			p.Run = true
+		case localapi.RequestSleep:
+			p.State = localapi.StateStandby
+		case localapi.RequestWake:
+			p.State = localapi.StateConnected
+		}
+	}
+	return localapi.Response{OK: true, Networks: slices.Clone(f.profiles)}
+}
+
+// newPhoneFixture starts an isolated daemon endpoint and closes it before removing its files.
+func newPhoneFixture(t *testing.T) (*host, *phoneFixture) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "phone-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	f := &phoneFixture{permission: true, link: androidvpn.Underlying{Connected: true, WiFi: true, SSID: "Lab"}, profiles: []localapi.NetworkStatus{{ID: "one", Run: true}}}
+	h := &host{state: dir, sock: controlSocket(dir), vpn: f, mux: netmux.New(netmux.Options{}), logf: t.Logf, kick: make(chan struct{}, 1), eventKick: make(chan struct{}, 1)}
+	f.controller = h
+	ln, err := localapi.Listen(h.sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- localapi.Serve(ctx, ln, f) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	return h, f
+}
+
+// TestStopDuringPrepare verifies a delayed start cannot reopen a revoked permission gate.
+func TestStopDuringPrepare(t *testing.T) {
+	for _, reason := range []string{"revoke", "stop"} {
+		h, f := newPhoneFixture(t)
+		f.onPrepare = func() { h.event(androidvpn.Event{Kind: reason}) }
+		h.handleEvent(androidvpn.Event{Kind: "start", Detail: "boot"})
+		f.mu.Lock()
+		if len(f.granted) != 0 || h.ready.Load() {
+			t.Errorf("%s superseded by earlier boot, enabled %v", reason, f.granted)
+		}
+		f.mu.Unlock()
+	}
+}
+
+// TestRestoreAfterAccessFailure retries only after another policy or link event.
+func TestRestoreAfterAccessFailure(t *testing.T) {
+	for _, kind := range []localapi.RequestType{localapi.RequestVPNAccess, localapi.RequestRestore} {
+		h, f := newPhoneFixture(t)
+		h.suspend("revoke")
+		f.mu.Lock()
+		f.deny = kind
+		f.mu.Unlock()
+		h.handleEvent(androidvpn.Event{Kind: "start", Detail: "consent"})
+		f.mu.Lock()
+		if len(f.granted) != 0 {
+			t.Errorf("%s: unauthorized start", kind)
+		}
+		f.deny = ""
+		f.mu.Unlock()
+		if kind == localapi.RequestRestore && h.loadPolicy().stopEmptyService(false, true, false) {
+			t.Error("lost the link observer while restore was pending")
+		}
+		h.handleEvent(androidvpn.Event{Kind: "settled"})
+		f.mu.Lock()
+		if !h.ready.Load() || !f.profiles[0].Run || len(h.loadPolicy().AwaitConsent) != 0 {
+			t.Errorf("%s: next link did not retry the failed restoration", kind)
+		}
+		f.mu.Unlock()
+	}
+}
+
+// TestQueuedStopPrecedesRestore protects durable intent while an old start checks permission.
+func TestQueuedStopPrecedesRestore(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	h.suspend("revoke")
+	f.onPrepare = func() { h.event(androidvpn.Event{Kind: "stop"}) }
+	h.startNetworks("consent")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.profiles[0].Run || len(h.loadPolicy().AwaitConsent) != 1 {
+		t.Error("stale start changed the profile before the queued stop was handled")
+	}
+}
+
+// TestManualRequest checks the real control socket after an interrupted user action.
+func TestManualRequest(t *testing.T) {
+	for _, kind := range []string{"disk", "corrupt", "pending", "stopped-during-prompt", "new-action", "stop-when-unwritable"} {
+		t.Run(kind, func(t *testing.T) {
+			h, f := newPhoneFixture(t)
+			if !h.savePolicy(Policy{Resume: []string{"one", "two"}, StopPending: kind == "pending"}) {
+				t.Fatal("setup")
+			}
+			manual := h.manualRequest()
+			wantRun := kind == "new-action"
+			req := localapi.Request{Type: localapi.RequestConnect, Network: "one"}
+			f.profiles[0].Run = false
+			switch kind {
+			case "corrupt":
+				if err := os.WriteFile(h.policyPath(), []byte("{"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "disk", "stop-when-unwritable":
+				if os.Geteuid() == 0 {
+					t.Skip("requires an unprivileged process")
+				}
+				if err := os.Chmod(h.state, 0500); err != nil {
+					t.Fatal(err)
+				}
+				defer os.Chmod(h.state, 0700)
+				if kind == "stop-when-unwritable" {
+					req.Type = localapi.RequestDisconnect
+					f.profiles[0].Run = true
+				}
+			case "stopped-during-prompt":
+				h.event(androidvpn.Event{Kind: "stop"})
+				h.eventMu.Lock()
+				h.pendingStops--
+				h.eventMu.Unlock()
+				h.handleEvent(androidvpn.Event{Kind: "stop"})
+			}
+			err := manual(t.Context(), localapi.NewClient(h.sock), req)
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if (err == nil) != wantRun || f.profiles[0].Run != wantRun {
+				t.Errorf("run=%t, reported success=%t", f.profiles[0].Run, err == nil)
+			}
+			if kind != "corrupt" {
+				p := h.loadPolicy()
+				if !slices.Contains(p.Resume, "two") || slices.Contains(p.Resume, "one") == wantRun {
+					t.Error("unexpected pending intent")
+				}
+			}
+		})
+	}
+}
+
+// TestMasterStopHeld proves the stop shared by the UI and notification covers unlisted holds.
+func TestMasterStopHeld(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	if !h.savePolicy(Policy{AwaitConsent: []string{"two"}, Paused: []string{"three"}, Slept: []string{"four"}}) {
+		t.Fatal("setup")
+	}
+	h.handleEvent(androidvpn.Event{Kind: "stop"})
+	h.handleEvent(androidvpn.Event{Kind: "start", Detail: "package-replaced"})
+	p := h.loadPolicy()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.profiles[0].Run || f.auto || len(p.resumeAfter("system", true)) != 0 || len(p.Paused)+len(p.Slept) != 0 || len(p.resumeAfter("tile", true)) != 4 {
+		t.Fatal("manual stop left a network eligible for automatic recovery")
+	}
+}
+
+// TestPendingManualStop covers interruption between recording Disconnect and clearing a profile.
+func TestPendingManualStop(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	f.deny, f.always = localapi.RequestDisconnect, true
+	h.suspend("stop")
+	if h.ready.Load() || f.auto {
+		t.Error("unfinished stop re-enabled access")
+	}
+	f.mu.Lock()
+	f.deny = ""
+	f.mu.Unlock()
+	h.handleEvent(androidvpn.Event{Kind: "start", Detail: "boot"})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.profiles[0].Run || len(f.granted) > 0 {
+		t.Errorf("automatic start overrode manual stop: %v", f.granted)
+	}
+}
+
+// TestPolicyUnavailableAtBoot checks that a broken policy file never grants unrestricted access.
+func TestPolicyUnavailableAtBoot(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	if err := os.WriteFile(h.policyPath(), []byte(`{"trusted_wifi":[`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h.handleEvent(androidvpn.Event{Kind: "start", Detail: "boot"})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if h.ready.Load() || len(f.granted) > 0 {
+		t.Errorf("ran without trusted Wi-Fi policy: %v", f.granted)
+	}
+}
+
+// TestHoldDisconnectDenied checks that failing a policy stop cannot start the held network.
+func TestHoldDisconnectDenied(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	if !h.savePolicy(Policy{TrustedWiFi: []string{"Lab"}}) {
+		t.Fatal("policy setup")
+	}
+	f.deny = localapi.RequestDisconnect
+	h.handleEvent(androidvpn.Event{Kind: "start", Detail: "boot"})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if h.ready.Load() || len(f.granted) > 0 {
+		t.Errorf("ran on trusted Wi-Fi: %v", f.granted)
+	}
+	if !slices.Equal(h.loadPolicy().Paused, []string{"one"}) {
+		t.Error("lost pending intent")
+	}
+}
+
+// TestHoldKeepsObserver protects the link callback while a service waits without routes.
+func TestHoldKeepsObserver(t *testing.T) {
+	for _, p := range []Policy{{Paused: []string{"one"}}, {Slept: []string{"one"}}} {
+		if p.stopEmptyService(false, true, false) {
+			t.Errorf("stopped observer for %+v", p)
+		}
+	}
+	if !(Policy{Resume: []string{"one"}}).stopEmptyService(false, true, false) {
+		t.Error("manual stop kept observer alive")
+	}
+}
+
+// TestStopBeforeList preserves Disconnect when the first daemon read fails.
+func TestStopBeforeList(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	f.deny = localapi.RequestNetworks
+	h.suspend("stop")
+	f.mu.Lock()
+	f.deny = ""
+	f.mu.Unlock()
+	h.handleEvent(androidvpn.Event{Kind: "start", Detail: "package-replaced"})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.profiles[0].Run || len(f.granted) != 0 {
+		t.Error("replacement forgot the manual stop")
+	}
+}
+
+// TestRevokeAfterFailedStop makes manual intent win even across two interrupted operations.
+func TestRevokeAfterFailedStop(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	f.deny = localapi.RequestDisconnect
+	h.suspend("stop")
+	f.mu.Lock()
+	f.deny = ""
+	f.mu.Unlock()
+	h.suspend("revoke")
+	h.handleEvent(androidvpn.Event{Kind: "start", Detail: "consent"})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.profiles[0].Run || len(f.granted) != 0 {
+		t.Error("renewed consent overrode Disconnect")
+	}
+}
+
+// TestBootWithoutSnapshot protects workers when the link policy cannot inspect a profile.
+func TestBootWithoutSnapshot(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	f.deny = localapi.RequestNetworks
+	h.handleEvent(androidvpn.Event{Kind: "start", Detail: "boot"})
+	if h.ready.Load() {
+		t.Error("opened access without a profile snapshot")
+	}
+	f.mu.Lock()
+	f.deny = ""
+	f.mu.Unlock()
+	h.handleEvent(androidvpn.Event{Kind: "settled"})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !h.ready.Load() || !slices.Equal(f.granted, []string{"one"}) {
+		t.Errorf("missing single successful recovery: %v", f.granted)
+	}
+}
+
+// TestSettledLinkPolicy exercises the Android host's requests over the control socket
+// as a Wi-Fi-only profile loses its link, switches to mobile data and returns.
+func TestSettledLinkPolicy(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	f.profiles = append(f.profiles,
+		localapi.NetworkStatus{ID: "sleeping", Run: true, State: localapi.StateStandby},
+		localapi.NetworkStatus{ID: "off"})
+	if !h.savePolicy(Policy{WiFiOnly: []string{"one"}}) {
+		t.Fatal("policy setup")
+	}
+	h.handleEvent(androidvpn.Event{Kind: "start", Detail: "boot"})
+	settle := func(link androidvpn.Underlying, run bool, want ...localapi.RequestType) {
+		t.Helper()
+		f.link = link
+		h.handleEvent(androidvpn.Event{Kind: "settled"})
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if !slices.Equal(f.changes, want) || f.profiles[0].Run != run || f.profiles[1].State != localapi.StateStandby || f.profiles[2].Run {
+			t.Fatalf("link %+v: actions %v, want %v, profiles %+v", link, f.changes, want, f.profiles)
+		}
+		f.changes = nil
+	}
+	wifi := f.link
+	settle(androidvpn.Underlying{}, true)
+	settle(androidvpn.Underlying{Connected: true}, false, localapi.RequestDisconnect, localapi.RequestNetworkChanged)
+	settle(androidvpn.Underlying{}, false)
+	settle(wifi, true, localapi.RequestRestore, localapi.RequestNetworkChanged)
+	f.permission = false
+	settle(wifi, false, localapi.RequestDisconnect, localapi.RequestDisconnect)
+	f.permission = true
+	settle(wifi, false)
+}
+
+// TestHoldRoundTrip checks loss, return and manual stops during a trusted Wi-Fi pause.
+func TestHoldRoundTrip(t *testing.T) {
+	for _, always := range []bool{false, true} {
+		h, f := newPhoneFixture(t)
+		f.always = always
+		if !h.savePolicy(Policy{TrustedWiFi: []string{"Lab"}}) {
+			t.Fatal("policy setup")
+		}
+		h.handleEvent(androidvpn.Event{Kind: "start", Detail: "boot"})
+		f.link = androidvpn.Underlying{}
+		h.handleEvent(androidvpn.Event{Kind: "settled"})
+		f.mu.Lock()
+		if p := f.profiles[0]; p.Run && p.State != localapi.StateStandby {
+			t.Error("woke during loss")
+		}
+		f.mu.Unlock()
+		f.link = androidvpn.Underlying{Connected: true, WiFi: true, SSID: "Elsewhere"}
+		h.handleEvent(androidvpn.Event{Kind: "settled"})
+		f.mu.Lock()
+		if p := f.profiles[0]; !p.Run || p.State == localapi.StateStandby {
+			t.Error("failed to return after hold")
+		}
+		f.mu.Unlock()
+		h.suspend("stop")
+		h.handleEvent(androidvpn.Event{Kind: "start", Detail: "boot"})
+		f.mu.Lock()
+		if f.profiles[0].Run {
+			t.Error("manual stop overridden")
+		}
+		f.mu.Unlock()
+		h.handleEvent(androidvpn.Event{Kind: "start", Detail: "tile"})
+		f.mu.Lock()
+		if !f.profiles[0].Run {
+			t.Error("tile could not explicitly resume")
+		}
+		f.mu.Unlock()
+	}
+}

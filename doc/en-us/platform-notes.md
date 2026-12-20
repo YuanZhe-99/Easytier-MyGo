@@ -7,6 +7,52 @@
 | Android (arm64, Beta) | Built ([android.md](android.md)); run on the emulator (both engines concurrently under one VPN, MyGo DNS, Always-on after a reboot and update, tile, on-demand standby) and verified on the maintainer's physical phone (cold-start rendering, dual-engine connectivity, standby battery life). |
 | Windows (x64, ARM64) | Implemented; CI smoke tests (user daemon and helper, `no_tun`) pass on GitHub runners; the user daemon and the service helper (installed through UAC, SID authorization over AF_UNIX, `no_tun`) are verified on a real ARM64 machine (below); not verified on a real machine: the GUI, TUN (WinTun), job object for cores, signed self-update. |
 
+## 0.7.0 interface checks on 2026-12-19
+
+- Windows ARM64 and Debian ARM64 reproduced the unformatted `.local` headings, Tailscale
+  release badges, first-install preference for an older release and stale update labels. The
+  corrected tests passed twice on both platforms, with race detection on Debian. The fixture
+  with an older daemon selected the newest downloadable stable build and skipped a pre-release
+  and a Mac build that was unavailable. EasyTier's explicit `tested=false` remained intact.
+- MyGo's offscreen renderer showed **Mac mini**, **MacBook Pro** and **Razer Blade 14** in
+  separate groups. The Tailscale page rendered in all four languages with a single LocalAPI v0
+  reference. Android About showed the embedded engine and the reference in light and dark themes.
+  These views used synthetic device and account data.
+- In a private loopback-only Linux namespace `TestLiveCore`, `TestLiveLocalAPI` and
+  `TestLiveTailscaleEngine` passed twice against EasyTier 2.6.4 and signed-out Tailscale 1.106.6.
+  The user daemon and CLI reported the contract for installed cores and updates. Both release
+  commands also handled legacy labels from a simulated server. No production identity was used.
+- Direct requests to the disposable daemon's `/localapi/v0/` returned HTTP 200 for `status` and
+  `prefs`, and 503 for `dns-config` before sign-in. `Tailscale-Cap` was 152. That value is a
+  capability number. The interface path still uses `v0`.
+- Android ARM64 vet of the affected packages and the daemon test build passed with NDK 30 after
+  separating desktop Fusion fixtures from shared mode tests. The resulting Android test binary
+  includes the computer and LocalAPI contract tests. No device run is implied.
+
+## Isolated integration checks on 2026-12-19
+
+These checks used the unreleased working tree based on 0.6.8. The older platform reports below
+describe their own builds and environments. See [development.md](development.md) for the gated tests.
+
+The first macOS CI run passed the user daemon and privileged helper smoke checks. Two GUI fixtures
+failed. The shutdown test used a 106-byte socket path, above the 103-byte limit. It now uses a short
+private directory. The title-bar test now checks both inset layouts against the native button owner.
+AppKit owns the controls even at zero inset. Windows and Linux draw one Close button there.
+The [follow-up CI](https://github.com/YuanZhe-99/Easytier-MyGo/actions/runs/50558052378) passed
+all eight jobs, including macOS build and test and the separate user daemon and privileged helper
+smoke steps. These ran on disposable runners. The host's installed services were left in place.
+
+| Scope | Observation | Boundary |
+|---|---|---|
+| WSL Debian ARM64, real peers | A user daemon with no capabilities ran EasyTier 2.6.4 in `no_tun` mode and Tailscale 1.106.6 in userspace. Two network namespaces shared a veth pair without a default route. `TestLiveCore` passed. `TestLiveLocalAPI` passed in both `NeedsLogin` and `Running`. Fusion HTTP CONNECT returned distinct HTTP bodies from both peers. | Local Tailscale `testcontrol`, DERP and STUN with disposable identities. No production account, system TUN or public exit. |
+| DNS and link loss | EasyTier A/PTR, private NXDOMAIN, Tailscale A/AAAA and `mesh.test` MagicDNS worked. Only `outside.example` reached the controlled upstream, once per completed run. Taking the peer link down stopped both HTTP responses. EasyTier withdrew its peer name while Tailscale still knew its peer. Both responses returned on the original processes after link repair. | A peer name alone cannot establish reachability. The DNS checks used the daemon API and a controlled upstream. |
+| Recovery and mode changes | Killing both managed children withdrew their names. Replacement processes restored service. The Tailscale node ID survived the crashes, Fusion → Independent → Fusion and session reattachment. Both names returned in each mode. The Fusion proxy stopped in Independent mode. A manual EasyTier stop persisted while Tailscale resumed. | The isolated IPv4 route table was unchanged. These were userspace checks on a single host. |
+| Exit routes and DNS ownership | All 19 `TestRouteRecovery` cases and `TestPrivateNetlinkRecovery` passed twice under the Linux race detector. Cleanup preserved parallel routes with different metrics, a single unowned `/1` and routes added after TUN replacement. `TestLinuxDNSOwnership` used real dummy interfaces with a substitute `resolvectl`. | A private routing table exercises route changes. No system DNS settings or live exit traffic were involved. |
+| Ordinary users | Linux refused TUN on both engines and Background with `needs-helper`, Android-only methods with `forbidden`, and export of an active identity or removal of an active version with `busy`. Two further Windows ARM64 `TestLiveOperator` runs used AF_UNIX and a separate non-elevated helper. Shutdown and the three Android-only calls were denied. Stopped intent survived and management still worked. | Windows observed `connecting` with an address and `stopped`. No Windows peer, elevated service or WinTun. Windows ARM64 lacks Go race detection. |
+| Android behavior on the host | `TestSettledLinkPolicy` used the control socket with simulated endpoints for loss, Wi-Fi-only pause on mobile, return, standby, manual stop and revoked consent. `TestStandbyDNSPrivacy` and `TestStandbyDNSTimeout` checked local `SERVFAIL`, public fallback, wake and timeout with a loopback DNS server and a simulated clock. | These tests run outside Android. The link test injects the settled event directly. |
+| Earlier API 36 ARM64 emulator records | With VPN coverage limited to system Settings, boot, replacement and process recovery produced a connected VPN and a minimal notification with Disconnect. The default network changed `100 → none → 121` while VPN 120, `tun0` and the foreground service stayed up. | This observation covers service state. Physical Wi-Fi/mobile switching, packet recovery on Android, default app scope and sustained Always-on recovery remain open for this build. |
+| macOS | `TestDarwinResolverOwnership` and `TestDarwinRouteOwnership` passed against filesystem and route-command fixtures after reproducing ownership failures. | The current fixes still need a native macOS run. |
+
 ## Linux
 
 - Development machine: Debian 13, XFCE on X11, StatusNotifier tray host present, pkexec available.
@@ -48,6 +94,8 @@ Verified on the development machine (2026-10-16, EasyTier v2.6.4, isolated ports
 | Certificates (WSL Debian 13 aarch64, 2026-11-27) | `internal/certmanager` tests (CA, SANs, renewal decisions, atomic writes, TLS handshake, hooks with process-group timeout) and the daemon tests (a job follows a running network's names; the helper refuses hooks and output directories) pass; installing into the trust store was not run (needs root) |
 
 ## macOS and Windows
+
+In an earlier Windows ARM64 run, `TestLiveOperator` passed five consecutive times with a non-elevated client, a separate non-elevated helper process and the 2.6.4 core and CLI. The operator could create, rename and remove a network, attach and detach a session, switch between Follow GUI and Background, disconnect and reconnect. Each run checked the address returned by the core after each start. The network used no peers or TUN. This does not exercise a LocalSystem installation or prove peer connectivity. Run with `MYGO_TEST_CORE_DIR` pointing at the matching core and CLI directory.
 
 - **macOS:** the helper is the LaunchDaemon `com.yuanzhe.easytiermygo.helper`
   (`/Library/LaunchDaemons`, binaries in `/Library/Application Support/EasyTier MyGo/bin`), always

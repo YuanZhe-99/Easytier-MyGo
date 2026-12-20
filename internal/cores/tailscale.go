@@ -24,8 +24,8 @@ import (
 	"golang.org/x/crypto/blake2s"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/bundlesig"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // TailscaleDir is the directory under Manager.Dir that holds Tailscale
@@ -81,7 +81,6 @@ type TailscaleCore struct {
 	// Source is where it came from ("": Tailscale's own package).
 	Source Source `json:"source,omitempty"`
 	Dir    string `json:"-"`
-	Tested bool   `json:"-"`
 }
 
 // Origin is where the core came from: SourceOfficial for Tailscale's own
@@ -434,7 +433,6 @@ func (m *Manager) InstallTailscale(ctx context.Context, r TailscaleRelease) (Tai
 		return TailscaleCore{}, err
 	}
 	c.Dir = filepath.Join(root, r.Version)
-	c.Tested = isTestedTailscale(r.Version)
 	return c, nil
 }
 
@@ -559,11 +557,6 @@ func keys(m map[string]bool) []string {
 	return out
 }
 
-func isTestedTailscale(version string) bool {
-	man, _ := third_party.Tailscale()
-	return slices.Contains(man.Tested, version)
-}
-
 // TailscaleCores lists the installed Tailscale cores, newest first.
 func (m *Manager) TailscaleCores() []TailscaleCore {
 	root := filepath.Join(m.Dir, TailscaleDir)
@@ -578,7 +571,6 @@ func (m *Manager) TailscaleCores() []TailscaleCore {
 			continue
 		}
 		c.Dir = filepath.Join(root, e.Name())
-		c.Tested = isTestedTailscale(c.Version)
 		if d, cli := c.Binaries(); !exists(d) || !exists(cli) {
 			continue
 		}

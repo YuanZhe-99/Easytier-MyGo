@@ -23,7 +23,7 @@ type sleepEngine struct {
 
 func (e *sleepEngine) Kind() string                                  { return "tailscale" }
 func (e *sleepEngine) Binary() string                                { return e.bin }
-func (e *sleepEngine) SetBinaries(core, cli string) bool             { return true }
+func (e *sleepEngine) SetBinaries(core, cli string) error            { return nil }
 func (e *sleepEngine) Preflight(ctx context.Context, p string) error { return nil }
 func (e *sleepEngine) Prepare(path string) error {
 	if e.failPrepareLeft > 0 {
@@ -45,10 +45,40 @@ func (e *sleepEngine) Observe(ctx context.Context, starting bool) Round {
 }
 func (e *sleepEngine) Finish(r *Round, run, alive bool) {}
 
+// TestWakePreservesRecoveryBudget ensures an automatic wake cannot authorize extra restarts.
+func TestWakePreservesRecoveryBudget(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	cfg := Config{ID: "w", Dir: t.TempDir(), Engine: &sleepEngine{failPrepareLeft: 1}, Policy: health.DefaultPolicy(), Now: func() time.Time { return now }}
+	w := New(cfg)
+	w.engine.SeedAttempts(w.core, []time.Time{now.Add(-time.Second)})
+	w.saveAttempts()
+	w = New(cfg)
+	if len(w.engine.Attempts()) != 1 {
+		t.Fatal("missing saved attempt")
+	}
+	_ = w.handle(t.Context(), command{kind: "wake", rev: revision{Path: "applied"}})
+	if len(w.engine.Attempts()) != 1 {
+		t.Error("automatic wake erased the saved budget")
+	}
+}
+
 // RollBack records the binaries it was asked to return to.
 func (e *sleepEngine) RollBack(core, cli string) error {
 	e.rolledBack = append(e.rolledBack, core)
 	return nil
+}
+
+// TestWorkerAfterExit ensures a stale reference never stalls a mode switch or a rollback.
+func TestWorkerAfterExit(t *testing.T) {
+	w := New(Config{ID: "done", Dir: t.TempDir()})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	w.Run(ctx)
+	deadline, stop := context.WithTimeout(t.Context(), time.Second)
+	defer stop()
+	if err := w.Disconnect(deadline); !errors.Is(err, context.Canceled) {
+		t.Fatalf("command after worker exit: %v", err)
+	}
 }
 
 // TestMain lets the test binary stand in for a core process.

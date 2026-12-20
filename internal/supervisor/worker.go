@@ -19,10 +19,10 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/telemetry"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Config describes one network's worker.
@@ -173,12 +173,15 @@ type Worker struct {
 	inst   health.Component
 
 	cmds chan command
+	done chan struct{} // closed after the loop finishes and releases its engine
 	fast chan bool
 	idle chan bool
 	// poke asks for a check now (Refresh).
 	poke chan struct{}
 
 	// Owned by the Run goroutine.
+	generation uint64 // advances even when two launches have the same StartedAt
+	priorSeq   uint64 // last traffic point from a previous process
 	run        bool
 	standby    bool
 	waking     bool
@@ -194,13 +197,15 @@ type Worker struct {
 	rawCore, rawInst health.Observation
 
 	mu       sync.Mutex
+	binary   string // executable referenced by the current runner, including a failed rollback
 	snapshot snapshot
 }
 
 // snapshot is what readers see.
 type snapshot struct {
-	status localapi.NetworkStatus
-	detail localapi.NetworkDetail
+	generation uint64
+	status     localapi.NetworkStatus
+	detail     localapi.NetworkDetail
 }
 
 // New creates a worker; Run starts it.
@@ -219,6 +224,7 @@ func New(cfg Config) *Worker {
 		core:  health.Component{Kind: health.KindCore, ID: cfg.ID},
 		inst:  health.Component{Kind: health.KindInstance, ID: cfg.ID},
 		cmds:  make(chan command),
+		done:  make(chan struct{}),
 		fast:  make(chan bool, 1),
 		idle:  make(chan bool, 1),
 		poke:  make(chan struct{}, 1),
@@ -235,12 +241,14 @@ func New(cfg Config) *Worker {
 	w.engine.SetDesired(w.inst, health.DesiredStop)
 	w.restoreAttempts()
 	w.snapshot.status = localapi.NetworkStatus{ID: cfg.ID, Engine: eng.Kind(), State: localapi.StateStopped}
+	w.binary = eng.Binary()
 	return w
 }
 
 // Run is the worker's loop. It returns when ctx ends, after stopping the
 // core.
 func (w *Worker) Run(ctx context.Context) {
+	defer close(w.done)
 	if err := os.MkdirAll(w.cfg.Dir, 0o700); err != nil {
 		w.cfg.Logf("network %s: state dir: %v", w.cfg.ID, err)
 	}
@@ -336,11 +344,19 @@ func (w *Worker) deadline() time.Time {
 	return w.pending.deadline
 }
 
+// Done closes when the old engine can no longer publish or withdraw routes.
+func (w *Worker) Done() <-chan struct{} { return w.done }
+
 // send hands a command to the Run goroutine and waits for its result.
 func (w *Worker) send(ctx context.Context, cmd command) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	cmd.result = make(chan error, 1)
 	select {
 	case w.cmds <- cmd:
+	case <-w.done:
+		return context.Canceled
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -358,9 +374,19 @@ func (w *Worker) Connect(ctx context.Context, path, rev string) error {
 	return w.send(ctx, command{kind: "connect", rev: revision{path, rev}})
 }
 
+// Restore starts a previously requested network without granting a fresh budget.
+func (w *Worker) Restore(ctx context.Context, path, rev string) error {
+	return w.send(ctx, command{kind: "restore", rev: revision{path, rev}})
+}
+
 // Disconnect stops the network; recovery will not restart it.
 func (w *Worker) Disconnect(ctx context.Context) error {
 	return w.send(ctx, command{kind: "disconnect"})
+}
+
+// Drain stops an engine for replacement, keeping it supervised if the stop fails.
+func (w *Worker) Drain(ctx context.Context) error {
+	return w.send(ctx, command{kind: "drain"})
 }
 
 // Sleep puts a running network into on-demand standby by stopping its core
@@ -455,6 +481,13 @@ func (w *Worker) Refresh() {
 	}
 }
 
+// Binary returns the worker's actual executable without consulting mutable engine state.
+func (w *Worker) Binary() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.binary
+}
+
 // Status returns the latest summary.
 func (w *Worker) Status() localapi.NetworkStatus {
 	w.mu.Lock()
@@ -493,7 +526,7 @@ func (w *Worker) Traffic(since uint64) []localapi.TrafficPoint {
 
 func (w *Worker) handle(ctx context.Context, cmd command) error {
 	switch cmd.kind {
-	case "connect", "wake":
+	case "connect", "restore", "wake":
 		if cmd.rev.Path == "" {
 			cmd.rev = w.current
 		}
@@ -511,26 +544,45 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 		w.standby = false
 		w.waking = wasStandby || cmd.kind == "wake"
 		w.target = cmd.rev
+		if cmd.kind == "connect" {
+			w.engine.GrantRetry(w.core)
+			w.engine.GrantRetry(w.inst)
+			w.saveAttempts()
+		}
 		w.setRun(true)
 		return w.start(cmd.rev, revision{})
 	case "sleep":
-		if w.standby || !w.run {
+		if w.standby {
+			return nil
+		}
+		if !w.run {
+			// A trusted link can put a desired network to sleep before the
+			// consent gate opens. It must still be visible to the wake policy.
+			w.standby = true
 			return nil
 		}
 		sleeper, ok := w.proc.(interface{ Sleep(time.Duration) error })
 		if !ok {
 			return errors.New("engine does not support standby")
 		}
+		if err := sleeper.Sleep(10 * time.Second); err != nil {
+			w.setError(err.Error())
+			return err
+		}
 		w.setRun(false)
 		w.standby = true
 		w.waking = false
 		w.pending = nil
 		w.recoveryAt = time.Time{}
-		err := sleeper.Sleep(10 * time.Second)
 		w.rawCore, w.rawInst = health.Observation{}, health.Observation{}
 		w.setError("")
-		return err
-	case "disconnect":
+		return nil
+	case "disconnect", "drain":
+		if cmd.kind == "drain" {
+			if err := w.proc.Stop(10 * time.Second); err != nil {
+				return err
+			}
+		}
 		w.standby = false
 		w.waking = false
 		w.target = revision{}
@@ -538,12 +590,19 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 		w.pending = nil
 		w.recoveryAt = time.Time{}
 		w.eng.Stopped()
-		err := w.proc.Stop(10 * time.Second)
+		var err error
+		if cmd.kind == "disconnect" {
+			err = w.proc.Stop(10 * time.Second)
+		}
 		// The last round described the stopped core: a restart starts
 		// from no evidence, never from the old verdict.
 		w.rawCore, w.rawInst = health.Observation{}, health.Observation{}
+		if err != nil {
+			w.setError(err.Error())
+			return err
+		}
 		w.setError("")
-		return err
+		return nil
 	case "apply":
 		if !w.run {
 			return errors.New("network is not running")
@@ -554,19 +613,28 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 		return w.start(cmd.rev, cmd.prev)
 	case "binaries", "rollback":
 		rb, rollsBack := w.eng.(interface{ RollBack(core, cli string) error })
-		if cmd.kind == "binaries" || !rollsBack {
-			if !w.eng.SetBinaries(cmd.core, cmd.cli) && cmd.kind == "binaries" {
-				return nil
-			}
-		}
+		pair, checksPair := w.eng.(interface{ usesBinaries(string, string) bool })
 		alive, _ := w.proc.Alive()
-		_ = w.proc.Stop(10 * time.Second)
+		if checksPair && pair.usesBinaries(cmd.core, cmd.cli) && (cmd.kind != "rollback" || alive || !w.run || w.current.Path == "") {
+			return nil
+		}
+		if err := w.proc.Stop(10 * time.Second); err != nil {
+			w.setError(err.Error())
+			return err
+		}
 		if cmd.kind == "rollback" && rollsBack {
 			if err := rb.RollBack(cmd.core, cmd.cli); err != nil {
-				w.cfg.Logf("network %s: %v", w.cfg.ID, err)
+				w.setError(err.Error())
+				return err
 			}
+		} else if err := w.eng.SetBinaries(cmd.core, cmd.cli); err != nil {
+			w.setError(err.Error())
+			return err
 		}
 		w.proc = newEngineProcess(w.eng, w.cfg.Dir)
+		w.mu.Lock()
+		w.binary = w.eng.Binary()
+		w.mu.Unlock()
 		// A rollback starts the earlier version whenever the network should
 		// run: the failed version has usually exited, and waiting for a
 		// recovery restart would leave the network failed meanwhile.
@@ -603,13 +671,12 @@ func (w *Worker) handle(ctx context.Context, cmd command) error {
 	return fmt.Errorf("unknown command %q", cmd.kind)
 }
 
+// setRun sets desired state independently of manual retry authorization.
 func (w *Worker) setRun(run bool) {
 	w.run = run
 	d := health.DesiredStop
 	if run {
 		d = health.DesiredRun
-		w.engine.GrantRetry(w.core) // a manual start re-authorizes recovery
-		w.engine.GrantRetry(w.inst)
 	}
 	w.engine.SetDesired(w.core, d)
 	w.engine.SetDesired(w.inst, d)
@@ -619,7 +686,10 @@ func (w *Worker) setRun(run bool) {
 // target if rev fails during the confirmation window.
 func (w *Worker) start(rev, prev revision) error {
 	w.eng.Withdraw()
-	_ = w.proc.Stop(10 * time.Second)
+	if err := w.proc.Stop(10 * time.Second); err != nil {
+		w.setError(err.Error())
+		return err
+	}
 	path, err := w.runPath(rev.Path)
 	if err == nil {
 		err = w.eng.Prepare(rev.Path)
@@ -635,15 +705,25 @@ func (w *Worker) start(rev, prev revision) error {
 	w.target = rev
 	// The engine learns what the core runs: the started copy, which may
 	// differ from the revision (MyGo DNS, the computer's exit node).
-	w.eng.Started(path)
-	w.rawCore, w.rawInst = health.Observation{}, health.Observation{}
+	w.started(path)
 	w.pending = &candidate{revision: rev, previous: prev, deadline: w.cfg.Now().Add(w.cfg.ConfirmWindow)}
 	w.engine.Grace(w.core)
 	w.engine.Grace(w.inst)
-	w.track = telemetry.NewTracker(w.cfg.FastInterval, 2)
 	w.setError("")
 	w.cfg.Logf("network %s: core started (revision %.12s)", w.cfg.ID, rev.Rev)
 	return nil
+}
+
+// started separates observations from successive launches without relying on clock precision.
+// Notes: the chart retains previous samples, but live rates need two samples of this launch.
+func (w *Worker) started(path string) {
+	w.generation++
+	if last, ok := w.ring.Last(); ok {
+		w.priorSeq = last.Seq
+	}
+	w.track = telemetry.NewTracker(w.cfg.FastInterval, 2)
+	w.rawCore, w.rawInst = health.Observation{}, health.Observation{}
+	w.eng.Started(path)
 }
 
 // runPath is the file the core starts with: the frozen revision itself,
@@ -692,6 +772,7 @@ func (w *Worker) check(ctx context.Context) {
 		w.publish()
 		return
 	}
+	observed := w.generation
 	alive, why := w.proc.Alive()
 	var r Round
 	switch {
@@ -724,6 +805,10 @@ func (w *Worker) check(ctx context.Context) {
 	}
 	if !w.recoveryAt.IsZero() && !now.Before(w.recoveryAt) {
 		w.recover()
+		if observed != w.generation {
+			w.publish()
+			return
+		}
 	}
 	if c := w.pending; c != nil {
 		st, _ := w.engine.State(w.core)
@@ -738,6 +823,11 @@ func (w *Worker) check(ctx context.Context) {
 					Revision: c.Rev, PreviousRevision: c.previous.Rev, Reason: "applied"})
 			}
 		}
+	}
+	if observed != w.generation {
+		// Rollback replaced the process that supplied this round.
+		w.publish()
+		return
 	}
 	w.eng.Finish(&r, w.run, alive)
 	w.publishWith(&r, now)
@@ -782,18 +872,19 @@ func (w *Worker) recover() {
 		return
 	}
 	w.saveAttempts()
-	_ = w.proc.Stop(10 * time.Second)
+	err := w.proc.Stop(10 * time.Second)
 	rev := w.current
 	hadCurrent := rev.Path != ""
 	if !hadCurrent {
 		rev = w.target
 	}
 	var path string
-	var err error
-	if rev.Path == "" {
-		err = errors.New("no configuration revision to start")
-	} else {
-		path, err = w.runPath(rev.Path)
+	if err == nil {
+		if rev.Path == "" {
+			err = errors.New("no configuration revision to start")
+		} else {
+			path, err = w.runPath(rev.Path)
+		}
 	}
 	if err == nil {
 		err = w.eng.Prepare(rev.Path)
@@ -803,7 +894,7 @@ func (w *Worker) recover() {
 	}
 	if err == nil {
 		w.current = rev
-		w.eng.Started(path)
+		w.started(path)
 		if !hadCurrent && w.pending == nil && rev.Rev != "" {
 			w.pending = &candidate{revision: rev, deadline: w.cfg.Now().Add(w.cfg.ConfirmWindow)}
 		}
@@ -814,7 +905,6 @@ func (w *Worker) recover() {
 	w.engine.EndRecovery(comp, err)
 	w.engine.Grace(w.core)
 	w.engine.Grace(w.inst)
-	w.track = telemetry.NewTracker(w.cfg.FastInterval, 2)
 }
 
 // sampleTraffic feeds a round's counters (or a gap) into the curve.
@@ -849,6 +939,8 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 	s.Applied = w.current.Rev
 	s.Lifecycle = coreSt.Lifecycle
 	s.Recovery = coreSt.Recovery
+	changed := w.snapshot.generation != w.generation
+	w.snapshot.generation = w.generation
 	s.StartedAt = w.proc.StartedAt()
 	if w.run {
 		s.CheckedAt = now
@@ -868,6 +960,11 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 		s.State = stateOf(w.run, coreSt, w.rawCore, w.rawInst)
 	}
 	s.ExitNode = nil
+	if changed || !w.run || (r != nil && !r.Answered) {
+		s.Hostname, s.VirtualIPv4, s.CoreVersion, s.NATType, s.PeerCount = "", "", "", "", 0
+		s.RxRate, s.TxRate, s.Tailscale = 0, 0, nil
+		w.snapshot.detail = localapi.NetworkDetail{}
+	}
 	if r != nil {
 		s.ExitNode = r.Facts.Exit
 	}
@@ -892,7 +989,8 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 	}
 	if last, ok := w.ring.Last(); ok {
 		s.LastSeq = last.Seq
-		if w.run && !last.Gap {
+		s.RxRate, s.TxRate = 0, 0
+		if w.run && !last.Gap && last.Seq > w.priorSeq {
 			s.RxRate, s.TxRate = last.RxBytesPS, last.TxBytesPS
 		}
 	}

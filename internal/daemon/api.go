@@ -14,12 +14,12 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Handle answers one request (localapi.Handler).
@@ -27,6 +27,18 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 	d.touch()
 	if !access.Allows(req.Type) {
 		return localapi.Fail(localapi.CodeForbidden, "permission denied")
+	}
+	switch req.Type {
+	case localapi.RequestNetworkCreate, localapi.RequestNetworkDelete, localapi.RequestIdentity, localapi.RequestTSLogin, localapi.RequestTSLogout, localapi.RequestMiniCopy:
+		if !d.upd.run.TryRLock() {
+			return localapi.Fail(localapi.CodeBusy, "a core update is running")
+		}
+		defer d.upd.run.RUnlock()
+	case localapi.RequestCoreInstall, localapi.RequestCoreRemove, localapi.RequestCoreAdd, localapi.RequestNetworkCore, localapi.RequestHelperUpdate:
+		if !d.upd.run.TryLock() {
+			return localapi.Fail(localapi.CodeBusy, "a core update is running")
+		}
+		defer d.upd.run.Unlock()
 	}
 	switch req.Type {
 	case localapi.RequestInfo:
@@ -75,20 +87,23 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		p, _ := d.store.Get(req.Network)
 		return localapi.Response{OK: true, Config: &localapi.ConfigDoc{Revision: entry.Revision, Applied: p.Applied}}
 	case localapi.RequestNetworkCreate:
+		d.lifecycle.Lock()
+		defer d.lifecycle.Unlock()
 		p, err := d.createNetwork(req)
 		if err != nil {
 			return failOf(err)
 		}
 		d.invalidateDoc(p.ID)
 		d.addWorker(p.ID)
-		d.reconcile()
+		d.reconcileLocked()
 		return localapi.Response{OK: true, Networks: d.statuses()}
 	case localapi.RequestNetworkDelete:
+		d.lifecycle.Lock()
+		defer d.lifecycle.Unlock()
 		if _, err := d.store.Get(req.Network); err != nil {
 			return failOf(err)
 		}
-		d.removeWorker(req.Network)
-		if err := d.store.Delete(req.Network); err != nil {
+		if err := d.removeWorker(req.Network); err != nil {
 			return failOf(err)
 		}
 		d.invalidateDoc(req.Network)
@@ -99,6 +114,9 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 			d.opts.Logf("network %s: remove identity: %v", req.Network, err)
 		}
 		d.dns.Registry().Forget(req.Network)
+		if d.opts.OnIntent != nil {
+			d.opts.OnIntent()
+		}
 		d.removeFusionBackend(req.Network)
 		d.notify()
 		return localapi.Response{OK: true, Networks: d.statuses()}
@@ -110,8 +128,25 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		d.refreshDNS()
 		d.notify()
 		return localapi.Response{OK: true, Networks: d.statuses()}
-	case localapi.RequestConnect, localapi.RequestDisconnect:
-		run := req.Type == localapi.RequestConnect
+	case localapi.RequestNetworkChanged, localapi.RequestVPNAccess:
+		if d.opts.Host != localapi.HostAndroid {
+			return localapi.Fail(localapi.CodeForbidden, "Android only")
+		}
+		if req.Type == localapi.RequestVPNAccess {
+			if err := d.reconcile(); err != nil {
+				return failOf(err)
+			}
+		} else {
+			d.refreshLink()
+		}
+		return localapi.Response{OK: true}
+	case localapi.RequestConnect, localapi.RequestDisconnect, localapi.RequestRestore:
+		if req.Type == localapi.RequestRestore && d.opts.Host != localapi.HostAndroid {
+			return localapi.Fail(localapi.CodeForbidden, "Android only")
+		}
+		d.lifecycle.Lock()
+		defer d.lifecycle.Unlock()
+		run := req.Type != localapi.RequestDisconnect
 		if run {
 			if err := d.checkPrivilege(req.Network); err != nil {
 				return failOf(err)
@@ -120,7 +155,10 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if _, err := d.store.SetRun(req.Network, run); err != nil {
 			return failOf(err)
 		}
-		if err := d.applyIntent(req.Network); err != nil {
+		if d.opts.OnIntent != nil {
+			defer d.opts.OnIntent()
+		}
+		if err := d.applyIntent(req.Network, req.Type == localapi.RequestConnect); err != nil {
 			return failOf(err)
 		}
 		return localapi.Response{OK: true, Networks: d.statuses()}
@@ -135,6 +173,8 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		}
 		return localapi.Response{OK: true, Networks: d.statuses()}
 	case localapi.RequestApply:
+		d.lifecycle.Lock()
+		defer d.lifecycle.Unlock()
 		if err := d.apply(ctx, req.Network); err != nil {
 			return failOf(err)
 		}
@@ -214,6 +254,8 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		d.notify()
 		return localapi.Response{OK: true, Networks: d.statuses()}
 	case localapi.RequestIdentity:
+		d.lifecycle.Lock()
+		defer d.lifecycle.Unlock()
 		return d.exportIdentity(req.Network)
 	case localapi.RequestExitList:
 		return localapi.Response{OK: true, Exit: d.exitPage()}
@@ -232,7 +274,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 	case localapi.RequestTSLogout:
 		return d.tailscaleLogout(ctx, req.Network)
 	case localapi.RequestCoreUpdates:
-		return localapi.Response{OK: true, Updates: d.coreUpdates()}
+		return localapi.Response{OK: true, Updates: d.coreUpdates(), TailscaleAPI: localapi.TailscaleContract()}
 	case localapi.RequestCores, localapi.RequestReleases, localapi.RequestCoreInstall, localapi.RequestCoreRemove:
 		if req.Engine == string(profiles.EngineTailscale) {
 			return d.handleTailscaleCores(ctx, req)
@@ -276,23 +318,58 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 				return localapi.Fail("", "EasyTier mini runs only networks made for it")
 			}
 		}
+		d.settingsMu.Lock()
+		defer d.settingsMu.Unlock()
+		d.lifecycle.Lock()
+		defer d.lifecycle.Unlock()
 		d.mu.Lock()
 		old := d.settings
+		stopping := d.opts.Host == localapi.HostHelper && old.Background && !req.Settings.Background && len(d.sessions) == 0
 		d.mu.Unlock()
+		modeChange := d.opts.Host != localapi.HostAndroid && (old.NetworkMode == localapi.ModeFusion) != (req.Settings.NetworkMode == localapi.ModeFusion)
+		if modeChange || req.Settings.Core != old.Core {
+			if !d.upd.run.TryLock() {
+				return localapi.Fail(localapi.CodeBusy, "a core update is running")
+			}
+			defer d.upd.run.Unlock()
+			if err := ctx.Err(); err != nil {
+				return failOf(err)
+			}
+		}
+		if modeChange || stopping {
+			defer d.reconcileLocked()
+			if err := d.stopWorkers(); err != nil {
+				return failOf(err)
+			}
+		}
+		oldCore, oldCLI := d.binaries()
 		if d.opts.OnBackground != nil && req.Settings.Background != old.Background {
 			if err := d.opts.OnBackground(req.Settings.Background); err != nil {
 				return failOf(err)
 			}
 		}
-		d.mu.Lock()
-		d.settings = *req.Settings
-		s := d.settings
-		d.mu.Unlock()
+		s := *req.Settings
 		if err := fsutil.WriteJSON(d.settingsPath(), s); err != nil {
+			if d.opts.OnBackground != nil && s.Background != old.Background {
+				err = errors.Join(err, d.opts.OnBackground(old.Background))
+			}
 			return failOf(err)
 		}
-		if s.Core != old.Core {
-			d.switchCore(ctx)
+		d.mu.Lock()
+		d.settings = s
+		d.mu.Unlock()
+		if s.Core != old.Core && !modeChange {
+			if err := d.switchCore(ctx); err != nil {
+				restoreWorkersErr := d.restoreWorkers(ctx, oldCore, oldCLI)
+				restoreSettingsErr := fsutil.WriteJSON(d.settingsPath(), old)
+				d.mu.Lock()
+				d.settings = old
+				d.mu.Unlock()
+				if d.opts.OnBackground != nil && s.Background != old.Background {
+					restoreSettingsErr = errors.Join(restoreSettingsErr, d.opts.OnBackground(old.Background))
+				}
+				return failOf(errors.Join(err, restoreWorkersErr, restoreSettingsErr))
+			}
 		}
 		if old.KeepTailscaleBuild && !s.KeepTailscaleBuild && d.opts.Cores != nil {
 			// Waits for a running build, which keeps or removes them as it
@@ -313,8 +390,12 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if len(on) > 0 {
 			d.kickUpdates(on...)
 		}
-		d.reconcile()
-		d.applyModeSettings(ctx, old, s)
+		d.applyModeSettings(old, s)
+		if !modeChange && !stopping {
+			if err := d.reconcileLocked(); err != nil {
+				return failOf(err)
+			}
+		}
 		if s.NoBalance != old.NoBalance || !slices.Equal(s.NoBalanceComputers, old.NoBalanceComputers) {
 			d.wakeSame()
 		}
@@ -336,6 +417,8 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		}
 		return localapi.Response{OK: true, Cores: d.coreList()}
 	case localapi.RequestMiniCopy:
+		d.lifecycle.Lock()
+		defer d.lifecycle.Unlock()
 		p, ids, err := d.miniCopy(req.Network)
 		if err != nil {
 			return failOf(err)
@@ -345,11 +428,27 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		if d.opts.OnSelfUpdate == nil {
 			return localapi.Fail(localapi.CodeNeedsAdmin, "this daemon cannot update itself")
 		}
-		if err := d.opts.OnSelfUpdate(req.Text); err != nil {
-			return localapi.Fail(localapi.CodeNeedsAdmin, "%s", supervisor.ScrubDetail(err.Error()))
+		drained := false
+		drain := func() error {
+			d.lifecycle.Lock()
+			defer d.lifecycle.Unlock()
+			if err := d.stopWorkers(); err != nil {
+				return errors.Join(err, d.reconcileLocked())
+			}
+			d.mu.Lock()
+			d.restarting = true
+			d.mu.Unlock()
+			drained = true
+			return nil
 		}
-		if runtime.GOOS == "windows" {
-			d.stopWorkers()
+		if err := d.opts.OnSelfUpdate(req.Text, drain); err != nil {
+			if drained {
+				d.mu.Lock()
+				d.restarting = false
+				d.mu.Unlock()
+				err = errors.Join(err, d.reconcile())
+			}
+			return localapi.Fail(localapi.CodeNeedsAdmin, "%s", supervisor.ScrubDetail(err.Error()))
 		}
 		return localapi.Response{OK: true}
 	case localapi.RequestCertStatus, localapi.RequestCertCAGenerate, localapi.RequestCertCAImport, localapi.RequestCertCAExport,
@@ -376,10 +475,27 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 	return localapi.Fail("", "unknown request %q", req.Type)
 }
 
+// workerBinaries protects actual runner paths independently of a selection or pin.
+func (d *Daemon) workerBinaries() map[string]bool {
+	d.mu.Lock()
+	ws := make([]*supervisor.Worker, 0, len(d.workers))
+	for _, e := range d.workers {
+		ws = append(ws, e.w)
+	}
+	d.mu.Unlock()
+	inUse := make(map[string]bool, len(ws))
+	for _, w := range ws {
+		if bin := w.Binary(); bin != "" {
+			inUse[bin] = true
+		}
+	}
+	return inUse
+}
+
 // coreList reports the installed cores and which one is selected.
 func (d *Daemon) coreList() []localapi.CoreInfo {
 	if d.opts.Cores == nil {
-		return []localapi.CoreInfo{{Tag: cores.BundledTag, Source: string(cores.SourceBundled), Tested: true, Selected: true}}
+		return []localapi.CoreInfo{{Tag: cores.BundledTag, Source: string(cores.SourceBundled), Tested: new(true), Selected: true}}
 	}
 	d.mu.Lock()
 	sel := d.settings.Core
@@ -388,29 +504,32 @@ func (d *Daemon) coreList() []localapi.CoreInfo {
 		sel = cores.BundledTag
 	}
 	mini, _ := d.miniCore()
+	inUse := d.workerBinaries()
 	var out []localapi.CoreInfo
 	for _, c := range d.opts.Cores.List() {
 		isMini := c.Kind == cores.KindMini
-		out = append(out, localapi.CoreInfo{Tag: c.Tag, Source: string(c.Source), Tested: c.Tested, Pre: c.Pre,
-			Selected: !isMini && c.Tag == sel, Mini: isMini, InUse: isMini && c.Tag == mini.Tag})
+		bin, _ := c.Binaries()
+		out = append(out, localapi.CoreInfo{Tag: c.Tag, Source: string(c.Source), Tested: new(c.Tested), Pre: c.Pre,
+			Selected: !isMini && c.Tag == sel, Mini: isMini, InUse: inUse[bin] || isMini && c.Tag == mini.Tag})
 	}
 	return out
 }
 
 // switchCore moves every network but the mini ones to the selected core;
 // running ones restart on it.
-func (d *Daemon) switchCore(ctx context.Context) {
+func (d *Daemon) switchCore(ctx context.Context) error {
 	core, cli := d.binaries()
-	d.switchWorkers(ctx, false, core, cli, false)
+	return d.switchWorkers(ctx, false, core, cli, false)
 }
 
 // refreshMini moves the mini networks to the newest installed EasyTier
 // mini (after one is installed or removed); running ones restart on it.
-func (d *Daemon) refreshMini(ctx context.Context) {
+func (d *Daemon) refreshMini(ctx context.Context) error {
 	if c, ok := d.miniCore(); ok {
 		core, cli := c.Binaries()
-		d.switchWorkers(ctx, true, core, cli, false)
+		return d.switchWorkers(ctx, true, core, cli, false)
 	}
+	return nil
 }
 
 // miniRunning reports whether the daemon wants a mini network running.
@@ -429,7 +548,7 @@ func (d *Daemon) miniRunning() bool {
 // Inputs: rollBack returns from a failed core update, which also starts
 // the networks that should run but whose process the failed core left
 // exited (Worker.RollBackBinaries).
-func (d *Daemon) switchWorkers(ctx context.Context, mini bool, core, cli string, rollBack bool) {
+func (d *Daemon) switchWorkers(ctx context.Context, mini bool, core, cli string, rollBack bool) error {
 	d.mu.Lock()
 	var ws []*supervisor.Worker
 	for _, e := range d.workers {
@@ -438,6 +557,7 @@ func (d *Daemon) switchWorkers(ctx context.Context, mini bool, core, cli string,
 		}
 	}
 	d.mu.Unlock()
+	var failures error
 	for _, w := range ws {
 		move := w.SetBinaries
 		if rollBack {
@@ -445,13 +565,18 @@ func (d *Daemon) switchWorkers(ctx context.Context, mini bool, core, cli string,
 		}
 		if err := move(ctx, core, cli); err != nil {
 			d.opts.Logf("switch core: %v", err)
+			failures = errors.Join(failures, err)
+			if !rollBack {
+				break
+			}
 		}
 	}
 	d.notify()
+	return failures
 }
 
 // applyIntent makes one network follow its stored intent now.
-func (d *Daemon) applyIntent(id string) error {
+func (d *Daemon) applyIntent(id string, manual bool) error {
 	p, err := d.store.Get(id)
 	if err != nil {
 		return err
@@ -469,15 +594,13 @@ func (d *Daemon) applyIntent(id string) error {
 	}
 	defer d.notify()
 	if want {
-		err := d.startWorker(id, e.w)
-		if err != nil {
-			d.mu.Lock()
-			e.running = false
-			d.mu.Unlock()
-		}
+		err := d.startWorker(id, e.w, manual)
+		d.mu.Lock()
+		e.running, e.needsStop = err == nil, err != nil
+		d.mu.Unlock()
 		return err
 	}
-	return e.w.Disconnect(d.ctx)
+	return d.disconnectWorker(e)
 }
 
 // apply freezes the saved document and restarts the network with it; a
@@ -609,7 +732,7 @@ func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 		s.Saved = sum.rev
 		if tailscale {
 			s.CorePin = p.TailscaleCore
-			if c, ok := d.tailscaleCore(p); ok {
+			if c, ok := d.workerTailscale(p.ID); ok {
 				s.CoreRelease = c.Version
 			}
 			s.NoTUN = sum.noTUN
@@ -699,7 +822,7 @@ func (d *Daemon) handleCores(ctx context.Context, req localapi.Request) localapi
 				isTested = slices.Contains(man.MiniTested, r.Tag)
 			}
 			out = append(out, localapi.ReleaseInfo{Tag: r.Tag, Prerelease: r.Prerelease, Published: r.Published,
-				Size: r.Size, Installed: installed[prefix+r.Tag], Tested: isTested, Mini: req.Mini})
+				Size: r.Size, Installed: installed[prefix+r.Tag], Tested: &isTested, Mini: req.Mini})
 		}
 		return localapi.Response{OK: true, Releases: out}
 	case localapi.RequestCoreInstall:
@@ -722,7 +845,9 @@ func (d *Daemon) handleCores(ctx context.Context, req localapi.Request) localapi
 			return failOf(err)
 		}
 		if req.Mini {
-			d.refreshMini(ctx)
+			if err := d.refreshMini(ctx); err != nil {
+				return failOf(err)
+			}
 		}
 		return localapi.Response{OK: true, Cores: d.coreList()}
 	case localapi.RequestCoreRemove:
@@ -732,8 +857,13 @@ func (d *Daemon) handleCores(ctx context.Context, req localapi.Request) localapi
 		d.mu.Lock()
 		selected := d.settings.Core
 		d.mu.Unlock()
-		if req.Tag == selected {
+		if strings.EqualFold(req.Tag, selected) {
 			return localapi.Fail(localapi.CodeBusy, "the selected core cannot be removed")
+		}
+		for _, c := range d.coreList() {
+			if strings.EqualFold(c.Tag, req.Tag) && (c.Tag != req.Tag || c.InUse && !c.Mini) {
+				return localapi.Fail(localapi.CodeBusy, "choose the exact name of an unused core")
+			}
 		}
 		if mc, ok := d.miniCore(); ok && mc.Tag == req.Tag && d.miniRunning() {
 			return localapi.Fail(localapi.CodeBusy, "a network is running on this EasyTier mini; disconnect it first")
@@ -742,7 +872,9 @@ func (d *Daemon) handleCores(ctx context.Context, req localapi.Request) localapi
 			return failOf(err)
 		}
 		if strings.HasPrefix(req.Tag, cores.MiniPrefix) {
-			d.refreshMini(ctx)
+			if err := d.refreshMini(ctx); err != nil {
+				return failOf(err)
+			}
 		}
 		return localapi.Response{OK: true, Cores: d.coreList()}
 	}

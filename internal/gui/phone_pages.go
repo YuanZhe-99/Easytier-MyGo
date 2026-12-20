@@ -488,7 +488,7 @@ func (a *App) phoneSignIn(mc m3Colors) {
 	})
 }
 
-// phoneAbout is About: the app's and EasyTier's versions, the source
+// phoneAbout shows the app and EasyTier versions, Tailscale interface, source
 // code, the license of what the app includes, and the design's credit.
 func (a *App) phoneAbout(mc m3Colors) {
 	man, _ := third_party.EasyTier()
@@ -500,6 +500,10 @@ func (a *App) phoneAbout(mc m3Colors) {
 		m3ListCard(mc, "about-app",
 			func() {
 				m3ListRow(mc, "about-version", iconNetwork, appTitle+" "+version.Version, L.AboutVersions(bundled), false, nil)
+			},
+			func() {
+				api := localapi.TailscaleContract()
+				m3ListRow(mc, "about-ts", iconTailnet, L.SettingsTailscale(), L.TSInApp(api.Version, api.Reference), false, nil)
 			},
 			func() {
 				m3ListRow(mc, "about-source", iconExternal, L.AboutSource(), strings.TrimPrefix(source, "https://"), true, func() {

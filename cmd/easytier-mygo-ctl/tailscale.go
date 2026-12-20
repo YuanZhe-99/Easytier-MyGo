@@ -26,6 +26,15 @@ const tailscaleUsage = `usage: easytier-mygo-ctl tailscale <command>
                             name); saved to the document and applied
   accounts                  the Tailscale networks and their accounts`
 
+// tailscaleAPIText reports the daemon's contract separately from each installed
+// release. Older daemons cannot supply this information.
+func tailscaleAPIText(api localapi.TailscaleAPI) string {
+	if api.Version == "" {
+		return "LocalAPI unknown"
+	}
+	return fmt.Sprintf("LocalAPI %s reference=%s", api.Version, api.Reference)
+}
+
 // runTailscale handles `tailscale …`: Tailscale networks and cores.
 func runTailscale(ctx context.Context, c *localapi.Client, args []string) error {
 	if len(args) == 0 {
@@ -56,20 +65,22 @@ func runTailscale(ctx context.Context, c *localapi.Client, args []string) error 
 		if err != nil {
 			return err
 		}
+		fmt.Println(tailscaleAPIText(r.TailscaleAPI))
 		for _, core := range r.Cores {
 			mark := " "
 			if core.InUse {
 				mark = "*"
 			}
-			fmt.Printf("%s %-10s tested=%v unstable=%v\n", mark, core.Tag, core.Tested, core.Pre)
+			fmt.Printf("%s %-10s unstable=%v\n", mark, core.Tag, core.Pre)
 		}
 	case "releases":
 		r, err := do(localapi.Request{Type: localapi.RequestReleases, Engine: engine, Pre: len(args) > 1 && args[1] == "--pre"})
 		if err != nil {
 			return err
 		}
+		fmt.Println(tailscaleAPIText(r.TailscaleAPI))
 		for _, rel := range r.Releases {
-			fmt.Printf("%-10s unstable=%v installed=%v tested=%v\n", rel.Tag, rel.Prerelease, rel.Installed, rel.Tested)
+			fmt.Printf("%-10s unstable=%v installed=%v not-built=%v\n", rel.Tag, rel.Prerelease, rel.Installed, rel.NotBuilt)
 		}
 	case "install", "remove":
 		if len(args) < 2 {

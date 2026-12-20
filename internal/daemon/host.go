@@ -24,13 +24,13 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 // Options configures a daemon.
@@ -69,7 +69,8 @@ type Options struct {
 	// boot or not). Nil means nothing to do.
 	OnBackground func(on bool) error
 	// OnSelfUpdate replaces the helper from a signed bundle (helper only).
-	OnSelfUpdate func(from string) error
+	// On Windows it invokes drain after verification, before replacing files.
+	OnSelfUpdate func(from string, drain func() error) error
 	// Worker overrides cadences (tests); zero fields take defaults.
 	Worker supervisor.Config
 	// ExitBackend overrides OS route inspection/management (tests); nil
@@ -88,7 +89,11 @@ type Options struct {
 	// TailscaleHost runs Tailscale nodes inside this process (Android; nil:
 	// tailscaled runs as a child process).
 	TailscaleHost supervisor.TailscaleHost
-	Logf          func(string, ...any)
+	// AndroidReady reads the host's nonblocking consent gate before starting workers.
+	AndroidReady func() bool
+	// OnIntent asks the phone to recheck the notification and boot preference.
+	OnIntent func()
+	Logf     func(string, ...any)
 }
 
 // daemonExitLease lets one network at a time own the computer's exit
@@ -131,6 +136,9 @@ func (l *daemonExitLease) Owner() string {
 
 // Daemon is a running daemon.
 type Daemon struct {
+	// lifecycle serializes intent snapshots and their effects on workers.
+	lifecycle   sync.Mutex
+	settingsMu  sync.Mutex // serializes core selection and settings persistence
 	opts        Options
 	store       *profiles.Store
 	events      *eventStore
@@ -138,10 +146,11 @@ type Daemon struct {
 	exitBackend exitroute.Backend
 	exitLease   daemonExitLease
 
-	mu       sync.Mutex
-	workers  map[string]*workerEntry
-	sessions map[string]*session
-	settings localapi.Settings
+	mu         sync.Mutex
+	workers    map[string]*workerEntry
+	sessions   map[string]*session
+	settings   localapi.Settings
+	restarting bool // Windows has committed an update and will exit shortly.
 	// changed wakes the session pushers.
 	changed chan struct{}
 	ctx     context.Context
@@ -199,6 +208,8 @@ type workerEntry struct {
 	engine profiles.Engine
 	// running is the daemon's decision: whether the worker should run now.
 	running bool
+	// needsStop keeps a failed transition visible even when the desired state is off.
+	needsStop bool
 	// sleeping marks a network put into on-demand standby so reconcile does
 	// not immediately restart its engine.
 	sleeping bool
@@ -222,7 +233,7 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	defer unlock()
 	if opts.Host != localapi.HostAndroid {
-		supervisor.RaiseFileLimit(opts.Logf)
+		fsutil.RaiseFileLimit(opts.Logf)
 		supervisor.CleanupOrphans(opts.StateDir, opts.Logf)
 	}
 	store, err := profiles.Open(opts.StateDir)
@@ -496,29 +507,67 @@ func (d *Daemon) allocPortLocked(id string) int {
 	return d.opts.RPCPortBase
 }
 
-// removeWorker stops and forgets one network's worker.
-func (d *Daemon) removeWorker(id string) {
+// removeWorker stops the worker before committing removal of the profile.
+// Notes: the caller holds lifecycle. Keep the worker reachable if either step fails.
+func (d *Daemon) removeWorker(id string) error {
 	d.mu.Lock()
 	e := d.workers[id]
+	d.mu.Unlock()
+	if e != nil {
+		if err := d.disconnectWorker(e); err != nil {
+			return err
+		}
+	}
+	err := d.store.Delete(id)
+	if err != nil {
+		if _, lookup := d.store.Get(id); !errors.Is(lookup, profiles.ErrNotFound) {
+			return err
+		}
+	}
+	d.mu.Lock()
 	delete(d.workers, id)
 	if e != nil {
 		delete(d.ports, e.port)
 	}
 	d.mu.Unlock()
 	if e != nil {
-		_ = e.w.Disconnect(context.Background())
 		e.cancel()
 	}
+	return err
+}
+
+// disconnectWorker remembers unsuccessful stops so later permission checks can retry them.
+func (d *Daemon) disconnectWorker(e *workerEntry) error {
+	err := e.w.Disconnect(d.ctx)
+	d.mu.Lock()
+	e.sleeping, e.running, e.needsStop = false, false, err != nil
+	d.mu.Unlock()
+	return err
 }
 
 // allowsRunning reports whether the run mode lets networks run now.
 func (d *Daemon) allowsRunningLocked() bool {
+	if d.restarting {
+		return false
+	}
+	if d.opts.Host == localapi.HostAndroid && d.opts.AndroidReady != nil {
+		return d.opts.AndroidReady()
+	}
 	return len(d.sessions) > 0 || d.opts.Host == localapi.HostAndroid || (d.opts.Host == localapi.HostHelper && d.settings.Background)
 }
 
 // reconcile starts and stops workers so that exactly the networks the user
 // wants, and the mode allows, are running.
-func (d *Daemon) reconcile() {
+// Returns: failed withdrawals, which must prevent a successful permission acknowledgement.
+// Start errors belong to their individual networks and do not block healthy siblings.
+func (d *Daemon) reconcile() error {
+	d.lifecycle.Lock()
+	defer d.lifecycle.Unlock()
+	return d.reconcileLocked()
+}
+
+// reconcileLocked applies intent while the caller owns the worker lifecycle.
+func (d *Daemon) reconcileLocked() error {
 	d.mu.Lock()
 	allowed := d.allowsRunningLocked()
 	type change struct {
@@ -536,27 +585,25 @@ func (d *Daemon) reconcile() {
 		if want && e.sleeping {
 			continue
 		}
-		if !want && e.sleeping {
-			e.sleeping = false
-			changes = append(changes, change{p.ID, e, false})
-			continue
-		}
-		if want != e.running {
+		if want != e.running || (!want && (e.sleeping || e.needsStop)) {
 			e.running = want
 			changes = append(changes, change{p.ID, e, want})
 		}
 	}
 	d.mu.Unlock()
+	var stopErrors error
+	var errMu sync.Mutex
 	runChange := func(c change) {
 		var err error
 		if c.run {
-			if err = d.startWorker(c.id, c.e.w); err != nil {
-				d.mu.Lock()
-				c.e.running = false
-				d.mu.Unlock()
-			}
-		} else {
-			err = c.e.w.Disconnect(d.ctx)
+			err = d.startWorker(c.id, c.e.w, false)
+			d.mu.Lock()
+			c.e.running, c.e.needsStop = err == nil, err != nil
+			d.mu.Unlock()
+		} else if err = d.disconnectWorker(c.e); err != nil {
+			errMu.Lock()
+			stopErrors = errors.Join(stopErrors, err)
+			errMu.Unlock()
 		}
 		if err != nil && d.ctx.Err() == nil {
 			d.opts.Logf("network %s: %v", c.id, err)
@@ -579,11 +626,14 @@ func (d *Daemon) reconcile() {
 	}
 	d.notify()
 	d.wakeSame()
+	return stopErrors
 }
 
 // Sleep puts network id into on-demand standby while preserving its desired
 // run intent so outbound packets or matching DNS queries can wake it later.
 func (d *Daemon) Sleep(ctx context.Context, id string) error {
+	d.lifecycle.Lock()
+	defer d.lifecycle.Unlock()
 	e, p, fail := d.lookup(id)
 	if fail != nil {
 		return errors.New(fail.Error)
@@ -596,10 +646,13 @@ func (d *Daemon) Sleep(ctx context.Context, id string) error {
 		d.mu.Unlock()
 		return nil
 	}
-	e.sleeping = true
-	e.running = false
 	d.mu.Unlock()
 	err := e.w.Sleep(ctx)
+	if err == nil {
+		d.mu.Lock()
+		e.sleeping, e.running, e.needsStop = true, false, false
+		d.mu.Unlock()
+	}
 	d.notify()
 	d.dnsFeed(id)
 	d.wakeSame()
@@ -609,6 +662,8 @@ func (d *Daemon) Sleep(ctx context.Context, id string) error {
 // Wake resumes network id from on-demand standby if its desired run intent
 // is still enabled.
 func (d *Daemon) Wake(ctx context.Context, id string) error {
+	d.lifecycle.Lock()
+	defer d.lifecycle.Unlock()
 	e, p, fail := d.lookup(id)
 	if fail != nil {
 		return errors.New(fail.Error)
@@ -625,40 +680,40 @@ func (d *Daemon) Wake(ctx context.Context, id string) error {
 	e.sleeping = false
 	e.running = true
 	d.mu.Unlock()
-	err := d.startWorker(id, e.w)
-	if err != nil {
-		d.mu.Lock()
-		e.running = false
-		d.mu.Unlock()
-	}
+	err := d.startWorker(id, e.w, false)
+	d.mu.Lock()
+	e.running, e.needsStop = err == nil, err != nil
+	d.mu.Unlock()
 	d.notify()
 	d.wakeSame()
 	return err
 }
 
-// stopWorkers stops every running core before a Windows helper self-update
-// exits, keeping stored Run intents intact so the restarted helper brings
-// them back without overlapping cores.
-func (d *Daemon) stopWorkers() {
+// stopWorkers drains active engines without discarding their workers or stored intent.
+// Notes: the caller holds lifecycle and reconciles any partial stop on failure.
+func (d *Daemon) stopWorkers() error {
 	d.mu.Lock()
-	var ws []*supervisor.Worker
+	var ws []*workerEntry
 	for _, e := range d.workers {
-		if e.running {
-			e.running = false
-			ws = append(ws, e.w)
+		if e.running || e.needsStop || e.sleeping {
+			ws = append(ws, e)
 		}
 	}
 	d.mu.Unlock()
-	ctx, cancel := context.WithTimeout(d.ctx, 5*time.Second)
-	defer cancel()
-	for _, w := range ws {
-		_ = w.Disconnect(ctx)
+	for _, e := range ws {
+		if err := e.w.Drain(d.ctx); err != nil {
+			return err
+		}
+		d.mu.Lock()
+		e.running, e.needsStop, e.sleeping = false, false, false
+		d.mu.Unlock()
 	}
+	return nil
 }
 
 // startWorker connects a network with its applied revision (or the saved
 // document when it was never applied).
-func (d *Daemon) startWorker(id string, w *supervisor.Worker) error {
+func (d *Daemon) startWorker(id string, w *supervisor.Worker, manual bool) error {
 	p, err := d.store.Get(id)
 	if err != nil {
 		return err
@@ -691,7 +746,10 @@ func (d *Daemon) startWorker(id string, w *supervisor.Worker) error {
 			}
 		}
 	}
-	return w.Connect(d.ctx, path, rev)
+	if manual {
+		return w.Connect(d.ctx, path, rev)
+	}
+	return w.Restore(d.ctx, path, rev)
 }
 
 var (

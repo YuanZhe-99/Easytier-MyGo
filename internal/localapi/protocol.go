@@ -24,6 +24,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
+	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
 )
 
 // ProtocolVersion is bumped when a request or response changes meaning.
@@ -48,43 +49,46 @@ func UserSocketPath() string {
 type RequestType string
 
 const (
-	RequestInfo          RequestType = "info"           // daemon identity and mode
-	RequestNetworks      RequestType = "networks"       // every network's status
-	RequestDetail        RequestType = "detail"         // one network: peers, routes
-	RequestTraffic       RequestType = "traffic"        // one network's samples after Since
-	RequestEvents        RequestType = "events"         // recent health events
-	RequestConfigGet     RequestType = "config.get"     // raw document (holds the secret)
-	RequestConfigSave    RequestType = "config.save"    // conflict-checked save
-	RequestNetworkCreate RequestType = "network.create" // Name + Text
-	RequestNetworkDelete RequestType = "network.delete"
-	RequestNetworkRename RequestType = "network.rename"
-	RequestMiniCopy      RequestType = "network.mini-copy"       // a copy of Network for EasyTier mini
-	RequestConnect       RequestType = "network.connect"         // run (applies the saved document if never applied)
-	RequestDisconnect    RequestType = "network.disconnect"      // user stop
-	RequestSleep         RequestType = "network.sleep"           // enter on-demand standby (engine off, routes kept)
-	RequestWake          RequestType = "network.wake"            // wake from on-demand standby
-	RequestApply         RequestType = "network.apply"           // restart with the saved document
-	RequestRetry         RequestType = "network.retry"           // re-authorize automatic recovery
-	RequestExitAutoRoute RequestType = "network.exit-auto-route" // Network + AutoRoute
-	RequestExitNodeTest  RequestType = "network.exit-test"       // Network: probe internet connectivity
-	RequestNetworkCore   RequestType = "network.core"            // Network + Tag: the Tailscale version it runs on ("": newest installed)
-	RequestIdentity      RequestType = "network.identity"        // Network: a stopped Tailscale network's identity, to move it (Response.Identity)
-	RequestTSLogin       RequestType = "tailscale.login"         // Network + Login: sign a running Tailscale network in (Response.Login)
-	RequestTSLogout      RequestType = "tailscale.logout"        // Network: sign out, or cancel a pending sign-in
-	RequestExitList      RequestType = "exit.list"               // the computer's exit node and every candidate (Response.Exit)
-	RequestExitSet       RequestType = "exit.set"                // Exit: choose the computer's exit node (Network "": none)
-	RequestSettingsGet   RequestType = "settings.get"
-	RequestSettingsSet   RequestType = "settings.set"
-	RequestSessionAttach RequestType = "session.attach" // streaming; see package doc
-	RequestSessionWatch  RequestType = "session.watch"  // which networks a session displays
-	RequestCores         RequestType = "cores"          // installed cores
-	RequestReleases      RequestType = "cores.releases" // official releases (Pre: include pre-releases)
-	RequestCoreInstall   RequestType = "cores.install"  // download and verify Tag
-	RequestCoreRemove    RequestType = "cores.remove"
-	RequestCoreUpdates   RequestType = "cores.updates" // what each engine's unattended update last did (Response.Updates)
-	RequestCoreAdd       RequestType = "cores.add"     // custom build: Name, Text = directory (user daemon only)
-	RequestShutdown      RequestType = "shutdown"
-	RequestHelperUpdate  RequestType = "helper.update" // Text = app directory with a signed bundle
+	RequestInfo           RequestType = "info"           // daemon identity and mode
+	RequestNetworks       RequestType = "networks"       // every network's status
+	RequestDetail         RequestType = "detail"         // one network: peers, routes
+	RequestTraffic        RequestType = "traffic"        // one network's samples after Since
+	RequestEvents         RequestType = "events"         // recent health events
+	RequestConfigGet      RequestType = "config.get"     // raw document (holds the secret)
+	RequestConfigSave     RequestType = "config.save"    // conflict-checked save
+	RequestNetworkCreate  RequestType = "network.create" // Name + Text
+	RequestNetworkDelete  RequestType = "network.delete"
+	RequestNetworkRename  RequestType = "network.rename"
+	RequestMiniCopy       RequestType = "network.mini-copy"       // a copy of Network for EasyTier mini
+	RequestConnect        RequestType = "network.connect"         // run (applies the saved document if never applied)
+	RequestDisconnect     RequestType = "network.disconnect"      // user stop
+	RequestSleep          RequestType = "network.sleep"           // enter on-demand standby (engine off, routes kept)
+	RequestWake           RequestType = "network.wake"            // wake from on-demand standby
+	RequestApply          RequestType = "network.apply"           // restart with the saved document
+	RequestRetry          RequestType = "network.retry"           // re-authorize automatic recovery
+	RequestNetworkChanged RequestType = "network.changed"         // check active Android workers after a physical link change
+	RequestVPNAccess      RequestType = "vpn.access"              // apply the host's current Android consent gate
+	RequestRestore        RequestType = "network.restore"         // policy resume with the saved recovery budget
+	RequestExitAutoRoute  RequestType = "network.exit-auto-route" // Network + AutoRoute
+	RequestExitNodeTest   RequestType = "network.exit-test"       // Network: probe internet connectivity
+	RequestNetworkCore    RequestType = "network.core"            // Network + Tag: the Tailscale version it runs on ("": newest installed)
+	RequestIdentity       RequestType = "network.identity"        // Network: a stopped Tailscale network's identity, to move it (Response.Identity)
+	RequestTSLogin        RequestType = "tailscale.login"         // Network + Login: sign a running Tailscale network in (Response.Login)
+	RequestTSLogout       RequestType = "tailscale.logout"        // Network: sign out, or cancel a pending sign-in
+	RequestExitList       RequestType = "exit.list"               // the computer's exit node and every candidate (Response.Exit)
+	RequestExitSet        RequestType = "exit.set"                // Exit: choose the computer's exit node (Network "": none)
+	RequestSettingsGet    RequestType = "settings.get"
+	RequestSettingsSet    RequestType = "settings.set"
+	RequestSessionAttach  RequestType = "session.attach" // streaming; see package doc
+	RequestSessionWatch   RequestType = "session.watch"  // which networks a session displays
+	RequestCores          RequestType = "cores"          // installed cores
+	RequestReleases       RequestType = "cores.releases" // official releases (Pre: include pre-releases)
+	RequestCoreInstall    RequestType = "cores.install"  // download and verify Tag
+	RequestCoreRemove     RequestType = "cores.remove"
+	RequestCoreUpdates    RequestType = "cores.updates" // what each engine's unattended update last did (Response.Updates)
+	RequestCoreAdd        RequestType = "cores.add"     // custom build: Name, Text = directory (user daemon only)
+	RequestShutdown       RequestType = "shutdown"
+	RequestHelperUpdate   RequestType = "helper.update" // Text = app directory with a signed bundle
 
 	// Certificates (internal/certmanager); every one is write tier.
 	RequestCertStatus     RequestType = "cert.status"
@@ -194,6 +198,8 @@ type Response struct {
 	Settings *Settings       `json:"settings,omitempty"`
 	Cores    []CoreInfo      `json:"cores,omitempty"`
 	Releases []ReleaseInfo   `json:"releases,omitempty"`
+	// TailscaleAPI describes the daemon's adapter once, even for an empty core list.
+	TailscaleAPI TailscaleAPI `json:"tailscale_api,omitzero"`
 	// BuildTools is how many bytes Build here's kept tools use, with the
 	// Tailscale cores list (0: none kept).
 	BuildTools int64 `json:"build_tools,omitempty"`
@@ -264,11 +270,22 @@ type LoginResult struct {
 	Done          bool   `json:"done,omitempty"`
 }
 
-// CoreInfo is an installed EasyTier core.
+// TailscaleAPI distinguishes the HTTP interface version from its reference implementation.
+type TailscaleAPI struct {
+	Version   string `json:"version"`
+	Reference string `json:"reference"`
+}
+
+// TailscaleContract reports the adapter compiled into this build.
+func TailscaleContract() TailscaleAPI {
+	return TailscaleAPI{Version: ts.LocalAPIVersion, Reference: ts.ReferenceVersion}
+}
+
+// CoreInfo describes an installed core. Only EasyTier reports a tested flag.
 type CoreInfo struct {
 	Tag      string `json:"tag"`    // release tag, "bundled", or a custom name
 	Source   string `json:"source"` // bundled, official, custom
-	Tested   bool   `json:"tested"`
+	Tested   *bool  `json:"tested,omitempty"`
 	Pre      bool   `json:"pre,omitempty"`
 	Selected bool   `json:"selected,omitempty"`
 	// Mini marks an EasyTier mini core; networks made for mini run on the
@@ -280,7 +297,10 @@ type CoreInfo struct {
 	Engine string `json:"engine,omitempty"`
 }
 
-// ReleaseInfo is an official EasyTier release available for download.
+// IsTested reports the EasyTier compatibility flag, including older daemon responses.
+func (c CoreInfo) IsTested() bool { return c.Tested != nil && *c.Tested }
+
+// ReleaseInfo describes a release offered for installation or a local build.
 type ReleaseInfo struct {
 	Tag        string    `json:"tag"`
 	Prerelease bool      `json:"prerelease"`
@@ -288,7 +308,7 @@ type ReleaseInfo struct {
 	Size       int64     `json:"size"`
 	Installed  bool      `json:"installed"`
 	Mini       bool      `json:"mini,omitempty"`
-	Tested     bool      `json:"tested"`
+	Tested     *bool     `json:"tested,omitempty"` // EasyTier only
 	// Engine is "tailscale" for a Tailscale version (no date or size).
 	Engine string `json:"engine,omitempty"`
 	// NotBuilt marks Tailscale's newest stable version on macOS while
@@ -296,6 +316,9 @@ type ReleaseInfo struct {
 	// Mac (cores.install with build) but not downloaded yet.
 	NotBuilt bool `json:"not_built,omitempty"`
 }
+
+// IsTested reports the EasyTier release's compatibility flag.
+func (r ReleaseInfo) IsTested() bool { return r.Tested != nil && *r.Tested }
 
 // Host names where a daemon runs.
 type Host string
@@ -419,7 +442,7 @@ type CoreUpdateStatus struct {
 	// Checked is the last unattended check (zero: none yet).
 	Checked time.Time `json:"checked,omitzero"`
 	// Installed is the last version installed unattended, at InstalledAt;
-	// Untested marks one this build of the app was not tested with.
+	// Untested applies only to EasyTier and EasyTier mini.
 	Installed   string    `json:"installed,omitempty"`
 	InstalledAt time.Time `json:"installed_at,omitzero"`
 	Untested    bool      `json:"untested,omitempty"`
@@ -783,13 +806,12 @@ func NewClient(path string) *Client {
 	return &Client{SocketPath: path, Timeout: 15 * time.Second, LongTimeout: 10 * time.Minute}
 }
 
-// Do sends one request and returns the response.
-// Returns: ErrNotRunning (wrapped) when nothing listens; a *RequestError
-// when the daemon refused the request.
-func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
+// timeoutFor chooses a deadline based on the work performed by a single request.
+func (c *Client) timeoutFor(req Request) time.Duration {
 	timeout := c.Timeout
 	switch req.Type {
 	case RequestApply, RequestConnect, RequestDisconnect, RequestSleep, RequestWake, RequestNetworkDelete, RequestShutdown, RequestCoreInstall, RequestSettingsSet,
+		RequestVPNAccess, RequestRestore, // stop or launch Android workers
 		RequestCertCAGenerate, RequestCertCAImport, RequestCertJobSet, RequestCertRenew, // key generation, hooks
 		RequestDNSSet, RequestDNSLabel, // networks restart
 		RequestNetworkCore, RequestTSLogin, // a restart; waiting for the control server
@@ -799,7 +821,14 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	if req.Type == RequestCoreInstall && req.Build && timeout < BuildTimeout {
 		timeout = BuildTimeout // a Go toolchain, the source and a compile
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	return timeout
+}
+
+// Do sends one request and returns the response.
+// Returns: ErrNotRunning (wrapped) when nothing listens; a *RequestError
+// when the daemon refused the request.
+func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeoutFor(req))
 	defer cancel()
 	conn, err := c.dial(ctx)
 	if err != nil {
@@ -943,6 +972,9 @@ type Computers struct {
 type ComputerInfo struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
+	// DisplayName is an existing peer alias or readable device name. It is
+	// display-only and never replaces the reported hostname or computer ID.
+	DisplayName string `json:"display_name,omitempty"`
 	// Balanced: new connections to it are spread over its paths now;
 	// Excluded: the user left it out of balancing.
 	Balanced bool           `json:"balanced,omitempty"`

@@ -2,6 +2,17 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.7.0（2026-12-19）
+
+- [同一台电脑](same-computer.md)优先使用已有别名或易读的设备名。`Mac-mini.local` 和 `MacBook-Pro.local` 分别显示为 **Mac mini** 和 **MacBook Pro**。同名设备用路径地址区分，识别与路由规则不变。
+- Tailscale 移除 Beta 标识。设置、Android 关于页及命令行显示 [LocalAPI v0](tailscale-upstream.md#localapi-契约) 及其参考实现 Tailscale 1.106.6。桌面首次安装选择可下载的最新稳定版。兼容性取决于所需调用和行为。EasyTier 和 mini 保留原有版本标识。
+- 共享控件及本地服务工具使用 MyGo-UI 和 MyGo-Helper v0.1.0，Go 为 1.27.5。授权、恢复、路由与 VPN 策略仍由 EasyTier 负责。
+- 2026-12-19 检查，MyGo 升至 v1.0.0-beta.14，桌面固定的发行版和 Android 内嵌的 Tailscale 升至 1.106.6。EasyTier 桌面 v2.6.4、Android v2.7.1 均未变。
+- 默认网关或网卡变化后，[出口路由](architecture.md)管理器在同一轮检查中迁移对端的绕行路由。若已有单条非托管的半段默认路由，则报告冲突。即使新 TUN 已配置好，更换 TUN 时也会及时移除旧路由记录。Linux 清理时保留 metric 不同的并存路由。
+- [Android 待机期间](android.md#dns)若本地 DNS 监听器未能恢复，`mygo.internal` 及命中网络区域的名称留在本地。其他名称仍可由手机当前网络的 DNS 解析。
+- [MyGo DNS](dns.md) 会重试未完成的清理，更改网卡或解析器文件前先核对归属。融合模式会丢弃旧链路迟到的数据包，以及目的地址已改由其他网络处理的排队数据包。[证书续期](certificates.md)在写入前检查任务是否已取消或被替换。
+- [Android](android.md) 在开机、覆盖安装或进程退出后，先核对保存的连接意愿、授权和链路策略再恢复 VPN，手动停止优先。隐藏网络名称时保留前台服务及其断开操作。
+
 ## 0.6.8（2026-12-14）
 
 - **修复打开托盘快捷面板后主窗口所有按键无反应**（[gui.md](gui.md#托盘)）：修复 0.6.6 引入的缺陷——桌面托盘快捷面板（`App.trayPanelView`）此前调用 `App.initSignals()` 覆盖了主窗口的 `App.sig`/`App.uiCtx`，并在关闭面板时将其置空，导致主窗口所有按钮失灵、底部提示条与节点列表停留在旧状态直到重启。快捷面板现改用独立的轻量信号子集（`trayPanelSignals`、`App.initTraySignals`）与 `App.sig` 一同同步，首帧直接快照最新状态（即使主窗口此前处于隐藏状态），并在关闭时取消复制反馈定时器。

@@ -38,7 +38,11 @@ func runComputers(ctx context.Context, c *localapi.Client, args []string) error 
 			case pc.Balanced:
 				state = "balanced"
 			}
-			fmt.Printf("%s  %s  %s\n", pc.ID, pc.Name, state)
+			name := pc.DisplayName
+			if name == "" {
+				name = pc.Name
+			}
+			fmt.Printf("%s  %s  %s\n", pc.ID, name, state)
 			for _, p := range pc.Paths {
 				up := "down"
 				if p.Up {

@@ -9,6 +9,50 @@ import (
 	"testing"
 )
 
+// TestDarwinResolverOwnership protects existing files and rejects ambiguous cleanup results.
+func TestDarwinResolverOwnership(t *testing.T) {
+	base := t.TempDir()
+	file := filepath.Join(base, "home.example")
+	if err := os.WriteFile(file, []byte("nameserver 192.0.2.53\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m := &resolverFiles{dir: base, runStdin: func(context.Context, string, string, ...string) (string, error) { return "", nil }}
+	if err := m.Route("127.0.0.1:53", []string{"home.example"}, false); err == nil {
+		t.Error("replaced existing resolver")
+	}
+	if err := m.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != "nameserver 192.0.2.53\n" {
+		t.Errorf("unrelated resolver changed %v", err)
+	}
+	if err := os.WriteFile(file, []byte("unrelated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m.dir = file
+	if err := m.Clear(); err == nil {
+		t.Error("invalid resolver directory reported clean")
+	}
+	m.dir = filepath.Join(base, "missing")
+	if err := m.Clear(); err != nil {
+		t.Error(err)
+	}
+	m.dir = filepath.Join(t.TempDir(), "resolver")
+	if err := os.Symlink(base, m.dir); err != nil {
+		t.Fatal(err)
+	}
+	owned := filepath.Join(base, "test.example")
+	if err := os.WriteFile(owned, []byte(resolverHeader), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Clear(); err == nil {
+		t.Error("followed a replaced resolver directory")
+	}
+	if _, err := os.Stat(owned); err != nil {
+		t.Errorf("deleted outside resolver directory: %v", err)
+	}
+}
+
 // TestDarwinResolverFilesRejectsTraversalAndSymlink verifies that malicious
 // DNS zones and symlinks inside /etc/resolver cannot write files outside dir.
 func TestDarwinResolverFilesRejectsTraversalAndSymlink(t *testing.T) {

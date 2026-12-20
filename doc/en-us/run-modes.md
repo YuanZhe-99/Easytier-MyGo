@@ -17,12 +17,14 @@ installed, and never again when the GUI starts. The GUI itself never runs elevat
 - Installing or uninstalling the helper asks once: pkexec (Linux), the administrator password
   (macOS), UAC (Windows). The installing user becomes the **operator**.
 - The helper's socket accepts writes from the operator and from members of the `easytier-mygo`
-  group (supplementary groups included, verified against `/proc/<pid>/status` UID/GID on Linux to
-  prevent PID-reuse spoofing); other users are refused. On Windows, the helper socket's DACL is
+  group. Linux uses credentials and supplementary groups captured by the kernel at connect time
+  (`SO_PEERCRED` and `SO_PEERGROUPS`). Missing supplementary evidence grants no extra groups.
+  On Windows, the helper socket's DACL is
   applied natively via Win32 `SetNamedSecurityInfo` (granting only `SYSTEM`, `Administrators`, and
   the operator SID), and the daemon refuses restricted tokens, AppContainer sandboxes, tokens below
-  Medium integrity level, and unelevated Administrators even when their user SID matches the
-  operator. Only the Linux installer creates the group; on macOS it is honored when an
+  Medium integrity level and incomplete token records. A normal operator uses their own SID.
+  Administrative actions also require elevation. The peer process must predate acceptance.
+  Only the Linux installer creates the group. On macOS it is honored when an
   administrator creates it.
 - The local API enforces a default-deny operation allowlist (`localapi.IsKnownRequest`,
   `Access.Allows`): unknown or unmapped request types never reach daemon handlers. Stopping the
@@ -83,11 +85,20 @@ The helper runs cores as root/SYSTEM, so:
   file once inside `os.OpenRoot`, verifies the signature against the embedded public key
   (`internal/bundlesig/release.pub`), checks every hash against the filename allowlist, verifies
   that the executable architecture matches this computer (`bundlesig.VerifyExecutablePlatform`),
-  and requires a strictly newer SemVer version (`version.Newer`, blocking downgrades and
-  same-version replays), then writes exactly the verified bytes (rolling back replaced files on
-  Windows on partial failure) and restarts. On macOS, both `Install` (when signed) and `SelfUpdate`
+  and requires a strictly newer SemVer version (`service.CheckVersion`, blocking downgrades and
+  same-version replays). The helper stages all verified files, rolls back earlier replacements on
+  failure and restarts after success. On macOS, both `Install` (when signed) and `SelfUpdate`
   stage into root-owned `BinDir` and verify `/usr/bin/codesign --verify --strict` against the
   designated requirement. Unsigned (development) builds fall back to one administrator prompt.
+- `MyGo-Helper` provides the filesystem, socket, token and installation checks. A failed probe
+  preserves an existing socket unless the connection was refused and the same socket remains.
+  A new install records `app_dir` in `helper.json`. Only legacy or transient mounts may supply a
+  different local directory for a signed update. Moving an app never deletes identities or stops
+  the helper. Windows checks service status via SCM without starting a console program.
+- The application owns both trust anchors. `release.pqpub` is empty by default. Populating it
+  also requires a valid ML-DSA-65 signature on the same manifest. `tools/sign` creates new files
+  exclusively. `-pq-out` creates the optional seed, and `EASYTIER_MYGO_SIGNING_PQ_KEY` supplies
+  it during signing. Keep all private key material outside the repository.
 
 ## Tailscale networks
 

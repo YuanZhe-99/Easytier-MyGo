@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/gui"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
@@ -26,6 +27,13 @@ func main() {
 	mygo.App.SetVersion(version.Version)
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
+	}
+	if runtime.GOOS == "android" {
+		// HostImpl sets HOME and registers plugins before entering Go. A service
+		// can arrive without an Activity or any surface to draw on.
+		if _, err := phonehost.Start(log.Printf); err != nil {
+			log.Printf("start phone daemon: %v", err)
+		}
 	}
 	a := gui.New()
 	gui.ApplyTheme(a.ThemePref())

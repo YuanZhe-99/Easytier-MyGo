@@ -5,6 +5,8 @@ package phonehost
 import (
 	"context"
 	"errors"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 )
 
 // Start reports errors.ErrUnsupported: the daemon runs in-process on
@@ -21,10 +23,18 @@ func Retry() {}
 func GetPolicy() Policy { return Policy{} }
 
 // SetPolicy does nothing outside Android.
-func SetPolicy(Policy) {}
+func SetPolicy(Policy) bool { return true }
 
-// Unpause does nothing outside Android.
-func Unpause(string) {}
+// StopAll does nothing outside Android.
+func StopAll() {}
+
+// BeginManual sends directly to the desktop daemon without Android policy.
+func BeginManual() ManualRequest {
+	return func(ctx context.Context, c *localapi.Client, r localapi.Request) error {
+		_, err := c.Do(ctx, r)
+		return err
+	}
+}
 
 // OpenSettings does nothing outside Android.
 func OpenSettings() {}

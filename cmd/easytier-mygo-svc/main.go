@@ -32,12 +32,12 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/daemon"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/fsutil"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/helper"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/sdnotify"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
+	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
 func main() {
@@ -145,7 +145,7 @@ func run(args []string) error {
 		}
 		opts.Authorizer, opts.SocketGroup = authz, gid
 		opts.OnBackground = helper.SetBackground
-		opts.OnSelfUpdate = func(from string) error { return helper.SelfUpdate(from, version.Version) }
+		opts.OnSelfUpdate = func(from string, drain func() error) error { return helper.SelfUpdate(from, version.Version, drain) }
 		lns, err := sdnotify.Listeners()
 		if err != nil {
 			return fmt.Errorf("socket activation: %w", err)

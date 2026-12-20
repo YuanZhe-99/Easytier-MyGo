@@ -3,6 +3,7 @@ package localapi
 import (
 	"testing"
 
+	"github.com/YuanZhe-99/MyGo-Helper/localipc"
 	"golang.org/x/sys/windows"
 )
 
@@ -25,7 +26,7 @@ func TestProcessIdentityMatchesCurrentAdmin(t *testing.T) {
 	wantElevated := windows.GetCurrentProcessToken().IsElevated()
 	wantAdmin := wantMember && wantElevated
 
-	p, err := processIdentity(windows.GetCurrentProcessId())
+	p, err := localipc.ProcessIdentity(windows.GetCurrentProcessId())
 	if err != nil {
 		t.Fatalf("processIdentity(self): %v", err)
 	}
