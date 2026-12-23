@@ -132,7 +132,7 @@ func (a *App) phoneView() {
 	}}
 	prevent := func() bool {
 		s := sig.phoneSheets
-		return sig.dnsDlgOpen.Get() || s.nav.Get() || s.rail.Get() || s.theme.Get() || s.lang.Get() || s.wifi.Get() || s.apps.Get() || s.power.Get()
+		return sig.dnsDlgOpen.Get() || s.nav.Get() || s.rail.Get() || s.theme.Get() || s.badge.Get() || s.lang.Get() || s.wifi.Get() || s.apps.Get() || s.power.Get()
 	}
 	ui.Box().Key("phone").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		sig.phoneRouter = back.FollowStack(func() []string { return a.phonePaths(wideFn()) }, prevent, func(route *ui.Route) {
@@ -1541,8 +1541,8 @@ func phoneActionSheetOverlay(open *ui.Signal[bool], onClose func(), o mobile.Act
 }
 
 // phoneSheetsView draws the sheets: a slot's saved networks, where the
-// navigation sits and on which side a rail does, the appearance, the
-// language, and the VPN's trusted Wi-Fi and apps (Android).
+// navigation sits and on which side a rail does, the appearance, the latency
+// badge layout, the language, and the VPN's trusted Wi-Fi and apps (Android).
 // Side effects: a choice is saved in Prefs (and applied).
 func (a *App) phoneSheetsView(mc m3Colors) {
 	sig := a.sig

@@ -22,7 +22,7 @@ import (
 func TestPhonePredictiveBack(t *testing.T) {
 	a := demoApp(t)
 	a.phone.force, a.phone.vpn.loaded = true, true
-	tt := ui.NewTester(a.view, 412, 1400)
+	tt := ui.NewTester(a.view, 412, 1800)
 	defer tt.Close()
 	settle := func() { tt.Frame(); tt.Advance(time.Second); tt.Frame() }
 	settle()
@@ -66,6 +66,15 @@ func TestPhonePredictiveBack(t *testing.T) {
 	settle()
 	if a.phone.sheets.anyOpen() || a.phone.tab != tabSettings {
 		t.Fatal("back leaked through sheet")
+	}
+	if err := tt.Click(L.SettingsPathBadge()); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	r.BeginBack().Finish()
+	settle()
+	if a.phone.sheets.anyOpen() || a.phone.tab != tabSettings || r.Path() != "/settings" {
+		t.Fatalf("back leaked through latency badge sheet: sheets=%+v tab=%d path=%q", a.phone.sheets, a.phone.tab, r.Path())
 	}
 	tt.Key(0, ui.KeyBack)
 	settle()
@@ -201,6 +210,7 @@ func TestPhoneRowsOpen(t *testing.T) {
 		{"exit node", L.SettingsExit(), settings, L.PhoneSettingsExitAbout, false},
 		{"appearance", L.SettingsTheme(), settings, L.ThemeDark, true},
 		{"navigation", L.PhoneNavPlacement(), settings, L.PhoneNavPlacementSideOnWide, true},
+		{"latency badge", L.SettingsPathBadge(), settings, L.PathBadgeStacked, true},
 		{"language", L.SettingsLanguage(), settings, func() string { return "日本語" }, true},
 		{"about", L.PhoneAbout(), settings, L.AboutLicenseAndroid, true},
 		{"join", L.PhoneAddETForm(), adding, L.FieldNetworkSecret, true},
@@ -213,7 +223,7 @@ func TestPhoneRowsOpen(t *testing.T) {
 			a.phone.force = true
 			a.phone.vpn.loaded = true // no VPN module off Android
 			tc.set(a)
-			tt := ui.NewTester(a.view, 412, 1400) // every row in view
+			tt := ui.NewTester(a.view, 412, 1800) // every row in view
 			tt.Frame()
 			if err := tt.Click(tc.tap); err != nil {
 				t.Fatalf("tap %q: %v", tc.tap, err)

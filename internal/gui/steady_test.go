@@ -356,7 +356,7 @@ func TestPathBadgeLayoutAndPreview(t *testing.T) {
 		a := demoApp(t)
 		a.phone.force = true
 		a.phone.tab = tabSettings
-		tt := ui.NewTester(a.view, 412, 1600)
+		tt := ui.NewTester(a.view, 412, 1800)
 		tt.Frame()
 		tt.Frame()
 		if r := find(t, tt, L.PeerDirect()+" 13.9 ms"); r.H != pathChipH1 {
