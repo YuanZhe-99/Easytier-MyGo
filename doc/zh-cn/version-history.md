@@ -2,6 +2,13 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.7.1（2026-12-23）
+
+- **内容面板上下边距对称**（[issue #11](https://github.com/YuanZhe-99/Easytier-MyGo/issues/11)、[gui.md](gui.md#窗口)）：macOS 下侧边栏顶部按钮与顶部选项卡继续对齐红绿灯中心线，浮动内容面板（`App.pane`，含首次启动引导）现统一在全平台保持上、右、下对称的 8 pt 边距，`paneHeader` 控件在 44 pt 顶栏内垂直居中。
+- **延迟徽标排版选项与实时预览**（[issue #11](https://github.com/YuanZhe-99/Easytier-MyGo/issues/11)、[gui.md](gui.md#节点行)、[gui.md](gui.md#设置)）：节点路径与延迟胶囊（`peerPathChip`）默认改为单行**横向**并排，同时保留双行**堆叠**布局（`Prefs.PathBadge`），可在桌面端**设置 › 常规**与 Android **设置 › 应用**中切换并实时预览；两种排版均保留固定宽度文字槽，数值刷新时不抖动且不闪烁悬浮提示。
+- 升级 `github.com/egoist/mygo` 至 `v1.0.0-beta.15`，`github.com/YuanZhe-99/MyGo-UI` 至 `v0.1.1`。
+- 2026-12-23 检查：MyGo v1.0.0-beta.15（已更新）/ EasyTier 桌面 v2.6.4 与 Android v2.7.1（已检查，未变）/ Tailscale 1.106.6（已检查，未变）。
+
 ## 0.7.0（2026-12-19）
 
 - [同一台电脑](same-computer.md)优先使用已有别名或易读的设备名。`Mac-mini.local` 和 `MacBook-Pro.local` 分别显示为 **Mac mini** 和 **MacBook Pro**。同名设备用路径地址区分，识别与路由规则不变。

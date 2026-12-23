@@ -3,6 +3,13 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.7.1 (2026-12-23)
+
+- **Symmetric content pane margins** ([issue #11](https://github.com/YuanZhe-99/Easytier-MyGo/issues/11), [gui.md](gui.md#window)): on macOS, sidebar top controls and Top tabs stay aligned to the traffic lights' centerline while the floating content pane (`App.pane`, including the first-run tour) now keeps symmetric 8 pt top, right, and bottom margins across all platforms with `paneHeader` controls vertically centered inside the 44 pt header.
+- **Latency badge layout & live preview** ([issue #11](https://github.com/YuanZhe-99/Easytier-MyGo/issues/11), [gui.md](gui.md#peer-rows), [gui.md](gui.md#settings)): peer path and latency capsules (`peerPathChip`) now default to a single-line **Horizontal** layout while keeping the two-line **Stacked** layout available (`Prefs.PathBadge`), configurable with a live preview in **Settings › General** on desktop and **Settings › App** on Android; both layouts preserve fixed-width slots so values update without shifting adjacent controls or blinking tooltips.
+- Upgraded `github.com/egoist/mygo` to `v1.0.0-beta.15` and `github.com/YuanZhe-99/MyGo-UI` to `v0.1.1`.
+- Checked 2026-12-23: MyGo v1.0.0-beta.15 (updated) / EasyTier v2.6.4 (desktop) & v2.7.1 (Android) (checked, unchanged) / Tailscale 1.106.6 (checked, unchanged).
+
 ## 0.7.0 (2026-12-19)
 
 - [Same computer](same-computer.md) prefers a peer's existing alias or readable device name. Machine names such as `Mac-mini.local` and `MacBook-Pro.local` display as **Mac mini** and **MacBook Pro**. A path address distinguishes namesakes. Recognition and routing are unchanged.

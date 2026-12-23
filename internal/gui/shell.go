@@ -38,7 +38,6 @@ func (a *App) view() {
 			chrome.DesktopShell(chrome.Shell{
 				Layout:  func() chrome.Layout { return chrome.Layout(a.navLayout()) },
 				Sidebar: a.sidebar, TopTabs: a.topTabsView, Page: a.pageView, Margin: paneMargin,
-				PaneTop: func() float32 { return paneTop(a.titleRoom()) },
 			})
 			a.settingsSheet()
 			a.tourSheet()
@@ -69,7 +68,7 @@ func (a *App) pageView() {
 
 // welcomeShell is the first run: one pane, no sidebar. On macOS a strip
 // of the window's material as wide as the rail keeps the traffic lights off
-// the pane, whose header shares their row (paneTop).
+// the pane, which keeps symmetric paneMargin gaps on top, right, and bottom.
 func (a *App) welcomeShell() {
 	ui.Row().Key("welcome-shell").Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
 		ui.Show(func() bool { return a.titleRoom().Left > 0 }, func() {
@@ -80,7 +79,6 @@ func (a *App) welcomeShell() {
 		ui.Column().Key("welcome-main").Style(
 			s.Grow(1), s.MinWidth(0),
 			s.Padding(paneMargin, paneMargin, paneMargin, paneMargin),
-			s.PaddingTop(func() float32 { return paneTop(a.titleRoom()) }),
 			s.PaddingLeft(func() float32 {
 				if a.titleRoom().Left > 0 {
 					return 0
@@ -123,23 +121,13 @@ func (a *App) pane(h paneHead, body func()) {
 // drag the window, as does the empty room around them (a double click
 // maximizes it); then the actions and, while the header is the window's
 // title bar on Windows and Linux, the window buttons.
-// Notes: beside the sidebar and on the first run its controls share the
-// macOS traffic lights' centre line (paneHeadMetrics); under the top tabs
-// they are centred in it.
+// Notes: its controls are vertically centred inside paneHeaderH while the
+// floating pane keeps symmetric paneMargin outer gaps on all platforms.
 func (a *App) paneHeader(h paneHead) {
-	room := func() ui.TitleBar {
-		if !a.paneIsTitleBar() {
-			return ui.TitleBar{}
-		}
-		return a.titleRoom()
-	}
 	ui.Row().Key("pane-head").Style(
-		s.Height(func() float32 { hh, _, _ := paneHeadMetrics(room()); return hh }),
+		s.Height(paneHeaderH),
 		s.NoShrink(true), s.Width(s.Fill),
-		s.Padding(func() s.Edges {
-			_, top, bottom := paneHeadMetrics(room())
-			return s.Edges{Top: top, Right: 8, Bottom: bottom, Left: 14}
-		}),
+		s.Padding(0, 8, 0, 14),
 		s.Gap(8), s.Align(s.Center),
 	).DragWindow().Children(func() {
 		ui.Row().Key("pane-title").Style(s.Gap(8), s.MinWidth(0), s.Align(s.Center)).DragWindow().Children(func() {

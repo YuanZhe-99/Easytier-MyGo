@@ -92,9 +92,10 @@ var (
 	trayPreviewBg = style.RGBA(0x70, 0x78, 0x85, 0.55)
 )
 
-// A peer's path chip (peerPathChip): its capsule with the word over the
-// latency, or the word alone (a tailnet's node); its light; and of each of
-// its two lines, the room above and below the letters that they share.
+// A peer's path chip (peerPathChip): pathChipH1 sizes single-line capsules
+// (horizontal path + latency or latency-free tailnet nodes), pathChipH sizes
+// two-line stacked capsules; pathDot is the status light and pathLeading is
+// the vertical trim shared by stacked lines.
 const (
 	pathChipH   float32 = 34
 	pathChipH1  float32 = 26

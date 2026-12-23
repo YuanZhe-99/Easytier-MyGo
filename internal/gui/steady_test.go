@@ -269,3 +269,113 @@ func TestFormatLatencyFitsRoom(t *testing.T) {
 		}
 	}
 }
+
+// TestPathBadgeLayoutAndPreview verifies that peer path badges default to the
+// single-line horizontal layout, render live previews in desktop and mobile
+// Settings, switch immediately between Horizontal and Stacked with persistence
+// in gui.json, and keep steady widths across latency updates in both layouts.
+func TestPathBadgeLayoutAndPreview(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "en" })
+	defer i18n.SetLocaleFunc(nil)
+
+	t.Run("desktop", func(t *testing.T) {
+		a := demoApp(t)
+		tt := ui.NewTester(a.view, 1280, 1400)
+		tt.Frame()
+		tt.Frame()
+
+		// Default layout is horizontal (single-line height pathChipH1).
+		peerInline := find(t, tt, L.PeerDirect()+" 12.5 ms")
+		if peerInline.H != pathChipH1 {
+			t.Fatalf("default peer chip height = %v, want horizontal %v (%+v)", peerInline.H, pathChipH1, peerInline)
+		}
+
+		// Open Settings › General and verify live preview chips.
+		a.openSettings(setGeneral)
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText(L.PathBadgePreview()) {
+			t.Fatal("Settings › General missing path badge preview label")
+		}
+		directPrevInline := find(t, tt, L.PeerDirect()+" 13.9 ms")
+		relayPrevInline := find(t, tt, L.PeerPathRelay()+" 68.4 ms")
+		if directPrevInline.H != pathChipH1 || relayPrevInline.H != pathChipH1 {
+			t.Fatalf("preview inline heights = (%v, %v), want %v", directPrevInline.H, relayPrevInline.H, pathChipH1)
+		}
+
+		// Switch to Stacked in Settings and verify persistence + live preview update.
+		if err := tt.Click(L.PathBadgeStacked()); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Frame()
+		if got := loadPrefs().PathBadge; got != badgeStacked {
+			t.Fatalf("gui.json PathBadge = %q, want %q", got, badgeStacked)
+		}
+		directPrevStacked := find(t, tt, L.PeerDirect()+" 13.9 ms")
+		relayPrevStacked := find(t, tt, L.PeerPathRelay()+" 68.4 ms")
+		if directPrevStacked.H != pathChipH || relayPrevStacked.H != pathChipH {
+			t.Fatalf("preview stacked heights = (%v, %v), want %v", directPrevStacked.H, relayPrevStacked.H, pathChipH)
+		}
+		if directPrevStacked.W >= directPrevInline.W {
+			t.Fatalf("stacked preview width %v should be narrower than horizontal width %v", directPrevStacked.W, directPrevInline.W)
+		}
+
+		// Close Settings and verify peer list switched to stacked and stays steady-width.
+		a.update(func() { a.settingsOpen = false })
+		tt.Frame()
+		tt.Frame()
+		peerStacked := find(t, tt, L.PeerDirect()+" 12.5 ms")
+		if peerStacked.H != pathChipH || peerStacked.W >= peerInline.W {
+			t.Fatalf("peer stacked chip = %+v, want height %v and width < %v", peerStacked, pathChipH, peerInline.W)
+		}
+		setPeer(a, "macbook-pro", func(p *localapi.PeerInfo) { p.LatencyMS = 1234 })
+		tt.Frame()
+		after := find(t, tt, L.PeerDirect()+" 1.2 s")
+		if after.X != peerStacked.X || after.W != peerStacked.W {
+			t.Fatalf("stacked peer chip shifted on latency update: %+v -> %+v", peerStacked, after)
+		}
+
+		// Switch back to Horizontal.
+		a.openSettings(setGeneral)
+		tt.Frame()
+		if err := tt.Click(L.PathBadgeInline()); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if got := loadPrefs().PathBadge; got != badgeInline {
+			t.Fatalf("gui.json PathBadge = %q, want %q", got, badgeInline)
+		}
+		if r := find(t, tt, L.PeerDirect()+" 13.9 ms"); r.H != pathChipH1 {
+			t.Fatalf("preview height after switching back to Horizontal = %v, want %v", r.H, pathChipH1)
+		}
+		assertCleanUI(t, tt)
+	})
+
+	t.Run("phone", func(t *testing.T) {
+		a := demoApp(t)
+		a.phone.force = true
+		a.phone.tab = tabSettings
+		tt := ui.NewTester(a.view, 412, 1600)
+		tt.Frame()
+		tt.Frame()
+		if r := find(t, tt, L.PeerDirect()+" 13.9 ms"); r.H != pathChipH1 {
+			t.Fatalf("phone preview default height = %v, want %v", r.H, pathChipH1)
+		}
+		if err := tt.Click(L.SettingsPathBadge()); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click(L.PathBadgeStacked()); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if got := loadPrefs().PathBadge; got != badgeStacked {
+			t.Fatalf("phone gui.json PathBadge = %q, want %q", got, badgeStacked)
+		}
+		if r := find(t, tt, L.PeerDirect()+" 13.9 ms"); r.H != pathChipH {
+			t.Fatalf("phone preview stacked height = %v, want %v", r.H, pathChipH)
+		}
+		assertCleanUI(t, tt)
+	})
+}

@@ -70,14 +70,14 @@ type phoneState struct {
 // (*ui.Signal[bool]), and phoneSheetOverlay / phoneActionSheetOverlay sync
 // user dismissals back so sheet animations and state persist across updates.
 type phoneSheets struct {
-	nav, rail, theme, lang, wifi, apps, power bool
+	nav, rail, theme, badge, lang, wifi, apps, power bool
 	// wifiName is the trusted Wi-Fi sheet's typed name.
 	wifiName string
 }
 
 // anyOpen reports whether a sheet is open.
 func (s phoneSheets) anyOpen() bool {
-	return s.nav || s.rail || s.theme || s.lang || s.wifi || s.apps || s.power
+	return s.nav || s.rail || s.theme || s.badge || s.lang || s.wifi || s.apps || s.power
 }
 
 // phoneImportDocHeight is the height of Import a configuration's text.
@@ -1328,6 +1328,23 @@ func (a *App) phoneSettings(mc m3Colors) {
 			}
 			appRows = append(appRows,
 				func() {
+					row := ui.Row().Key("set-badge").Style(style.Width(style.Fill), style.MinHeight(72), style.Padding(12, m3Pad), style.Gap(m3Pad), style.Align(style.Center), style.Overflow(style.Clip)).
+						Label(L.SettingsPathBadge()).
+						OnClick(func() { openSheet(func(s *phoneSheets) { s.badge = true }) })
+					mobile.Ink(row)
+					row.Children(func() {
+						m3Avatar(iconPulse, m3Badge, mc.OnSecondaryContainer, mc.SecondaryContainer)
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+							ui.Text(L.SettingsPathBadge()).Style(style.FontSize(16), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…"))
+							ui.Text(func() string { return pathBadgeName(sig.prefs.Get().PathBadge) }).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+							ui.Box().Style(style.Margin(2, 0, 0, 0)).Children(func() {
+								pathBadgePreviewChips("phone-badge-sample", func() bool { return a.pathBadgeLayout() == badgeStacked })
+							})
+						})
+						ui.Icon(iconChevronRight).Style(style.Width(20), style.Height(20), style.TextColor(mc.OnSurfaceVariant))
+					})
+				},
+				func() {
 					m3ListRow(mc, "set-lang", iconLanguage, L.SettingsLanguage(), func() string { return languageName(sig.prefs.Get().Language) }, true, func() {
 						openSheet(func(s *phoneSheets) { s.lang = true })
 					})
@@ -1539,7 +1556,7 @@ func (a *App) phoneSheetsView(mc m3Colors) {
 		}
 	}
 	cancel := L.ActionCancel()
-	var navActs, railActs, themeActs, langActs []mobile.Action
+	var navActs, railActs, themeActs, badgeActs, langActs []mobile.Action
 	for _, v := range []string{navBottom, navSideOnWide, navSide} {
 		navActs = append(navActs, mobile.Action{Label: navName(v), OnTap: choose(func(p *Prefs) { p.PhoneNav = v })})
 	}
@@ -1548,6 +1565,9 @@ func (a *App) phoneSheetsView(mc m3Colors) {
 	}
 	for _, v := range []string{"system", "light", "dark"} {
 		themeActs = append(themeActs, mobile.Action{Label: themeName(v), OnTap: func() { a.setTheme(v) }})
+	}
+	for _, v := range []string{badgeInline, badgeStacked} {
+		badgeActs = append(badgeActs, mobile.Action{Label: pathBadgeName(v), OnTap: func() { a.setPathBadgeLayout(v) }})
 	}
 	langActs = append(langActs, mobile.Action{Label: L.LanguageSystem(), OnTap: func() { a.setLanguage("") }})
 	for _, l := range mygo.App.Languages() {
@@ -1559,6 +1579,8 @@ func (a *App) phoneSheetsView(mc m3Colors) {
 		mobile.ActionSheetOptions{Title: L.PhoneRailSide(), Cancel: cancel}, railActs...)
 	phoneActionSheetOverlay(sig.phoneSheets.theme, func() { a.update(func() { a.phone.sheets.theme = false }) },
 		mobile.ActionSheetOptions{Title: L.SettingsTheme(), Cancel: cancel}, themeActs...)
+	phoneActionSheetOverlay(sig.phoneSheets.badge, func() { a.update(func() { a.phone.sheets.badge = false }) },
+		mobile.ActionSheetOptions{Title: L.SettingsPathBadge(), Cancel: cancel}, badgeActs...)
 	phoneActionSheetOverlay(sig.phoneSheets.lang, func() { a.update(func() { a.phone.sheets.lang = false }) },
 		mobile.ActionSheetOptions{Title: L.SettingsLanguage(), Cancel: cancel}, langActs...)
 	a.phoneVPNSheets(mc)

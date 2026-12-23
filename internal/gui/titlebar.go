@@ -100,24 +100,6 @@ func railTopSpacerH(tb ui.TitleBar) float32 {
 	return tb.Height
 }
 
-// paneTop is the room above the pane when its header shares the traffic
-// lights' row: paneMargin, or on macOS less, down to none, so that the
-// header's centre meets the lights' centre line.
-func paneTop(tb ui.TitleBar) float32 {
-	return chrome.PaneTop(tb, paneMargin, paneHeaderH)
-}
-
-// paneHeadMetrics sizes the pane's header (titleBarMetrics) when it shares
-// the traffic lights' row, its top paneTop under the window's.
-// Inputs: tb, the title bar's room, zero when the header is not in that row.
-// Returns: the header's height and its top and bottom padding.
-func paneHeadMetrics(tb ui.TitleBar) (height, topPad, bottomPad float32) {
-	if tb.Bottom > 0 {
-		tb.Bottom -= paneTop(tb)
-	}
-	return titleBarMetrics(tb, paneHeaderH, paneButton)
-}
-
 // windowButtons are the window's minimize, maximize or restore, and close
 // on Windows and Linux (ownWindowButtons), after a separator at the end of
 // the pane's header or the top tab bar. While the Settings sheet or a
@@ -159,6 +141,5 @@ func (a *App) winButtonsAt() (top, right float32) {
 		_, pad, _ := titleBarMetrics(tb, topBarH, paneButton)
 		return pad + (paneButton-winButtonH)/2, topBarEnd
 	}
-	_, pad, _ := paneHeadMetrics(tb)
-	return paneTop(tb) + pad + (paneButton-winButtonH)/2, 2 * paneMargin
+	return paneMargin + 1 + (paneHeaderH-winButtonH)/2, 2*paneMargin + 1
 }

@@ -112,6 +112,7 @@ Write clear, natural sentences aimed at users and developers rather than word-fo
 | whole computer (Tailscale network with a TUN) | 整机模式 |
 | peer relay (Tailscale) | 节点中继 |
 | Direct / Relay / Offline / Idle (path chip) | 直连 / 中继 / 离线 / 空闲 |
+| latency badge (Horizontal / Stacked) | 延迟徽标（横向 / 堆叠） |
 | latency | 延迟 |
 | packet loss | 丢包 |
 | toast (passing message) | 提示消息 |

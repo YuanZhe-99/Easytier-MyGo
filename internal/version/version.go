@@ -8,7 +8,7 @@ import (
 
 // Version is the product version. mygo.json must carry the same value
 // (checked by TestManifestMatches); release tags are "v" + Version.
-const Version = "0.7.0"
+const Version = "0.7.1"
 
 // Valid reports whether v is a valid semantic version ("0.6.3", "v0.6.3",
 // "0.6.3-rc.1"). Empty or malformed strings return false.

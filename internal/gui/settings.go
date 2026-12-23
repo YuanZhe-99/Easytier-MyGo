@@ -325,6 +325,7 @@ func settingsHits() []settingsHit {
 		{setGeneral, L.SettingsLanguage(), L.SettingsLanguageAbout()},
 		{setGeneral, L.SettingsTheme(), join(L.SettingsThemeAbout(), L.ThemeSystem(), L.ThemeLight(), L.ThemeDark())},
 		{setGeneral, L.SettingsNavLayout(), join(L.SettingsNavLayoutAbout(), L.NavSidebar(), L.NavTopTabs())},
+		{setGeneral, L.SettingsPathBadge(), join(L.SettingsPathBadgeAbout(), L.PathBadgeInline(), L.PathBadgeStacked(), L.PathBadgePreview(), "latency badge path chip")},
 		{setGeneral, trayIconTitle(), join(L.SettingsTrayIconAbout(), L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom(), L.SettingsTrayIconFile(), L.SettingsTrayIconTemplate(), "status bar menu bar tray icon")},
 		{setGeneral, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint()},
 		{setGeneral, L.SettingsStartHidden(), L.SettingsStartHiddenAbout()},
@@ -454,6 +455,25 @@ func (a *App) generalPage() {
 				}, func(idx int) {
 					a.setNavLayout(navLayouts[idx])
 				}, L.NavSidebar(), L.NavTopTabs()).Key("nav-layout-seg")
+			})
+			badgeLayouts := []string{badgeInline, badgeStacked}
+			r.Row("path-badge", iconPulse, L.SettingsPathBadge(), L.SettingsPathBadgeAbout(), func() {
+				syncSegmented(func() int {
+					return max(slices.Index(badgeLayouts, a.pathBadgeLayout()), 0)
+				}, func(idx int) {
+					a.setPathBadgeLayout(badgeLayouts[idx])
+				}, L.PathBadgeInline(), L.PathBadgeStacked()).Key("path-badge-seg")
+			})
+			r.Block("path-badge-preview", func() {
+				ui.Row().Key("path-badge-preview-box").Style(
+					mygostyle.Width(mygostyle.Fill), mygostyle.Padding(8, 12), mygostyle.Radius(9),
+					mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.Palette.Border),
+					mygostyle.Background(mygostyle.Palette.Surface),
+					mygostyle.Align(mygostyle.Center), mygostyle.Gap(8), mygostyle.Wrap(true),
+				).Children(func() {
+					ui.Text(L.PathBadgePreview()).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Grow(1))
+					pathBadgePreviewChips("set-badge-sample", func() bool { return a.pathBadgeLayout() == badgeStacked })
+				})
 			})
 			trayValues := []string{TrayIconColor, TrayIconMonochrome, TrayIconWhite, TrayIconCustom}
 			trayLabels := []string{L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom()}

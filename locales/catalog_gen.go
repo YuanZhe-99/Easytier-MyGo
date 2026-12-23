@@ -3577,6 +3577,66 @@ func (msgs Messages) NavTopTabs() string {
 	return Catalog.Format(msgs.locale, "NavTopTabs", nil)
 }
 
+// SettingsPathBadge says "Latency badge"
+// in the language the app shows.
+func SettingsPathBadge() string {
+	return Catalog.Say("SettingsPathBadge", nil)
+}
+
+// SettingsPathBadge says "Latency badge"
+// in the language of msgs.
+func (msgs Messages) SettingsPathBadge() string {
+	return Catalog.Format(msgs.locale, "SettingsPathBadge", nil)
+}
+
+// SettingsPathBadgeAbout says "Arrange the connection path and latency side by side or stacked on two lines."
+// in the language the app shows.
+func SettingsPathBadgeAbout() string {
+	return Catalog.Say("SettingsPathBadgeAbout", nil)
+}
+
+// SettingsPathBadgeAbout says "Arrange the connection path and latency side by side or stacked on two lines."
+// in the language of msgs.
+func (msgs Messages) SettingsPathBadgeAbout() string {
+	return Catalog.Format(msgs.locale, "SettingsPathBadgeAbout", nil)
+}
+
+// PathBadgeInline says "Horizontal"
+// in the language the app shows.
+func PathBadgeInline() string {
+	return Catalog.Say("PathBadgeInline", nil)
+}
+
+// PathBadgeInline says "Horizontal"
+// in the language of msgs.
+func (msgs Messages) PathBadgeInline() string {
+	return Catalog.Format(msgs.locale, "PathBadgeInline", nil)
+}
+
+// PathBadgeStacked says "Stacked"
+// in the language the app shows.
+func PathBadgeStacked() string {
+	return Catalog.Say("PathBadgeStacked", nil)
+}
+
+// PathBadgeStacked says "Stacked"
+// in the language of msgs.
+func (msgs Messages) PathBadgeStacked() string {
+	return Catalog.Format(msgs.locale, "PathBadgeStacked", nil)
+}
+
+// PathBadgePreview says "Preview"
+// in the language the app shows.
+func PathBadgePreview() string {
+	return Catalog.Say("PathBadgePreview", nil)
+}
+
+// PathBadgePreview says "Preview"
+// in the language of msgs.
+func (msgs Messages) PathBadgePreview() string {
+	return Catalog.Format(msgs.locale, "PathBadgePreview", nil)
+}
+
 // AppearanceSystem says "Appearance: follow the system"
 // in the language the app shows.
 func AppearanceSystem() string {

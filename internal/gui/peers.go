@@ -255,7 +255,9 @@ func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 					capsule(L.PeerExitOffered(), style.Palette.TextMuted)
 				})
 			}
-			peerPathChip(r.key, func() peerPath { return viewPeerPath(cur(), r.tailscale) }, !r.tailscale)
+			peerPathChip(r.key, func() peerPath { return viewPeerPath(cur(), r.tailscale) }, !r.tailscale, func() bool {
+				return a.pathBadgeLayout() == badgeStacked
+			})
 			if !r.tailscale {
 				// Loss in a slot of its own, there or not, so that the
 				// chip does not move as it comes and goes.
@@ -373,41 +375,105 @@ func pathWords() []string {
 // slot.
 func latencyRoom() []string { return []string{"000.0 ms", "00.0 s", "–"} }
 
+// pathBadgeLayout returns the user's preferred peer path badge layout:
+// badgeInline (horizontal, default) or badgeStacked (two-line stacked).
+// Notes: reads sig.prefs; call inside a reactive binding.
+func (a *App) pathBadgeLayout() string {
+	if a.sig.prefs.Get().PathBadge == badgeStacked {
+		return badgeStacked
+	}
+	return badgeInline
+}
+
+// setPathBadgeLayout switches peer path badges between horizontal and stacked
+// layouts and persists the choice in gui.json.
+// Side effects: saves Prefs and updates live peer lists and Settings previews.
+func (a *App) setPathBadgeLayout(layout string) {
+	if layout != badgeStacked {
+		layout = badgeInline
+	}
+	a.mu.Lock()
+	p := a.prefs
+	a.mu.Unlock()
+	if p.PathBadge == layout || (p.PathBadge == "" && layout == badgeInline) {
+		return
+	}
+	p.PathBadge = layout
+	a.setPrefs(p)
+}
+
+// pathBadgeName returns the localized display name for a stored PathBadge value.
+func pathBadgeName(layout string) string {
+	if layout == badgeStacked {
+		return L.PathBadgeStacked()
+	}
+	return L.PathBadgeInline()
+}
+
 // peerPathChip is how this computer reaches a peer: a capsule with a light
 // — green direct, orange relayed, red offline — and a short word (Direct,
-// Relay, Offline, Idle) over the latency, both in slots of a fixed width
-// with the text in neutral colors, so that nothing beside it moves as they
-// change. The tooltip says how it is relayed (hops, a DERP server, a peer
-// relay), the latency and the loss. A tailnet's node reports no latency:
-// its chip has the word alone.
-// Notes: made once with its row; the light, words and tooltip follow path.
-func peerPathChip(key string, path func() peerPath, latency bool) {
-	h := pathChipH
+// Relay, Offline, Idle) paired with latency, either side by side (default
+// horizontal layout) or stacked on two lines when stacked returns true.
+// Both word and latency sit in fixed-width slots in neutral colors so nothing
+// beside the chip shifts as values change. The tooltip details relay hops,
+// DERP regions or peer relays, latency, and loss. A tailnet node reports no
+// latency and shows the word alone.
+// Notes: mounted once per row while the layout choice is unchanged; light,
+// words, and tooltip update reactively in place without blinking tooltips.
+func peerPathChip(key string, path func() peerPath, latency bool, stacked func() bool) {
 	if !latency {
-		h = pathChipH1
-	}
-	ui.Row().Key("path-"+key).Style(
-		style.Height(h), style.Padding(0, 9), style.Gap(6), style.Align(style.Center), style.NoShrink(true),
-		style.Radius(h/2), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
-	).Label(func() string {
-		p := path()
-		if latency {
-			return p.word + " " + p.delay
-		}
-		return p.word
-	}).Tooltip(func() string { return path().tip }).Children(func() {
-		ui.Box().Style(style.Width(pathDot), style.Height(pathDot), style.Radius(pathDot/2), style.NoShrink(true),
-			style.Background(func() style.Color { return path().dot }))
-		if !latency {
+		ui.Row().Key("path-"+key).Style(
+			style.Height(pathChipH1), style.Padding(0, 9), style.Gap(6), style.Align(style.Center), style.NoShrink(true),
+			style.Radius(pathChipH1/2), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		).Label(func() string { return path().word }).Tooltip(func() string { return path().tip }).Children(func() {
+			ui.Box().Style(style.Width(pathDot), style.Height(pathDot), style.Radius(pathDot/2), style.NoShrink(true),
+				style.Background(func() style.Color { return path().dot }))
 			textSlot(pathWords(), func() string { return path().word }, slot{}, style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
-			return
+		})
+		return
+	}
+	stackedFn := func() bool { return stacked != nil && stacked() }
+	ui.DynamicOn(stackedFn, func(isStacked bool) {
+		h := pathChipH1
+		if isStacked {
+			h = pathChipH
 		}
-		ui.Column().Children(func() {
-			textSlot(pathWords(), func() string { return path().word }, slot{leading: pathLeading},
+		ui.Row().Key("path-"+key).Style(
+			style.Height(h), style.Padding(0, 9), style.Gap(6), style.Align(style.Center), style.NoShrink(true),
+			style.Radius(h/2), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		).Label(func() string {
+			p := path()
+			return p.word + " " + p.delay
+		}).Tooltip(func() string { return path().tip }).Children(func() {
+			ui.Box().Style(style.Width(pathDot), style.Height(pathDot), style.Radius(pathDot/2), style.NoShrink(true),
+				style.Background(func() style.Color { return path().dot }))
+			if isStacked {
+				ui.Column().Children(func() {
+					textSlot(pathWords(), func() string { return path().word }, slot{leading: pathLeading},
+						style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
+					textSlot(latencyRoom(), func() string { return path().delay }, slot{leading: pathLeading},
+						style.FontSize(sizeSmall), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.TextColor(style.Palette.Text))
+				})
+				return
+			}
+			textSlot(pathWords(), func() string { return path().word }, slot{},
 				style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
-			textSlot(latencyRoom(), func() string { return path().delay }, slot{leading: pathLeading},
+			textSlot(latencyRoom(), func() string { return path().delay }, slot{end: true},
 				style.FontSize(sizeSmall), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.TextColor(style.Palette.Text))
 		})
+	})
+}
+
+// pathBadgePreviewChips renders live direct and relayed sample path chips so
+// Settings can preview horizontal and stacked layouts interactively.
+// Inputs: keyPrefix disambiguates element keys; stacked selects the layout
+// reactively.
+func pathBadgePreviewChips(keyPrefix string, stacked func() bool) {
+	direct := localapi.PeerInfo{Direct: true, LatencyMS: 13.9}
+	relayed := localapi.PeerInfo{Cost: 2, LatencyMS: 68.4}
+	ui.Row().Key(keyPrefix).Style(style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
+		peerPathChip(keyPrefix+"-direct", func() peerPath { return viewPeerPath(direct, false) }, true, stacked)
+		peerPathChip(keyPrefix+"-relay", func() peerPath { return viewPeerPath(relayed, false) }, true, stacked)
 	})
 }
 

@@ -2,6 +2,7 @@ package gui
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"testing"
 
@@ -50,22 +51,65 @@ func find(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	return r
 }
 
-// onLights fails t unless r is centred on the traffic lights' centre line
-// and clear of them on the left.
+// onLights fails t unless r is centred on the given traffic lights' centre line.
+func onLightsAt(t *testing.T, what string, r ui.Rect, centerY float32) {
+	t.Helper()
+	if mid := r.Y + r.H/2; mid < centerY-1.5 || mid > centerY+1.5 {
+		t.Errorf("%s: centre %v, want the lights' centre line %v (%+v)", what, mid, centerY, r)
+	}
+}
+
+// onLights fails t unless r is centred on macTitleBar's traffic lights' centre line.
 func onLights(t *testing.T, what string, r ui.Rect) {
 	t.Helper()
-	if mid := r.Y + r.H/2; mid < macLights-1.5 || mid > macLights+1.5 {
-		t.Errorf("%s: centre %v, want the lights' centre line %v (%+v)", what, mid, macLights, r)
+	onLightsAt(t, what, r, macLights)
+}
+
+// assertSymmetricPaneMargins verifies that the floating content pane keeps
+// symmetric paneMargin outer gaps on its top, bottom, and right edges.
+func assertSymmetricPaneMargins(t *testing.T, tt *ui.Tester, sampleX int) {
+	t.Helper()
+	img := tt.Image()
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	sampleY := h / 2
+	wantInset := int(paneMargin) + 1 // paneMargin outer gap + 1 pt pane border
+	topFillColor := img.RGBAAt(sampleX, wantInset+6)
+	botFillColor := img.RGBAAt(sampleX, h-1-wantInset-6)
+	rightFillColor := img.RGBAAt(w-1-wantInset-6, sampleY)
+
+	topFill, bottomFill, rightFill := -1, -1, -1
+	for y := 0; y < 40; y++ {
+		if img.RGBAAt(sampleX, y) == topFillColor {
+			topFill = y
+			break
+		}
+	}
+	for y := 0; y < 40; y++ {
+		if img.RGBAAt(sampleX, h-1-y) == botFillColor {
+			bottomFill = y
+			break
+		}
+	}
+	for x := 0; x < 40; x++ {
+		if img.RGBAAt(w-1-x, sampleY) == rightFillColor {
+			rightFill = x
+			break
+		}
+	}
+	if topFill != wantInset || bottomFill != wantInset || rightFill != wantInset {
+		t.Errorf("floating pane inset asymmetric: top=%d bottom=%d right=%d, want %d on all three edges",
+			topFill, bottomFill, rightFill, wantInset)
 	}
 }
 
 // TestMacOSTrafficLightAlignment: the window lets AppKit place the traffic
-// lights (TitleBarHiddenInset, no position of its own), and every control
-// in their row — the top tab bar, the sidebar's top row, the pane's header
-// beside it — sits on their centre line, clear of them, without the empty
-// room the 67-point Height would leave; the rail starts just under the
-// lights and is no wider than their room; in full screen nothing is kept
-// for them.
+// lights (TitleBarHiddenInset, no position of its own); navigation controls
+// in their row — the top tab bar and the sidebar's top row — sit on their
+// centre line, clear of them, without the empty room the 67-point Height
+// would leave; the floating content pane keeps symmetric paneMargin top,
+// bottom, and right gaps with pane-head centred inside paneHeaderH; the rail
+// starts just under the lights and is no wider than their room; in full
+// screen nothing is kept for them.
 func TestMacOSTrafficLightAlignment(t *testing.T) {
 	i18n.SetLocaleFunc(func() string { return "en" })
 	defer i18n.SetLocaleFunc(nil)
@@ -105,17 +149,45 @@ func TestMacOSTrafficLightAlignment(t *testing.T) {
 		assertCleanUI(t, tt)
 	})
 
-	t.Run("sidebar", func(t *testing.T) {
-		a := demoApp(t)
-		tt := macTester(t, a)
-		hide := find(t, tt, L.SidebarHide())
-		onLights(t, "Hide sidebar", hide)
-		if hide.X < macTitleBar.Left+6 {
-			t.Errorf("Hide sidebar at %+v under the traffic lights", hide)
-		}
-		onLights(t, "the pane's Disconnect", find(t, tt, L.ActionDisconnect()))
-		assertCleanUI(t, tt)
-	})
+	macBars := []struct {
+		name string
+		tb   ui.TitleBar
+	}{
+		{"macOS-26-27", macTitleBar},
+		{"macOS-15", ui.TitleBar{Height: 38, Left: 70, Bottom: 26}},
+	}
+	for _, tc := range macBars {
+		t.Run("sidebar/"+tc.name, func(t *testing.T) {
+			a := demoApp(t)
+			tt := ui.NewTester(a.view, 1200, 760)
+			tt.SetTitleBar(tc.tb)
+			tt.Frame()
+			tt.Frame()
+			hide := find(t, tt, L.SidebarHide())
+			onLightsAt(t, "Hide sidebar", hide, tc.tb.Bottom-7)
+			if hide.X < tc.tb.Left+6 {
+				t.Errorf("Hide sidebar at %+v under the traffic lights", hide)
+			}
+			assertSymmetricPaneMargins(t, tt, int(sidebarW)+32)
+			disc := find(t, tt, L.ActionDisconnect())
+			wantCenter := paneMargin + 1 + paneHeaderH/2
+			if cy := disc.Y + disc.H/2; math.Abs(float64(cy-wantCenter)) > 1.5 {
+				t.Errorf("pane Disconnect centerY=%.1f, want %.1f (%+v)", cy, wantCenter, disc)
+			}
+			assertCleanUI(t, tt)
+		})
+
+		t.Run("welcome/"+tc.name, func(t *testing.T) {
+			a := demoApp(t)
+			a.page, a.prefs.Mode = pageWelcome, ModeUnset
+			tt := ui.NewTester(a.view, 1200, 760)
+			tt.SetTitleBar(tc.tb)
+			tt.Frame()
+			tt.Frame()
+			assertSymmetricPaneMargins(t, tt, int(railMacWidth(tc.tb))+32)
+			assertCleanUI(t, tt)
+		})
+	}
 
 	t.Run("rail", func(t *testing.T) {
 		a := demoApp(t)
@@ -128,6 +200,7 @@ func TestMacOSTrafficLightAlignment(t *testing.T) {
 		if show.X+show.W > macTitleBar.Left+4 {
 			t.Errorf("Show sidebar ends at %v: the rail is wider than the lights' room and 4", show.X+show.W)
 		}
+		assertSymmetricPaneMargins(t, tt, int(railMacWidth(macTitleBar))+32)
 		assertCleanUI(t, tt)
 	})
 
@@ -139,6 +212,44 @@ func TestMacOSTrafficLightAlignment(t *testing.T) {
 			t.Errorf("full screen: Hide sidebar at %+v keeps the traffic lights' room", hide)
 		}
 	})
+}
+
+// TestScrimWindowButtonsMatchHeader verifies that on Windows and Linux the
+// scrim caption buttons rendered over Settings align with the header/top-bar
+// caption buttons underneath.
+func TestScrimWindowButtonsMatchHeader(t *testing.T) {
+	if !ownWindowButtons {
+		t.Skip("platform uses native window caption controls")
+	}
+	i18n.SetLocaleFunc(func() string { return "en" })
+	defer i18n.SetLocaleFunc(nil)
+
+	for _, layout := range []string{navSidebar, navTop} {
+		t.Run(layout, func(t *testing.T) {
+			a := demoApp(t)
+			a.prefs.NavLayout = layout
+			tt := ui.NewTester(a.view, 1200, 760)
+			tt.Frame()
+			tt.Frame()
+			base := find(t, tt, L.WindowClose())
+			a.openSettings(setGeneral)
+			tt.Frame()
+			tt.Frame()
+			var closes []ui.Rect
+			for _, n := range tt.AccessAll() {
+				if n.Name == L.WindowClose() && math.Abs(float64(n.Bounds.W-base.W)) < 0.5 && math.Abs(float64(n.Bounds.H-base.H)) < 0.5 {
+					closes = append(closes, n.Bounds)
+				}
+			}
+			if len(closes) != 1 {
+				t.Fatalf("caption Close buttons with Settings open = %d, want 1 (%+v)", len(closes), closes)
+			}
+			if r := closes[0]; math.Abs(float64(r.X-base.X)) > 0.5 || math.Abs(float64(r.Y-base.Y)) > 0.5 {
+				t.Errorf("scrim Close button at %+v, want %+v", r, base)
+			}
+			assertCleanUI(t, tt)
+		})
+	}
 }
 
 // TestTopTabsBarWindowDragRegions: every part of the top tab bar that is

@@ -194,7 +194,8 @@ func TestViewsRender(t *testing.T) {
 	defer func() { ownWindowButtons = own }()
 	dir := captureDirectory(t)
 	pages := map[string]func(a *App){
-		"network": func(a *App) {},
+		"network":         func(a *App) {},
+		"network-stacked": func(a *App) { a.prefs.PathBadge = badgeStacked },
 		"stopped": func(a *App) {
 			a.selected = "n2"
 			a.summaries["n2"] = summaryOf("dhcp = true\nlisteners = [\"tcp://0.0.0.0:11010\"]\n\n[network_identity]\nnetwork_name = \"lab\"\n\n[[peer]]\nuri = \"tcp://public.easytier.cn:11010\"\n", "")

@@ -34,6 +34,12 @@ const (
 	navTop     = "top"
 )
 
+// Path badge layouts stored in Prefs.PathBadge.
+const (
+	badgeInline  = "inline"
+	badgeStacked = "stacked"
+)
+
 // Prefs are the GUI's own settings, kept per user.
 type Prefs struct {
 	Mode Mode `json:"mode"`
@@ -91,6 +97,10 @@ type Prefs struct {
 	// the sidebar, navTop for a bar of top tabs (doc/en-us/gui.md, "Top
 	// tabs").
 	NavLayout string `json:"nav_layout,omitempty"`
+	// PathBadge chooses how peerPathChip arranges connection path and
+	// latency: "" or badgeInline for a single horizontal row (default),
+	// badgeStacked for the two-line stacked capsule.
+	PathBadge string `json:"path_badge,omitempty"`
 	// NetworkOrder is the order the user dragged the networks into, by ID:
 	// the sidebar, the rail and the top tabs show them in it, the networks
 	// it does not name after them (orderNetworks).
