@@ -30,7 +30,8 @@ const (
 type m3Colors uitheme.MaterialColors
 
 // m3Scheme installs both appearances in one window, preserving the static blue fallback.
-func m3Scheme(c *ui.Context, system uitheme.MaterialPalette) m3Colors {
+func m3Scheme(system uitheme.MaterialPalette) m3Colors {
+	c := ui.Current()
 	light := system.Resolve(uitheme.StaticMaterial(false))
 	dark := system.Resolve(uitheme.StaticMaterial(true))
 	c.SetThemes(m3Theme(ui.LightTheme(), m3Colors(light)), m3Theme(ui.DarkTheme(), m3Colors(dark)))

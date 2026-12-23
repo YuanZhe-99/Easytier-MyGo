@@ -118,7 +118,7 @@ func phoneWide(size ui.Size, posture handset.Posture) bool {
 func (a *App) phoneView() {
 	c := ui.Current()
 	sig := a.sig
-	mc := m3Scheme(c, handset.ObserveDisplay(sig.posture))
+	mc := m3Scheme(handset.ObserveDisplay(sig.posture))
 	c.Root().Style(style.Background(mc.Surface))
 
 	wideFn := func() bool { return phoneWide(c.Size().Get(), sig.posture.Get()) }

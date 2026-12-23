@@ -192,9 +192,9 @@ func TestSteadyWidths(t *testing.T) {
 	}
 
 	// The slots' room is laid out, never read out.
-	for _, n := range tt.Access().Nodes {
-		if n.Label == "0000 TB/s" || n.Label == "000.0 ms" {
-			t.Errorf("assistive technology reads a slot's room %q", n.Label)
+	for _, n := range tt.AccessAll() {
+		if n.Name == "0000 TB/s" || n.Name == "000.0 ms" {
+			t.Errorf("assistive technology reads a slot's room %q", n.Name)
 		}
 	}
 
