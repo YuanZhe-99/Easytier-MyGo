@@ -12,10 +12,10 @@ func TestManifestCoversShippedPlatforms(t *testing.T) {
 	if !m.IsTested(m.Bundled, "linux") || !m.IsTested(m.Bundled, "windows") || !m.IsTested(m.Bundled, "darwin") {
 		t.Fatalf("bundled %s is not tested on all desktop OSes (tested=%v byOS=%v)", m.Bundled, m.Tested, m.TestedByOS)
 	}
-	if androidTag := m.BundledFor("android"); androidTag != "v2.7.1" || !m.IsTested(androidTag, "android") {
-		t.Fatalf("android bundled = %q (tested=%v), want v2.7.1 tested", androidTag, m.IsTested(androidTag, "android"))
+	if androidTag := m.BundledFor("android"); androidTag != "v2.7.2" || !m.IsTested(androidTag, "android") {
+		t.Fatalf("android bundled = %q (tested=%v), want v2.7.2 tested", androidTag, m.IsTested(androidTag, "android"))
 	}
-	if got := m.SourceFor("android"); got != "https://github.com/EasyTier/EasyTier/tree/v2.7.1" {
+	if got := m.SourceFor("android"); got != "https://github.com/EasyTier/EasyTier/tree/v2.7.2" {
 		t.Fatalf("android source = %q", got)
 	}
 	for _, goos := range []string{"linux", "darwin", "android"} {

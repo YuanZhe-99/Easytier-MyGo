@@ -48,7 +48,7 @@ type Values struct {
 	Routes          *[]string
 	ExitNodes       *[]string
 	MappedListeners *[]string
-	// Extra projection fields are pinned to upstream v2.6.4 top-level keys.
+	// Extra projection fields are pinned to upstream EasyTier top-level keys.
 	StunServers          *[]string
 	StunServersV6        *[]string
 	TCPStunServers       *[]string // EasyTier 2.7+
@@ -89,6 +89,7 @@ type PortForward struct {
 	Proto    string // tcp or udp
 	BindAddr string
 	DstAddr  string
+	Comment  string // optional description (EasyTier 2.7.2+)
 }
 
 // VpnPortalConfig is the [vpn_portal_config] table (WireGuard portal) in
@@ -689,6 +690,10 @@ func SetPortForwards(text string, forwards []PortForward) (string, error) {
 		b.WriteString(tomlQuote(strings.TrimSpace(f.DstAddr)))
 		b.WriteString("\nproto = ")
 		b.WriteString(tomlQuote(proto))
+		if f.Comment != "" {
+			b.WriteString("\ncomment = ")
+			b.WriteString(tomlQuote(f.Comment))
+		}
 		b.WriteString("\n\n")
 	}
 	return setTableArray(text, "port_forward", b.String())
@@ -1082,6 +1087,12 @@ func extractPortForwards(res *scanResult, text string) (*[]PortForward, error) {
 					return nil, err
 				}
 				p.DstAddr = s
+			case "comment":
+				s, err := decodeLiteral[string](text, a)
+				if err != nil {
+					return nil, err
+				}
+				p.Comment = s
 			default:
 				return nil, fmt.Errorf("%w: [[port_forward]] has unsupported key %q", ErrUnsupported, key)
 			}

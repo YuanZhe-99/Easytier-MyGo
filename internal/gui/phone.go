@@ -1345,6 +1345,13 @@ func (a *App) phoneSettings(mc m3Colors) {
 					})
 				},
 				func() {
+					m3SwitchRow(mc, "set-peer-version", iconTag, L.SettingsPeerVersion(), L.SettingsPeerVersionAbout(), func() bool {
+						return sig.prefs.Get().ShowPeerVersion
+					}, false, func(show bool) {
+						a.setShowPeerVersion(show)
+					})
+				},
+				func() {
 					m3ListRow(mc, "set-lang", iconLanguage, L.SettingsLanguage(), func() string { return languageName(sig.prefs.Get().Language) }, true, func() {
 						openSheet(func(s *phoneSheets) { s.lang = true })
 					})

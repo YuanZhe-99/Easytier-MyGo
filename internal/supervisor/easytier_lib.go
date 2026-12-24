@@ -243,7 +243,7 @@ func peersOf(self netip.Prefix, pairs []coreadapter.PeerRoutePair) []netip.Addr 
 		if p.Route.IPv4Addr == nil || p.Route.IPv4Addr.Address.Addr == 0 {
 			continue
 		}
-		if p.Route.FeatureFlag["is_public_server"] {
+		if p.Route.FeatureFlag.Bool("is_public_server") || p.Route.FeatureFlag.IsOverlay() {
 			continue
 		}
 		ip := p.Route.IPv4Addr.IPv4().Unmap()

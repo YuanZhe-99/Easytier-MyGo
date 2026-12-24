@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/coreadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 )
 
@@ -267,5 +268,58 @@ func TestWorkerCancelsScheduledRecoveryOnHealthy(t *testing.T) {
 	w.check(ctx)
 	if len(eng.startedPaths) != startsBefore {
 		t.Fatalf("core restarted spuriously after recovering: starts=%d want %d", len(eng.startedPaths), startsBefore)
+	}
+}
+
+// TestOverlayPeersExcludedFromCountAndDetail ensures v2.7.2 addressless DERP
+// overlay peers do not inflate peer counts or appear as nameless device rows,
+// while their ring/tunnel counters remain included in traffic samples.
+func TestOverlayPeersExcludedFromCountAndDetail(t *testing.T) {
+	ownerLocal := uint32(1)
+	ownerRemote := uint32(2)
+	node := &coreadapter.NodeInfo{PeerID: 1, Hostname: "laptop", IPv4Addr: "10.144.44.1/24"}
+	pairs := []coreadapter.PeerRoutePair{
+		{
+			Route: coreadapter.PeerRoute{
+				PeerID:      101,
+				FeatureFlag: coreadapter.FeatureFlags{OverlayOwnerPeerID: &ownerLocal},
+			},
+			Peer: coreadapter.PeerConnInfo{
+				PeerID: 101,
+				Conns: []coreadapter.PeerConn{{
+					ConnID: "ring-1",
+					PeerID: 101,
+					Stats:  coreadapter.ConnStats{RxBytes: 1200, TxBytes: 800, RxPackets: 10, TxPackets: 8},
+				}},
+			},
+		},
+		{
+			Route: coreadapter.PeerRoute{
+				PeerID:      202,
+				FeatureFlag: coreadapter.FeatureFlags{OverlayOwnerPeerID: &ownerRemote},
+			},
+		},
+		{
+			Route: coreadapter.PeerRoute{
+				PeerID:   2,
+				Hostname: "server",
+				IPv4Addr: &coreadapter.IPCIDR{Address: coreadapter.IPAddr{Addr: 10<<24 | 144<<16 | 44<<8 | 2}, NetworkLength: 24},
+				Cost:     3,
+			},
+		},
+	}
+	if got := remotePeers(node, pairs[:1]); got != 0 {
+		t.Fatalf("remotePeers(local overlay only) = %d, want 0", got)
+	}
+	if got := remotePeers(node, pairs); got != 1 {
+		t.Fatalf("remotePeers(with real peer) = %d, want 1", got)
+	}
+	det := detailOf(node, pairs, "")
+	if len(det.Peers) != 2 || det.Peers[0].Hostname != "laptop" || det.Peers[1].Hostname != "server" {
+		t.Fatalf("detailOf peers = %+v, want [laptop, server]", det.Peers)
+	}
+	samples := connSamples(pairs)
+	if len(samples) != 1 || samples[0].RxBytes != 1200 || samples[0].TxBytes != 800 {
+		t.Fatalf("connSamples = %+v, want overlay ring traffic preserved", samples)
 	}
 }

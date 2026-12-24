@@ -379,3 +379,140 @@ func TestPathBadgeLayoutAndPreview(t *testing.T) {
 		assertCleanUI(t, tt)
 	})
 }
+
+// TestPeerVersionLabel verifies EasyTier version formatting strips git commit
+// hashes and build dates while preserving release and pre-release tags.
+func TestPeerVersionLabel(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                         "",
+		"2.6.4":                    "v2.6.4",
+		"v2.7.2":                   "v2.7.2",
+		"2.6.4-8428a89d":           "v2.6.4",
+		"2.7.1-0d9c52b1~-20261115": "v2.7.1",
+		"2.7.2-2d5d1c9e-20261223":  "v2.7.2",
+		"2.7.0-rc.1-8b7f1f01":      "v2.7.0-rc.1",
+		"2.7.0-preview.2":          "v2.7.0-preview.2",
+	} {
+		if got := peerVersionLabel(in); got != want {
+			t.Errorf("peerVersionLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestPeerRowAlignmentAndVersion verifies two regressions together:
+//  1. Remote EasyTier path chips align flush right with the local row's
+//     Acting as exit badge regardless of whether packet loss is shown.
+//  2. Remote EasyTier versions show on peer rows by default, toggle cleanly
+//     from Settings with persistence in gui.json, and remain in path tooltips.
+func TestPeerRowAlignmentAndVersion(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "en" })
+	defer i18n.SetLocaleFunc(nil)
+
+	a := demoApp(t)
+	a.networks[0].ExitNode = &localapi.ExitNodeStatus{ActingAsExit: true}
+	setPeer(a, "Intel-NUC8i5BEH", func(p *localapi.PeerInfo) { p.Version = "2.7.2-2d5d1c9e-20261223" })
+	tt := ui.NewTester(a.view, 1280, 1400)
+	tt.Frame()
+	tt.Frame()
+
+	if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, "peer-align-version.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = png.Encode(f, tt.Image())
+		f.Close()
+	}
+
+	// Find right edge of the local "Acting as exit" pill (capsule uses
+	// Padding(2, 8) around its inner text) and remote path chips.
+	exitBadgeRect := find(t, tt, L.PeerActingExitBadge())
+	exitRight := exitBadgeRect.X + exitBadgeRect.W + 8
+	for _, label := range []string{L.PeerDirect() + " 12.5 ms", L.PeerPathRelay() + " 128.6 ms", L.PeerDirect() + " 231.0 ms"} {
+		chip := find(t, tt, label)
+		chipRight := chip.X + chip.W
+		if diff := exitRight - chipRight; diff < -1 || diff > 1 {
+			t.Fatalf("trailing right edge mismatch: ActingAsExit capsule right=%v, chip %q right=%v (diff=%v)", exitRight, label, chipRight, diff)
+		}
+	}
+
+	// Peer versions appear on remote rows by default without commit hashes.
+	if !tt.HasText("10.144.144.9 · tcp · Open internet · v2.7.2") {
+		t.Fatalf("expected peer row with v2.7.2, got texts: %q", tt.Texts())
+	}
+	if tt.HasText("2d5d1c9e") {
+		t.Fatal("commit hash leaked into peer row")
+	}
+
+	// Toggle ShowPeerVersion off in Settings › General and verify persistence.
+	a.openSettings(setGeneral)
+	tt.Frame()
+	tt.Frame()
+	if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, "settings-peer-version.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = png.Encode(f, tt.Image())
+		f.Close()
+	}
+	if err := tt.Click(L.SettingsPeerVersion()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if loadPrefs().ShowPeerVersion {
+		t.Fatal("gui.json ShowPeerVersion remained true after toggling off")
+	}
+	a.update(func() { a.settingsOpen = false })
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText("10.144.144.9 · tcp · Open internet · v2.7.2") {
+		t.Fatal("peer version still shown on row after toggling off")
+	}
+	if !tt.HasText("10.144.144.9 · tcp · Open internet") {
+		t.Fatalf("peer subline missing after hiding version: %q", tt.Texts())
+	}
+
+	// Tooltip still reports the peer's EasyTier version even when hidden inline.
+	if err := tt.Hover(L.PeerDirect() + " 231.0 ms"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText(L.PeerPathVersion("v2.7.2")) {
+		t.Fatalf("path chip tooltip missing EasyTier version: %q", tt.Texts())
+	}
+	assertCleanUI(t, tt)
+
+	// Phone Settings › App also toggles ShowPeerVersion cleanly.
+	a2 := demoApp(t)
+	a2.phone.force = true
+	a2.phone.tab = tabSettings
+	tp := ui.NewTester(a2.view, 412, 1900)
+	tp.Frame()
+	tp.Frame()
+	if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, "phone-settings-peer-version.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = png.Encode(f, tp.Image())
+		f.Close()
+	}
+	clicked := false
+	for _, n := range tp.AccessAll() {
+		if n.Role == ui.RoleSwitch && n.Name == L.SettingsPeerVersion() {
+			tp.ClickAt(ui.Point{X: n.Bounds.X + n.Bounds.W/2, Y: n.Bounds.Y + n.Bounds.H/2})
+			clicked = true
+			break
+		}
+	}
+	if !clicked {
+		t.Fatalf("phone Settings missing switch %q", L.SettingsPeerVersion())
+	}
+	tp.Frame()
+	tp.Frame()
+	if loadPrefs().ShowPeerVersion {
+		t.Fatal("phone Settings toggle did not persist ShowPeerVersion=false")
+	}
+	assertCleanUI(t, tp)
+}

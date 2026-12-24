@@ -2677,6 +2677,18 @@ func (msgs Messages) PeerPathLoss(loss string) string {
 	return Catalog.Format(msgs.locale, "PeerPathLoss", map[string]any{"loss": loss})
 }
 
+// PeerPathVersion says "EasyTier {version}"
+// in the language the app shows.
+func PeerPathVersion(version string) string {
+	return Catalog.Say("PeerPathVersion", map[string]any{"version": version})
+}
+
+// PeerPathVersion says "EasyTier {version}"
+// in the language of msgs.
+func (msgs Messages) PeerPathVersion(version string) string {
+	return Catalog.Format(msgs.locale, "PeerPathVersion", map[string]any{"version": version})
+}
+
 // PeerSubnets says "Shares {subnets}"
 // in the language the app shows.
 func PeerSubnets(subnets string) string {
@@ -3635,6 +3647,30 @@ func PathBadgePreview() string {
 // in the language of msgs.
 func (msgs Messages) PathBadgePreview() string {
 	return Catalog.Format(msgs.locale, "PathBadgePreview", nil)
+}
+
+// SettingsPeerVersion says "Node EasyTier version"
+// in the language the app shows.
+func SettingsPeerVersion() string {
+	return Catalog.Say("SettingsPeerVersion", nil)
+}
+
+// SettingsPeerVersion says "Node EasyTier version"
+// in the language of msgs.
+func (msgs Messages) SettingsPeerVersion() string {
+	return Catalog.Format(msgs.locale, "SettingsPeerVersion", nil)
+}
+
+// SettingsPeerVersionAbout says "Show each EasyTier peer's version on its row."
+// in the language the app shows.
+func SettingsPeerVersionAbout() string {
+	return Catalog.Say("SettingsPeerVersionAbout", nil)
+}
+
+// SettingsPeerVersionAbout says "Show each EasyTier peer's version on its row."
+// in the language of msgs.
+func (msgs Messages) SettingsPeerVersionAbout() string {
+	return Catalog.Format(msgs.locale, "SettingsPeerVersionAbout", nil)
 }
 
 // AppearanceSystem says "Appearance: follow the system"
@@ -11051,6 +11087,18 @@ func PeerHideOffline() string {
 // in the language of msgs.
 func (msgs Messages) PeerHideOffline() string {
 	return Catalog.Format(msgs.locale, "PeerHideOffline", nil)
+}
+
+// PeerShowVersion says "Show EasyTier version"
+// in the language the app shows.
+func PeerShowVersion() string {
+	return Catalog.Say("PeerShowVersion", nil)
+}
+
+// PeerShowVersion says "Show EasyTier version"
+// in the language of msgs.
+func (msgs Messages) PeerShowVersion() string {
+	return Catalog.Format(msgs.locale, "PeerShowVersion", nil)
 }
 
 // PeersOfflineHidden says "{count, plural, one {# offline node hidden} other {# offline nodes hidden}}"

@@ -17,7 +17,7 @@
 | `internal/tsbuild` | 在隔离环境中从官方标签源码编译 `tailscaled` 与 `tailscale` | `Build`, `Env`, `LDFlags`, `FetchGo`, `pickGo`, `Remove` |
 | `internal/health` | 无副作用的健康状态判定与有限恢复预算引擎 | `Engine.Observe`, `Engine.BeginRecovery`, `Policy`, `DefaultPolicy` |
 | `internal/telemetry` | 字节计数器速率差分与带序号的环形流量曲线缓冲 | `Tracker.Observe`, `Ring` |
-| `internal/coreadapter` | 类型化的 `easytier-cli` JSON 输出封装与错误分类 | `CLI`, `KindOf`, `ErrorKind`, `Uint64`, `NatType`, `SecureAuthLevel` |
+| `internal/coreadapter` | 类型化的 `easytier-cli` JSON 输出封装与错误分类 | `CLI`, `KindOf`, `ErrorKind`, `Uint64`, `NatType`, `SecureAuthLevel`, `FeatureFlags` |
 | `internal/tailscaleadapter` | `tailscaled` LocalAPI v0 HTTP 客户端、登录流与敏感信息脱敏 | `LocalAPIVersion`, `ReferenceVersion`, `Client`, `Client.Status`, `Client.Prefs`, `Client.EditPrefs`, `Client.Start`, `Client.SignIn`, `Client.WatchIPNBus`, `Client.DNSConfig`, `Client.DERPMap`, `Client.CertPair`, `KindOf`, `Redact`, `dialPipe`, `pipeExclusiveToMe` |
 | `internal/cores` | EasyTier、EasyTier mini 与 Tailscale 内核版本安装与校验管理 | `Manager.ReleasesOf`, `Manager.Install`, `Manager.NewestMini`, `Core.Binaries`, `validCoreTag`, `Manager.TailscaleLatest`, `Manager.TailscaleReleaseOf`, `Manager.InstallTailscale`, `VerifyTailscalePackage`, `Manager.TailscaleCores`, `Manager.TailscaleNewest`, `Manager.BuildTailscale`, `Manager.AddHomebrewTailscale` |
 | `internal/supervisor` | 单网络工作线程生命周期、健康探针、30 秒应用确认回滚及桌面/Android 引擎驱动 | `Worker`, `Config`, `Engine`, `Worker.Binary`, `Worker.SetBinaries`, `Worker.RollBackBinaries`, `Worker.SetIdle`, `Worker.Sleep`, `Worker.Wake`, `Worker.Underlay`, `Worker.SetExitNode`, `RaiseFileLimit`, `CleanupOrphans`, `Preflight`, `LibPreflight`, `NewTailscale`, `NewEasyTierLib` |

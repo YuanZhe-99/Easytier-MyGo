@@ -395,11 +395,12 @@ func (e *easyTier) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadap
 	return st, activeIP
 }
 
-// remotePeers counts the other nodes in the network.
+// remotePeers counts the addressable remote nodes in the network, excluding
+// the local node and synthetic addressless overlay routing peers (v2.7.2 DERP).
 func remotePeers(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair) int {
 	n := 0
 	for _, p := range pairs {
-		if p.Route.PeerID != node.PeerID {
+		if p.Route.PeerID != node.PeerID && !p.Route.FeatureFlag.IsOverlay() {
 			n++
 		}
 	}
@@ -417,7 +418,7 @@ func detailOf(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, act
 	d.Peers = append(d.Peers, localapi.PeerInfo{Hostname: node.Hostname, IPv4: node.IPv4Addr, Local: true,
 		NATType: node.STUNInfo.UDPNATType.String(), Version: node.Version, Subnets: node.ProxyCIDRs})
 	for _, p := range pairs {
-		if p.Route.PeerID == node.PeerID {
+		if p.Route.PeerID == node.PeerID || p.Route.FeatureFlag.IsOverlay() {
 			continue
 		}
 		pi := localapi.PeerInfo{
@@ -428,7 +429,7 @@ func detailOf(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, act
 			Version:  p.Route.Version,
 			Subnets:  p.Route.ProxyCIDRs,
 
-			PublicServer: p.Route.FeatureFlag["is_public_server"],
+			PublicServer: p.Route.FeatureFlag.Bool("is_public_server"),
 		}
 		if p.Route.IPv6Addr != nil {
 			if ad := p.Route.IPv6Addr.IPv6(); !ad.IsUnspecified() {

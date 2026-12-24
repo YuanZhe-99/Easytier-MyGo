@@ -9,22 +9,22 @@
     "rx_bytes": "-",
     "tx_bytes": "-",
     "tunnel_proto": "-",
-    "nat_type": "Symmetric",
-    "id": "527529765",
-    "version": "2.6.4-8428a89d"
+    "nat_type": "PortRestricted",
+    "id": "3524171963",
+    "version": "2.7.2-2d5d1c9e-20261223"
   },
   {
     "cidr": "10.144.44.2/24",
     "ipv4": "10.144.44.2",
     "hostname": "dev-b",
     "cost": "p2p",
-    "lat_ms": "0.45",
+    "lat_ms": "0.68",
     "loss_rate": "0.0%",
-    "rx_bytes": "5.43 kB",
-    "tx_bytes": "6.19 kB",
+    "rx_bytes": "2.19 kB",
+    "tx_bytes": "2.38 kB",
     "tunnel_proto": "tcp",
     "nat_type": "Symmetric",
-    "id": "479170460",
-    "version": "2.6.4-8428a89d"
+    "id": "3492732482",
+    "version": "2.7.2-2d5d1c9e-20261223"
   }
 ]

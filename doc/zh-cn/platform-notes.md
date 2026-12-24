@@ -16,7 +16,7 @@ EasyTier MyGo 原生支持 **Windows**、**macOS**、**Linux** 与 **Android（B
 - **特权助手与提权安装**：由主窗口调用 Win32 `ShellExecuteExW`（`runas` UAC 提权）一次性注册自动启动服务 `EasyTierMyGoHelper`（程序位于 `%ProgramFiles%\EasyTier MyGo\helper`，状态位于 `%ProgramData%\EasyTier MyGo\state`，日志位于 `state\helper.log`）。所有系统路径均通过 Win32 Known Folders API 获取（绝不依赖环境变量），严格拒绝 NTFS 挂载点与重解析点，并在安装时递归接管所有权与写入受保护显式 DACL（`fsutil.LockDownAdminDir`）。
 - **本地 IPC 鉴权与进程生命周期**：控制通道采用 `AF_UNIX` 套接字，通过 `SetNamedSecurityInfo` 将套接字 DACL 锁定为仅允许 `SYSTEM`、`Administrators` 与安装操作者 SID 访问，并通过 `SIO_AF_UNIX_GETPEERPID` 校验调用方进程令牌（拒绝低完整性、受限令牌及 AppContainer 沙盒进程）。免授权方式下，用户态守护进程通过 `--parent-pid` 监控 GUI 生命周期，并将所有内核子进程置于关闭即终止（kill-on-close）的 Win32 作业对象（Job Object）中。特权助手自更新会完整校验 Ed25519 签名清单（涵盖 `wintun.dll`、`Packet.dll` 与 `WinDivert64.sys`），将运行中可执行文件事务性重命名退让后退出，交由 Windows 服务控制管理器平滑拉起新版本。
 - **Tailscale 与 DNS 平台细节**：桌面 Tailscale 内核通过 `msiexec /a` 无提权解包官方 `.msi` 安装包，以 `--windows-mode=dev` 运行在仅限守护进程账户访问的命名管道上，强制开启 `ForceDaemon` 无人值守持久化，并在用户态守护进程与 `LocalSystem` 助手之间切换运行方式时自动迁移内部配置归属 SID（`tsstate.Identity.Adopt`）。系统上游 DNS 检测（`selectWindowsUpstreams`）按网关跃点数优先选取带物理默认网关的网卡并自动剔除虚拟网卡与 WSL 地址，保留链路本地 IPv6 作用域索引，且在启用全局 `.` NRPT 规则前双向验证系统 DNS Client 可达性与无环路转发。
-- **内置 EasyTier 版本说明**：Windows 桌面端默认内置稳定版 EasyTier `v2.6.4`（上游预发布版 `v2.7.1` 在 Windows 上存在 WinTun 创建回归问题）。
+- **内置 EasyTier 版本说明**：Windows 桌面端默认内置稳定版 EasyTier `v2.7.2`（`third_party/easytier.json`；早期预发布版 `v2.7.1` 仍通过 `tested_by_os` 在 Windows 上标为未测试）。
 
 ## macOS
 
@@ -32,14 +32,14 @@ EasyTier MyGo 原生支持 **Windows**、**macOS**、**Linux** 与 **Android（B
 
 ## Android
 
-- **单进程多网络融合 VPN**：支持 Android 10+（API 29+）ARM64 设备，在单一应用进程内融合 M3 界面、守护进程、`libeasytier_ffi.so`（`v2.7.1`，16 KB 页对齐）与内嵌 `tsnet`（零系统调用 `MemTun`），共用单张 `VpnService` 虚拟网卡（固定地址 `100.100.100.2/32` 与 `fd4d:7947:6f00::1/128`、无状态 NAT 及 `100.100.100.53` MyGo DNS），并链接 `tailscale.com/feature/androidbin` 以兼容禁用普通应用访问 `NETLINK_ROUTE` 的真机系统。
+- **单进程多网络融合 VPN**：支持 Android 10+（API 29+）ARM64 设备，在单一应用进程内融合 M3 界面、守护进程、`libeasytier_ffi.so`（`v2.7.2`，16 KB 页对齐）与内嵌 `tsnet`（零系统调用 `MemTun`），共用单张 `VpnService` 虚拟网卡（固定地址 `100.100.100.2/32` 与 `fd4d:7947:6f00::1/128`、无状态 NAT 及 `100.100.100.53` MyGo DNS），并链接 `tailscale.com/feature/androidbin` 以兼容禁用普通应用访问 `NETLINK_ROUTE` 的真机系统。
 - **低功耗待机与系统级恢复**：退入后台后自动暂停界面重绘、会话推送与空闲工作线程定时器，实现后台零空闲 CPU 占用；无业务流量时自动进入流量感知的按需待机（`standby`），收到匹配的虚拟网流量或私有域名查询时按需唤醒目标网络且全程无需重建 `tun0`；完整支持始终开启的 VPN（手动断开或连入受信任 Wi-Fi 时自动收缩为零路由休眠空壳）、快捷设置磁贴、支持自动恢复或隐藏的 VPN 状态通知、开机与覆盖更新广播恢复以及 `VpnSessionService` 粘性会话守护。
 - **Android 模拟器调试注意事项**：官方 Android 模拟器镜像会将默认路由置于优先级高于 VPN 策略表的内核 `local` 表中，且若测试 VPN 拦截了系统底层 UID 会导致模拟器桌面框架重启（在模拟器上自动化测试 VPN 时可通过 `phone.json` 的 `inside` 仅限定测试应用包），同时 `adb shell` 以 `root` 身份运行在分应用 VPN 之外，模拟器的虚拟 Wi-Fi 也不返回真实 SSID。
 
 ## 自动化测试与实测覆盖
 
 持续集成工作流（`ci.yml`）在每次推送与合并请求时，都会在 Linux、macOS 与 Windows（x64 及 ARM64）运行器上执行代码格式检查、`go vet`、单元与竞态检测测试、`CGO_ENABLED=0` 纯静态测试、`mygo vet`、多语言词条完整性检查、`checkdocs` 文档镜像检查，以及完整的用户态守护进程与系统特权助手安装/运行/卸载冒烟测试（`scripts/smoke.sh user` 与 `helper`）。此外，按需开启的实测集成测试套件（[development.md](development.md)）已覆盖：
-- 真实 EasyTier（`v2.6.4` – `v2.7.1` 及 EasyTier mini）与 Tailscale（`1.106.6` LocalAPI v0）适配器及引擎生命周期测试；
+- 真实 EasyTier（`v2.6.4` – `v2.7.2` 及 EasyTier mini）与 Tailscale（`1.106.6` LocalAPI v0）适配器及引擎生命周期测试；
 - 跨 Windows 11 ARM64、macOS Apple silicon、Debian x64/ARM64、Android 16 ARM64 模拟器及 ARM64 Android 真机的重叠网段融合路由、网络优先级实时切换、融合代理域名消歧、同一台电脑多路径连接分摊、安全加密上游 DNS（DoT/DoH）独立出口分流以及崩溃安全的路由与 DNS 归属清理恢复测试。
 
 ## 已知限制

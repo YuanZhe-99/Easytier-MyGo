@@ -326,6 +326,7 @@ func settingsHits() []settingsHit {
 		{setGeneral, L.SettingsTheme(), join(L.SettingsThemeAbout(), L.ThemeSystem(), L.ThemeLight(), L.ThemeDark())},
 		{setGeneral, L.SettingsNavLayout(), join(L.SettingsNavLayoutAbout(), L.NavSidebar(), L.NavTopTabs())},
 		{setGeneral, L.SettingsPathBadge(), join(L.SettingsPathBadgeAbout(), L.PathBadgeInline(), L.PathBadgeStacked(), L.PathBadgePreview(), "latency badge path chip")},
+		{setGeneral, L.SettingsPeerVersion(), join(L.SettingsPeerVersionAbout(), L.PeerShowVersion(), "EasyTier version peer node")},
 		{setGeneral, trayIconTitle(), join(L.SettingsTrayIconAbout(), L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom(), L.SettingsTrayIconFile(), L.SettingsTrayIconTemplate(), "status bar menu bar tray icon")},
 		{setGeneral, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint()},
 		{setGeneral, L.SettingsStartHidden(), L.SettingsStartHiddenAbout()},
@@ -474,6 +475,11 @@ func (a *App) generalPage() {
 					ui.Text(L.PathBadgePreview()).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Grow(1))
 					pathBadgePreviewChips("set-badge-sample", func() bool { return a.pathBadgeLayout() == badgeStacked })
 				})
+			})
+			r.Row("peer-version", iconTag, L.SettingsPeerVersion(), L.SettingsPeerVersionAbout(), func() {
+				syncSwitch(func() bool { return sig.prefs.Get().ShowPeerVersion }, "", func(on bool) {
+					a.setShowPeerVersion(on)
+				}).Key("peer-version-sw").Label(L.SettingsPeerVersion())
 			})
 			trayValues := []string{TrayIconColor, TrayIconMonochrome, TrayIconWhite, TrayIconCustom}
 			trayLabels := []string{L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom()}

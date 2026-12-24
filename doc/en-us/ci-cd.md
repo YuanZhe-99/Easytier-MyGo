@@ -14,7 +14,7 @@ GitHub Actions workflows live in `.github/workflows/` and run on the `github` re
 
 ## Release pipeline and signing secrets
 
-`release.yml` verifies that the pushed `vX.Y.Z` git tag matches `internal/version.Version` (`mygo.json` is enforced by unit tests), guarantees both Windows architectures produce distinct setup installers and portable ZIPs (excluding installers from portable archives), builds and caches Android `libeasytier_ffi.so` from `third_party/easytier.json` → `android_bundled`, and signs artifacts using GitHub Secrets (private keys never enter the repository):
+`release.yml` verifies that the pushed `vX.Y.Z` git tag matches `internal/version.Version` (`mygo.json` is enforced by unit tests), guarantees both Windows architectures produce distinct setup installers and portable ZIPs (excluding installers from portable archives), builds and caches Android `libeasytier_ffi.so` from `third_party/easytier.json` (`android_bundled` if set, otherwise `bundled`), and signs artifacts using GitHub Secrets (private keys never enter the repository):
 
 - **Helper bundle signature**: `EASYTIER_MYGO_SIGNING_KEY` (generated via `go run ./tools/sign keygen`, optional post-quantum seed via `EASYTIER_MYGO_SIGNING_PQ_KEY`) signs `bundle.json` → `bundle.sig` so installed privileged helpers verify upgrades against `internal/bundlesig/release.pub`.
 - **Desktop self-updater**: `MYGO_UPDATER_PRIVATE_KEY` (generated via `go tool mygo keygen`; public key in `mygo.json` → `updates.publicKey`) signs platform update archives, deltas, and `update-<target>.json` manifests.

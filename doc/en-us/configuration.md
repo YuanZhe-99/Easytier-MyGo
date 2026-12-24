@@ -16,7 +16,7 @@ New EasyTier networks receive a generated UUID `instance_id` automatically; if a
 
 ## Core versions and EasyTier mini
 
-The configuration projection supports both EasyTier 2.6 and 2.7 schemas, including both WireGuard VPN portal formats (client CIDR range in 2.6 vs. named `[[vpn_portal_config.clients]]` entries in 2.7), `tcp_stun_servers`, `socket_mark`, and `prefer_peer_relay`. `configdoc.VersionConflicts` warns in the editor whenever a document uses settings that the currently selected core version ignores or rejects.
+The configuration projection supports both EasyTier 2.6 and 2.7 schemas, including both WireGuard VPN portal formats (client CIDR range in 2.6 vs. named `[[vpn_portal_config.clients]]` entries in 2.7), `tcp_stun_servers`, `socket_mark`, `prefer_peer_relay`, `derp://` peer URIs, and optional `[[port_forward]]` `comment` descriptions. `configdoc.VersionConflicts` warns in the editor whenever a document uses settings that the currently selected core version ignores or rejects.
 
 **EasyTier mini copies**: Because EasyTier mini silently ignores unsupported configuration sections rather than reporting errors, EasyTier MyGo never switches an existing network to mini in place. Instead, **Make a mini copy** (`network.mini-copy`) creates a separate profile named `<name> (mini)` from the saved document with unsupported fields stripped (`configdoc.StripForMini`) and a fresh `instance_id`, preserving the original profile untouched. In a mini copy's editor, unsupported fields are clearly highlighted.
 

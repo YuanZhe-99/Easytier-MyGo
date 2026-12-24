@@ -114,8 +114,8 @@ func (a *App) peerList(id string) {
 
 // peerRowView is one peer's row of the node list: its avatar, name and
 // address line, what it shares and the computer it is, and at the end its
-// exit-node badge, its path chip (peerPathChip) and its loss; under it, its
-// connections while it is expanded.
+// exit-node badge, optional packet loss (>= 2%) and flush-right path chip
+// (peerPathChip); under it, its connections while it is expanded.
 func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 	c := ui.Current()
 	k := tok()
@@ -210,7 +210,7 @@ func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 				}
 				ui.Text(title).Style(style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
 				ui.Row().Style(style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-					ui.Text(func() string { return joinDot(peerSubLine(cur(), r)) }).
+					ui.Text(func() string { return joinDot(peerSubLine(cur(), r, a.sig.prefs.Get().ShowPeerVersion)) }).
 						Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Ellipsis("…"))
 					if r.ip == "" {
 						return
@@ -255,20 +255,22 @@ func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 					capsule(L.PeerExitOffered(), style.Palette.TextMuted)
 				})
 			}
+			if !r.tailscale {
+				// Show packet loss (>= 2%) to the left of the path chip so the
+				// trailing chip stays aligned with the right edge of every row
+				// (including Acting as exit and Tailscale rows) and never shifts
+				// as loss comes and goes.
+				ui.Show(func() bool { return cur().LossRate >= 0.02 }, func() {
+					ui.Text(func() string { return fmt.Sprintf("%.0f%%", cur().LossRate*100) }).Style(
+						style.FontSize(sizeSmall), style.FontWeight(style.Bold), style.FontFeatures("tnum"),
+						style.NoWrap(true), style.NoShrink(true),
+						style.TextColor(func() style.Color { return lossColor(tok(), cur().LossRate) }),
+					)
+				})
+			}
 			peerPathChip(r.key, func() peerPath { return viewPeerPath(cur(), r.tailscale) }, !r.tailscale, func() bool {
 				return a.pathBadgeLayout() == badgeStacked
 			})
-			if !r.tailscale {
-				// Loss in a slot of its own, there or not, so that the
-				// chip does not move as it comes and goes.
-				textSlot([]string{"100%"}, func() string {
-					if l := cur().LossRate; l >= 0.02 {
-						return fmt.Sprintf("%.0f%%", l*100)
-					}
-					return ""
-				}, slot{end: true}, style.FontSize(sizeSmall), style.FontWeight(style.Bold), style.FontFeatures("tnum"),
-					style.TextColor(func() style.Color { return lossColor(tok(), cur().LossRate) }))
-			}
 		})
 	})
 	if r.open {
@@ -276,18 +278,79 @@ func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 	}
 }
 
-// peerSubLine is a peer row's address line: its address, then the tunnel
-// and NAT type of an EasyTier peer or the operating system of a tailnet's,
-// "Public server" first for one.
-func peerSubLine(p localapi.PeerInfo, r peerRow) []string {
+// peerSubLine is a peer row's address line: its address, then the tunnel,
+// NAT type, and optional EasyTier version of an EasyTier peer (or the
+// operating system of a tailnet's), "Public server" first for one.
+func peerSubLine(p localapi.PeerInfo, r peerRow, showVersion bool) []string {
 	sub := nonEmpty(r.ip, p.Tunnel, natLabel(p.NATType))
 	if r.tailscale {
 		sub = nonEmpty(r.ip, p.OS)
+	} else if !r.local && showVersion {
+		if ver := peerVersionLabel(p.Version); ver != "" {
+			sub = append(sub, ver)
+		}
 	}
 	if r.public {
 		sub = append([]string{L.PeerPublicServer()}, sub...)
 	}
 	return sub
+}
+
+// peerVersionLabel formats an EasyTier peer version string for display,
+// stripping trailing git commit hashes and build dates ("2.7.2-2d5d1c9e-20261223"
+// -> "v2.7.2", "2.7.0-rc.1-8b7f1f01" -> "v2.7.0-rc.1").
+func peerVersionLabel(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	s = strings.TrimPrefix(s, "v")
+	parts := strings.Split(s, "-")
+	kept := parts[:1]
+	for _, part := range parts[1:] {
+		if isCommitToken(part) {
+			break
+		}
+		kept = append(kept, part)
+	}
+	out := strings.Join(kept, "-")
+	if out == "" {
+		return ""
+	}
+	if out[0] >= '0' && out[0] <= '9' {
+		return "v" + out
+	}
+	return out
+}
+
+// isCommitToken reports whether a dash-separated version suffix is a git commit
+// hash or build-date stamp (7+ hex digits, optionally ending in "~").
+func isCommitToken(s string) bool {
+	s = strings.TrimSuffix(s, "~")
+	if len(s) < 7 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+// setShowPeerVersion toggles displaying remote EasyTier peer versions on peer
+// rows and persists the preference in gui.json.
+// Side effects: saves Prefs and updates live peer lists immediately.
+func (a *App) setShowPeerVersion(show bool) {
+	a.mu.Lock()
+	p := a.prefs
+	a.mu.Unlock()
+	if p.ShowPeerVersion == show {
+		return
+	}
+	p.ShowPeerVersion = show
+	a.setPrefs(p)
 }
 
 // sameComputerText says that a peer is a computer recognized on other
@@ -360,6 +423,9 @@ func viewPeerPath(p localapi.PeerInfo, ts bool) peerPath {
 		lines = append(lines, L.PeerPathLatency(v.delay))
 		if p.LossRate > 0 {
 			lines = append(lines, L.PeerPathLoss(fmt.Sprintf("%.0f%%", p.LossRate*100)))
+		}
+		if ver := peerVersionLabel(p.Version); ver != "" {
+			lines = append(lines, L.PeerPathVersion(ver))
 		}
 	}
 	v.tip = strings.Join(lines, "\n")

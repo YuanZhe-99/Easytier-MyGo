@@ -82,3 +82,81 @@ func (l *SecureAuthLevel) UnmarshalJSON(b []byte) error {
 	*l = SecureAuthLevel(v)
 	return nil
 }
+
+// FeatureFlags decodes EasyTier's PeerFeatureFlag JSON object, which mixes
+// boolean capability flags with non-boolean fields such as
+// overlay_owner_peer_id (uint32, added in v2.7.2 for DERP overlay peers).
+type FeatureFlags struct {
+	Flags              map[string]bool
+	OverlayOwnerPeerID *uint32
+}
+
+// Bool reports whether a named boolean feature flag is true.
+func (f FeatureFlags) Bool(name string) bool { return f.Flags[name] }
+
+// IsOverlay reports whether the peer is an addressless overlay routing peer
+// (such as a v2.7.2 DERP overlay peer) rather than an addressable device.
+func (f FeatureFlags) IsOverlay() bool { return f.OverlayOwnerPeerID != nil }
+
+// OverlayOwner returns the owning device's peer ID when IsOverlay is true.
+func (f FeatureFlags) OverlayOwner() (uint32, bool) {
+	if f.OverlayOwnerPeerID == nil {
+		return 0, false
+	}
+	return *f.OverlayOwnerPeerID, true
+}
+
+// UnmarshalJSON decodes boolean flags and overlay_owner_peer_id from a
+// PeerFeatureFlag JSON object, ignoring unknown non-boolean fields so newer
+// EasyTier releases cannot break node or peer queries.
+func (f *FeatureFlags) UnmarshalJSON(b []byte) error {
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		*f = FeatureFlags{}
+		return nil
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	var out FeatureFlags
+	for k, v := range raw {
+		v = bytes.TrimSpace(v)
+		if bytes.Equal(v, []byte("null")) {
+			continue
+		}
+		if k == "overlay_owner_peer_id" {
+			n, err := strconv.ParseUint(string(bytes.Trim(v, `"`)), 10, 32)
+			if err != nil {
+				return err
+			}
+			id := uint32(n)
+			out.OverlayOwnerPeerID = &id
+			continue
+		}
+		var flag bool
+		if err := json.Unmarshal(v, &flag); err == nil {
+			if out.Flags == nil {
+				out.Flags = map[string]bool{}
+			}
+			out.Flags[k] = flag
+		}
+	}
+	*f = out
+	return nil
+}
+
+// MarshalJSON encodes boolean flags and any overlay_owner_peer_id back into
+// EasyTier's flat PeerFeatureFlag JSON object.
+func (f FeatureFlags) MarshalJSON() ([]byte, error) {
+	if len(f.Flags) == 0 && f.OverlayOwnerPeerID == nil {
+		return []byte("null"), nil
+	}
+	obj := make(map[string]any, len(f.Flags)+1)
+	for k, v := range f.Flags {
+		obj[k] = v
+	}
+	if f.OverlayOwnerPeerID != nil {
+		obj["overlay_owner_peer_id"] = *f.OverlayOwnerPeerID
+	}
+	return json.Marshal(obj)
+}

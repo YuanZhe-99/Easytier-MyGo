@@ -2,6 +2,15 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.7.2（2026-12-23）
+
+- **内置默认升级至 EasyTier v2.7.2 与协议支持**（[easytier-upstream.md](easytier-upstream.md)、[configuration.md](configuration.md)）：将桌面端与 Android 的默认内置 EasyTier 内核由 `v2.6.4`（桌面）/ `v2.7.1`（Android）统一升级至稳定版 `v2.7.2`，基于 `v2.7.2` 重新采集内置 `internal/coreadapter/testdata` 夹具（保留 `v2.6.4`、`v2.7.0` 与 `v2.7.1` 夹具），并在实测组网与操作者路径验证通过后将 `v2.7.2` 与 `easytier-mini` `v2.7.2` 标为已测试。
+- **兼容 EasyTier 2.7.2 DERP 叠加节点与端口转发备注**（[easytier-upstream.md](easytier-upstream.md)）：新增 `coreadapter.FeatureFlags` 以安全解码 `PeerFeatureFlag` 中的非布尔字段（如 `uint32` 类型的 `overlay_owner_peer_id`），避免节点或对端查询失败；在设备计数与节点列表中排除无地址 DERP 叠加路由节点，同时保留其环形隧道计数器供流量图统计；在无损表单投影中完整读取与回写 `[[port_forward]]` 的可选 `comment` 备注（`configdoc.PortForward.Comment`），并在创建 EasyTier mini 副本时自动剥离 `derp://` 节点与端口转发规则。
+- **节点行右侧对齐与远端 EasyTier 版本显示**（[gui.md](gui.md#节点行)）：将 EasyTier 的丢包率提示（`≥ 2%`）移至 `peerPathChip` 左侧并按需显示，使所有远端节点的路径/延迟胶囊与本机**已作为出口**徽标严丝合缝右对齐且丢包变化时不位移；新增其他设备的 EasyTier 版本展示（自动省略提交哈希，如 `v2.7.2`），同时在节点行与路径悬浮提示中呈现，可在 EasyTier 节点列表**排序 ▾ › 显示 EasyTier 版本**、桌面端**设置 › 常规**与 Android **设置 › 应用**中随时开关（`Prefs.ShowPeerVersion`）。
+- **移动端导航修复**：修复 Android 端延迟徽标排版面板在返回导航时的边界保护（`internal/gui/phone.go`）。
+- 升级 `golang.org/x/crypto` 至 `v0.62.0`。
+- 2026-12-23 检查：MyGo v1.0.0-beta.15（已检查，未变）/ EasyTier v2.7.2（由桌面 v2.6.4 与 Android v2.7.1 更新）/ Tailscale 1.106.6（已检查，未变）。
+
 ## 0.7.1（2026-12-23）
 
 - **内容面板上下边距对称**（[issue #11](https://github.com/YuanZhe-99/Easytier-MyGo/issues/11)、[gui.md](gui.md#窗口)）：macOS 下侧边栏顶部按钮与顶部选项卡继续对齐红绿灯中心线，浮动内容面板（`App.pane`，含首次启动引导）现统一在全平台保持上、右、下对称的 8 pt 边距，`paneHeader` 控件在 44 pt 顶栏内垂直居中。

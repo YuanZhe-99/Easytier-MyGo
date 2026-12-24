@@ -106,9 +106,11 @@ type Prefs struct {
 	// it does not name after them (orderNetworks).
 	NetworkOrder []string `json:"network_order,omitempty"`
 	// PeerSort orders the node list ("" by name, "status", "address",
-	// "latency"); HideOffline leaves offline nodes out of it.
-	PeerSort    string `json:"peer_sort,omitempty"`
-	HideOffline bool   `json:"hide_offline,omitempty"`
+	// "latency"); HideOffline leaves offline nodes out of it;
+	// ShowPeerVersion appends each remote EasyTier peer's version to its row.
+	PeerSort        string `json:"peer_sort,omitempty"`
+	HideOffline     bool   `json:"hide_offline,omitempty"`
+	ShowPeerVersion bool   `json:"show_peer_version"`
 	// PhoneSlots is, on a phone, the network chosen last for each engine's
 	// slot (engine → network ID).
 	PhoneSlots map[string]string `json:"phone_slots,omitempty"`
@@ -120,7 +122,7 @@ type Prefs struct {
 }
 
 func defaultPrefs() Prefs {
-	return Prefs{Theme: "system", HideDock: true, StartHidden: true, Notify: true, CheckCoreUpdates: true, CheckTSUpdates: true, CheckAppUpdates: true, AutoInstallHour: 3}
+	return Prefs{Theme: "system", HideDock: true, StartHidden: true, Notify: true, CheckCoreUpdates: true, CheckTSUpdates: true, CheckAppUpdates: true, AutoInstallHour: 3, ShowPeerVersion: true}
 }
 
 // prefsPath is $XDG_CONFIG_HOME/easytier-mygo/gui.json.

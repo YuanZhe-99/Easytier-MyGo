@@ -3,6 +3,15 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.7.2 (2026-12-23)
+
+- **EasyTier v2.7.2 bundled default and protocol support** ([easytier-upstream.md](easytier-upstream.md), [configuration.md](configuration.md)): updated the bundled default EasyTier core across desktop and Android from `v2.6.4` (desktop) / `v2.7.1` (Android) to stable `v2.7.2`, recaptured bundled `internal/coreadapter/testdata` fixtures on `v2.7.2` (retaining `v2.6.4`, `v2.7.0`, and `v2.7.1` fixtures), and marked both `v2.7.2` and `easytier-mini` `v2.7.2` tested after live peering and operator checks.
+- **EasyTier 2.7.2 DERP overlay peers and port-forward comments** ([easytier-upstream.md](easytier-upstream.md)): added `coreadapter.FeatureFlags` so non-boolean `PeerFeatureFlag` fields such as `overlay_owner_peer_id` (`uint32`) decode cleanly without failing node or peer queries, excluded synthetic addressless overlay peers from device counts and peer lists while keeping their tunnel counters in traffic charts, and preserved optional `comment` strings on `[[port_forward]]` blocks across lossless form edits (`configdoc.PortForward.Comment`) while stripping `derp://` peers and port forwards cleanly for EasyTier mini.
+- **Peer row trailing alignment & remote EasyTier version display** ([gui.md](gui.md#peer-rows)): moved EasyTier packet-loss readouts (`≥ 2%`) to the left of `peerPathChip` so every remote path/latency capsule aligns flush right with the local **Acting as exit** badge without shifting when loss changes; added remote peer EasyTier version display (omitting commit hashes, e.g. `v2.7.2`) on peer rows and path tooltips, toggleable via **Sort ▾ › Show EasyTier version**, desktop **Settings › General**, and Android **Settings › App** (`Prefs.ShowPeerVersion`).
+- **Mobile navigation fix**: guarded the Android latency badge layout sheet when navigating back (`internal/gui/phone.go`).
+- Upgraded `golang.org/x/crypto` to `v0.62.0`.
+- Checked 2026-12-23: MyGo v1.0.0-beta.15 (checked, unchanged) / EasyTier v2.7.2 (updated from v2.6.4 desktop & v2.7.1 Android) / Tailscale 1.106.6 (checked, unchanged).
+
 ## 0.7.1 (2026-12-23)
 
 - **Symmetric content pane margins** ([issue #11](https://github.com/YuanZhe-99/Easytier-MyGo/issues/11), [gui.md](gui.md#window)): on macOS, sidebar top controls and Top tabs stay aligned to the traffic lights' centerline while the floating content pane (`App.pane`, including the first-run tour) now keeps symmetric 8 pt top, right, and bottom margins across all platforms with `paneHeader` controls vertically centered inside the 44 pt header.

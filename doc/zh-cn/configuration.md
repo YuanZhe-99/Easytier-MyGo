@@ -16,7 +16,7 @@
 
 ## 内核版本兼容与 EasyTier mini
 
-表单投影同时兼容 EasyTier 2.6 与 2.7 的配置结构，包括两代 WireGuard 入口配置格式（2.6 的客户端网段 `client_cidr` 与 2.7 的具名客户端列表 `[[vpn_portal_config.clients]]`）、`tcp_stun_servers`、`socket_mark` 与 `prefer_peer_relay`。当文档使用了当前所选内核不支持或会忽略的字段时，`configdoc.VersionConflicts` 会在编辑器顶部给出明确提示。
+表单投影同时兼容 EasyTier 2.6 与 2.7 的配置结构，包括两代 WireGuard 入口配置格式（2.6 的客户端网段 `client_cidr` 与 2.7 的具名客户端列表 `[[vpn_portal_config.clients]]`）、`tcp_stun_servers`、`socket_mark`、`prefer_peer_relay`、`derp://` 节点 URI 以及 `[[port_forward]]` 可选备注字段 `comment`。当文档使用了当前所选内核不支持或会忽略的字段时，`configdoc.VersionConflicts` 会在编辑器顶部给出明确提示。
 
 **EasyTier mini 副本**：由于 EasyTier mini 会静默忽略大量不支持的高级配置而不报错，本应用绝不会原地将现有网络切换为 mini。点击**创建 mini 副本**（`network.mini-copy`）会基于已保存文档新建一个名为 `<原名称> (mini)` 的独立网络，自动剔除 mini 不支持的配置项（`configdoc.StripForMini`）并生成新的 `instance_id`，原网络完好保留。在 mini 副本的编辑器中，所有不被 mini 支持的选项均会以醒目颜色标注说明。
 

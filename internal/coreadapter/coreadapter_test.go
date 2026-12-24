@@ -20,11 +20,11 @@ func fixtureIn(t *testing.T, dir, name string) []byte {
 	return data
 }
 
-// TestDecodeRealOutput runs against the bundled version's output (v2.6.4:
-// numeric counters and NAT types) and newer 2.7 formats (counters as
-// strings and NAT types as names: v2.7.0 and v2.7.1).
+// TestDecodeRealOutput runs against the bundled version's output (v2.7.2:
+// counters as strings and NAT types as names) and earlier formats (v2.6.4
+// numeric counters and NAT types; v2.7.0 and v2.7.1).
 func TestDecodeRealOutput(t *testing.T) {
-	for name, dir := range map[string]string{"bundled": "", "v2.7.0": "v2.7.0", "v2.7.1": "v2.7.1"} {
+	for name, dir := range map[string]string{"bundled": "", "v2.6.4": "v2.6.4", "v2.7.0": "v2.7.0", "v2.7.1": "v2.7.1"} {
 		t.Run(name, func(t *testing.T) { decodeVersion(t, dir) })
 	}
 }
@@ -150,5 +150,32 @@ func TestSecureAuthLevelDecodesBothFormats(t *testing.T) {
 	}
 	if got := pairs[2].Peer.Conns[0].SecureAuthLvl; got != 0 {
 		t.Errorf("unknown secure_auth_level = %d, want 0", got)
+	}
+}
+
+// TestFeatureFlagsDecodesOverlayOwnerAndUnknownFields verifies that v2.7.2's
+// uint32 overlay_owner_peer_id and any future non-boolean fields in
+// feature_flag decode without breaking node or verbose peer queries.
+func TestFeatureFlagsDecodesOverlayOwnerAndUnknownFields(t *testing.T) {
+	pairs, err := decodePeerVerbose([]byte(`[
+		{"route":{"peer_id":10,"hostname":"nas","feature_flag":{"is_public_server":true,"disable_relay_data":true,"future_tag":"v3"}},"peer":{"peer_id":10}},
+		{"route":{"peer_id":20,"hostname":"","feature_flag":{"avoid_relay_data":true,"overlay_owner_peer_id":10}},"peer":{"peer_id":20}},
+		{"route":{"peer_id":30,"hostname":"","feature_flag":{"overlay_owner_peer_id":"10"}},"peer":{"peer_id":30}},
+		{"route":{"peer_id":40,"hostname":"plain","feature_flag":null},"peer":{"peer_id":40}}
+	]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pairs[0].Route.FeatureFlag.Bool("is_public_server") || !pairs[0].Route.FeatureFlag.Bool("disable_relay_data") || pairs[0].Route.FeatureFlag.IsOverlay() {
+		t.Fatalf("normal peer flags = %+v", pairs[0].Route.FeatureFlag)
+	}
+	for _, idx := range []int{1, 2} {
+		owner, ok := pairs[idx].Route.FeatureFlag.OverlayOwner()
+		if !ok || owner != 10 || !pairs[idx].Route.FeatureFlag.IsOverlay() {
+			t.Fatalf("overlay peer[%d] flags = %+v", idx, pairs[idx].Route.FeatureFlag)
+		}
+	}
+	if pairs[3].Route.FeatureFlag.IsOverlay() || pairs[3].Route.FeatureFlag.Bool("is_public_server") {
+		t.Fatalf("null flags = %+v", pairs[3].Route.FeatureFlag)
 	}
 }

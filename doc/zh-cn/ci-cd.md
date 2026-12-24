@@ -14,7 +14,7 @@ GitHub Actions 工作流位于 `.github/workflows/`，在 `github` 远端仓库�
 
 ## 发布流水线与签名密钥
 
-`release.yml` 会严格核对推送的 `vX.Y.Z` Git 标签与 `internal/version.Version` 一致（`mygo.json` 版本号由单元测试强制对齐），确保 Windows 两个架构均生成独立安装向导及不含安装器的纯净便携版 `.zip`，基于 `third_party/easytier.json` → `android_bundled` 编译并缓存 Android `libeasytier_ffi.so`，并通过 GitHub Secrets 完成全部产物签名（所有私钥仅保存在 GitHub Secrets 与维护者离线备份中，严禁进入仓库）：
+`release.yml` 会严格核对推送的 `vX.Y.Z` Git 标签与 `internal/version.Version` 一致（`mygo.json` 版本号由单元测试强制对齐），确保 Windows 两个架构均生成独立安装向导及不含安装器的纯净便携版 `.zip`，基于 `third_party/easytier.json`（若设置 `android_bundled` 则取该字段，否则取 `bundled`）编译并缓存 Android `libeasytier_ffi.so`，并通过 GitHub Secrets 完成全部产物签名（所有私钥仅保存在 GitHub Secrets 与维护者离线备份中，严禁进入仓库）：
 
 - **特权助手构建包签名**：`EASYTIER_MYGO_SIGNING_KEY`（由 `go run ./tools/sign keygen` 生成，可选配后量子种子 `EASYTIER_MYGO_SIGNING_PQ_KEY`）为 `bundle.json` 生成 `bundle.sig`，供已安装的特权助手通过内置公钥 `internal/bundlesig/release.pub` 校验自更新。
 - **桌面应用在线自更新签名**：`MYGO_UPDATER_PRIVATE_KEY`（由 `go tool mygo keygen` 生成，对应公钥位于 `mygo.json` → `updates.publicKey`）对各平台更新归档、历史版本差分包与 `update-<target>.json` 清单进行签名。

@@ -64,7 +64,7 @@ MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` �
 go tool mygo build -platform android/arm64 .   # produces build/android/*.apk and *.aab
 ```
 
-- **编译 EasyTier 原生动态库**：根据 `third_party/easytier.json` → `android_bundled`（`v2.7.1`，源码目录 `easytier-contrib/easytier-ffi`）执行 `cargo build -p easytier-ffi --release --target aarch64-linux-android`，strip 符号后放入 `internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/libeasytier_ffi.so`（构建输入，不提交至仓库）。
+- **编译 EasyTier 原生动态库**：根据 `third_party/easytier.json` 锁定的 EasyTier 版本（`v2.7.2`，源码目录 `easytier-contrib/easytier-ffi`）执行 `cargo build -p easytier-ffi --release --target aarch64-linux-android`，strip 符号后放入 `internal/androidvpn/kotlin/src/main/jniLibs/arm64-v8a/libeasytier_ffi.so`（构建输入，不提交至仓库）。
 - **工具链要求**：Go 1.27.5+、JDK 17、Android SDK 与 Android NDK。若在 Windows 上升级 MyGo 后遇到常驻 Gradle 守护进程缓存了旧清单路径，可设置 `GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.configuration-cache=false"`。
 - **设备端引擎测试**：使用 `GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC=<NDK-clang> go test -c ./internal/tsengine` 交叉编译测试二进制，推送至模拟器或真机并设置可写 `TMPDIR` 运行；`TestStartWithoutNetlink` 会加载拦截 netlink 的 seccomp 过滤器，需单独指定 `-test.run TestStartWithoutNetlink` 执行。
 - **正式版签名**：通过 `mygo.json`（`android.keystore`、`keyAlias`）及环境变量 `MYGO_ANDROID_KEYSTORE_PASSWORD`、`MYGO_ANDROID_KEY_PASSWORD` 配置（CI 中对应 `EASYTIER_MYGO_ANDROID_*` GitHub Secrets；签名密钥库严禁提交至代码仓库，且切勿重新生成以免已安装 APK 无法覆盖升级）。

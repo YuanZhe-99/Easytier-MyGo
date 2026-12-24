@@ -75,6 +75,55 @@ func TestNewSettings27(t *testing.T) {
 	}
 }
 
+// TestPortForwardComment272 verifies that EasyTier 2.7.2's optional comment on
+// [[port_forward]] blocks extracts, round-trips through form edits, and strips
+// cleanly alongside derp:// peers for EasyTier mini.
+func TestPortForwardComment272(t *testing.T) {
+	text := `# keep comment
+instance_name = "x"
+
+[[peer]]
+uri = "tcp://a:11010"
+
+[[peer]]
+uri = "derp://relay.example:443"
+
+[[port_forward]]
+bind_addr = "127.0.0.1:8080"
+dst_addr = "10.0.0.2:80"
+proto = "tcp"
+comment = "Admin UI"
+`
+	v, err := Extract(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.PortForwards == nil || len(*v.PortForwards) != 1 || (*v.PortForwards)[0].Comment != "Admin UI" {
+		t.Fatalf("port forwards = %+v", v.PortForwards)
+	}
+	cur := v
+	pfs := append(slices.Clone(*v.PortForwards), PortForward{Proto: "udp", BindAddr: "127.0.0.1:5353", DstAddr: "10.0.0.2:53", Comment: "DNS"})
+	cur.PortForwards = &pfs
+	out, err := ApplyValues(text, Changes(v, cur))
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := Extract(out)
+	if err != nil || back.PortForwards == nil || len(*back.PortForwards) != 2 || (*back.PortForwards)[0].Comment != "Admin UI" || (*back.PortForwards)[1].Comment != "DNS" {
+		t.Fatalf("round trip: %v %+v\n%s", err, back.PortForwards, out)
+	}
+	stripped, ids, err := StripForMini(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(ids, []string{MiniPeers, MiniPortForward}) {
+		t.Fatalf("mini ids = %v, want [%s %s]", ids, MiniPeers, MiniPortForward)
+	}
+	if strings.Contains(stripped, "derp://") || strings.Contains(stripped, "port_forward") || !strings.Contains(stripped, "# keep comment") {
+		t.Fatalf("stripped mini doc:\n%s", stripped)
+	}
+}
+
 func TestStripForMini(t *testing.T) {
 	cases := []struct {
 		name, in string

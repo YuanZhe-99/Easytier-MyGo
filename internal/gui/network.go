@@ -887,6 +887,11 @@ func (a *App) networkTabs(id string) {
 							next.HideOffline = !next.HideOffline
 							a.setPrefs(next)
 						})
+					} else {
+						m.Separator()
+						m.Item(L.PeerShowVersion()).Checked(p.ShowPeerVersion).OnClick(func() {
+							a.setShowPeerVersion(!sig.prefs.Peek().ShowPeerVersion)
+						})
 					}
 				}).Key("peer-sort").Style(style.NoShrink(true))
 			})

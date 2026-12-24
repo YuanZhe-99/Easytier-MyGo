@@ -4,13 +4,13 @@
 
 ## 发布包与校验
 
-- **版本清单锁定**：记录在 `third_party/easytier.json`（桌面端 `bundled`、Android 端 `android_bundled`、跨平台 `tested`、分系统 `tested_by_os`，以及各平台压缩包下载链接与 SHA-256 摘要）。`go run ./tools/deps check` 自动对比 `bundled` 与上游最新稳定版 GitHub Release。
+- **版本清单锁定**：记录在 `third_party/easytier.json`（桌面端与 Android 统一使用 `bundled`，仅在 Android 版本独立时可选配置 `android_bundled` 覆盖、跨平台 `tested`、分系统 `tested_by_os`，以及各平台压缩包下载链接与 SHA-256 摘要）。`go run ./tools/deps check` 自动对比 `bundled` 与上游最新稳定版 GitHub Release。
 - **压缩包命名与目录结构**：格式为 `easytier-<os>-<arch>-<tag>.zip`（平台为 `linux|macos|windows`，架构为 `x86_64`，ARM64 在 Linux/macOS 下名为 `aarch64`，在 Windows 下名为 `arm64`）。压缩包内含单层顶层目录，存放 `easytier-core`、`easytier-cli` 及本应用不使用的 Web 控制台程序；Windows 压缩包额外附带 `wintun.dll`、`Packet.dll` 与 `WinDivert64.sys`。
 - **哈希校验**：`v2.6.4` 通过 GitHub API 的 `assets[].digest` 字段公布各资产的 SHA-256；自 `v2.7.0` 起同时附带独立的 `SHA256SUMS` 文件。
 - **UPX 预解压优化**：上游发布的 Linux 与 Windows 可执行文件默认经过 UPX 压缩，每次调用 `easytier-cli` 现解压会额外消耗约 250 ms CPU 时间，而预先解压后同一次查询仅需约 3–4 ms。因此 `tools/deps fetch`（构建期）与 `internal/cores`（运行期下载）均使用内置 `upx -d` 自动完成预解压（macOS 发布包未经 UPX 压缩）。
 - **版本配套与许可证**：`easytier-core` 与 `easytier-cli` 必须严格成对取自同一发布版本（`v2.7.0` 起内部管理 RPC 协议发生了变更）。上游二进制采用 **LGPL-3.0** 许可证。
 
-## CLI 输出契约（v2.6.4 – v2.7.1）
+## CLI 输出契约（v2.6.4 – v2.7.2）
 
 - `easytier-cli -o json node`：返回本机节点信息，其中 `config` 字段包含含 `network_secret` 在内的完整 TOML 文本（守护进程在进入任何缓存或日志前会立即将其抹除）。
 - `easytier-cli -o json peer` 与 `-v -o json peer`：普通 `peer` 将字节数和延迟格式化为展示字符串；`-v -o json peer` 返回包含原始数值计数器的路由/连接明细，用于计算实时流量速率。
@@ -22,12 +22,12 @@
 
 ## v2.6 与 v2.7 跨版本兼容性
 
-当前桌面端默认内置稳定版 `v2.6.4`（上游在 GitHub 上仍将 `v2.7.x` 标为预发布版，且 `v2.7.1` 在 Windows 上存在 WinTun 创建回归问题；Android 端通过 `android_bundled` 内置 `v2.7.1`，macOS 与 Linux 也已通过 `tested_by_os` 将 `v2.7.1` 列为已测试版本）：
+桌面端与 Android 现统一内置稳定版 `v2.7.2`（`third_party/easytier.json`；早期预发布版 `v2.7.1` 仍通过 `tested_by_os` 仅在 macOS、Linux 与 Android 上标为已测试）：
 
-- **`v2.7.x` JSON 编码变化**：64 位计数器（`rx_bytes`、`latency_us` 等）改用带引号十进制字符串序列化，NAT 类型（`"Symmetric"`）与安全认证等级（`"NetworkSecretConfirmed"`）改用枚举名称字符串而非整数，且等于默认值的字段可能直接省略。`internal/coreadapter` 同时兼容两代编码格式（`coreadapter.Uint64`、`NatType.UnmarshalJSON`、`SecureAuthLevel.UnmarshalJSON`），并在 `internal/coreadapter/testdata` 中保留 `v2.6.4`、`v2.7.0` 与 `v2.7.1` 的实测夹具。
+- **`v2.7.x` JSON 编码变化**：64 位计数器（`rx_bytes`、`latency_us` 等）改用带引号十进制字符串序列化，NAT 类型（`"Symmetric"`）与安全认证等级（`"NetworkSecretConfirmed"`）改用枚举名称字符串而非整数，等于默认值的字段可能直接省略，且 `v2.7.2` 在 `feature_flag` 中为无地址 DERP 叠加路由节点新增了非布尔字段 `overlay_owner_peer_id`（`uint32`）。`internal/coreadapter` 同时兼容两代编码格式（`coreadapter.Uint64`、`NatType.UnmarshalJSON`、`SecureAuthLevel.UnmarshalJSON`、`FeatureFlags`），并在 `internal/coreadapter/testdata` 中保留 `v2.6.4`、`v2.7.0`、`v2.7.1` 与内置 `v2.7.2` 的实测夹具。`internal/supervisor` 会将无地址叠加节点（`FeatureFlags.IsOverlay`）排除出设备计数与节点列表，同时保留其环形隧道计数供流量图统计。
 - **TOML 配置字段差异**：
   - `[vpn_portal_config]` 拒绝未知键名：`v2.6.4` 要求 `client_cidr`，而 `v2.7.0+` 移除了 `client_cidr`，改为 `wireguard_listen`、可选 `wireguard_private_key`、`enabled` 以及具名客户端数组 `[[vpn_portal_config.clients]]`（`name`、`virtual_ip`、`groups`）。
-  - `v2.7.0+` 新增顶层 `tcp_stun_servers`、`[flags] socket_mark`、`[flags] prefer_peer_relay` 与 `[[managed_credentials]]`。
+  - `v2.7.0+` 新增顶层 `tcp_stun_servers`、`[flags] socket_mark`、`[flags] prefer_peer_relay` 与 `[[managed_credentials]]`；`v2.7.2` 新增 `derp://` 节点 URI（要求开启安全模式且组网密码不少于 16 字节并包含至少两类字符）以及 `[[port_forward]]` 可选备注字段 `comment`（`configdoc.PortForward.Comment`）。
   - `configdoc.VersionConflicts` 会在配置编辑器顶部提前标出当前所选内核版本拒绝或忽略的字段；点击应用时调用该网络实际所用内核的 `--check-config` 复核。
 
 ## EasyTier mini
@@ -42,15 +42,15 @@
 
 - **同机连接需走网卡地址**：同一台主机上的两个 `easytier-core` 实例无法通过回环地址 `127.0.0.1` 完成握手（连接器会将源地址绑定到物理网卡接口），本机多实例联调或测试必须拨号宿主机网卡 IP（`tcp://<网卡IP>:<端口>`）。
 - **显式指定管理端口**：未传 `--rpc-portal` 时默认占用 `15888`；supervisor 始终从 `25888` 起显式分配独立管理端口。
-- **内置 MagicDNS（`accept_dns`）**：上游内置 MagicDNS 仅在拥有 IPv4 地址的 TUN 网络上启动，拦截虚拟地址 `100.100.100.101:53`、抢占 `127.0.0.1:49813` 并直接改写系统 DNS（Windows 改网卡 `NameServer` 或 NRPT，macOS 写 `/etc/resolver`，Linux `v2.7.1` 经 D-Bus 设置 `systemd-resolved`），仅返回 TTL 为 1 秒的 `A` 记录。MyGo DNS 启用期间通过运行时投影将 `accept_dns` 设为 `false`，即可禁止其启动内置 DNS 与改动系统设置，而路由表中的节点主机名与 IPv4/IPv6 地址仍照常上报供 MyGo DNS 使用（[dns.md](dns.md)）。
+- **内置 MagicDNS（`accept_dns`）**：上游内置 MagicDNS 仅在拥有 IPv4 地址的 TUN 网络上启动，拦截虚拟地址 `100.100.100.101:53`、抢占 `127.0.0.1:49813` 并直接改写系统 DNS（Windows 改网卡 `NameServer` 或 NRPT，macOS 写 `/etc/resolver`，Linux 经 D-Bus 设置 `systemd-resolved` 或改写单一上游的普通 `/etc/resolv.conf`），仅返回 TTL 为 1 秒的 `A` 记录。MyGo DNS 启用期间通过运行时投影将 `accept_dns` 设为 `false`，即可禁止其启动内置 DNS 与改动系统设置，而路由表中的节点主机名与 IPv4/IPv6 地址仍照常上报供 MyGo DNS 使用（[dns.md](dns.md)）。
 - **出口节点路由与仅限 IPv4 的内置 NAT**：配置 `exit_nodes` 仅让已进入 EasyTier TUN 或 SOCKS5 的非本地流量转发至出口节点，EasyTier 自身不会配置操作系统默认路由（且手写 `routes = ["0.0.0.0/0"]` 在 Windows/Linux 上跃点数极低、在 macOS 上与默认路由冲突，还会导致对端 `proxy_cidrs` 失效）。因此特权模式下由 `internal/exitroute` 统一管理双半段默认路由（`0.0.0.0/1` 与 `128.0.0.0/1`）及 `/32` 物理网关绕行路由。此外，由于上游 EasyTier 内置 NAT 代理（`gateway/{tcp,udp,icmp}_proxy.rs` 与 `gateway/socks5.rs`，上游 issue #2464）会丢弃所有非 IPv4 数据包，EasyTier 全局出口仅下发 IPv4 默认路由，并在本机存在 IPv6 默认路由时提示 `IPv6Bypassed`。
 - **融合模式用户态投影与 SOCKS5 半关闭回收**：
   - 在运行时临时配置中投影 `flags.no_tun = true`、`flags.use_smoltcp = true`、`flags.accept_dns = false` 与 `socks5_proxy = "socks5://127.0.0.1:<端口>"`，即可在不改动用户原始 TOML 文档的前提下供 `internal/netmux` 拨号任意虚拟节点与出口目标；同时在 `--no-tun` + `--use-smoltcp` 下，发往本机虚拟 IP 的入站 TCP 连接会原生转发至 `127.0.0.1:<端口>`，使 `samehost.Server`（`127.0.0.1:25880`）保持可达。
-  - 上游 EasyTier 的内置 SOCKS5 仅实现了 TCP `CONNECT`（未实现 `UDP ASSOCIATE`，`netmux.TUNBridge` 会将经由 TCP 出口的 UDP 53 端口 DNS 查询透明桥接为 RFC 1035 TCP 53 端口查询），且其 `tokio::io::copy_bidirectional` 未设半关闭超时（上游 issue #2930）。为此 `supervisor.RaiseFileLimit` 在启动时调高文件描述符上限，`netmux`（`relayTCP`）将收到 `FIN` 后的空闲排空时间严格限制在 5 秒内，彻底防止半开连接耗尽文件描述符。
+  - 上游 EasyTier 的内置 SOCKS5 仅实现了 TCP `CONNECT`（未实现 `UDP ASSOCIATE`，`netmux.TUNBridge` 会将经由 TCP 出口的 UDP 53 端口 DNS 查询透明桥接为 RFC 1035 TCP 53 端口查询）。尽管 `v2.7.2` 已在上游补充了停滞半关闭 SOCKS5 连接的超时回收，`supervisor.RaiseFileLimit` 仍会在启动时调高文件描述符上限，`netmux`（`relayTCP`）也继续将收到 `FIN` 后的空闲排空时间限制在 5 秒内，以兼顾早期版本内核并提供纵深防护。
 
 ## Android 原生动态库（`libeasytier_ffi.so`）
 
-Android 端由 `internal/etffi` 加载基于 `android_bundled`（`v2.7.1`，16 KB 页对齐）编译的 `easytier-contrib/easytier-ffi`（`aarch64-linux-android`）：
+Android 端由 `internal/etffi` 加载基于 `v2.7.2`（16 KB 页对齐）编译的 `easytier-contrib/easytier-ffi`（`aarch64-linux-android`）：
 
 - **导出的 C ABI 函数**：`parse_config`、`run_network_instance`、`set_tun_fd`、`collect_network_infos`、`retain_network_instance`、`get_error_msg` 与 `free_string`。
 - **套接字对数据通道**：支持将 `AF_UNIX` `SOCK_DGRAM` 或 `SOCK_SEQPACKET` 套接字一端作为 TUN 描述符传入（每个数据报承载一个完整原始 IP 包，无额外包信息头）。EasyTier 会将其设为非阻塞模式但绝不自行 `close`，文件描述符所有权由 `internal/etffi` 保留至 `retain_network_instance` 确认移除为止。

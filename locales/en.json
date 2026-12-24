@@ -397,6 +397,14 @@
       }
     }
   },
+  "PeerPathVersion": "EasyTier {version}",
+  "@PeerPathVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "PeerSubnets": "Shares {subnets}",
   "@PeerSubnets": {
     "placeholders": {
@@ -491,6 +499,8 @@
   "PathBadgeInline": "Horizontal",
   "PathBadgeStacked": "Stacked",
   "PathBadgePreview": "Preview",
+  "SettingsPeerVersion": "Node EasyTier version",
+  "SettingsPeerVersionAbout": "Show each EasyTier peer's version on its row.",
   "AppearanceSystem": "Appearance: follow the system",
   "AppearanceLight": "Appearance: light",
   "AppearanceDark": "Appearance: dark",
@@ -1734,6 +1744,7 @@
   "PeerSortAddress": "Address",
   "PeerSortLatency": "Latency",
   "PeerHideOffline": "Hide offline nodes",
+  "PeerShowVersion": "Show EasyTier version",
   "PeersOfflineHidden": "{count, plural, one {# offline node hidden} other {# offline nodes hidden}}",
   "@PeersOfflineHidden": {
     "placeholders": {

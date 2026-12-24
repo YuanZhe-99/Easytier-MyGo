@@ -4,7 +4,7 @@
 // core's state.
 //
 // The types mirror the JSON that easytier-cli prints (verified against real
-// v2.6.4, v2.7.0 and v2.7.1 output, see testdata). Fields that the CLI renders as
+// v2.6.4, v2.7.0, v2.7.1 and v2.7.2 output, see testdata). Fields that the CLI renders as
 // display strings (peer list bytes, latency, loss rate) keep the string
 // representation and quote formatting; the verbose peer command returns
 // raw counters instead.
@@ -138,17 +138,17 @@ type IPList struct {
 
 // NodeInfo is the output of `easytier-cli -o json node`.
 type NodeInfo struct {
-	PeerID      uint32          `json:"peer_id"`
-	IPv4Addr    string          `json:"ipv4_addr"` // "10.0.0.1/24" or "" while unassigned
-	ProxyCIDRs  []string        `json:"proxy_cidrs"`
-	Hostname    string          `json:"hostname"`
-	STUNInfo    STUNInfo        `json:"stun_info"`
-	InstID      string          `json:"inst_id"`
-	Listeners   []string        `json:"listeners"`
-	Config      string          `json:"config"` // raw TOML, may contain secrets: never forward to logs
-	Version     string          `json:"version"`
-	FeatureFlag map[string]bool `json:"feature_flag"`
-	IPList      IPList          `json:"ip_list"`
+	PeerID      uint32       `json:"peer_id"`
+	IPv4Addr    string       `json:"ipv4_addr"` // "10.0.0.1/24" or "" while unassigned
+	ProxyCIDRs  []string     `json:"proxy_cidrs"`
+	Hostname    string       `json:"hostname"`
+	STUNInfo    STUNInfo     `json:"stun_info"`
+	InstID      string       `json:"inst_id"`
+	Listeners   []string     `json:"listeners"`
+	Config      string       `json:"config"` // raw TOML, may contain secrets: never forward to logs
+	Version     string       `json:"version"`
+	FeatureFlag FeatureFlags `json:"feature_flag"`
+	IPList      IPList       `json:"ip_list"`
 }
 
 // Peer is one entry of `easytier-cli -o json peer`. The counters are the
@@ -196,8 +196,8 @@ type PeerRoute struct {
 	NextHopPeerIDLatFirst   uint32    `json:"next_hop_peer_id_latency_first"`
 	CostLatencyFirst        uint32    `json:"cost_latency_first"`
 	PathLatencyLatencyFirst uint32    `json:"path_latency_latency_first"`
-	// FeatureFlag carries is_public_server and similar node traits.
-	FeatureFlag map[string]bool `json:"feature_flag"`
+	// FeatureFlag carries is_public_server, overlay_owner_peer_id, and similar node traits.
+	FeatureFlag FeatureFlags `json:"feature_flag"`
 }
 
 // PeerConnInfo is the connection view of a remote peer.
