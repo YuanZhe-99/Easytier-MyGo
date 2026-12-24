@@ -284,9 +284,10 @@ func (p *Proxy) handleSOCKS5UDP(ctrl net.Conn) {
 		if !dstIP.IsValid() {
 			continue
 		}
-		b, dialIP, routed := p.Mux.Table().ResolveRoute(dstIP, hintNet)
-		if routed && b != nil {
-			if !b.Spec.UDPAssoc && b.Spec.Dial == nil {
+		cands := p.Mux.Table().ResolveCandidates(dstIP, hintNet, true)
+		if len(cands) > 0 {
+			b, dialIP := cands[0].Backend, cands[0].DialIP
+			if !supportsUDP(b) {
 				continue
 			}
 			mu.Lock()
@@ -418,6 +419,34 @@ func (p *Proxy) handleHTTP(conn net.Conn, br *bufio.Reader) {
 	splice(conn, br, upstream)
 }
 
+// dialCandidates tries each ordered RouteTarget until one succeeds so Same
+// Computer connections automatically fail over when the primary path errors.
+func (p *Proxy) dialCandidates(ctx context.Context, network string, candidates []RouteTarget, port uint16) (net.Conn, error) {
+	var lastErr error
+	for i, cand := range candidates {
+		attemptCtx := ctx
+		var cancel context.CancelFunc
+		if len(candidates) > 1 && i < len(candidates)-1 {
+			attemptCtx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		}
+		c, err := DialBackend(attemptCtx, cand.Backend, network, cand.DialIP.String(), port)
+		if cancel != nil {
+			cancel()
+		}
+		if err == nil {
+			return c, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, ErrNoRoute
+}
+
 // dialTarget resolves host (via MyGo DNS with network-hint disambiguation when
 // applicable) and connects through the winning Fusion backend, exit node, or
 // direct underlay.
@@ -427,8 +456,8 @@ func (p *Proxy) dialTarget(ctx context.Context, network, host string, port uint1
 	// Case 1: literal IP address.
 	if ip, err := netip.ParseAddr(host); err == nil {
 		ip = ip.Unmap()
-		if b, dialIP, ok := tbl.ResolveRoute(ip, ""); ok {
-			return DialBackend(ctx, b, network, dialIP.String(), port)
+		if cands := tbl.ResolveCandidates(ip, "", false); len(cands) > 0 {
+			return p.dialCandidates(ctx, network, cands, port)
 		}
 		return p.DirectDial(ctx, network, net.JoinHostPort(ip.String(), strconv.Itoa(int(port))))
 	}
@@ -444,8 +473,8 @@ func (p *Proxy) dialTarget(ctx context.Context, network, host string, port uint1
 			var lastErr error
 			for _, ip := range addrs {
 				ip = ip.Unmap()
-				if b, dialIP, ok := tbl.ResolveRoute(ip, netID); ok {
-					c, err := DialBackend(ctx, b, network, dialIP.String(), port)
+				if cands := tbl.ResolveCandidates(ip, netID, false); len(cands) > 0 {
+					c, err := p.dialCandidates(ctx, network, cands, port)
 					if err == nil {
 						return c, nil
 					}

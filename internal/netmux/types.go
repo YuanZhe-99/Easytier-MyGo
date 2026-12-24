@@ -30,9 +30,11 @@ var (
 	// DNSAddr is MyGo DNS's virtual address inside the Fusion VPN/TUN.
 	DNSAddr = netip.MustParseAddr("100.100.100.53")
 
-	// tsRangeV4 and tsRangeV6 are Tailscale's shared CGNAT / ULA mesh prefixes.
-	tsRangeV4 = netip.MustParsePrefix("100.64.0.0/10")
-	tsRangeV6 = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
+	// tsRangeV4, tsRangeV6, and fusionULAPrefix are virtual mesh / Fusion
+	// address spaces that must never fall through to a Tier-3 exit node.
+	tsRangeV4       = netip.MustParsePrefix("100.64.0.0/10")
+	tsRangeV6       = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
+	fusionULAPrefix = netip.MustParsePrefix("fd4d:7947:6f00::/48")
 )
 
 const (
@@ -162,4 +164,11 @@ type Conflict struct {
 	Target   string
 	Winner   string
 	Shadowed []string
+}
+
+// RouteTarget pairs a backend snapshot with the concrete destination IP to dial
+// on that backend (which may differ from the requested IP under Same Computer).
+type RouteTarget struct {
+	Backend *BackendRef
+	DialIP  netip.Addr
 }

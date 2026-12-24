@@ -463,14 +463,18 @@ func (d *Daemon) syncFusionBackend(id string) {
 	switch st.State {
 	case localapi.StateConnected, localapi.StateConnecting, localapi.StateDegraded:
 	default:
-		if st.State == localapi.StateStopped {
+		if st.State == localapi.StateStopped || st.State == localapi.StateFailed {
 			mux.RemoveBackend(id)
 		}
 		d.wakeFusionExit()
 		return
 	}
 	detail := e.w.Detail()
-	spec := backendSpecFromDetail(p, st, detail, port)
+	acceptRoutes := true
+	if p.EngineKind() == profiles.EngineTailscale {
+		acceptRoutes = d.routeDocOf(p, st.Applied).acceptRoutes
+	}
+	spec := backendSpecFromDetail(p, st, detail, port, acceptRoutes)
 	mux.UpsertBackend(spec)
 	d.wakeFusionExit()
 }
@@ -487,9 +491,15 @@ func (d *Daemon) removeFusionBackend(id string) {
 	d.wakeFusionExit()
 }
 
-// backendSpecFromDetail constructs a netmux.BackendSpec from a running
-// worker's observed NetworkStatus and NetworkDetail.
-func backendSpecFromDetail(p profiles.Profile, st localapi.NetworkStatus, detail localapi.NetworkDetail, bridgePort int) netmux.BackendSpec {
+// backendSpecFromDetail constructs a Desktop Fusion netmux.BackendSpec from a
+// running worker's observed NetworkStatus and NetworkDetail.
+// Inputs: acceptRoutes controls whether peer-advertised subnets are routed
+// (always true for non-mini EasyTier; reflects accept_routes for Tailscale).
+// Notes: Desktop Fusion installs exact online remote peer host routes (/32 and
+// /128) plus explicitly accepted shared subnets—never blanket 100.64.0.0/10,
+// fd7a:115c:a1e0::/48, or local /24 mesh subnets—so userspace SOCKS5 engines
+// cannot fall back to OS SystemDial and loop traffic back into the Fusion TUN.
+func backendSpecFromDetail(p profiles.Profile, st localapi.NetworkStatus, detail localapi.NetworkDetail, bridgePort int, acceptRoutes bool) netmux.BackendSpec {
 	spec := netmux.BackendSpec{
 		ID:          p.ID,
 		Name:        p.Name,
@@ -500,23 +510,21 @@ func backendSpecFromDetail(p profiles.Profile, st localapi.NetworkStatus, detail
 	if bridgePort > 0 && !p.Mini {
 		spec.SOCKS5 = netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), uint16(bridgePort))
 	}
+	tailscale := p.EngineKind() == profiles.EngineTailscale
+	tsRunning := !tailscale || st.Tailscale == nil || st.Tailscale.State == "Running"
 	for _, peer := range detail.Peers {
 		if peer.Local {
 			if pfx, ok := parsePeerPrefix(peer.IPv4, 24); ok {
 				spec.SelfV4 = pfx.Addr()
 				spec.Addrs = append(spec.Addrs, pfx)
-				spec.Routes = append(spec.Routes, pfx.Masked())
 			}
 			if pfx, ok := parsePeerPrefix(peer.IPv6, 128); ok {
 				spec.SelfV6 = pfx.Addr()
 				spec.Addrs = append(spec.Addrs, pfx)
-				if pfx.Bits() < 128 {
-					spec.Routes = append(spec.Routes, pfx.Masked())
-				}
 			}
 			continue
 		}
-		if peer.PublicServer || peer.Offline {
+		if !tsRunning || peer.PublicServer || peer.Offline {
 			continue
 		}
 		if a, ok := parsePeerAddr(peer.IPv4); ok {
@@ -525,17 +533,13 @@ func backendSpecFromDetail(p profiles.Profile, st localapi.NetworkStatus, detail
 		if a, ok := parsePeerAddr(peer.IPv6); ok {
 			spec.Peers = append(spec.Peers, a)
 		}
-		for _, sub := range peer.Subnets {
-			if pfx, err := netip.ParsePrefix(sub); err == nil && pfx.IsValid() {
-				spec.Routes = append(spec.Routes, pfx.Masked())
+		if acceptRoutes && !p.Mini {
+			for _, sub := range peer.Subnets {
+				if pfx, err := netip.ParsePrefix(sub); err == nil && pfx.IsValid() && pfx.Bits() > 0 {
+					spec.Routes = append(spec.Routes, pfx.Masked())
+				}
 			}
 		}
-	}
-	if p.EngineKind() == profiles.EngineTailscale {
-		spec.Routes = append(spec.Routes,
-			netip.MustParsePrefix("100.64.0.0/10"),
-			netip.MustParsePrefix("fd7a:115c:a1e0::/48"),
-		)
 	}
 	return spec
 }

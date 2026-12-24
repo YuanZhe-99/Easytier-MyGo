@@ -414,6 +414,182 @@ func TestWakePriorityChange(t *testing.T) {
 	}
 }
 
+// TestExitRoutableRejectsVirtualMeshAndFusionSelf verifies that unmatched
+// virtual-mesh / CGNAT / Fusion ULA addresses and EasyTier MyGo's own virtual
+// TUN/DNS addresses never fall through to a Tier-3 exit node (preventing
+// tailscaled userspace SystemDial self-routing loops), while exact Tier-1
+// peers, Tier-2 accepted subnets, and public internet IPs still route normally.
+func TestExitRoutableRejectsVirtualMeshAndFusionSelf(t *testing.T) {
+	m := New(Options{})
+	m.UpsertBackend(BackendSpec{
+		ID:       "ts",
+		Engine:   "tailscale",
+		SelfV4:   netip.MustParseAddr("100.64.0.1"),
+		SelfV6:   netip.MustParseAddr("fd7a:115c:a1e0::1"),
+		Peers:    []netip.Addr{netip.MustParseAddr("100.64.0.15"), netip.MustParseAddr("fd7a:115c:a1e0::15")},
+		Routes:   []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")},
+		UDPAssoc: true,
+	})
+	m.SetExit("ts")
+	tbl := m.Table()
+
+	for _, blocked := range []string{
+		FusionIPv4.String(),
+		FusionIPv6.String(),
+		DNSAddr.String(),
+		"100.110.0.216",        // unmatched CGNAT IP (self-routing loop trigger)
+		"100.100.100.101",      // stale EasyTier MagicDNS IP
+		"100.100.100.100",      // Tailscale Quad100
+		"fd7a:115c:a1e0::9999", // unmatched Tailscale IPv6 ULA
+		"fd4d:7947:6f00::2",    // Fusion ULA block
+		"127.0.0.1",            // loopback
+		"224.0.0.251",          // multicast
+		"255.255.255.255",      // limited broadcast
+		"fe80::1",              // link-local
+	} {
+		ip := netip.MustParseAddr(blocked)
+		if got := tbl.LookupPacket(ip); got != nil {
+			t.Errorf("LookupPacket(%s) = %s, want nil", blocked, got.ID)
+		}
+		if cands := tbl.ResolveCandidates(ip, "", false); len(cands) != 0 {
+			t.Errorf("ResolveCandidates(%s) = %+v, want empty", blocked, cands)
+		}
+	}
+
+	for _, allowed := range []string{
+		"100.64.0.15",          // Tier-1 online Tailscale peer
+		"fd7a:115c:a1e0::15",   // Tier-1 online Tailscale IPv6 peer
+		"10.20.1.5",            // Tier-2 accepted subnet
+		"1.1.1.1",              // Tier-3 public internet via exit node
+		"2606:4700:4700::1111", // Tier-3 public IPv6 via Tailscale exit node
+	} {
+		ip := netip.MustParseAddr(allowed)
+		if got := tbl.LookupPacket(ip); got == nil || got.ID != "ts" {
+			t.Errorf("LookupPacket(%s) = %v, want ts", allowed, got)
+		}
+	}
+}
+
+// TestSameComputerFailoverOSRoutesAndUDPProtocolSafety verifies that:
+//  1. A downed Same Computer path keeps an exact /32 OS route (and notifies
+//     Mux.OnChange) while a sibling path is working, and drops it once all paths fail.
+//  2. ResolveCandidates returns ordered failover candidates for TCP.
+//  3. For UDP, traffic aimed at a non-UDP backend (EasyTier) is never hijacked
+//     onto Tailscale, traffic aimed at Tailscale is never dropped onto TCP-only
+//     EasyTier, and two UDP-capable backends still spread and fail over.
+func TestSameComputerFailoverOSRoutesAndUDPProtocolSafety(t *testing.T) {
+	m := New(Options{})
+	var lastCfg Config
+	var cfgUpdates int
+	m.OnChange(func(c Config) {
+		lastCfg = c
+		cfgUpdates++
+	})
+	etPeer := netip.MustParseAddr("10.126.126.2")
+	tsPeer := netip.MustParseAddr("100.64.0.15")
+	ts2Peer := netip.MustParseAddr("100.80.1.15")
+
+	// Start with only ts running; et is down, so etPeer is NOT in t.hosts.
+	m.UpsertBackend(BackendSpec{
+		ID:       "ts",
+		Engine:   "tailscale",
+		SelfV4:   netip.MustParseAddr("100.64.0.1"),
+		Peers:    []netip.Addr{tsPeer},
+		SOCKS5:   netip.MustParseAddrPort("127.0.0.1:16001"),
+		UDPAssoc: true,
+	})
+	before := cfgUpdates
+	m.SetComputers([]ComputerTarget{{
+		ID: "peer-box",
+		Paths: []SamePath{
+			{Network: "et", Dst: etPeer, Weight: 0},
+			{Network: "ts", Dst: tsPeer, Weight: 1},
+		},
+	}})
+	if cfgUpdates <= before {
+		t.Fatal("SetComputers did not notify OnChange when adding failover /32 route")
+	}
+	wantFailover := netip.PrefixFrom(etPeer, 32)
+	if !slices.Contains(lastCfg.Routes, wantFailover) {
+		t.Fatalf("OS routes = %v, missing downed Same Computer failover route %s", lastCfg.Routes, wantFailover)
+	}
+
+	// Bring up TCP-only EasyTier alongside UDP-capable Tailscale.
+	m.UpsertBackend(BackendSpec{
+		ID:       "et",
+		Engine:   "easytier",
+		SelfV4:   netip.MustParseAddr("10.126.126.1"),
+		Peers:    []netip.Addr{etPeer},
+		SOCKS5:   netip.MustParseAddrPort("127.0.0.1:16002"),
+		UDPAssoc: false,
+	})
+	m.SetComputers([]ComputerTarget{{
+		ID: "peer-box",
+		Paths: []SamePath{
+			{Network: "et", Dst: etPeer, Weight: 3},
+			{Network: "ts", Dst: tsPeer, Weight: 1},
+		},
+	}})
+	tbl := m.Table()
+
+	// TCP returns 2 ordered distinct candidates for automatic failover.
+	tcpCands := tbl.ResolveCandidates(etPeer, "", false)
+	if len(tcpCands) != 2 || tcpCands[0].Backend.ID == tcpCands[1].Backend.ID {
+		t.Fatalf("TCP ResolveCandidates = %+v, want 2 distinct backends", tcpCands)
+	}
+
+	// UDP aimed directly at EasyTier IP must stay on EasyTier (never hijacked onto Tailscale).
+	for range 20 {
+		udpET := tbl.ResolveCandidates(etPeer, "", true)
+		if len(udpET) != 1 || udpET[0].Backend.ID != "et" || udpET[0].DialIP != etPeer {
+			t.Fatalf("UDP to EasyTier IP resolved to %+v, want strictly [et/%s]", udpET, etPeer)
+		}
+	}
+
+	// UDP aimed at Tailscale IP must stay on UDP-capable Tailscale (never spread onto TCP-only EasyTier).
+	for range 20 {
+		udpTS := tbl.ResolveCandidates(tsPeer, "", true)
+		if len(udpTS) != 1 || udpTS[0].Backend.ID != "ts" || udpTS[0].DialIP != tsPeer {
+			t.Fatalf("UDP to Tailscale IP resolved to %+v, want strictly [ts/%s]", udpTS, tsPeer)
+		}
+	}
+
+	// Two UDP-capable Tailscale backends DO spread UDP and return both as failover candidates.
+	m.UpsertBackend(BackendSpec{
+		ID:       "ts2",
+		Engine:   "tailscale",
+		SelfV4:   netip.MustParseAddr("100.80.1.1"),
+		Peers:    []netip.Addr{ts2Peer},
+		SOCKS5:   netip.MustParseAddrPort("127.0.0.1:16003"),
+		UDPAssoc: true,
+	})
+	m.SetComputers([]ComputerTarget{{
+		ID: "peer-box",
+		Paths: []SamePath{
+			{Network: "et", Dst: etPeer, Weight: 3},
+			{Network: "ts", Dst: tsPeer, Weight: 2},
+			{Network: "ts2", Dst: ts2Peer, Weight: 1},
+		},
+	}})
+	tbl = m.Table()
+	seenUDP := map[string]int{}
+	for range 30 {
+		cands := tbl.ResolveCandidates(tsPeer, "", true)
+		if len(cands) != 2 {
+			t.Fatalf("multi-UDP ResolveCandidates len = %d, want 2", len(cands))
+		}
+		for _, c := range cands {
+			if c.Backend.ID == "et" {
+				t.Fatalf("TCP-only et leaked into multi-UDP candidates: %+v", cands)
+			}
+		}
+		seenUDP[cands[0].Backend.ID]++
+	}
+	if seenUDP["ts"] == 0 || seenUDP["ts2"] == 0 {
+		t.Fatalf("multi-UDP did not spread across ts and ts2: %v", seenUDP)
+	}
+}
+
 // BenchmarkDispatch proves the active L3 packet hot path runs lock-free with
 // zero heap allocations per packet.
 func BenchmarkDispatch(b *testing.B) {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"slices"
 	"sync"
@@ -30,11 +31,56 @@ import (
 )
 
 const (
-	bridgeDialTimeout = 10 * time.Second
-	bridgeUDPIdle     = 60 * time.Second
-	bridgeDNSUDPIdle  = 15 * time.Second
-	tunReadOffset     = 16
+	bridgeDialTimeout       = 10 * time.Second
+	bridgeFailoverTimeout   = 5 * time.Second
+	bridgeUDPIdle           = 60 * time.Second
+	bridgeDNSUDPIdle        = 15 * time.Second
+	tunReadOffset           = 16
+	bridgeMaxUDPFlows       = 512
+	bridgeMaxUDPPerDst      = 32
+	bridgeMaxTCPDialsPerDst = 64
 )
+
+// flowLimiter enforces bounded global and per-destination concurrency so a
+// misbehaving or looping destination cannot exhaust sockets, ephemeral ports,
+// or gVisor forwarder slots for healthy peers.
+type flowLimiter struct {
+	mu       sync.Mutex
+	total    int
+	maxTotal int // 0 disables the global cap
+	maxPer   int
+	perDst   map[netip.AddrPort]int
+}
+
+func (l *flowLimiter) acquire(dst netip.AddrPort) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.maxTotal > 0 && l.total >= l.maxTotal {
+		return false
+	}
+	if l.maxPer > 0 && l.perDst[dst] >= l.maxPer {
+		return false
+	}
+	if l.perDst == nil {
+		l.perDst = map[netip.AddrPort]int{}
+	}
+	l.total++
+	l.perDst[dst]++
+	return true
+}
+
+func (l *flowLimiter) release(dst netip.AddrPort) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.total > 0 {
+		l.total--
+	}
+	if n := l.perDst[dst]; n <= 1 {
+		delete(l.perDst, dst)
+	} else {
+		l.perDst[dst] = n - 1
+	}
+}
 
 // TUNBridge terminates L3 IPv4/IPv6 packets from EasyTier-MyGo's single
 // Desktop Fusion TUN device in a thin userspace gVisor TCP/UDP stack and
@@ -42,16 +88,18 @@ const (
 // userspace SOCKS5 bridge (supporting Same Computer spreading, same-subnet
 // merging, priority resolution, and Fusion exit nodes).
 type TUNBridge struct {
-	mux    *Mux
-	dev    tun.Device
-	name   string
-	sys    tunSystem
-	stack  *stack.Stack
-	ep     *channel.Endpoint
-	logf   func(string, ...any)
-	ctx    context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	mux      *Mux
+	dev      tun.Device
+	name     string
+	sys      tunSystem
+	stack    *stack.Stack
+	ep       *channel.Endpoint
+	logf     func(string, ...any)
+	ctx      context.Context
+	cancel   context.CancelFunc
+	wg       sync.WaitGroup
+	udpFlows flowLimiter
+	tcpDials flowLimiter
 
 	mu      sync.Mutex
 	routed  map[netip.Prefix]bool
@@ -109,16 +157,18 @@ func newTUNBridgeWithDevice(mux *Mux, dev tun.Device, name string, sys tunSystem
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &TUNBridge{
-		mux:    mux,
-		dev:    dev,
-		name:   name,
-		sys:    sys,
-		stack:  s,
-		ep:     ep,
-		logf:   logf,
-		ctx:    ctx,
-		cancel: cancel,
-		routed: map[netip.Prefix]bool{},
+		mux:      mux,
+		dev:      dev,
+		name:     name,
+		sys:      sys,
+		stack:    s,
+		ep:       ep,
+		logf:     logf,
+		ctx:      ctx,
+		cancel:   cancel,
+		udpFlows: flowLimiter{maxTotal: bridgeMaxUDPFlows, maxPer: bridgeMaxUDPPerDst},
+		tcpDials: flowLimiter{maxPer: bridgeMaxTCPDialsPerDst},
+		routed:   map[netip.Prefix]bool{},
 	}
 	s.SetTransportProtocolHandler(tcp.ProtocolNumber, tcp.NewForwarder(s, 0, 2048, b.handleTCP).HandlePacket)
 	s.SetTransportProtocolHandler(udp.ProtocolNumber, udp.NewForwarder(s, b.handleUDP).HandlePacket)
@@ -239,6 +289,9 @@ func (b *TUNBridge) readTUN() {
 	for {
 		n, err := b.dev.Read(bufs, sizes, tunReadOffset)
 		if err != nil {
+			if b.ctx.Err() == nil {
+				b.logf("fusion TUN %s read stopped: %v", b.name, err)
+			}
 			return
 		}
 		for i := 0; i < n; i++ {
@@ -291,17 +344,44 @@ func (b *TUNBridge) handleTCP(r *tcp.ForwarderRequest) {
 		r.Complete(true)
 		return
 	}
-	backend, dialIP, routed := b.mux.Table().ResolveRoute(dstIP, "")
-	if !routed || backend == nil {
+	candidates := b.mux.Table().ResolveCandidates(dstIP, "", false)
+	if len(candidates) == 0 {
+		r.Complete(true)
+		return
+	}
+	dstKey := netip.AddrPortFrom(dstIP, id.LocalPort)
+	if !b.tcpDials.acquire(dstKey) {
+		b.logDialErr("fusion TUN tcp %s: too many concurrent connection attempts", dstKey)
 		r.Complete(true)
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(b.ctx, bridgeDialTimeout)
-	upstream, err := DialBackend(ctx, backend, "tcp", dialIP.String(), id.LocalPort)
-	cancel()
-	if err != nil {
-		b.logDialErr("fusion TUN tcp %s:%d via %s: %v", dialIP, id.LocalPort, backend.ID, err)
+	overallCtx, overallCancel := context.WithTimeout(b.ctx, bridgeDialTimeout)
+	var upstream net.Conn
+	var chosen RouteTarget
+	var lastErr error
+	for i, cand := range candidates {
+		attemptTimeout := bridgeDialTimeout
+		if len(candidates) > 1 && i < len(candidates)-1 {
+			attemptTimeout = bridgeFailoverTimeout
+		}
+		ctx, cancel := context.WithTimeout(overallCtx, attemptTimeout)
+		c, err := DialBackend(ctx, cand.Backend, "tcp", cand.DialIP.String(), id.LocalPort)
+		cancel()
+		if err == nil {
+			upstream, chosen = c, cand
+			break
+		}
+		lastErr = err
+		if b.ctx.Err() != nil {
+			break
+		}
+	}
+	overallCancel()
+	b.tcpDials.release(dstKey)
+	if upstream == nil {
+		first := candidates[0]
+		b.logDialErr("fusion TUN tcp %s:%d via %s: %v", first.DialIP, id.LocalPort, first.Backend.ID, lastErr)
 		r.Complete(true)
 		return
 	}
@@ -309,7 +389,7 @@ func (b *TUNBridge) handleTCP(r *tcp.ForwarderRequest) {
 	var wq waiter.Queue
 	ep, tcperr := r.CreateEndpoint(&wq)
 	if tcperr != nil {
-		b.logDialErr("fusion TUN tcp endpoint %s:%d: %v", dialIP, id.LocalPort, tcperr)
+		b.logDialErr("fusion TUN tcp endpoint %s:%d: %v", chosen.DialIP, id.LocalPort, tcperr)
 		_ = upstream.Close()
 		r.Complete(true)
 		return
@@ -341,8 +421,25 @@ func (b *TUNBridge) handleUDP(r *udp.ForwarderRequest) bool {
 	if !ok {
 		return false
 	}
-	backend, dialIP, routed := b.mux.Table().ResolveRoute(dstIP, "")
-	if !routed || backend == nil {
+	candidates := b.mux.Table().ResolveCandidates(dstIP, "", true)
+	if len(candidates) == 0 {
+		return false
+	}
+	if id.LocalPort != 53 {
+		hasUDP := false
+		for _, cand := range candidates {
+			if supportsUDP(cand.Backend) {
+				hasUDP = true
+				break
+			}
+		}
+		if !hasUDP {
+			return false
+		}
+	}
+	dstKey := netip.AddrPortFrom(dstIP, id.LocalPort)
+	if !b.udpFlows.acquire(dstKey) {
+		b.logDialErr("fusion TUN udp %s: active flow limit reached", dstKey)
 		return false
 	}
 	// gVisor's udp.Forwarder invokes handleUDP synchronously inside readTUN.
@@ -351,28 +448,69 @@ func (b *TUNBridge) handleUDP(r *udp.ForwarderRequest) bool {
 	var wq waiter.Queue
 	ep, tcperr := r.CreateEndpoint(&wq)
 	if tcperr != nil {
-		b.logDialErr("fusion TUN udp endpoint %s:%d: %v", dialIP, id.LocalPort, tcperr)
+		b.udpFlows.release(dstKey)
+		b.logDialErr("fusion TUN udp endpoint %s:%d: %v", candidates[0].DialIP, id.LocalPort, tcperr)
 		return false
 	}
 	client := gonet.NewUDPConn(&wq, ep)
-	go b.serveUDP(backend, dialIP, id.LocalPort, client)
+	b.wg.Add(1)
+	go func() {
+		defer b.wg.Done()
+		defer b.udpFlows.release(dstKey)
+		b.serveUDP(candidates, id.LocalPort, client)
+	}()
 	return true
 }
 
-func (b *TUNBridge) serveUDP(backend *BackendRef, dialIP netip.Addr, dstPort uint16, client *gonet.UDPConn) {
+func (b *TUNBridge) serveUDP(candidates []RouteTarget, dstPort uint16, client *gonet.UDPConn) {
 	defer client.Close()
+	stopClient := context.AfterFunc(b.ctx, func() { _ = client.Close() })
+	defer stopClient()
 
-	ctx, cancel := context.WithTimeout(b.ctx, bridgeDialTimeout)
-	upstream, err := DialBackend(ctx, backend, "udp", dialIP.String(), dstPort)
-	cancel()
-	if err != nil {
-		if errors.Is(err, ErrUDPNotSupported) && dstPort == 53 {
-			b.serveUDPDNSOverTCP(backend, dialIP, client)
+	var upstream net.Conn
+	var lastErr error
+	var dnsFallback *RouteTarget
+	for i, cand := range candidates {
+		if !supportsUDP(cand.Backend) {
+			if dstPort == 53 && dnsFallback == nil {
+				c := cand
+				dnsFallback = &c
+			}
+			continue
+		}
+		attemptTimeout := bridgeDialTimeout
+		if len(candidates) > 1 && i < len(candidates)-1 {
+			attemptTimeout = bridgeFailoverTimeout
+		}
+		ctx, cancel := context.WithTimeout(b.ctx, attemptTimeout)
+		u, err := DialBackend(ctx, cand.Backend, "udp", cand.DialIP.String(), dstPort)
+		cancel()
+		if err == nil {
+			upstream = u
+			break
+		}
+		if errors.Is(err, ErrUDPNotSupported) && dstPort == 53 && dnsFallback == nil {
+			c := cand
+			dnsFallback = &c
+		}
+		lastErr = err
+		if b.ctx.Err() != nil {
 			return
 		}
-		b.logDialErr("fusion TUN udp %s:%d via %s: %v", dialIP, dstPort, backend.ID, err)
+	}
+	if upstream == nil {
+		if dnsFallback != nil {
+			b.serveUDPDNSOverTCP(dnsFallback.Backend, dnsFallback.DialIP, client)
+			return
+		}
+		if lastErr != nil && b.ctx.Err() == nil {
+			first := candidates[0]
+			b.logDialErr("fusion TUN udp %s:%d via %s: %v", first.DialIP, dstPort, first.Backend.ID, lastErr)
+		}
 		return
 	}
+	stopUp := context.AfterFunc(b.ctx, func() { _ = upstream.Close() })
+	defer stopUp()
 	defer upstream.Close()
 
 	done := make(chan struct{})
@@ -424,7 +562,9 @@ func (b *TUNBridge) serveUDPDNSOverTCP(backend *BackendRef, dialIP netip.Addr, c
 		upstream, err := DialBackend(ctx, backend, "tcp", dialIP.String(), 53)
 		cancel()
 		if err != nil {
-			b.logDialErr("fusion TUN dns-over-tcp %s:53 via %s: %v", dialIP, backend.ID, err)
+			if b.ctx.Err() == nil {
+				b.logDialErr("fusion TUN dns-over-tcp %s:53 via %s: %v", dialIP, backend.ID, err)
+			}
 			continue
 		}
 		_ = upstream.SetDeadline(time.Now().Add(5 * time.Second))

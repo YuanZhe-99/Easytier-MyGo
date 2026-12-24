@@ -72,6 +72,10 @@ func (t *RouteTable) LookupPacket(dst netip.Addr) *BackendRef {
 	if t == nil || !dst.IsValid() {
 		return nil
 	}
+	dst = dst.Unmap()
+	if dst == FusionIPv4 || dst == FusionIPv6 || dst == DNSAddr {
+		return nil
+	}
 	if ht, ok := t.hosts[dst]; ok {
 		return ht.Backend
 	}
@@ -93,45 +97,169 @@ func (t *RouteTable) LookupPacket(dst netip.Addr) *BackendRef {
 var ipv4Broadcast = netip.AddrFrom4([4]byte{255, 255, 255, 255})
 
 // isExitRoutable reports whether dst may fall through to the Tier-3 exit node.
-// Loopback, multicast (mDNS/SSDP), link-local, unspecified, and limited
-// broadcast traffic must never be dialed through an exit node's SOCKS5 server.
+// Loopback, multicast (mDNS/SSDP), link-local, unspecified, limited broadcast,
+// and virtual mesh/CGNAT/ULA ranges (100.64.0.0/10, fd7a:115c:a1e0::/48,
+// fd4d:7947:6f00::/48) must never be dialed through an exit node's SOCKS5
+// bridge (tailscaled excludes CGNAT from exit routing and would fall back to OS
+// SystemDial, looping back into the Fusion TUN).
 func isExitRoutable(dst netip.Addr) bool {
 	dst = dst.Unmap()
 	if !dst.IsValid() || dst.IsLoopback() || dst.IsMulticast() ||
 		dst.IsLinkLocalUnicast() || dst.IsLinkLocalMulticast() ||
-		dst.IsUnspecified() || dst == ipv4Broadcast {
+		dst.IsUnspecified() || dst == ipv4Broadcast ||
+		tsRangeV4.Contains(dst) || tsRangeV6.Contains(dst) || fusionULAPrefix.Contains(dst) {
 		return false
 	}
 	return true
 }
 
-// ResolveRoute picks the target backend and dial destination IP for a stream or
-// datagram connection (used by Fusion proxy, TUN bridge, and Same Computer).
+// supportsUDP reports whether backend b can relay general UDP datagrams.
+func supportsUDP(b *BackendRef) bool {
+	return b != nil && !b.Spec.ReceiveOnly && (b.Spec.UDPAssoc || b.Spec.Dial != nil)
+}
+
+// pickWeightedUDP selects one index in paths proportionally to Weight using
+// cp's lock-free golden-ratio cursor.
+func pickWeightedUDP(cp *ComputerPaths, paths []SamePath) int {
+	if len(paths) <= 1 {
+		return 0
+	}
+	var total float64
+	for _, sp := range paths {
+		total += sp.Weight
+	}
+	if total <= 0 {
+		return 0
+	}
+	n := cp.cursor.Add(1)
+	const phiFrac = 0.6180339887498949
+	frac := float64(n) * phiFrac
+	frac -= float64(uint64(frac))
+	pos := frac * total
+	var acc float64
+	for i, sp := range paths {
+		acc += sp.Weight
+		if pos < acc {
+			return i
+		}
+	}
+	return len(paths) - 1
+}
+
+// ResolveCandidates returns the ordered candidate (backend, dialIP) targets for
+// a stream (udp=false) or datagram (udp=true) flow to dst.
 // Inputs: dst is the target IP; hintNetID optionally forces a specific network
-// (e.g., from MyGo DNS answering a network-scoped domain on a colliding IP).
-// Returns: the chosen BackendRef, the actual IP to dial on that backend (may
-// differ from dst when Same Computer spreads onto another network), and ok.
-func (t *RouteTable) ResolveRoute(dst netip.Addr, hintNetID string) (*BackendRef, netip.Addr, bool) {
+// (e.g. from MyGo DNS answering a network-scoped domain on a colliding IP);
+// udp selects protocol-safe UDP candidate filtering.
+// Returns: ordered targets (weighted Same Computer pick first, followed by
+// fallback working paths), or nil when no route covers dst.
+// Notes: when udp is true, traffic addressed to an active non-UDP backend (such
+// as EasyTier) is never redirected onto another engine via Same Computer, and
+// TCP-only backends are excluded when spreading UDP across Same Computer paths.
+func (t *RouteTable) ResolveCandidates(dst netip.Addr, hintNetID string, udp bool) []RouteTarget {
 	if t == nil || !dst.IsValid() {
-		return nil, netip.Addr{}, false
+		return nil
+	}
+	dst = dst.Unmap()
+	if dst == FusionIPv4 || dst == FusionIPv6 || dst == DNSAddr {
+		return nil
 	}
 	if hintNetID != "" {
 		if b := t.byID[hintNetID]; b != nil && !b.Spec.ReceiveOnly {
-			return b, dst, true
+			return []RouteTarget{{Backend: b, DialIP: dst}}
 		}
 	}
+
+	orig := t.LookupPacket(dst)
+	if orig != nil && orig.Spec.ReceiveOnly {
+		orig = nil
+	}
+
 	if cp := t.sameHost[dst]; cp != nil {
-		if sp, ok := cp.Pick(); ok {
-			if b := t.byID[sp.Network]; b != nil && !b.Spec.ReceiveOnly {
-				return b, sp.Dst, true
+		if udp {
+			// Do not hijack UDP addressed directly to an active non-UDP backend
+			// (e.g., WireGuard/disco probes aimed at an EasyTier peer IP) onto
+			// another engine; return orig so callers either drop synchronously
+			// or apply UDP-53 -> TCP-53 fallback without leaking to underlay.
+			if orig != nil && !supportsUDP(orig) {
+				return []RouteTarget{{Backend: orig, DialIP: dst}}
+			}
+			var udpPaths []SamePath
+			for _, sp := range cp.Paths {
+				if supportsUDP(t.byID[sp.Network]) {
+					udpPaths = append(udpPaths, sp)
+				}
+			}
+			if len(udpPaths) > 0 {
+				pick := pickWeightedUDP(cp, udpPaths)
+				out := make([]RouteTarget, 0, len(udpPaths))
+				appendUnique := func(b *BackendRef, ip netip.Addr) {
+					if b == nil || b.Spec.ReceiveOnly {
+						return
+					}
+					for _, prev := range out {
+						if prev.Backend.ID == b.ID && prev.DialIP == ip {
+							return
+						}
+					}
+					out = append(out, RouteTarget{Backend: b, DialIP: ip})
+				}
+				first := udpPaths[pick]
+				appendUnique(t.byID[first.Network], first.Dst)
+				for i, sp := range udpPaths {
+					if i == pick {
+						continue
+					}
+					appendUnique(t.byID[sp.Network], sp.Dst)
+				}
+				if len(out) > 0 {
+					return out
+				}
+			}
+		} else {
+			out := make([]RouteTarget, 0, len(cp.Paths)+1)
+			appendUnique := func(b *BackendRef, ip netip.Addr) {
+				if b == nil || b.Spec.ReceiveOnly {
+					return
+				}
+				for _, prev := range out {
+					if prev.Backend.ID == b.ID && prev.DialIP == ip {
+						return
+					}
+				}
+				out = append(out, RouteTarget{Backend: b, DialIP: ip})
+			}
+			if sp, ok := cp.Pick(); ok {
+				appendUnique(t.byID[sp.Network], sp.Dst)
+			}
+			for _, sp := range cp.Paths {
+				appendUnique(t.byID[sp.Network], sp.Dst)
+			}
+			if orig != nil {
+				appendUnique(orig, dst)
+			}
+			if len(out) > 0 {
+				return out
 			}
 		}
 	}
-	b := t.LookupPacket(dst)
-	if b == nil || b.Spec.ReceiveOnly {
+
+	if orig == nil {
+		return nil
+	}
+	return []RouteTarget{{Backend: orig, DialIP: dst}}
+}
+
+// ResolveRoute picks the primary target backend and dial destination IP for a
+// stream connection (used by callers needing a single chosen path).
+// Inputs: dst is the target IP; hintNetID optionally forces a specific network.
+// Returns: the chosen BackendRef, the actual IP to dial on that backend, and ok.
+func (t *RouteTable) ResolveRoute(dst netip.Addr, hintNetID string) (*BackendRef, netip.Addr, bool) {
+	cands := t.ResolveCandidates(dst, hintNetID, false)
+	if len(cands) == 0 {
 		return nil, netip.Addr{}, false
 	}
-	return b, dst, true
+	return cands[0].Backend, cands[0].DialIP, true
 }
 
 // Backend returns the immutable snapshot of network id, or nil if absent.
@@ -327,32 +455,9 @@ func buildRouteTable(
 		})
 	}
 
-	// Deduplicate OS routes and ensure every Tier-1 remote peer IP is covered
-	// by at least one OS route (e.g. cross-subnet EasyTier peers).
-	osNonDefault = normalizePrefixes(osNonDefault)
-	var extraPeers []netip.Prefix
-	for ip := range t.hosts {
-		covered := false
-		for _, r := range osNonDefault {
-			if r.Contains(ip) {
-				covered = true
-				break
-			}
-		}
-		if !covered {
-			extraPeers = append(extraPeers, netip.PrefixFrom(ip, ip.BitLen()))
-		}
-	}
-	t.osRoutes = normalizePrefixes(append(osNonDefault, extraPeers...))
-	if t.hasDefaultV4 {
-		t.osRoutes = append(t.osRoutes, netip.MustParsePrefix("0.0.0.0/0"))
-	}
-	if t.hasDefaultV6 {
-		t.osRoutes = append(t.osRoutes, netip.MustParsePrefix("::/0"))
-	}
-	t.osRoutes = normalizePrefixes(t.osRoutes)
-
-	// Build Same Computer weighted path overlay.
+	// Build Same Computer weighted path overlay before finalizing OS routes so
+	// downed paths of a recognized multi-network computer keep an exact /32 or
+	// /128 host route into the Fusion TUN and fail over automatically.
 	if len(computers) > 0 {
 		t.sameHost = make(map[netip.Addr]*ComputerPaths)
 		for _, ct := range computers {
@@ -395,6 +500,37 @@ func buildRouteTable(
 			}
 		}
 	}
+
+	// Deduplicate OS routes and ensure every Tier-1 remote peer IP and every
+	// Same Computer address with an active failover path is covered by at least
+	// one OS route.
+	osNonDefault = normalizePrefixes(osNonDefault)
+	var extraPeers []netip.Prefix
+	addHostRoute := func(ip netip.Addr) {
+		if !ip.IsValid() || ip == FusionIPv4 || ip == FusionIPv6 || ip == DNSAddr {
+			return
+		}
+		for _, r := range osNonDefault {
+			if r.Contains(ip) {
+				return
+			}
+		}
+		extraPeers = append(extraPeers, netip.PrefixFrom(ip, ip.BitLen()))
+	}
+	for ip := range t.hosts {
+		addHostRoute(ip)
+	}
+	for ip := range t.sameHost {
+		addHostRoute(ip)
+	}
+	t.osRoutes = normalizePrefixes(append(osNonDefault, extraPeers...))
+	if t.hasDefaultV4 {
+		t.osRoutes = append(t.osRoutes, netip.MustParsePrefix("0.0.0.0/0"))
+	}
+	if t.hasDefaultV6 {
+		t.osRoutes = append(t.osRoutes, netip.MustParsePrefix("::/0"))
+	}
+	t.osRoutes = normalizePrefixes(t.osRoutes)
 
 	return t
 }

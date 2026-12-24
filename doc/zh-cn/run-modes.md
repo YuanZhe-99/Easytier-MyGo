@@ -20,6 +20,7 @@
 | **融合模式（Beta）**（`fusion`） | Android（桌面端可选开启） | 所有 EasyTier 与 Tailscale 引擎统一运行于用户态（EasyTier 投影 `no_tun` + `use_smoltcp` + `socks5_proxy`，Tailscale 使用 `--tun=userspace-networking` + `--socks5-server`；磁盘上的原始配置文件保持不变） | 由 MyGo 统一接管单张虚拟网络（`internal/netmux`）：桌面特权助手使用单张 TUN（`EasyTier MyGo` / `utun` / `etmygo0`），Android 使用单张 `tun0`，免授权方式使用单一回环 SOCKS5（TCP+UDP）+ HTTP CONNECT 代理（默认 `127.0.0.1:10808`） | 在特权 TUN 与免授权代理下均可用（[same-computer.md](same-computer.md)） | 跨引擎统一出口：桌面特权 TUN 下管理双半段默认路由（`0.0.0.0/1` + `128.0.0.0/1`）、`/32` 底层绕行路由与 `ExitDNS`；免授权下作为融合代理默认出口；Android 下作为 `tun0` 默认出口 |
 
 - **重叠网段融合与网络优先级**：在融合模式下，任意数量的 EasyTier 与 Tailscale 网络（即使多个网络都使用 `10.126.126.0/24` 或接入多个 `100.64.0.0/10` tailnet）均可通过一级远端节点 `/32`、`/128` 精确主机路由与二级最长前缀 CIDR 路由无缝共存，不会产生误报冲突。当两个网络分配了完全相同的节点 IP 或共享局域网网段时，按 `Settings.NetworkPriority` 顺序立即选出优胜网络，并在 `FusionStatus.Conflicts` 中列出被遮蔽的网络；在代理模式下访问 `<主机>.<网络>.mygo.internal` 域名时，还会自动附带所属网络提示以直达被遮蔽节点。
+- **桌面融合路由范围与自环保护**：桌面特权融合 TUN 仅安装在线远端节点的精确 `/32` 与 `/128` 主机路由、同一台电脑已断开路径的故障转移主机路由，以及显式接受的共享子网（`peer.Subnets`，Tailscale 严格遵循 `accept_routes`，不下发笼统的 `100.64.0.0/10`、`fd7a:115c:a1e0::/48` 或本机 `/24` 虚拟网段）。同时，`netmux` 禁止未匹配的 CGNAT/ULA 网段及融合虚拟 TUN/DNS 自身地址落入三级出口兜底，对仅支持 TCP 的后端同步丢弃非 53 端口 UDP，并在 `TUNBridge` 中施加全局与按目标限流（UDP 并发流上限与 TCP 并发拨号上限），彻底防止用户态引擎回退到系统路由将流量打回融合 TUN 形成自环放大。
 - **融合模式下的 EasyTier mini**：EasyTier mini 不支持 `socks5_proxy`，因此在融合模式下 mini 副本保持仅接收状态，外发流量由完整版 EasyTier 与 Tailscale 网络承载。
 - **命令行控制**：支持 `easytier-mygo-ctl fusion status`、`fusion mode independent|fusion`、`fusion proxy <host:port>` 与 `fusion priority <id1> <id2> ...`。
 

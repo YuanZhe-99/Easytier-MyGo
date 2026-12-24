@@ -2,6 +2,14 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.7.3（2026-12-23）
+
+- **修复桌面融合模式自环路由风暴与并发限流保护**（[run-modes.md](run-modes.md#网络模式独立模式与融合模式)）：修复 Windows、macOS 与 Linux 桌面特权融合模式下的严重自环放大缺陷——此前向融合 TUN 笼统下发整个 `100.64.0.0/10`、`fd7a:115c:a1e0::/48`、未启用 `accept_routes` 的 Tailscale `PrimaryRoutes` 以及 EasyTier 整段本机 `/24` 网段，会导致用户态引擎（`tailscaled --tun=userspace-networking` 与 `easytier-core` `socks5_proxy`）在访问未匹配 IP 时回退至操作系统 `SystemDial`，经由融合 TUN 以全新临时源端口无限自环，进而耗尽主机临时端口与 CPU。桌面融合模式现仅安装在线远端节点的精确 `/32` 与 `/128` 主机路由、同一台电脑已断开路径的故障转移主机路由，以及显式接受的共享子网（Tailscale 严格遵循 `accept_routes`，网络进入 `StateFailed` 时同步撤回后端路由）；在 `netmux` 中禁止未匹配 CGNAT/ULA 与融合自身地址落入三级出口兜底（`RouteTable.LookupPacket`、`isExitRoutable`）；对仅支持 TCP 的后端同步丢弃非 53 端口 UDP；在 `TUNBridge` 中施加全局及按目标限流（UDP 并发流上限与 TCP 并发拨号上限）并在 `TUNBridge.Close` 时立即中止活跃 UDP 转发；同步修正融合模式下的局域网重叠检测（`routeNetwork` / `decorateOverlaps`）使其与实际安装的精确路由一致。
+- **同一台电脑 TCP 自动故障转移与 UDP 协议安全**（[same-computer.md](same-computer.md#连接分摊)）：新增 `RouteTable.ResolveCandidates`，使 `TUNBridge` 与 `Proxy` 在首选路径 TCP 拨号失败时自动依次尝试其余可用路径；`Mux.SetComputers` 通过 `OnChange` 为已断开路径保留 `/32` 与 `/128` 故障转移系统路由；禁止将直接发往在线 EasyTier 节点的 UDP 改道至 Tailscale，并在多路径分摊 UDP 时自动排除仅支持 TCP 的后端。
+- **Windows 与 macOS 融合 TUN 路由机制优化**（[platform-notes.md](platform-notes.md)）：将 Windows 融合 TUN（`internal/netmux/tun_windows.go`）中逐条派生 `netsh.exe` 及依赖英文报错文本的路由操作替换为原生 Win32 `iphlpapi.dll` IPv4/IPv6 调用（`CreateIpForwardEntry2` / `DeleteIpForwardEntry2`），并补齐 Windows IPv6 的 `mtu=1280` 与 `metric=1` 配置；macOS（`internal/netmux/tun_darwin.go`）对 `/32` 与 `/128` 单机主机路由改为向 `/sbin/route` 传入 `-host`。
+- **DNS 上游检测短缓存、TCP 连接上限与 Windows 句柄释放**（[dns.md](dns.md#上游服务器安全-dns-与查询策略)）：在 Windows、macOS 与 Linux 上为系统上游 DNS 扫描加入 2 秒串行短缓存（在路由、设置、网络切换及上游 `SERVFAIL` 时立即失效刷新）；为 `dnsmanager.Server` 的 TCP 服务端增加并发连接上限（`maxTCPConns = 128`）并使信号量等待响应关闭信号；修复 Windows 上 `supervisor.killGroup` 未调用 `p.Release()` 导致的进程句柄泄漏。
+- 2026-12-23 检查：MyGo v1.0.0-beta.15（已检查，未变）/ EasyTier v2.7.2（已检查，未变）/ Tailscale 1.106.6（已检查，未变）。
+
 ## 0.7.2（2026-12-23）
 
 - **内置默认升级至 EasyTier v2.7.2 与协议支持**（[easytier-upstream.md](easytier-upstream.md)、[configuration.md](configuration.md)）：将桌面端与 Android 的默认内置 EasyTier 内核由 `v2.6.4`（桌面）/ `v2.7.1`（Android）统一升级至稳定版 `v2.7.2`，基于 `v2.7.2` 重新采集内置 `internal/coreadapter/testdata` 夹具（保留 `v2.6.4`、`v2.7.0` 与 `v2.7.1` 夹具），并在实测组网与操作者路径验证通过后将 `v2.7.2` 与 `easytier-mini` `v2.7.2` 标为已测试。

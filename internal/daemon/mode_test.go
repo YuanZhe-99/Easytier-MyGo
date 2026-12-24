@@ -113,13 +113,13 @@ func TestFusionModeExitAndConflicts(t *testing.T) {
 			{Local: true, IPv4: "10.126.126.1/24"},
 			{IPv4: "10.126.126.5/24"},
 		},
-	}, 0))
+	}, 0, true))
 	d.fusion.mux.UpsertBackend(backendSpecFromDetail(b, localapi.NetworkStatus{State: localapi.StateConnected}, localapi.NetworkDetail{
 		Peers: []localapi.PeerInfo{
 			{Local: true, IPv4: "10.126.126.1/24"},
 			{IPv4: "10.126.126.5/24"},
 		},
-	}, 0))
+	}, 0, true))
 	d.syncPriority([]string{b.ID, a.ID})
 	fs := d.fusionStatus()
 	if !fs.Active || fs.Mode != localapi.ModeFusion || len(fs.Conflicts) != 1 {
@@ -532,5 +532,81 @@ func TestFusionExitSwitchWithdrawsImmediatelyAndSerializes(t *testing.T) {
 	routes, _ := fb.ListIPv4Routes()
 	if ev := exitroute.Evaluate(routes, 17); ev.SystemRouted {
 		t.Fatalf("split defaults stayed installed during exit-node switch: routes=%+v", routes)
+	}
+}
+
+// TestFusionBackendSpecExactPeersAndAcceptRoutes verifies that Desktop Fusion
+// projects only exact online remote peer IPs and explicitly accepted shared
+// subnets—never blanket 100.64.0.0/10, fd7a:115c:a1e0::/48, or local /24 mesh
+// subnets—so userspace engines cannot loop unmatched IPs back into Fusion TUN.
+func TestFusionBackendSpecExactPeersAndAcceptRoutes(t *testing.T) {
+	tsProf := profiles.Profile{ID: "ts1", Name: "Tailscale", Engine: profiles.EngineTailscale}
+	tsDetail := localapi.NetworkDetail{
+		Peers: []localapi.PeerInfo{
+			{Local: true, IPv4: "100.64.0.1", IPv6: "fd7a:115c:a1e0::1"},
+			{Hostname: "peer-a", IPv4: "100.64.0.15", IPv6: "fd7a:115c:a1e0::15", Subnets: []string{"10.20.0.0/16", "0.0.0.0/0", "::/0"}},
+			{Hostname: "off", IPv4: "100.64.0.99", Offline: true, Subnets: []string{"10.30.0.0/16"}},
+		},
+	}
+	running := localapi.NetworkStatus{State: localapi.StateConnected, Tailscale: &localapi.TailscaleAccount{State: "Running"}}
+
+	// Tailscale with acceptRoutes=false: exact online peer IPs only, zero CIDR Routes.
+	specNoAccept := backendSpecFromDetail(tsProf, running, tsDetail, 16001, false)
+	if len(specNoAccept.Routes) != 0 {
+		t.Fatalf("Tailscale acceptRoutes=false emitted blanket/subnet routes: %v", specNoAccept.Routes)
+	}
+	wantPeers := []netip.Addr{netip.MustParseAddr("100.64.0.15"), netip.MustParseAddr("fd7a:115c:a1e0::15")}
+	if !slices.Equal(specNoAccept.Peers, wantPeers) {
+		t.Fatalf("Tailscale peers = %v, want %v", specNoAccept.Peers, wantPeers)
+	}
+
+	// Tailscale with acceptRoutes=true: adds non-default PrimaryRoutes, still no blanket /10 or /48.
+	specAccept := backendSpecFromDetail(tsProf, running, tsDetail, 16001, true)
+	wantTSRoutes := []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}
+	if !slices.Equal(specAccept.Routes, wantTSRoutes) {
+		t.Fatalf("Tailscale acceptRoutes=true routes = %v, want %v", specAccept.Routes, wantTSRoutes)
+	}
+
+	// Signed-out Tailscale emits zero peers and zero routes.
+	needsLogin := localapi.NetworkStatus{State: localapi.StateConnecting, Tailscale: &localapi.TailscaleAccount{State: "NeedsLogin"}}
+	specOut := backendSpecFromDetail(tsProf, needsLogin, tsDetail, 16001, true)
+	if len(specOut.Peers) != 0 || len(specOut.Routes) != 0 {
+		t.Fatalf("signed-out Tailscale emitted peers=%v routes=%v, want empty", specOut.Peers, specOut.Routes)
+	}
+
+	// EasyTier emits exact online peer IPs + shared proxy_network subnets, never blanket SelfV4/24.
+	etProf := profiles.Profile{ID: "et1", Name: "EasyTier", Engine: profiles.EngineEasyTier}
+	etDetail := localapi.NetworkDetail{
+		Peers: []localapi.PeerInfo{
+			{Local: true, IPv4: "10.126.126.1/24"},
+			{Hostname: "peer-a", IPv4: "10.126.126.2/24"},
+			{Hostname: "router", IPv4: "10.126.126.3/24", Subnets: []string{"10.50.0.0/26"}},
+			{Hostname: "pub", IPv4: "10.126.126.250/24", PublicServer: true},
+		},
+	}
+	specET := backendSpecFromDetail(etProf, localapi.NetworkStatus{State: localapi.StateConnected}, etDetail, 16002, true)
+	wantETPeers := []netip.Addr{netip.MustParseAddr("10.126.126.2"), netip.MustParseAddr("10.126.126.3")}
+	wantETRoutes := []netip.Prefix{netip.MustParsePrefix("10.50.0.0/26")}
+	if !slices.Equal(specET.Peers, wantETPeers) {
+		t.Fatalf("EasyTier peers = %v, want %v", specET.Peers, wantETPeers)
+	}
+	if !slices.Equal(specET.Routes, wantETRoutes) {
+		t.Fatalf("EasyTier routes = %v, want %v (must not include blanket SelfV4/24)", specET.Routes, wantETRoutes)
+	}
+
+	// Pushing both into netmux produces exact /32+/128 peer routes + accepted subnets only.
+	mux := netmux.New(netmux.Options{})
+	mux.UpsertBackend(specNoAccept)
+	mux.UpsertBackend(specET)
+	osRoutes := mux.Table().OSRoutes()
+	for _, forbidden := range []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48", "10.126.126.0/24"} {
+		if slices.Contains(osRoutes, netip.MustParsePrefix(forbidden)) {
+			t.Fatalf("Desktop Fusion OSRoutes contains forbidden blanket prefix %s: %v", forbidden, osRoutes)
+		}
+	}
+	for _, expected := range []string{"100.64.0.15/32", "fd7a:115c:a1e0::15/128", "10.126.126.2/32", "10.126.126.3/32", "10.50.0.0/26"} {
+		if !slices.Contains(osRoutes, netip.MustParsePrefix(expected)) {
+			t.Fatalf("Desktop Fusion OSRoutes missing %s: %v", expected, osRoutes)
+		}
 	}
 }

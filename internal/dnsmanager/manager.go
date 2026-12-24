@@ -323,6 +323,7 @@ func New(opts Options) *Manager {
 // connects, an exit node comes online, or the host's network changes (avoiding
 // a 60 s wait after boot or resume in Background service mode).
 func (m *Manager) NotifyNetworkChange() {
+	m.invalidateUpstreams()
 	m.mu.Lock()
 	wake := false
 	if m.state == StateActive && m.allPaused != PauseNone && !m.allDue && time.Since(m.allChecked) >= recheckGap {
@@ -454,6 +455,7 @@ func (m *Manager) SetSettings(s Settings) error {
 	m.allDue = true // other names may now go elsewhere: check the catch-all again
 	m.pausedSysKey = ""
 	m.mu.Unlock()
+	m.invalidateUpstreams()
 	m.fwd.Flush()
 	// Applied before returning, so the caller's next status is current.
 	m.sync()
@@ -542,6 +544,7 @@ func (m *Manager) Run(ctx context.Context) {
 			// A previous failure or unsupported check is retried, and a
 			// paused catch-all checked again (a forwarding loop waits until
 			// system upstreams or settings change so it never flaps).
+			m.invalidateUpstreams()
 			curSys := fmt.Sprint(m.systemUpstreams())
 			m.mu.Lock()
 			if m.allPaused == PauseNoAnswer || m.allPaused == PauseUnreachable ||
@@ -606,6 +609,7 @@ func (m *Manager) sync() {
 		return
 	}
 	if s.All && due {
+		m.invalidateUpstreams()
 		pause := m.checkAllPre()
 		if pause == PauseNone {
 			m.mu.Lock()
@@ -691,6 +695,7 @@ func (m *Manager) checkAllPre() Pause {
 // Returns: PauseLoop if the nonce returned to this resolver, PauseNoAnswer if
 // upstreams stopped answering once "." took effect, or PauseNone.
 func (m *Manager) checkAllPost() Pause {
+	m.invalidateUpstreams()
 	name := fmt.Sprintf("_loop-%016x.invalid", rand.Uint64())
 	seen := make(chan struct{})
 	m.mu.Lock()
@@ -902,6 +907,14 @@ func (m *Manager) resolve(ctx context.Context, q dnsmessage.Message) Result {
 	return m.resolver().Resolve(ctx, q)
 }
 
+// invalidateUpstreams clears any short-TTL OS DNS server cache on the active
+// System adapter so subsequent lookups observe fresh host network state.
+func (m *Manager) invalidateUpstreams() {
+	if inv, ok := m.opts.System.(upstreamsInvalidator); ok {
+		inv.InvalidateUpstreams()
+	}
+}
+
 // systemUpstreams returns this computer's currently detected DNS servers
 // without requiring privileged routing capabilities.
 func (m *Manager) systemUpstreams() []netip.AddrPort {
@@ -939,6 +952,7 @@ func (m *Manager) logQuery(q dnsmessage.Question, r Result, took time.Duration) 
 		Upstream: r.Upstream, Network: r.Network, DirectFallback: r.DirectFallback, RCode: rcodeName(r.Msg.Header.RCode), Answers: addrsOf(r.Msg),
 		MS: float64(took.Microseconds()) / 1000}
 	recheck := false
+	invalidate := false
 	m.mu.Lock()
 	if (m.probeName != "" && l.Name == m.probeName) || (m.loopName != "" && l.Name == m.loopName) {
 		if m.probeName != "" && l.Name == m.probeName && m.probeSeen != nil {
@@ -947,6 +961,9 @@ func (m *Manager) logQuery(q dnsmessage.Question, r Result, took time.Duration) 
 		}
 		m.mu.Unlock()
 		return
+	}
+	if r.Rule == RuleUpstream && r.Msg.Header.RCode == dnsmessage.RCodeServerFailure {
+		invalidate = true
 	}
 	if m.allOK && r.Rule == RuleUpstream {
 		if r.Msg.Header.RCode == dnsmessage.RCodeServerFailure {
@@ -963,6 +980,9 @@ func (m *Manager) logQuery(q dnsmessage.Question, r Result, took time.Duration) 
 		m.recent = slices.Delete(m.recent, 0, len(m.recent)-maxRecent)
 	}
 	m.mu.Unlock()
+	if invalidate {
+		m.invalidateUpstreams()
+	}
 	if recheck {
 		m.poke()
 	}

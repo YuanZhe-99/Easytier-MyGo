@@ -29,8 +29,11 @@ type Server struct {
 }
 
 // maxConcurrent bounds queries in flight (forwarding may wait on slow
-// upstreams).
-const maxConcurrent = 256
+// upstreams); maxTCPConns caps concurrent accepted TCP DNS connections.
+const (
+	maxConcurrent = 256
+	maxTCPConns   = 128
+)
 
 // Listen starts serving on addr ("ip:port"); port 0 picks one for both
 // protocols.
@@ -40,13 +43,15 @@ func (s *Server) Listen(addr string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	done := make(chan struct{})
 	s.mu.Lock()
-	s.udp, s.tcp, s.done = udp, tcp, make(chan struct{})
+	s.udp, s.tcp, s.done = udp, tcp, done
 	s.mu.Unlock()
 	sem := make(chan struct{}, maxConcurrent)
+	tcpSem := make(chan struct{}, maxTCPConns)
 	s.wg.Add(2)
 	go func() { defer s.wg.Done(); s.serveUDP(udp, sem) }()
-	go func() { defer s.wg.Done(); s.serveTCP(tcp, sem) }()
+	go func() { defer s.wg.Done(); s.serveTCP(tcp, sem, tcpSem, done) }()
 	return tcp.Addr().String(), nil
 }
 
@@ -126,7 +131,7 @@ func (s *Server) serveUDP(conn net.PacketConn, sem chan struct{}) {
 	}
 }
 
-func (s *Server) serveTCP(ln net.Listener, sem chan struct{}) {
+func (s *Server) serveTCP(ln net.Listener, sem, tcpSem chan struct{}, done <-chan struct{}) {
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -135,9 +140,16 @@ func (s *Server) serveTCP(ln net.Listener, sem chan struct{}) {
 			}
 			continue
 		}
+		select {
+		case tcpSem <- struct{}{}:
+		default:
+			_ = c.Close()
+			continue
+		}
 		s.wg.Add(1)
 		go func() {
 			defer s.wg.Done()
+			defer func() { <-tcpSem }()
 			defer c.Close()
 			for {
 				_ = c.SetDeadline(time.Now().Add(10 * time.Second))
@@ -149,7 +161,11 @@ func (s *Server) serveTCP(ln net.Listener, sem chan struct{}) {
 				if _, err := io.ReadFull(c, pkt); err != nil {
 					return
 				}
-				sem <- struct{}{}
+				select {
+				case sem <- struct{}{}:
+				case <-done:
+					return
+				}
 				out := s.handle(pkt, false)
 				<-sem
 				if out == nil {

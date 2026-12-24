@@ -49,9 +49,10 @@ func adoptProcess(p *os.Process) {
 // terminateGroup has no graceful signal on Windows; the core is killed.
 func terminateGroup(pid int) { killGroup(pid) }
 
-// killGroup force-stops the core process.
+// killGroup force-stops the core process and releases its Win32 process handle.
 func killGroup(pid int) {
 	if p, err := os.FindProcess(pid); err == nil {
 		_ = p.Kill()
+		_ = p.Release()
 	}
 }

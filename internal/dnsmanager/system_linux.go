@@ -26,6 +26,8 @@ type resolved struct {
 	root string // filesystem root (tests)
 }
 
+var linuxUpstreamsCache cachedUpstreams
+
 // DefaultSystem is the platform's adapter (systemd-resolved on Linux).
 func DefaultSystem() System { return &resolved{run: execRun} }
 
@@ -33,12 +35,19 @@ func DefaultSystem() System { return &resolved{run: execRun} }
 // administrator rights (systemd-resolved's upstream resolv.conf, falling back
 // to /etc/resolv.conf).
 func DefaultUpstreams() []netip.AddrPort {
-	r := &resolved{run: execRun}
-	if list := r.Upstreams(); len(list) > 0 {
+	return linuxUpstreamsCache.get(readLinuxUpstreams)
+}
+
+func readLinuxUpstreams() []netip.AddrPort {
+	if list := withoutSelf(resolvConfServers("/run/systemd/resolve/resolv.conf"), linuxAddr+":53"); len(list) > 0 {
 		return list
 	}
 	return withoutSelf(resolvConfServers("/etc/resolv.conf"), linuxAddr+":53")
 }
+
+// InvalidateUpstreams drops the cached resolv.conf parse so the next lookup
+// re-reads systemd-resolved's upstream servers immediately.
+func (*resolved) InvalidateUpstreams() { linuxUpstreamsCache.invalidate() }
 
 func (r *resolved) Name() string { return "systemd-resolved" }
 
@@ -201,6 +210,7 @@ func (r *resolved) Route(addr string, zones []string, all bool) error {
 			return err
 		}
 	}
+	linuxUpstreamsCache.invalidate()
 	return nil
 }
 
@@ -214,11 +224,18 @@ func (r *resolved) Clear() error {
 		return err
 	}
 	_, _ = r.run(ctx, "resolvectl", "flush-caches")
+	linuxUpstreamsCache.invalidate()
 	return nil
 }
 
-// Upstreams are resolved's own upstream servers.
+// Upstreams are resolved's own upstream servers. Results on the live host are
+// cached for systemUpstreamsTTL.
 func (r *resolved) Upstreams() []netip.AddrPort {
-	list := resolvConfServers(r.path("/run/systemd/resolve/resolv.conf"))
-	return withoutSelf(list, linuxAddr+":53")
+	if r.root != "" {
+		list := resolvConfServers(r.path("/run/systemd/resolve/resolv.conf"))
+		return withoutSelf(list, linuxAddr+":53")
+	}
+	return linuxUpstreamsCache.get(func() []netip.AddrPort {
+		return withoutSelf(resolvConfServers("/run/systemd/resolve/resolv.conf"), linuxAddr+":53")
+	})
 }

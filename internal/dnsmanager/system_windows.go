@@ -30,12 +30,18 @@ type nrpt struct {
 	root registry.Key
 }
 
+var winUpstreamsCache cachedUpstreams
+
 // DefaultSystem is the platform's adapter (NRPT on Windows).
 func DefaultSystem() System { return &nrpt{run: execRun, root: registry.LOCAL_MACHINE} }
 
 // DefaultUpstreams reads this computer's DNS servers without requiring
 // administrator rights (used in No privileges mode and for system DNS display).
 func DefaultUpstreams() []netip.AddrPort { return (&nrpt{run: execRun}).Upstreams() }
+
+// InvalidateUpstreams drops the cached Windows adapter DNS scan so the next
+// lookup reads live interface and routing state immediately.
+func (*nrpt) InvalidateUpstreams() { winUpstreamsCache.invalidate() }
 
 func (n *nrpt) Name() string { return "NRPT" }
 
@@ -109,6 +115,7 @@ func (n *nrpt) Route(addr string, zones []string, all bool) error {
 		return err
 	}
 	n.refresh()
+	winUpstreamsCache.invalidate()
 	return nil
 }
 
@@ -118,6 +125,7 @@ func (n *nrpt) Clear() error {
 		return err
 	}
 	n.refresh()
+	winUpstreamsCache.invalidate()
 	return nil
 }
 
@@ -185,8 +193,13 @@ func defaultGatewayMetrics() map[uint32]uint32 {
 
 // Upstreams are the DNS servers of the network adapters that are up,
 // preferring physical adapters with a default gateway over virtual or TUN
-// adapters (issue #6).
+// adapters (issue #6). Results are cached for systemUpstreamsTTL and
+// invalidated on network, settings, or upstream failure events.
 func (n *nrpt) Upstreams() []netip.AddrPort {
+	return winUpstreamsCache.get(readWindowsUpstreams)
+}
+
+func readWindowsUpstreams() []netip.AddrPort {
 	var size uint32 = 15000
 	var buf []byte
 	flags := uint32(windows.GAA_FLAG_SKIP_ANYCAST | windows.GAA_FLAG_SKIP_MULTICAST | gaaFlagIncludeGateways)

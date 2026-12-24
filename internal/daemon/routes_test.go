@@ -80,4 +80,26 @@ func TestRouteNetwork(t *testing.T) {
 			t.Errorf("%s: no own address", c.name)
 		}
 	}
+
+	// Privileged Fusion Mode claims exact online remote peer /32+/128 routes
+	// and accepted shared subnets instead of blanket /24 or /10 ranges.
+	fd := &Daemon{store: store}
+	fd.opts.Privileged = true
+	fd.settings.NetworkMode = localapi.ModeFusion
+	nET, _, okET := fd.routeNetwork(mk("ETF", "", profiles.EngineEasyTier), running, etDetail)
+	var etClaims []string
+	for _, cl := range nET.Claims {
+		etClaims = append(etClaims, cl.Prefix.String())
+	}
+	if !okET || !slices.Equal(etClaims, []string{"10.144.144.2/32", "192.168.50.0/24"}) {
+		t.Errorf("fusion easytier claims = (ok=%v, %v), want [10.144.144.2/32 192.168.50.0/24]", okET, etClaims)
+	}
+	nTS, _, okTS := fd.routeNetwork(mk("TSF", "", profiles.EngineTailscale), signedIn, tsDetail)
+	var tsClaims []string
+	for _, cl := range nTS.Claims {
+		tsClaims = append(tsClaims, cl.Prefix.String())
+	}
+	if !okTS || !slices.Equal(tsClaims, []string{"100.101.1.2/32"}) {
+		t.Errorf("fusion tailscale accept_routes=false claims = (ok=%v, %v), want [100.101.1.2/32]", okTS, tsClaims)
+	}
 }

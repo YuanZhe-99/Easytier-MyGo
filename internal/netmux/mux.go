@@ -175,7 +175,8 @@ func (m *Mux) SetExit(networkID string) {
 }
 
 // SetComputers updates the Same Computer multi-path spreading overlay.
-// Side effects: rebuilds and atomically publishes RouteTable.
+// Side effects: rebuilds and atomically publishes RouteTable, and notifies
+// OnChange when failover host routes are added or removed.
 func (m *Mux) SetComputers(targets []ComputerTarget) {
 	cp := make([]ComputerTarget, len(targets))
 	for i, t := range targets {
@@ -184,7 +185,11 @@ func (m *Mux) SetComputers(targets []ComputerTarget) {
 	m.mu.Lock()
 	m.computers = cp
 	m.rebuildLocked()
+	fn, cfg := m.changedLocked()
 	m.mu.Unlock()
+	if fn != nil {
+		fn(cfg)
+	}
 }
 
 // UpsertBackend creates or updates a backend's routing metadata (self IPs,
@@ -700,6 +705,13 @@ func (m *Mux) configLocked() Config {
 		}
 		if b.spec.SelfV6.IsValid() {
 			hasV6 = true
+		}
+		for _, p := range b.spec.Peers {
+			if p.Is4() {
+				hasV4 = true
+			} else if p.Is6() {
+				hasV6 = true
+			}
 		}
 		for _, r := range b.spec.Routes {
 			if r.Addr().Is4() {

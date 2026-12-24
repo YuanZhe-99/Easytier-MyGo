@@ -9,6 +9,7 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/routemap"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
@@ -110,10 +111,25 @@ func (d *Daemon) routeNetwork(p profiles.Profile, st localapi.NetworkStatus, det
 	}
 	n = routemap.Network{ID: p.ID, Name: p.Name}
 	tailscale := p.EngineKind() == profiles.EngineTailscale
-	if tailscale {
-		if st.Tailscale == nil || st.Tailscale.State != "Running" {
-			return n, own, false
+	if tailscale && (st.Tailscale == nil || st.Tailscale.State != "Running") {
+		return n, own, false
+	}
+	if d.isFusion() {
+		// Desktop Privileged Fusion Mode installs exact online peer host routes
+		// (/32 and /128) plus accepted shared subnets rather than blanket mesh
+		// ranges, so overlap detection reflects the routes actually installed.
+		for _, peer := range detail.Peers {
+			if peer.Local || peer.PublicServer || peer.Offline {
+				continue
+			}
+			if a, ok := parsePeerAddr(peer.IPv4); ok {
+				n.Claims = append(n.Claims, routemap.Claim{Prefix: netip.PrefixFrom(a, 32), Node: peer.Hostname})
+			}
+			if a, ok := parsePeerAddr(peer.IPv6); ok {
+				n.Claims = append(n.Claims, routemap.Claim{Prefix: netip.PrefixFrom(a, 128), Node: peer.Hostname})
+			}
 		}
+	} else if tailscale {
 		n.Claims = append(n.Claims, routemap.Claim{Prefix: routemap.TailscaleIPv4}, routemap.Claim{Prefix: routemap.TailscaleIPv6})
 	} else if pfx, err := netip.ParsePrefix(st.VirtualIPv4); err == nil {
 		n.Claims = append(n.Claims, routemap.Claim{Prefix: pfx.Masked()})
@@ -126,7 +142,7 @@ func (d *Daemon) routeNetwork(p profiles.Profile, st localapi.NetworkStatus, det
 			continue
 		}
 		for _, s := range peer.Subnets {
-			if pfx, err := netip.ParsePrefix(s); err == nil {
+			if pfx, err := netip.ParsePrefix(s); err == nil && pfx.Bits() > 0 {
 				n.Claims = append(n.Claims, routemap.Claim{Prefix: pfx.Masked(), Node: peer.Hostname})
 			}
 		}
@@ -171,6 +187,9 @@ func (d *Daemon) decorateOverlaps(statuses []localapi.NetworkStatus) {
 	}
 	var nets []routemap.Network
 	var own []netip.Addr
+	if fusion {
+		own = append(own, netmux.FusionIPv4, netmux.FusionIPv6)
+	}
 	for _, st := range statuses {
 		p, err := d.store.Get(st.ID)
 		if err != nil {

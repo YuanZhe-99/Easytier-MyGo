@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
@@ -43,6 +45,52 @@ type Prober interface {
 	// Probe asks for name (an A query) and returns when the system answered
 	// or gave up; the answer does not matter. It may outlive ctx.
 	Probe(ctx context.Context, name string)
+}
+
+// upstreamsInvalidator is an optional interface implemented by OS System
+// adapters that cache host DNS server lookups for a short TTL.
+type upstreamsInvalidator interface {
+	InvalidateUpstreams()
+}
+
+// systemUpstreamsTTL bounds how long OS adapter DNS server scans are reused
+// across DNS queries before refreshing automatically.
+const systemUpstreamsTTL = 2 * time.Second
+
+// cachedUpstreams caches OS DNS server lookups for systemUpstreamsTTL and
+// serializes refreshes so query bursts never pile up concurrent OS table scans.
+type cachedUpstreams struct {
+	mu      sync.Mutex
+	at      time.Time
+	servers []netip.AddrPort
+	now     func() time.Time
+}
+
+// get returns the cached upstream slice when still fresh, otherwise invokes
+// fetch under the mutex and caches a cloned copy.
+func (c *cachedUpstreams) get(fetch func() []netip.AddrPort) []netip.AddrPort {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	nowFn := c.now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	now := nowFn()
+	if !c.at.IsZero() && now.Sub(c.at) < systemUpstreamsTTL {
+		return slices.Clone(c.servers)
+	}
+	servers := fetch()
+	c.servers = slices.Clone(servers)
+	c.at = now
+	return slices.Clone(c.servers)
+}
+
+// invalidate forces the next get call to re-read OS DNS servers immediately.
+func (c *cachedUpstreams) invalidate() {
+	c.mu.Lock()
+	c.at = time.Time{}
+	c.servers = nil
+	c.mu.Unlock()
 }
 
 // ErrUnsupported reports a computer whose DNS setup the app cannot route.

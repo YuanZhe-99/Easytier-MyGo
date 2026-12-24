@@ -40,7 +40,7 @@
 
 “其他名称”使用有序上游服务器列表（`Settings.UpstreamList`）进行解析：
 
-- **动态系统默认 DNS（`kind: "system"`）**：默认排在第一位，绝不硬编码当前网卡的固定 IP。每次转发都会实时读取本机物理网络当前的 DNS 服务器（`DefaultUpstreams` / `System.Upstreams`），切换 Wi-Fi、有线网或蜂窝数据时自动跟随；支持随时调整排序、移除（至少存在一条自定义上游时）或重新添加。
+- **动态系统默认 DNS（`kind: "system"`）**：默认排在第一位，绝不硬编码当前网卡的固定 IP。本机物理网卡 DNS 服务器检测（`DefaultUpstreams` / `System.Upstreams`）内置 2 秒短周期并发合并缓存，并在网络切换、路由或设置变更以及上游返回 `SERVFAIL` 时立即失效刷新，既能自动跟随 Wi-Fi、有线网与蜂窝数据切换，又避免高并发查询反复扫描操作系统网卡与路由表；支持随时调整排序、移除（至少存在一条自定义上游时）或重新添加。
 - **自定义与安全加密 DNS（`kind: "custom"`）**：全面支持普通 UDP（`1.1.1.1`、`8.8.8.8:53`、`[2606:4700:4700::1111]:53`、`udp://...`）、TCP（`tcp://...`）、**DNS-over-TLS**（`tls://1.1.1.1`、`tls://dns.google:853`，RFC 7858）以及基于 HTTP/2 连接池的 **DNS-over-HTTPS**（`https://cloudflare-dns.com/dns-query`、`https://dns.google/dns-query`，RFC 8484）。使用域名配置的 DoT / DoH 服务器绝不回调操作系统解析器（避免开启“接管全部 DNS”时产生死循环），而是优先使用可选填写的**引导 IP**（`bootstrap`），未填写时自动通过直连物理系统 DNS（或所选出口节点）完成无环引导解析。
 - **单服务器直连与独立出口分流（`route`）**：
   - **`direct`（直连，默认）**：直接将外发套接字绑定到物理默认网关网卡（`BindDirectDial`：Windows 使用 `IP_UNICAST_IF` / `IPV6_UNICAST_IF`，macOS 使用 `IP_BOUND_IF` / `IPV6_BOUND_IF`，Linux 使用 `SO_BINDTODEVICE`；Android 应用本身已排除在 `VpnService` 之外），无需改动系统路由表即可真正绕过全局出口节点。

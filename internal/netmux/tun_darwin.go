@@ -55,11 +55,7 @@ func darwinRouteError(out []byte, err error) (string, bool) {
 
 func (d *darwinTUNSystem) addRoute(name string, pfx netip.Prefix) error {
 	pfx = pfx.Masked()
-	fam := "-inet"
-	if pfx.Addr().Is6() {
-		fam = "-inet6"
-	}
-	out, err := d.run("/sbin/route", "-n", "add", fam, "-net", pfx.String(), "-interface", name)
+	out, err := d.run("/sbin/route", darwinRouteArgs("add", name, pfx)...)
 	text, failed := darwinRouteError(out, err)
 	if !failed || strings.Contains(strings.ToLower(text), "file exists") {
 		return nil
@@ -72,11 +68,7 @@ func (d *darwinTUNSystem) addRoute(name string, pfx netip.Prefix) error {
 
 func (d *darwinTUNSystem) delRoute(name string, pfx netip.Prefix) error {
 	pfx = pfx.Masked()
-	fam := "-inet"
-	if pfx.Addr().Is6() {
-		fam = "-inet6"
-	}
-	out, err := d.run("/sbin/route", "-n", "delete", fam, "-net", pfx.String(), "-interface", name)
+	out, err := d.run("/sbin/route", darwinRouteArgs("delete", name, pfx)...)
 	text, failed := darwinRouteError(out, err)
 	if !failed || strings.Contains(strings.ToLower(text), "not in table") {
 		return nil

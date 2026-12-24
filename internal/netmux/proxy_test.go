@@ -245,3 +245,84 @@ func TestFusionProxySOCKS5HTTPAndDNSHint(t *testing.T) {
 		t.Fatalf("UDP reply = %q, want A:ping", string(rbuf[:n]))
 	}
 }
+
+// TestFusionProxySameComputerTCPFailoverAndUDPSafety verifies that Proxy:
+//  1. Automatically fails over TCP to a working Same Computer path when the
+//     weighted primary path refuses.
+//  2. Never drops Tailscale UDP by spreading onto a TCP-only EasyTier sibling.
+func TestFusionProxySameComputerTCPFailoverAndUDPSafety(t *testing.T) {
+	sTS := startFakeBackendSOCKS5(t, "TS")
+
+	// Bind and immediately close a loopback listener so sDead reliably refuses.
+	deadLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadAddr := deadLn.Addr().(*net.TCPAddr).AddrPort()
+	_ = deadLn.Close()
+
+	m := New(Options{})
+	m.UpsertBackend(BackendSpec{
+		ID:       "et",
+		Engine:   "easytier",
+		SelfV4:   netip.MustParseAddr("10.126.126.1"),
+		Peers:    []netip.Addr{netip.MustParseAddr("10.126.126.2")},
+		SOCKS5:   deadAddr,
+		UDPAssoc: false,
+	})
+	m.UpsertBackend(BackendSpec{
+		ID:       "ts",
+		Engine:   "tailscale",
+		SelfV4:   netip.MustParseAddr("100.64.0.1"),
+		Peers:    []netip.Addr{netip.MustParseAddr("100.64.0.15")},
+		SOCKS5:   sTS,
+		UDPAssoc: true,
+	})
+	m.SetComputers([]ComputerTarget{{
+		ID: "peer-box",
+		Paths: []SamePath{
+			{Network: "et", Dst: netip.MustParseAddr("10.126.126.2"), Weight: 100},
+			{Network: "ts", Dst: netip.MustParseAddr("100.64.0.15"), Weight: 1},
+		},
+	}})
+
+	proxy := &Proxy{Mux: m}
+	listenAddr, err := proxy.Start("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proxy.Close()
+	ap := netip.MustParseAddrPort(listenAddr)
+
+	// TCP to et's IP fails over from dead et to live ts!
+	c, err := DialSOCKS5TCP(context.Background(), ap, "10.126.126.2", 8080)
+	if err != nil {
+		t.Fatalf("Proxy TCP failover failed: %v", err)
+	}
+	line, _ := bufio.NewReader(c).ReadString('\n')
+	_ = c.Close()
+	if !strings.HasPrefix(line, "TS:100.64.0.15:") {
+		t.Fatalf("Proxy TCP failover got %q, want prefix TS:100.64.0.15:", line)
+	}
+
+	// UDP to ts's IP never spreads onto TCP-only et!
+	uc, err := DialSOCKS5UDP(context.Background(), ap, netip.MustParseAddrPort("100.64.0.15:5353"))
+	if err != nil {
+		t.Fatalf("DialSOCKS5UDP: %v", err)
+	}
+	defer uc.Close()
+	_ = uc.SetDeadline(time.Now().Add(2 * time.Second))
+	buf := make([]byte, 128)
+	for range 5 {
+		if _, err := uc.Write([]byte("u")); err != nil {
+			t.Fatalf("UDP write: %v", err)
+		}
+		n, err := uc.Read(buf)
+		if err != nil {
+			t.Fatalf("UDP read failed (misrouted to TCP-only et?): %v", err)
+		}
+		if string(buf[:n]) != "TS:u" {
+			t.Fatalf("UDP reply = %q, want TS:u", string(buf[:n]))
+		}
+	}
+}

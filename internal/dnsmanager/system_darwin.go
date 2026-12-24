@@ -31,6 +31,8 @@ type resolverFiles struct {
 	dir      string
 }
 
+var darwinUpstreamsCache cachedUpstreams
+
 // DefaultSystem is the platform's adapter (resolver files on macOS).
 func DefaultSystem() System {
 	return &resolverFiles{run: execRun, runStdin: execRunWithStdin, dir: resolverDir}
@@ -41,6 +43,10 @@ func DefaultSystem() System {
 func DefaultUpstreams() []netip.AddrPort {
 	return (&resolverFiles{run: execRun, runStdin: execRunWithStdin, dir: resolverDir}).Upstreams()
 }
+
+// InvalidateUpstreams drops the cached /etc/resolv.conf parse so the next
+// lookup re-reads macOS's current resolvers immediately.
+func (*resolverFiles) InvalidateUpstreams() { darwinUpstreamsCache.invalidate() }
 
 func (m *resolverFiles) Name() string { return "resolver files" }
 
@@ -92,9 +98,12 @@ func (m *resolverFiles) Route(addr string, zones []string, all bool) error {
 	}
 	if all {
 		script := fmt.Sprintf("d.init\nd.add SearchOrder # 100000\nd.add ServerAddresses * %s\nd.add SupplementalMatchDomains * \"\"\nset %s\n", ap.Addr(), macServiceKey)
-		return m.scutil(script)
+		err = m.scutil(script)
+	} else {
+		err = m.scutil("remove " + macServiceKey + "\n")
 	}
-	return m.scutil("remove " + macServiceKey + "\n")
+	darwinUpstreamsCache.invalidate()
+	return err
 }
 
 // scutil runs /usr/sbin/scutil directly with script piped on stdin (no shell,
@@ -110,6 +119,7 @@ func (m *resolverFiles) scutil(script string) error {
 
 // Clear removes our resolver files and the dynamic-store entry.
 func (m *resolverFiles) Clear() error {
+	darwinUpstreamsCache.invalidate()
 	return errors.Join(m.removeFiles(func(string) bool { return true }), m.scutil("remove "+macServiceKey+"\n"))
 }
 
@@ -162,7 +172,9 @@ func (m *resolverFiles) removeFiles(match func(zone string) bool) error {
 }
 
 // Upstreams are the servers in /etc/resolv.conf, which macOS keeps as the
-// primary resolvers.
+// primary resolvers. Results are cached for systemUpstreamsTTL.
 func (m *resolverFiles) Upstreams() []netip.AddrPort {
-	return withoutSelf(resolvConfServers("/etc/resolv.conf"), macAddr+":53")
+	return darwinUpstreamsCache.get(func() []netip.AddrPort {
+		return withoutSelf(resolvConfServers("/etc/resolv.conf"), macAddr+":53")
+	})
 }
