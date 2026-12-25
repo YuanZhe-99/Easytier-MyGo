@@ -1195,5 +1195,11 @@
   "PhoneVPNUserspaceTitle": "組網助手模式",
   "PhoneVPNUserspaceAbout": "無系統 VPN 協同中 · {count} 個網路正供 MyGo 應用程式共用",
   "PhoneAssistantBadgeUserspace": "無 VPN 協同",
-  "PhoneAssistantLeasesActive": "{count} 個應用程式正在保持喚醒，暫不進入待機"
+  "PhoneAssistantLeasesActive": "{count} 個應用程式正在保持喚醒，暫不進入待機",
+  "PhoneAssistantBatteryWarnTitle": "建議關閉電池最佳化並允許關聯啟動",
+  "PhoneAssistantBatteryWarnBody": "請將本應用程式的電池最佳化設為「無限制 / 忽略電池最佳化」。在 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等客製化系統上，也請同時開啟「允許自啟動」與「允許關聯啟動」，確保其他 MyGo 應用程式能在背景喚醒組網助手、同步統一節點 ID 並維持無 VPN 協同或待機連線不斷線。",
+  "PhoneAssistantBatteryAction": "設為無限制（忽略電池最佳化）",
+  "PhoneAssistantBatteryOkTitle": "電池最佳化：無限制",
+  "PhoneAssistantBatteryOkBody": "已忽略系統電池最佳化。若在 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等客製化系統上遇到其他 MyGo 應用程式無法從背景喚醒組網助手，請檢查系統設定中的「允許自啟動」與「允許關聯啟動」是否保持開啟。",
+  "PhoneAssistantBatteryBadge": "電池受限"
 }

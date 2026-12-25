@@ -1,7 +1,7 @@
 {
   "name": "EasyTier MyGo",
   "identifier": "com.yuanzhe.easytiermygo",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "main": "./cmd/easytier-mygo",
   "out": "build",
   "i18n": {
@@ -38,7 +38,8 @@
       "RECEIVE_BOOT_COMPLETED",
       "FOREGROUND_SERVICE",
       "FOREGROUND_SERVICE_SYSTEM_EXEMPTED",
-      "POST_NOTIFICATIONS"
+      "POST_NOTIFICATIONS",
+      "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
     ]
   }
 }

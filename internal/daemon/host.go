@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/appbridge"
@@ -108,6 +109,9 @@ type Options struct {
 	// AndroidCallerRouted reports whether an Android sibling package is routed
 	// through VpnService tun0 under the current per-app VPN policy.
 	AndroidCallerRouted func(pkg string) bool
+	// AndroidNodeID supplies the live converged Android 16-hex NodeID when
+	// MyGoIdentityConsensus updates without restarting the process.
+	AndroidNodeID func() string
 	// OnBridgeReady hands Android phonehost the live appbridge.Hub once created.
 	OnBridgeReady func(*appbridge.Hub)
 	// OnAssistantSettings notifies Android phonehost when AppBridge or
@@ -205,6 +209,8 @@ type Daemon struct {
 	fusion fusionState
 	// physIf caches the best non-TUN IPv4 default-route interface for direct DNS dialing.
 	physIf physIfCache
+	// androidNodeID holds a live converged Android 16-hex NodeID override.
+	androidNodeID atomic.Value
 
 	docMu   sync.Mutex
 	docMeta map[string]docSummary

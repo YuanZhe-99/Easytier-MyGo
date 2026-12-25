@@ -2,6 +2,13 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.8.1（2026-12-25）
+
+- **Android 官方 APK 签名证书白名单与双向实时 `Node ID` 热更新共识**（[android.md](android.md#组件结构)、[app-assistant.md](app-assistant.md#统一-4x4-节点-id)）：在 `MyGoCertAllowlist.kt`（`DEFAULT_OFFICIAL_SHA256`）中预置经核验的官方正式版 APK X.509 活跃签名证书（`apkContentsSigners`）SHA-256 指纹；将 `MyGoIdentityProvider.kt` 升级为双通道发现（`queryIntentContentProviders` + `getInstalledPackages(GET_PROVIDERS)` 扫描 `*.mygo.netid`）与双向**最早时间戳胜出**同步（携带 `caller_node_id` / `caller_created_at_ms` 及 `+5 min` 时钟偏移保护，持久化 `self_android_id` 始终绑定本应用本地 `ANDROID_ID`）；在 `BridgeService.onTransact` 鉴权通过后异步触发非阻塞 `MyGoIdentityConsensus.resolve` 对齐；打通 `Event("nodeid")`、`RequestNodeIDChanged` 与 `Push.NodeID` 实时热更新链路，收敛至更早节点 ID 时立即同步刷新 `phonehost`、守护进程、`samehost`、`appbridge`（`Status.NodeID` / `watch`）与 Android 界面，无需重启应用。
+- **Android 电池优化豁免与定制系统关联启动引导**（[android.md](android.md#生命周期)、[app-assistant.md](app-assistant.md#按需待机唤醒租约与跨网服务发现)）：在 `mygo.json` 与 `AndroidManifest.xml` 中声明 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，新增 `VPN.BatteryOptimizationIgnored()` 与 `VPN.RequestIgnoreBatteryOptimizations()`（使用 `FLAG_ACTIVITY_NEW_TASK` 并在受限定制 ROM 上依次回退至 `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` 与 `ACTION_APPLICATION_DETAILS_SETTINGS`），回到前台或打开 **App 组网助手** 时自动刷新状态；在全部四种语言（`en`、`zh-Hans`、`zh-Hant`、`ja`）中提供电池受限醒目警示卡片、一键设为无限制按钮以及 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等定制系统的**允许自启动与关联启动**说明（设为无限制后亦保留简洁排查提示）。
+- 升级 `github.com/YuanZhe-99/MyGo-Network` 至 `v0.1.3`。
+- 2026-12-25 检查：MyGo v1.0.0-beta.16（已检查，未变）/ EasyTier v2.7.2（已检查，未变）/ Tailscale 1.106.6（已检查，未变）。
+
 ## 0.8.0（2026-12-24）
 
 - **跨桌面与 Android 统一 `4x4` 节点 ID**（[same-computer.md](same-computer.md#电脑-id)、[app-assistant.md](app-assistant.md#统一-4x4-节点-id)）：集成 `github.com/YuanZhe-99/MyGo-Network@v0.1.0`（`nodeid`），使桌面免授权（`HostUser`）、特权助手（`HostHelper`）与 Android（`HostAndroid`，基于 `MyGoIdentityProvider` 绑定 `ANDROID_ID` 的跨 APK 最早时间戳胜出共识及当前活跃签名证书 SHA-256 白名单核验）计算并展示完全一致的 `4x4` **本机节点 ID**（`Info.NodeID`、`Computers.Self`，桌面与手机端设置支持一键**复制**），同时保持 `<state>/computer.json` 真随机 `Ed25519` 密钥独立用于融合模式多路径所有权验签。

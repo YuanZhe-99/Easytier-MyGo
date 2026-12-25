@@ -173,8 +173,16 @@ func New() *App {
 		customBmp, _ = ui.DecodeBitmap(customPNG)
 	}
 	a := &App{
-		policyIO: phonePolicyIO{read: phonehost.GetPolicy, write: phonehost.SetPolicy, begin: phonehost.BeginManual, consent: phonehost.Consent, stopAll: phonehost.StopAll},
-		prefs:    loadPrefs(), traffic: map[string][]localapi.TrafficPoint{}, details: map[string]*localapi.NetworkDetail{},
+		policyIO: phonePolicyIO{
+			read:           phonehost.GetPolicy,
+			write:          phonehost.SetPolicy,
+			begin:          phonehost.BeginManual,
+			consent:        phonehost.Consent,
+			stopAll:        phonehost.StopAll,
+			batteryIgnored: phonehost.BatteryOptimizationIgnored,
+			requestBattery: phonehost.RequestIgnoreBatteryOptimizations,
+		},
+		prefs: loadPrefs(), traffic: map[string][]localapi.TrafficPoint{}, details: map[string]*localapi.NetworkDetail{},
 		settings:      localapi.Settings{NoBalance: true},
 		customTrayPNG: customPNG, customTrayBmp: customBmp,
 		summaries: map[string]netSummary{},
@@ -471,6 +479,13 @@ func (a *App) applyPush(p *localapi.Push) {
 	}
 	a.pendingNotes = append(a.pendingNotes, a.noticeChanges(a.networks, p.Networks)...)
 	a.networks = p.Networks
+	if p.NodeID != "" && a.info.NodeID != p.NodeID {
+		a.info.NodeID = p.NodeID
+		if a.compView.view != nil {
+			a.compView.view.Self = p.NodeID
+			a.compVer++
+		}
+	}
 	if p.Fusion != nil {
 		a.info.Fusion = p.Fusion
 	}
@@ -591,6 +606,12 @@ func (a *App) SetVisible(v bool) {
 	a.visible = v
 	w, tr, uiCtx := a.window, a.tray, a.uiCtx
 	a.mu.Unlock()
+	if v && runtime.GOOS == "android" {
+		// Re-check Android battery optimization, Always-on VPN, and location
+		// permissions whenever returning to the app (including after dismissing
+		// an in-place system dialog that paused without stopping the Activity).
+		a.loadPhoneVPN()
+	}
 	if !changed {
 		return
 	}

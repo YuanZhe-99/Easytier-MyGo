@@ -19,6 +19,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/MyGo-Helper/localipc"
 	"github.com/YuanZhe-99/MyGo-Network/bridge"
+	"github.com/YuanZhe-99/MyGo-Network/nodeid"
 )
 
 // phoneFixture substitutes the OS and daemon at opposite ends of the real control socket.
@@ -114,7 +115,7 @@ func (f *phoneFixture) Handle(_ context.Context, req localapi.Request, _ localap
 		return localapi.Fail(localapi.CodeForbidden, "simulated write failure")
 	}
 	switch req.Type {
-	case localapi.RequestNetworkChanged, localapi.RequestDisconnect, localapi.RequestRestore, localapi.RequestConnect, localapi.RequestSleep, localapi.RequestWake:
+	case localapi.RequestNetworkChanged, localapi.RequestNodeIDChanged, localapi.RequestDisconnect, localapi.RequestRestore, localapi.RequestConnect, localapi.RequestSleep, localapi.RequestWake:
 		f.changes = append(f.changes, req.Type)
 	}
 	for i := range f.profiles {
@@ -621,4 +622,46 @@ func TestStandbyLeaseWakesSleepingNetworksAndPreventsSleep(t *testing.T) {
 		t.Fatalf("idle network did not sleep after lease released: %+v", f.profiles[1])
 	}
 	f.mu.Unlock()
+}
+
+// TestNodeIDConvergenceEventHotUpdatesHost verifies that receiving an
+// androidvpn "nodeid" event updates host's live NodeID, fires onNodeIDUpdate,
+// notifies appbridge watchers, and sends RequestNodeIDChanged to the daemon,
+// while safely ignoring malformed or duplicate NodeIDs.
+func TestNodeIDConvergenceEventHotUpdatesHost(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	h.seedNodeID("1111222233334444")
+
+	var updated []string
+	h.onNodeIDUpdate = func(nid nodeid.NodeID) {
+		updated = append(updated, nid.Hex())
+	}
+
+	// Malformed or zero NodeIDs are ignored.
+	h.handleEvent(androidvpn.Event{Kind: "nodeid", Detail: "not-hex"})
+	h.handleEvent(androidvpn.Event{Kind: "nodeid", Detail: "0000000000000000"})
+	if h.currentNodeID() != "1111222233334444" || len(updated) != 0 {
+		t.Fatalf("invalid nodeid mutated state: cur=%q updated=%v", h.currentNodeID(), updated)
+	}
+
+	// Converged earlier NodeID hot-updates host and notifies daemon.
+	h.handleEvent(androidvpn.Event{Kind: "nodeid", Detail: "0000 1111 2222 3333"})
+	if h.currentNodeID() != "0000111122223333" {
+		t.Fatalf("currentNodeID = %q, want 0000111122223333", h.currentNodeID())
+	}
+	if !slices.Equal(updated, []string{"0000111122223333"}) {
+		t.Fatalf("onNodeIDUpdate = %v, want [0000111122223333]", updated)
+	}
+	f.mu.Lock()
+	changes := slices.Clone(f.changes)
+	f.mu.Unlock()
+	if !slices.Contains(changes, localapi.RequestNodeIDChanged) {
+		t.Fatalf("expected RequestNodeIDChanged sent to daemon, got %v", changes)
+	}
+
+	// Duplicate event is idempotent and does not re-notify.
+	h.handleEvent(androidvpn.Event{Kind: "nodeid", Detail: "0000111122223333"})
+	if len(updated) != 1 {
+		t.Fatalf("duplicate nodeid fired redundant update: %v", updated)
+	}
 }

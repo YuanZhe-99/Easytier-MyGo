@@ -155,6 +155,21 @@ func (a *App) phoneAssistantPage(mc m3Colors) {
 	}
 	nodeIDFn := func() string { return deviceNodeID(sig.conn.Get().info, nil) }
 	busyFn := func() bool { return sig.busy.Get()["assistant"] || !sig.conn.Get().connected }
+	vpnFn := func() phoneVPN {
+		_ = sig.phoneVPNVer.Get()
+		a.mu.Lock()
+		v := a.phone.vpn
+		a.mu.Unlock()
+		return v
+	}
+	ui.Watch(sig.phoneVPNVer.Get, func(_, _ uint64) {
+		a.mu.Lock()
+		need := !a.phone.vpn.loaded && !a.phone.vpn.loading
+		a.mu.Unlock()
+		if need {
+			a.loadPhoneVPN()
+		}
+	})
 
 	a.phoneScroll("phone-assistant", func() {
 		// This phone's unified 4x4 Node ID card.
@@ -203,6 +218,40 @@ func (a *App) phoneAssistantPage(mc m3Colors) {
 					})
 				})
 			}
+		})
+
+		// Battery optimization & OEM auto-start / associated-launch guidance.
+		ui.Dynamic(func() {
+			v := vpnFn()
+			if !v.loaded {
+				return
+			}
+			if !v.batteryIgnored {
+				m3Card(mc, "phone-assist-battery-warn").Style(s.Background(mc.ErrorContainer), s.Gap(10)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
+						ui.Icon(iconAlert).Style(s.Width(20), s.Height(20), s.NoShrink(true), s.Margin(2, 0, 0, 0), s.TextColor(mc.OnErrorContainer))
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+							ui.Text(L.PhoneAssistantBatteryWarnTitle()).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(mc.OnErrorContainer))
+							ui.Text(L.PhoneAssistantBatteryWarnBody()).Style(s.FontSize(13), s.TextColor(mc.OnErrorContainer))
+						})
+					})
+					ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+						m3Button(mc, "phone-assist-battery-fix", L.PhoneAssistantBatteryAction(), m3Filled, false, func() {
+							go a.requestIgnoreBatteryOptimizations()
+						})
+					})
+				})
+				return
+			}
+			m3Card(mc, "phone-assist-battery-ok").Style(s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
+					ui.Icon(iconShieldCheck).Style(s.Width(20), s.Height(20), s.NoShrink(true), s.Margin(2, 0, 0, 0), s.TextColor(mc.Success))
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+						ui.Text(L.PhoneAssistantBatteryOkTitle()).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(mc.OnSurface))
+						ui.Text(L.PhoneAssistantBatteryOkBody()).Style(s.FontSize(13), s.TextColor(mc.OnSurfaceVariant))
+					})
+				})
+			})
 		})
 
 		// Master enable and Android non-VPN coexistence mode controls.

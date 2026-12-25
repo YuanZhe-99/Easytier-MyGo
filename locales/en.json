@@ -2186,5 +2186,11 @@
         "type": "int"
       }
     }
-  }
+  },
+  "PhoneAssistantBatteryWarnTitle": "Allow unrestricted background usage",
+  "PhoneAssistantBatteryWarnBody": "Set battery usage to Unrestricted (Ignore battery optimizations). On customized Android systems (HyperOS/MIUI, ColorOS, OriginOS, MagicOS, etc.), also enable Auto-start and Associated launch so other MyGo apps can wake the assistant in the background, sync the unified Node ID, and keep userspace or standby connections alive.",
+  "PhoneAssistantBatteryAction": "Ignore battery optimizations",
+  "PhoneAssistantBatteryOkTitle": "Battery optimization: Unrestricted",
+  "PhoneAssistantBatteryOkBody": "EasyTier MyGo is exempt from Android battery optimization. On customized ROMs (HyperOS/MIUI, ColorOS, OriginOS, MagicOS, etc.), keep Auto-start and Associated launch enabled if another MyGo app cannot wake the assistant from the background.",
+  "PhoneAssistantBatteryBadge": "Battery restricted"
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
+	"github.com/YuanZhe-99/MyGo-Network/nodeid"
 )
 
 // wakeReq describes one packet or DNS request that can wake an idle network.
@@ -65,6 +66,57 @@ type host struct {
 
 	wakeMu sync.Mutex
 	waking map[string]bool
+
+	nodeIDMu       sync.RWMutex
+	liveNodeID     string
+	onNodeIDUpdate func(nodeid.NodeID)
+}
+
+// currentNodeID returns the latest live converged Android 16-hex NodeID, if any.
+func (h *host) currentNodeID() string {
+	h.nodeIDMu.RLock()
+	defer h.nodeIDMu.RUnlock()
+	return h.liveNodeID
+}
+
+// seedNodeID records the initial resolved Android NodeID if none is set yet.
+func (h *host) seedNodeID(hex string) {
+	h.nodeIDMu.Lock()
+	if h.liveNodeID == "" {
+		h.liveNodeID = hex
+	}
+	h.nodeIDMu.Unlock()
+}
+
+// applyConvergedNodeID updates the live Android NodeID across nodeid, daemon,
+// appbridge, and the Android UI when sibling consensus converges to an earlier
+// NodeID without restarting the app.
+func (h *host) applyConvergedNodeID(raw string) {
+	nid, err := nodeid.Parse(raw)
+	if err != nil || nid.IsZero() {
+		return
+	}
+	hex := nid.Hex()
+	h.nodeIDMu.Lock()
+	prev := h.liveNodeID
+	h.liveNodeID = hex
+	h.nodeIDMu.Unlock()
+	if prev == hex {
+		return
+	}
+	if h.onNodeIDUpdate != nil {
+		h.onNodeIDUpdate(nid)
+	}
+	h.logf("phone: NodeID converged to %s", nid.Format())
+	h.notifyBridge()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := localapi.NewClient(h.sock).Do(ctx, localapi.Request{
+		Type: localapi.RequestNodeIDChanged,
+		Text: hex,
+	}); err != nil {
+		h.logf("phone: notify nodeid change: %v", err)
+	}
 }
 
 // effectiveUserspaceMode reports whether Android currently operates in Mode B
@@ -446,6 +498,8 @@ func (h *host) handleEvent(e androidvpn.Event) {
 		h.doze = e.Detail == "on"
 		h.screenMu.Unlock()
 		h.pokeIdle()
+	case "nodeid":
+		h.applyConvergedNodeID(e.Detail)
 	}
 }
 

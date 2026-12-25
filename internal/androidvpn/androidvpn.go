@@ -38,7 +38,8 @@ type Event struct {
 	// service with no window), "stop" (the user pressed Disconnect in the
 	// notification or the tile), "revoke" (another VPN took over or the
 	// user withdrew consent), "network" (the phone's connection changed),
-	// "screen" ("on"/"off"), or "doze" ("on"/"off").
+	// "screen" ("on"/"off"), "doze" ("on"/"off"), or "nodeid" (Detail holds
+	// the newly converged canonical 16-hex NodeID from sibling consensus).
 	Kind string
 	// Detail is the system's wording, for the event log.
 	Detail string
@@ -134,4 +135,11 @@ type VPN interface {
 	// using Earliest-Timestamp-Wins consensus across official MyGo sibling
 	// MyGoIdentityProvider authorities bound to Settings.Secure.ANDROID_ID.
 	ResolveNodeID() (string, error)
+	// BatteryOptimizationIgnored reports whether Android is currently ignoring
+	// battery optimizations (Unrestricted background usage) for this app.
+	BatteryOptimizationIgnored() bool
+	// RequestIgnoreBatteryOptimizations opens Android's system prompt or
+	// settings screen to disable battery optimizations for this app, falling
+	// back cleanly across OEM ROMs.
+	RequestIgnoreBatteryOptimizations()
 }

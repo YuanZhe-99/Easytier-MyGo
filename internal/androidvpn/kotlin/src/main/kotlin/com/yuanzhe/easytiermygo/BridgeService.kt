@@ -14,6 +14,8 @@ import com.github.yuanzhe_99.easytier_mygo.internal.androidvpn.BridgeChannel
 import com.github.yuanzhe_99.easytier_mygo.internal.androidvpn.BridgeHub
 import dev.mygo.HostImpl
 import java.io.FileDescriptor
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Exported Bound Service (com.yuanzhe.easytiermygo.BridgeService) serving the
@@ -32,6 +34,28 @@ class BridgeService : Service() {
         const val TX_OPEN_SOCKETPAIR = IBinder.FIRST_CALL_TRANSACTION
     }
 
+    private val consensusExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "mygo-id-consensus").apply { isDaemon = true }
+    }
+    private val consensusQueued = AtomicBoolean(false)
+
+    private fun scheduleConsensusReconcile() {
+        if (!consensusQueued.compareAndSet(false, true)) return
+        val appCtx = applicationContext
+        try {
+            consensusExecutor.execute {
+                try {
+                    consensusQueued.set(false)
+                    MyGoIdentityConsensus.resolve(appCtx)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "background NodeID consensus failed: ${t.message}")
+                }
+            }
+        } catch (_: Throwable) {
+            consensusQueued.set(false)
+        }
+    }
+
     private val binder = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
             if (code != TX_OPEN_SOCKETPAIR) {
@@ -46,6 +70,7 @@ class BridgeService : Service() {
                 ?: throw SecurityException("BridgeService rejects unauthorized caller UID $callingUid")
 
             HostImpl.startHeadless(applicationContext)
+            scheduleConsensusReconcile()
 
             val fd0 = FileDescriptor()
             val fd1 = FileDescriptor()
@@ -98,5 +123,10 @@ class BridgeService : Service() {
     override fun onBind(intent: Intent?): IBinder {
         HostImpl.startHeadless(applicationContext)
         return binder
+    }
+
+    override fun onDestroy() {
+        consensusExecutor.shutdown()
+        super.onDestroy()
     }
 }

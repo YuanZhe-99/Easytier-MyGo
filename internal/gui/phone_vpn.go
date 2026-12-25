@@ -21,12 +21,13 @@ import (
 // module and the phone's settings file (doc/en-us/android.md,
 // "Lifecycle").
 type phoneVPN struct {
-	loaded    bool
-	loading   bool
-	pol       phonehost.Policy
-	alwaysOn  bool
-	lockdown  bool
-	locAccess string
+	loaded         bool
+	loading        bool
+	pol            phonehost.Policy
+	alwaysOn       bool
+	lockdown       bool
+	locAccess      string
+	batteryIgnored bool
 	// apps are the phone's apps, read when their sheet opens (nil: not
 	// read yet).
 	apps []phonehost.App
@@ -36,40 +37,64 @@ type phoneVPN struct {
 
 // phonePolicyIO supplies the host operations for the phone settings view.
 type phonePolicyIO struct {
-	read    func() phonehost.Policy
-	write   func(phonehost.Policy) bool
-	begin   func() phonehost.ManualRequest
-	consent func(context.Context) bool
-	stopAll func()
+	read           func() phonehost.Policy
+	write          func(phonehost.Policy) bool
+	begin          func() phonehost.ManualRequest
+	consent        func(context.Context) bool
+	stopAll        func()
+	batteryIgnored func() bool
+	requestBattery func()
 	// The view lock orders user actions. One writer drains the queue off the UI thread.
 	edits      []func(*phonehost.Policy)
 	generation uint64
 }
 
-// loadPhoneVPN reads the VPN settings off the UI thread.
+// loadPhoneVPN reads the VPN and battery optimization settings off the UI thread.
 // Side effects: fills a.phone.vpn through a.update.
 func (a *App) loadPhoneVPN() {
 	a.mu.Lock()
 	busy := a.phone.vpn.loading
 	version := a.policyIO.generation
 	reading := len(a.policyIO.edits) == 0
+	readFn := a.policyIO.read
+	battFn := a.policyIO.batteryIgnored
 	a.phone.vpn.loading = true
 	a.mu.Unlock()
 	if busy {
 		return
 	}
 	go func() {
-		pol := a.policyIO.read()
+		var pol phonehost.Policy
+		if readFn != nil {
+			pol = readFn()
+		}
 		on, lock := phonehost.AlwaysOn()
 		loc := phonehost.LocationAccess()
+		batt := true
+		if battFn != nil {
+			batt = battFn()
+		}
 		a.update(func() {
 			if reading && version == a.policyIO.generation {
 				a.phone.vpn.pol = pol
 			}
-			a.phone.vpn.alwaysOn, a.phone.vpn.lockdown, a.phone.vpn.locAccess, a.phone.vpn.loaded, a.phone.vpn.loading = on, lock, loc, true, false
+			a.phone.vpn.alwaysOn, a.phone.vpn.lockdown, a.phone.vpn.locAccess, a.phone.vpn.batteryIgnored, a.phone.vpn.loaded, a.phone.vpn.loading = on, lock, loc, batt, true, false
 			a.phoneVPNVer++
 		})
 	}()
+}
+
+// requestIgnoreBatteryOptimizations launches Android's battery optimization
+// exemption prompt (or OEM fallback settings) and marks phone VPN state to
+// refresh upon returning to the app.
+func (a *App) requestIgnoreBatteryOptimizations() {
+	a.mu.Lock()
+	req := a.policyIO.requestBattery
+	a.mu.Unlock()
+	if req != nil {
+		req()
+	}
+	a.update(func() { a.phone.vpn.loaded = false })
 }
 
 // setPolicy previews and queues an edit. The callback must only change its argument.

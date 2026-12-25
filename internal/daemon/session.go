@@ -74,6 +74,7 @@ func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access locala
 		}
 		if first || !hidden {
 			push := &localapi.Push{
+				NodeID:       d.localNodeID(),
 				Networks:     d.statuses(),
 				Traffic:      map[string][]localapi.TrafficPoint{},
 				Fusion:       d.fusionStatus(),

@@ -122,9 +122,22 @@ type sameKeyCache struct {
 
 // localNodeID returns this device's unified canonical 16-hex NodeID computed
 // via MyGo-Network/nodeid (identical across HostUser, HostHelper, and
-// HostAndroid), falling back to the daemon's Ed25519 computer key ID only when
-// OS platform identity is unavailable.
+// HostAndroid), preferring any live converged Android NodeID and falling back
+// to the daemon's Ed25519 computer key ID only when OS platform identity is
+// unavailable.
 func (d *Daemon) localNodeID() string {
+	if d.opts.AndroidNodeID != nil {
+		if raw := d.opts.AndroidNodeID(); raw != "" {
+			if nid, err := nodeid.Parse(raw); err == nil && !nid.IsZero() {
+				return nid.Hex()
+			}
+		}
+	}
+	if raw, _ := d.androidNodeID.Load().(string); raw != "" {
+		if nid, err := nodeid.Parse(raw); err == nil && !nid.IsZero() {
+			return nid.Hex()
+		}
+	}
 	if nid, err := nodeid.LocalNodeID(); err == nil && !nid.IsZero() {
 		return nid.Hex()
 	}
@@ -138,6 +151,25 @@ func (d *Daemon) localNodeID() string {
 		return id.ID
 	}
 	return ""
+}
+
+// refreshNodeID applies a live converged Android NodeID and broadcasts the
+// updated status across samehost, GUI sessions, and App Network Assistant
+// bridge watchers without restarting the app.
+func (d *Daemon) refreshNodeID(override string) {
+	if override != "" {
+		if nid, err := nodeid.Parse(override); err == nil && !nid.IsZero() {
+			d.androidNodeID.Store(nid.Hex())
+		}
+	}
+	cur := d.localNodeID()
+	if cur != "" {
+		d.same.mu.Lock()
+		d.same.view.Self = cur
+		d.same.mu.Unlock()
+	}
+	d.wakeSame()
+	d.notify()
 }
 
 // localServices returns the local sibling app services currently registered
@@ -934,8 +966,8 @@ func (d *Daemon) computers() *localapi.Computers {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := s.view
-	if v.Self == "" {
-		v.Self = d.localNodeID()
+	if nid := d.localNodeID(); nid != "" {
+		v.Self = nid
 	}
 	v.Balance = d.balanceState(off)
 	v.List = slices.Clone(v.List)

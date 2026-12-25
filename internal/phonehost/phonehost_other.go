@@ -56,3 +56,9 @@ func AskBackgroundLocation(context.Context) string { return "" }
 
 // Apps is empty outside Android.
 func Apps() []App { return nil }
+
+// BatteryOptimizationIgnored is true outside Android.
+func BatteryOptimizationIgnored() bool { return true }
+
+// RequestIgnoreBatteryOptimizations does nothing outside Android.
+func RequestIgnoreBatteryOptimizations() {}

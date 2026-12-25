@@ -487,3 +487,107 @@ func TestPhoneSettingsAssistantRow(t *testing.T) {
 	}
 	assertCleanUI(t, tt)
 }
+
+// TestPhoneAssistantBatteryOptimizationAndLiveNodeID verifies the Android
+// App Network Assistant battery optimization warning & one-tap action (when
+// restricted), OEM associated-launch reassurance card (when unrestricted),
+// and live 4x4 Node ID hot-update via Push.NodeID without app restart.
+func TestPhoneAssistantBatteryOptimizationAndLiveNodeID(t *testing.T) {
+	defer i18n.SetLocaleFunc(nil)
+
+	for _, tc := range []struct {
+		name string
+		lang string
+		w    float32
+	}{
+		{"narrow-360-zh", "zh-Hans", 360},
+		{"phone-412-en", "en", 412},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			i18n.SetLocaleFunc(func() string { return tc.lang })
+			a := demoApp(t)
+			a.phone.force, a.phone.vpn.loaded = true, true
+			a.phone.vpn.batteryIgnored = false
+			demoAssistant(a)
+			a.info.Host = localapi.HostAndroid
+
+			requested := make(chan struct{}, 1)
+			a.policyIO.batteryIgnored = func() bool { return false }
+			a.policyIO.requestBattery = func() {
+				select {
+				case requested <- struct{}{}:
+				default:
+				}
+			}
+
+			tt := ui.NewTester(a.view, tc.w, 1200)
+			defer tt.Close()
+			settle := func() { tt.Frame(); tt.Advance(time.Second); tt.Frame() }
+			settle()
+
+			// 1. Restricted state: Home shows compact Battery restricted chip.
+			if !tt.HasText(L.PhoneAssistantBatteryBadge()) {
+				t.Errorf("phone home (%s) missing %q", tc.name, L.PhoneAssistantBatteryBadge())
+			}
+
+			// 2. Open App Network Assistant page: warning card + one-tap action shown.
+			a.update(func() { a.phone.page = phonePageAssistant })
+			settle()
+			for _, want := range []string{
+				L.PhoneAssistantBatteryWarnTitle(),
+				L.PhoneAssistantBatteryWarnBody(),
+				L.PhoneAssistantBatteryAction(),
+			} {
+				if !tt.HasText(want) {
+					t.Errorf("phone assistant restricted (%s) missing %q", tc.name, want)
+				}
+			}
+			if tt.HasText(L.PhoneAssistantBatteryOkTitle()) {
+				t.Errorf("phone assistant restricted (%s) unexpectedly showed unrestricted card", tc.name)
+			}
+
+			// Tapping one-tap button invokes RequestIgnoreBatteryOptimizations().
+			if err := tt.Click(L.PhoneAssistantBatteryAction()); err != nil {
+				t.Fatalf("tap battery exemption button (%s): %v", tc.name, err)
+			}
+			select {
+			case <-requested:
+			case <-time.After(2 * time.Second):
+				t.Fatalf("tapping %q did not invoke requestBattery", L.PhoneAssistantBatteryAction())
+			}
+
+			// 3. Unrestricted state: warning card disappears, OEM associated-launch tip appears.
+			a.update(func() {
+				a.phone.vpn.loaded = true
+				a.phone.vpn.batteryIgnored = true
+				a.phoneVPNVer++
+			})
+			settle()
+			for _, want := range []string{
+				L.PhoneAssistantBatteryOkTitle(),
+				L.PhoneAssistantBatteryOkBody(),
+			} {
+				if !tt.HasText(want) {
+					t.Errorf("phone assistant unrestricted (%s) missing %q", tc.name, want)
+				}
+			}
+			if tt.HasText(L.PhoneAssistantBatteryWarnTitle()) {
+				t.Errorf("phone assistant unrestricted (%s) still showed warning card", tc.name)
+			}
+
+			// 4. Live NodeID hot-update via Push.NodeID reflects immediately in UI.
+			a.update(func() {
+				a.applyPush(&localapi.Push{
+					NodeID:       "0011223344556677",
+					Networks:     a.networks,
+					AppAssistant: a.info.AppAssistant,
+				})
+			})
+			settle()
+			if !tt.HasText("0011 2233 4455 6677") {
+				t.Errorf("phone assistant (%s) did not hot-update NodeID to 0011 2233 4455 6677; texts=%v", tc.name, tt.Texts())
+			}
+			assertCleanUI(t, tt)
+		})
+	}
+}

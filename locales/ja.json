@@ -1195,5 +1195,11 @@
   "PhoneVPNUserspaceTitle": "アシスタントモード",
   "PhoneVPNUserspaceAbout": "非 VPN 共存中 · {count} 個のネットワークを MyGo アプリと共有",
   "PhoneAssistantBadgeUserspace": "非 VPN 共存",
-  "PhoneAssistantLeasesActive": "{count} 個のアプリがスリープを防止中"
+  "PhoneAssistantLeasesActive": "{count} 個のアプリがスリープを防止中",
+  "PhoneAssistantBatteryWarnTitle": "バックグラウンド動作と関連起動を許可",
+  "PhoneAssistantBatteryWarnBody": "バッテリーの最適化を「制限なし（最適化を無視）」に設定してください。HyperOS/MIUI、ColorOS、OriginOS、MagicOS などのカスタム Android では、「自動起動」および「関連起動（他アプリからの起動）」も許可すると、他の MyGo アプリがバックグラウンドからアシスタントを起動し、統一ノード ID の同期や非 VPN 共存・待機接続を安定して維持できます。",
+  "PhoneAssistantBatteryAction": "バッテリー最適化を無視",
+  "PhoneAssistantBatteryOkTitle": "バッテリー最適化：制限なし",
+  "PhoneAssistantBatteryOkBody": "バッテリー最適化の除外が有効です。HyperOS/MIUI、ColorOS、OriginOS、MagicOS などのカスタム ROM で他の MyGo アプリがバックグラウンドからアシスタントを起動できない場合は、「自動起動」と「関連起動」が有効か確認してください。",
+  "PhoneAssistantBatteryBadge": "省電力制限あり"
 }

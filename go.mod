@@ -6,7 +6,7 @@ tool github.com/egoist/mygo/cmd/mygo
 
 require (
 	github.com/YuanZhe-99/MyGo-Helper v0.1.0
-	github.com/YuanZhe-99/MyGo-Network v0.1.0
+	github.com/YuanZhe-99/MyGo-Network v0.1.3
 	github.com/YuanZhe-99/MyGo-UI v0.1.1
 	github.com/egoist/mygo v1.0.0-beta.16
 	github.com/pelletier/go-toml/v2 v2.4.3

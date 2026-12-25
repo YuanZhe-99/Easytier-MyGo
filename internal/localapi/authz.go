@@ -116,6 +116,7 @@ var requestScopes = localipc.ScopeTable[RequestType]{
 	RequestRetry:          scopeWrite,
 	RequestNetworkChanged: scopeWrite,
 	RequestVPNAccess:      scopeWrite,
+	RequestNodeIDChanged:  scopeWrite,
 	RequestRestore:        scopeWrite,
 	RequestExitAutoRoute:  scopeWrite,
 	RequestExitNodeTest:   scopeWrite,

@@ -54,16 +54,6 @@ func start(logf func(string, ...any)) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Register Android's Earliest-Timestamp-Wins NodeID consensus provider
-	// before daemon startup so Info.NodeID, samehost, and appbridge share the
-	// exact consensus NodeID immediately.
-	nodeid.RegisterAndroidProvider(func() (nodeid.NodeID, error) {
-		raw, err := v.ResolveNodeID()
-		if err != nil {
-			return nodeid.NodeID{}, err
-		}
-		return nodeid.Parse(raw)
-	})
 	us, err := netmux.NewUserspaceStack(logf)
 	if err != nil {
 		logf("userspace stack: %v", err)
@@ -82,6 +72,34 @@ func start(logf func(string, ...any)) (string, error) {
 		idleKick:    make(chan struct{}, 1),
 		wakeCh:      make(chan wakeReq, 8),
 		waking:      map[string]bool{},
+	}
+	// Register Android's Earliest-Timestamp-Wins NodeID consensus provider
+	// before daemon startup so Info.NodeID, samehost, and appbridge share the
+	// exact consensus NodeID immediately and hot-update when convergence emits
+	// an earlier NodeID.
+	registerNodeIDProvider := func() {
+		nodeid.RegisterAndroidProvider(func() (nodeid.NodeID, error) {
+			if cur := h.currentNodeID(); cur != "" {
+				if nid, err := nodeid.Parse(cur); err == nil && !nid.IsZero() {
+					return nid, nil
+				}
+			}
+			raw, err := v.ResolveNodeID()
+			if err != nil {
+				return nodeid.NodeID{}, err
+			}
+			nid, err := nodeid.Parse(raw)
+			if err != nil {
+				return nodeid.NodeID{}, err
+			}
+			h.seedNodeID(nid.Hex())
+			return nid, nil
+		})
+	}
+	registerNodeIDProvider()
+	h.onNodeIDUpdate = func(nodeid.NodeID) {
+		// Re-registering invalidates MyGo-Network/nodeid's cached LocalNodeID.
+		registerNodeIDProvider()
 	}
 	h.appBridgeEnabled.Store(true)
 	if us != nil {
@@ -109,6 +127,7 @@ func start(logf func(string, ...any)) (string, error) {
 		UserspaceStack:      us,
 		AndroidDataplane:    h.dataplane,
 		AndroidCallerRouted: h.callerRouted,
+		AndroidNodeID:       h.currentNodeID,
 		OnBridgeReady: func(hub *appbridge.Hub) {
 			h.setBridgeHub(hub)
 			bridgeOnce.Do(func() { close(bridgeReady) })
@@ -373,4 +392,21 @@ func Apps() []App {
 		out = append(out, App{Package: a.Package, Label: a.Label})
 	}
 	return out
+}
+
+// BatteryOptimizationIgnored reports whether Android is currently ignoring
+// battery optimizations (Unrestricted background usage) for this app.
+func BatteryOptimizationIgnored() bool {
+	if theHost == nil {
+		return false
+	}
+	return theHost.vpn.BatteryOptimizationIgnored()
+}
+
+// RequestIgnoreBatteryOptimizations opens Android's battery optimization
+// exemption dialog or settings page (with OEM ROM fallbacks).
+func RequestIgnoreBatteryOptimizations() {
+	if theHost != nil {
+		theHost.vpn.RequestIgnoreBatteryOptimizations()
+	}
 }

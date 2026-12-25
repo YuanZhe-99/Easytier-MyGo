@@ -17,9 +17,10 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Read-only exported ContentProvider (${applicationId}.mygo.netid) exposing
- * this device's NodeID consensus record strictly to verified official MyGo
- * sibling APKs.
+ * Exported ContentProvider (${applicationId}.mygo.netid) exposing this
+ * device's NodeID consensus record strictly to verified official MyGo
+ * sibling APKs and participating in bidirectional Earliest-Timestamp-Wins
+ * convergence.
  */
 class MyGoIdentityProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
@@ -45,12 +46,16 @@ class MyGoIdentityProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val ctx = context ?: throw SecurityException("MyGoIdentityProvider missing context")
         val callingUid = Binder.getCallingUid()
-        if (MyGoCertAllowlist.verifyCallingUid(ctx, callingUid) == null) {
-            throw SecurityException("MyGoIdentityProvider rejects unauthorized caller UID $callingUid")
-        }
+        val callerPkg = MyGoCertAllowlist.verifyCallingUid(ctx, callingUid)
+            ?: throw SecurityException("MyGoIdentityProvider rejects unauthorized caller UID $callingUid")
         val out = Bundle()
         if (method == MyGoIdentityConsensus.METHOD_GET_NODE_ID) {
-            val rec = MyGoIdentityConsensus.readLocalValid(ctx)
+            val token = Binder.clearCallingIdentity()
+            val rec = try {
+                MyGoIdentityConsensus.handleIncomingCall(ctx, callerPkg, extras)
+            } finally {
+                Binder.restoreCallingIdentity(token)
+            }
             if (rec != null) {
                 out.putString("node_id", rec.nodeId)
                 out.putLong("created_at_ms", rec.createdAtMs)
@@ -62,17 +67,21 @@ class MyGoIdentityProvider : ContentProvider() {
 }
 
 /**
- * Decentralized Earliest-Timestamp-Wins NodeID consensus across official MyGo
- * sibling APKs discovered dynamically via ACTION_IDENTITY_PROVIDER, bound to
- * Settings.Secure.ANDROID_ID so cross-phone backup restores automatically
+ * Decentralized bidirectional Earliest-Timestamp-Wins NodeID consensus across
+ * official MyGo sibling APKs discovered via both ACTION_IDENTITY_PROVIDER and
+ * exported installed *.mygo.netid provider authorities, bound to this app's
+ * own Settings.Secure.ANDROID_ID so cross-phone backup restores automatically
  * invalidate stale cached records.
  */
 object MyGoIdentityConsensus {
     const val ACTION_IDENTITY_PROVIDER = "com.yuanzhe.mygo.action.IDENTITY_PROVIDER"
     const val AUTHORITY_SUFFIX = ".mygo.netid"
     const val METHOD_GET_NODE_ID = "get_node_id"
+    const val EXTRA_CALLER_NODE_ID = "caller_node_id"
+    const val EXTRA_CALLER_CREATED_AT_MS = "caller_created_at_ms"
     const val FILE_NAME = "mygo_node_id.json"
     private const val DOMAIN_SEPARATOR = "mygo/node-id/v1"
+    private const val MAX_FUTURE_SKEW_MS = 5L * 60L * 1000L
 
     data class Record(
         val nodeId: String,
@@ -82,6 +91,21 @@ object MyGoIdentityConsensus {
     )
 
     private val lock = Any()
+    @Volatile private var lastObservedNodeId: String = ""
+    @Volatile var onConverged: ((String) -> Unit)? = null
+
+    /** Registers or clears the callback invoked when consensus converges to a different NodeID. */
+    fun setOnConvergedListener(listener: ((String) -> Unit)?) {
+        onConverged = listener
+    }
+
+    private fun fireConverged(newNodeId: String) {
+        val l = onConverged ?: return
+        try {
+            l(newNodeId)
+        } catch (_: Throwable) {
+        }
+    }
 
     /** Reads this device's Settings.Secure.ANDROID_ID normalized to lowercase. */
     fun selfAndroidId(context: Context): String {
@@ -114,41 +138,170 @@ object MyGoIdentityConsensus {
     }
 
     /**
-     * Resolves and persists this device's canonical 16-hex NodeID via
-     * Earliest-Timestamp-Wins consensus across local state and dynamically
-     * discovered verified sibling providers.
+     * Handles an authenticated sibling ContentProvider.call(METHOD_GET_NODE_ID):
+     * loads or derives this app's local record, compares against any valid
+     * caller_node_id / caller_created_at_ms extras (with clock-skew guard),
+     * atomically adopts an earlier caller record bound to THIS app's own
+     * selfAndroidId(context), notifies onConverged when NodeID changes, and
+     * returns the winning Record.
      */
-    fun resolve(context: Context): Record {
-        synchronized(lock) {
+    fun handleIncomingCall(context: Context, callerPackage: String, extras: Bundle?): Record? {
+        var notifyNew: String? = null
+        val result = synchronized(lock) {
             val aid = selfAndroidId(context)
-            require(aid.isNotEmpty()) { "ANDROID_ID unavailable" }
+            if (aid.isEmpty()) return null
+            val now = System.currentTimeMillis()
+            val initialLocal = readLocalValid(context)
+            val prevNodeId = lastObservedNodeId.ifEmpty { initialLocal?.nodeId.orEmpty() }
 
-            var best: Record? = readLocalValid(context)
-            for ((pkg, authority) in discoverSiblingProviders(context)) {
-                if (pkg == context.packageName) continue
-                if (!MyGoCertAllowlist.verifyPackage(context, pkg)) continue
-                val peer = querySibling(context, pkg, authority, aid) ?: continue
-                if (isEarlier(peer, best)) {
-                    best = peer
+            var best = initialLocal ?: Record(
+                nodeId = deriveAndroidNodeId(aid),
+                selfAndroidId = aid,
+                createdAtMs = now,
+                sourcePackage = context.packageName,
+            )
+            var needPersist = initialLocal == null
+
+            if (extras != null) {
+                val callerNodeId = extras.getString(EXTRA_CALLER_NODE_ID)?.trim()?.lowercase().orEmpty()
+                val callerCreatedAt = extras.getLong(EXTRA_CALLER_CREATED_AT_MS, 0L)
+                if (isValidNodeIdHex(callerNodeId) && isSaneTimestamp(callerCreatedAt, now)) {
+                    // Always bind selfAndroidId to THIS app's own ANDROID_ID (never the caller's).
+                    val callerRec = Record(
+                        nodeId = callerNodeId,
+                        selfAndroidId = aid,
+                        createdAtMs = callerCreatedAt,
+                        sourcePackage = callerPackage,
+                    )
+                    if (isEarlier(callerRec, best)) {
+                        best = callerRec
+                        needPersist = true
+                    }
                 }
             }
 
-            if (best == null) {
-                best = Record(
-                    nodeId = deriveAndroidNodeId(aid),
-                    selfAndroidId = aid,
-                    createdAtMs = System.currentTimeMillis(),
-                    sourcePackage = context.packageName,
-                )
+            if (needPersist) {
+                persistAtomic(context, best)
             }
-
-            persistAtomic(context, best)
-            return best
+            if (prevNodeId.isNotEmpty() && prevNodeId != best.nodeId) {
+                notifyNew = best.nodeId
+            }
+            lastObservedNodeId = best.nodeId
+            best
         }
+        notifyNew?.let { fireConverged(it) }
+        return result
     }
 
+    /**
+     * Resolves and persists this device's canonical 16-hex NodeID via
+     * bidirectional Earliest-Timestamp-Wins consensus across local state and
+     * dynamically discovered verified sibling providers.
+     *
+     * Cross-process ContentProvider IPC runs strictly outside synchronized(lock)
+     * so simultaneous resolve() calls between two sibling apps can never form
+     * an AB-BA Binder deadlock.
+     */
+    fun resolve(context: Context): Record {
+        val aid = selfAndroidId(context)
+        require(aid.isNotEmpty()) { "ANDROID_ID unavailable" }
+        val now = System.currentTimeMillis()
+
+        val initialLocal = synchronized(lock) { readLocalValid(context) }
+        var best: Record? = initialLocal
+        val peersSeen = ArrayList<Triple<String, String, Record>>()
+
+        for ((pkg, authority) in discoverSiblingProviders(context)) {
+            if (pkg == context.packageName) continue
+            if (!MyGoCertAllowlist.verifyPackage(context, pkg)) continue
+            val peer = querySibling(context, pkg, authority, aid, best, now) ?: continue
+            peersSeen.add(Triple(pkg, authority, peer))
+            if (isEarlier(peer, best)) {
+                best = peer
+            }
+        }
+
+        if (best == null) {
+            best = Record(
+                nodeId = deriveAndroidNodeId(aid),
+                selfAndroidId = aid,
+                createdAtMs = now,
+                sourcePackage = context.packageName,
+            )
+        }
+
+        var notifyNew: String? = null
+        val winner = synchronized(lock) {
+            val currentLocal = readLocalValid(context)
+            val prevNodeId = lastObservedNodeId.ifEmpty {
+                currentLocal?.nodeId ?: initialLocal?.nodeId.orEmpty()
+            }
+            val finalBest = if (currentLocal != null && isEarlier(currentLocal, best)) {
+                currentLocal
+            } else {
+                best
+            }
+            val changedFromDisk = currentLocal == null ||
+                currentLocal.nodeId != finalBest.nodeId ||
+                currentLocal.createdAtMs != finalBest.createdAtMs ||
+                currentLocal.sourcePackage != finalBest.sourcePackage
+            if (changedFromDisk) {
+                persistAtomic(context, finalBest)
+            }
+            if (prevNodeId.isNotEmpty() && prevNodeId != finalBest.nodeId) {
+                notifyNew = finalBest.nodeId
+            }
+            lastObservedNodeId = finalBest.nodeId
+            finalBest
+        }
+
+        // Propagate an earlier winning record back to any sibling that reported
+        // a strictly later record (lock-free IPC).
+        for ((pkg, authority, peerRec) in peersSeen) {
+            if (isEarlier(winner, peerRec)) {
+                querySibling(context, pkg, authority, aid, winner, now)
+            }
+        }
+
+        notifyNew?.let { fireConverged(it) }
+        return winner
+    }
+
+    /**
+     * Dual sibling discovery combining ACTION_IDENTITY_PROVIDER intent lookup
+     * with exported installed package provider scanning (*.mygo.netid) so OEM
+     * ROMs that do not index <intent-filter> on <provider> still discover all
+     * sibling apps.
+     */
     private fun discoverSiblingProviders(context: Context): List<Pair<String, String>> {
         val pm = context.packageManager
+        val seen = HashSet<String>()
+        val out = ArrayList<Pair<String, String>>()
+
+        fun addCandidate(pkg: String?, rawAuthority: String?) {
+            val cleanPkg = pkg?.trim().orEmpty()
+            if (cleanPkg.isEmpty()) return
+            val authorities = rawAuthority
+                ?.split(';')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+            val selected = authorities.filter { it.endsWith(AUTHORITY_SUFFIX) }
+            val targets = if (selected.isNotEmpty()) {
+                selected
+            } else if (authorities.isNotEmpty()) {
+                listOf(authorities.first())
+            } else {
+                listOf(cleanPkg + AUTHORITY_SUFFIX)
+            }
+            for (auth in targets) {
+                if (seen.add("$cleanPkg|$auth")) {
+                    out.add(cleanPkg to auth)
+                }
+            }
+        }
+
+        // 1. Intent-filter query for ACTION_IDENTITY_PROVIDER.
         val intent = Intent(ACTION_IDENTITY_PROVIDER)
         val resolved = runCatching {
             if (Build.VERSION.SDK_INT >= 33) {
@@ -159,30 +312,72 @@ object MyGoIdentityConsensus {
             }
         }.getOrDefault(emptyList())
 
-        val seen = HashSet<String>()
-        val out = ArrayList<Pair<String, String>>()
         for (ri in resolved) {
             val pi = ri.providerInfo ?: continue
-            val pkg = pi.packageName ?: continue
-            val auth = pi.authority?.split(';')?.firstOrNull()?.trim() ?: (pkg + AUTHORITY_SUFFIX)
-            if (auth.isNotEmpty() && seen.add("$pkg|$auth")) {
-                out.add(pkg to auth)
+            if (!pi.exported) continue
+            addCandidate(pi.packageName, pi.authority)
+        }
+
+        // 2. Fallback exported provider authority scan across visible installed packages.
+        val packages = runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PROVIDERS.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(PackageManager.GET_PROVIDERS)
+            }
+        }.getOrDefault(emptyList())
+
+        for (pkgInfo in packages) {
+            val providers = pkgInfo.providers ?: continue
+            for (pi in providers) {
+                if (!pi.exported) continue
+                val rawAuth = pi.authority ?: continue
+                for (auth in rawAuth.split(';')) {
+                    val trimmed = auth.trim()
+                    if (trimmed.endsWith(AUTHORITY_SUFFIX)) {
+                        val pkg = (pi.packageName ?: pkgInfo.packageName).orEmpty()
+                        if (pkg.isNotEmpty() && seen.add("$pkg|$trimmed")) {
+                            out.add(pkg to trimmed)
+                        }
+                    }
+                }
             }
         }
+
         return out
     }
 
-    private fun querySibling(context: Context, pkg: String, authority: String, selfAid: String): Record? {
+    private fun querySibling(
+        context: Context,
+        pkg: String,
+        authority: String,
+        selfAid: String,
+        localOffer: Record?,
+        nowMs: Long,
+    ): Record? {
         return try {
             val uri = Uri.parse("content://$authority")
-            val reply = context.contentResolver.call(uri, METHOD_GET_NODE_ID, null, null) ?: return null
+            val extras = if (localOffer != null && isValidNodeIdHex(localOffer.nodeId) && isSaneTimestamp(localOffer.createdAtMs, nowMs)) {
+                Bundle().apply {
+                    putString(EXTRA_CALLER_NODE_ID, localOffer.nodeId)
+                    putLong(EXTRA_CALLER_CREATED_AT_MS, localOffer.createdAtMs)
+                }
+            } else {
+                null
+            }
+            val reply = context.contentResolver.call(uri, METHOD_GET_NODE_ID, null, extras) ?: return null
             val nodeId = reply.getString("node_id")?.trim()?.lowercase().orEmpty()
             val createdAt = reply.getLong("created_at_ms", 0L)
-            if (!isValidNodeIdHex(nodeId) || createdAt <= 0L) return null
+            if (!isValidNodeIdHex(nodeId) || !isSaneTimestamp(createdAt, nowMs)) return null
             Record(nodeId, selfAid, createdAt, pkg)
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private fun isSaneTimestamp(tsMs: Long, nowMs: Long): Boolean {
+        return tsMs > 0L && tsMs <= nowMs + MAX_FUTURE_SKEW_MS
     }
 
     private fun isEarlier(cand: Record, current: Record?): Boolean {

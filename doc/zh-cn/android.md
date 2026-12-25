@@ -10,7 +10,7 @@ Android 客户端（当前为 **Beta**，支持 ARM64 架构、Android 10 及以
 | **守护进程** | `internal/daemon`（`HostAndroid`） | 复用桌面端守护进程的配置存储、无损表单投影、健康引擎、有限恢复、MyGo DNS 与本地 API（`files/run/ctl.sock`，`0700` 目录内 `0600` 权限，仅应用自身 UID 可访问）；无特权助手与子进程。 |
 | **EasyTier 引擎** | `internal/etffi`、`supervisor.NewEasyTierLib` | 通过 `dlopen` 加载 `libeasytier_ffi.so`（LGPL-3.0），每个已连接 EasyTier 网络运行一个名为 `mygo-<id>` 的实例。 |
 | **Tailscale 引擎** | `internal/tsengine` | 将 Tailscale Go 引擎（`tsnet`，BSD-3-Clause）直接编译进 Android 应用，通过零系统调用内存隧道 `MemTun` 桥接至 `netmux`。 |
-| **Android VPN 与 IPC 模块** | `internal/androidvpn` | 基于 Kotlin 编写的 MyGo 原生模块，负责 `VpnService`、`BridgeService`（Binder `Os.socketpair` + 多证书 SHA-256 白名单鉴权）、`MyGoIdentityProvider`（跨 APK `4x4` `NodeID` 共识）、前台状态通知、快捷设置磁贴、VPN 授权、开机/更新广播接收及系统网络监听。 |
+| **Android VPN 与 IPC 模块** | `internal/androidvpn` | 基于 Kotlin 编写的 MyGo 原生模块，负责 `VpnService`、`BridgeService`（Binder `Os.socketpair` + 预置官方多证书 SHA-256 白名单鉴权 + 异步 `NodeID` 共识对齐）、`MyGoIdentityProvider`（双通道发现与双向 `4x4` `NodeID` 实时热更新共识）、电池优化豁免引导、前台状态通知、快捷设置磁贴、VPN 授权、开机/更新广播接收及系统网络监听。 |
 | **App 组网助手** | `internal/appbridge` | 基于 Binder `Os.socketpair` 描述符向支持该功能的 MyGo 应用提供 `mygo-netbridge/v1` 服务，管理本地服务注册、待机唤醒租约、SOCKS5 TCP/UDP 数据流与入站虚拟端口转发。 |
 | **融合分发器** | `internal/netmux` | 持有 Android `tun0`（模式 A）或挂载纯内存 gVisor `UserspaceStack` + `Proxy`（模式 B 无系统 VPN 协同），基于无锁路由表与无状态 RFC 1624 NAT 在多网络间高速分发数据包，管理多网络按需待机与唤醒，并将 `100.100.100.53` 转发至 MyGo DNS。 |
 
@@ -57,6 +57,7 @@ MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` �
 - **前台通知管理**：以 `systemExempted` 前台服务运行并提供**断开**快捷操作。可在**设置 › 应用 › VPN 状态通知**中隐藏常驻状态通知（`hide_status_notification`）；保持开启时若在 Android 14+ 上滑掉通知会自动通过 `ACTION_RESTORE_NOTIFICATION` 恢复；关闭**显示网络名称**可在通知与快捷磁贴中隐藏具体网络名。
 - **快捷设置磁贴与始终开启的 VPN**：点击下拉快捷磁贴可一键断开所有活动网络，再次点击即可恢复上次磁贴断开的那组网络。当系统开启了**始终开启的 VPN** 时，手动断开会将 `tun0` 保持为零路由空壳（仅保留 `100.100.100.53/32`），避免系统违背用户意愿强行重启连接。
 - **开机、应用更新与进程被杀恢复**：非导出广播接收器处理解锁后的 `BOOT_COMPLETED` 与 `MY_PACKAGE_REPLACED`，配合同进程粘性服务 `VpnSessionService` 兜底 Android 16 服务解绑竞态——仅在持久化用户连接意图、当前网络策略与 VPN 授权全部满足时自动恢复连接，绝不覆盖未完成的手动停止。
+- **电池优化与定制系统关联启动引导**：应用声明 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 并在回到前台或打开 **App 组网助手** 页面时自动检测 `PowerManager.isIgnoringBatteryOptimizations`。当仍受系统电池优化限制时，**App 组网助手** 会展示醒目警示卡片与一键跳转按钮（优先调用 `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，在限制该对话框的定制 ROM 上自动回退至 `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` 与 `ACTION_APPLICATION_DETAILS_SETTINGS`），并提示 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等定制系统用户同时开启**允许自启动**与**允许关联启动**，确保其他 MyGo 应用可在后台顺利唤醒 `BridgeService`、同步统一 `4x4` 节点 ID 并维持无 VPN 协同或待机连接；即使已设为无限制，页面仍会展示简洁确认与定制系统**关联启动**排查提示。
 - **网络切换与手机专属策略（`<state>/phone.json`）**：物理网络切换立即通知 `tsengine`，并在 750 ms 稳定防抖后按最新链路策略执行协调：
   - **受信任的 Wi-Fi**：连入用户指定的受信任 Wi-Fi（如家庭或办公室局域网）时，若未开启“始终开启的 VPN”则自动断开网络并关闭 VPN 接口；若开启了**始终开启的 VPN**，则将活动网络转入待机并将 `tun0` 收缩为零路由、零 DNS 的休眠空壳，实现零流量拦截与零保活耗电；离开该 Wi-Fi 后自动重连或唤醒此前暂停的网络（除非关闭了**离开时重新连接**）。读取 Wi-Fi SSID 需要授予位置权限（Android 10+ 后台检测需授予“始终允许”后台定位）；系统“阻断未使用 VPN 的连接”（锁定模式）与受信任 Wi-Fi 暂停互斥，界面会给出明确提示。
   - **仅限 Wi-Fi**：按网络独立开关，切到移动数据时自动暂停该网络，回到 Wi-Fi 后自动恢复。

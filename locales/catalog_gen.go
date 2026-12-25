@@ -13980,3 +13980,75 @@ func PhoneAssistantLeasesActive(count int) string {
 func (msgs Messages) PhoneAssistantLeasesActive(count int) string {
 	return Catalog.Format(msgs.locale, "PhoneAssistantLeasesActive", map[string]any{"count": count})
 }
+
+// PhoneAssistantBatteryWarnTitle says "Allow unrestricted background usage"
+// in the language the app shows.
+func PhoneAssistantBatteryWarnTitle() string {
+	return Catalog.Say("PhoneAssistantBatteryWarnTitle", nil)
+}
+
+// PhoneAssistantBatteryWarnTitle says "Allow unrestricted background usage"
+// in the language of msgs.
+func (msgs Messages) PhoneAssistantBatteryWarnTitle() string {
+	return Catalog.Format(msgs.locale, "PhoneAssistantBatteryWarnTitle", nil)
+}
+
+// PhoneAssistantBatteryWarnBody says "Set battery usage to Unrestricted (Ignore battery optimizations). On customized Android systems (HyperOS/MIUI, ColorO…"
+// in the language the app shows.
+func PhoneAssistantBatteryWarnBody() string {
+	return Catalog.Say("PhoneAssistantBatteryWarnBody", nil)
+}
+
+// PhoneAssistantBatteryWarnBody says "Set battery usage to Unrestricted (Ignore battery optimizations). On customized Android systems (HyperOS/MIUI, ColorO…"
+// in the language of msgs.
+func (msgs Messages) PhoneAssistantBatteryWarnBody() string {
+	return Catalog.Format(msgs.locale, "PhoneAssistantBatteryWarnBody", nil)
+}
+
+// PhoneAssistantBatteryAction says "Ignore battery optimizations"
+// in the language the app shows.
+func PhoneAssistantBatteryAction() string {
+	return Catalog.Say("PhoneAssistantBatteryAction", nil)
+}
+
+// PhoneAssistantBatteryAction says "Ignore battery optimizations"
+// in the language of msgs.
+func (msgs Messages) PhoneAssistantBatteryAction() string {
+	return Catalog.Format(msgs.locale, "PhoneAssistantBatteryAction", nil)
+}
+
+// PhoneAssistantBatteryOkTitle says "Battery optimization: Unrestricted"
+// in the language the app shows.
+func PhoneAssistantBatteryOkTitle() string {
+	return Catalog.Say("PhoneAssistantBatteryOkTitle", nil)
+}
+
+// PhoneAssistantBatteryOkTitle says "Battery optimization: Unrestricted"
+// in the language of msgs.
+func (msgs Messages) PhoneAssistantBatteryOkTitle() string {
+	return Catalog.Format(msgs.locale, "PhoneAssistantBatteryOkTitle", nil)
+}
+
+// PhoneAssistantBatteryOkBody says "EasyTier MyGo is exempt from Android battery optimization. On customized ROMs (HyperOS/MIUI, ColorOS, OriginOS, Magic…"
+// in the language the app shows.
+func PhoneAssistantBatteryOkBody() string {
+	return Catalog.Say("PhoneAssistantBatteryOkBody", nil)
+}
+
+// PhoneAssistantBatteryOkBody says "EasyTier MyGo is exempt from Android battery optimization. On customized ROMs (HyperOS/MIUI, ColorOS, OriginOS, Magic…"
+// in the language of msgs.
+func (msgs Messages) PhoneAssistantBatteryOkBody() string {
+	return Catalog.Format(msgs.locale, "PhoneAssistantBatteryOkBody", nil)
+}
+
+// PhoneAssistantBatteryBadge says "Battery restricted"
+// in the language the app shows.
+func PhoneAssistantBatteryBadge() string {
+	return Catalog.Say("PhoneAssistantBatteryBadge", nil)
+}
+
+// PhoneAssistantBatteryBadge says "Battery restricted"
+// in the language of msgs.
+func (msgs Messages) PhoneAssistantBatteryBadge() string {
+	return Catalog.Format(msgs.locale, "PhoneAssistantBatteryBadge", nil)
+}

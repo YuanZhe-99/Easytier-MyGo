@@ -18,6 +18,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.VpnService
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
@@ -171,8 +172,13 @@ internal object VpnHub {
     }
 
     @Synchronized fun emit(e: Event) {
-        if (listeners.isEmpty() && e.kind in listOf("start", "stop", "revoke")) {
-            if (pending.lastOrNull() != e) pending.addLast(e)
+        if (listeners.isEmpty() && e.kind in listOf("start", "stop", "revoke", "nodeid")) {
+            if (e.kind == "nodeid") {
+                pending.removeAll { it.kind == "nodeid" }
+                pending.addLast(e)
+            } else if (pending.lastOrNull() != e) {
+                pending.addLast(e)
+            }
             return
         }
         for (l in listeners) {
@@ -220,6 +226,12 @@ private object AndroidVPN : VPN {
     private var screenReceiver: BroadcastReceiver? = null
     @Volatile private var lastWifiSSID: String = ""
     @Volatile private var lastNetSig: String = ""
+
+    init {
+        MyGoIdentityConsensus.setOnConvergedListener { newNodeId ->
+            VpnHub.emit(Event("nodeid", newNodeId))
+        }
+    }
 
     override suspend fun consent(): Boolean {
         val ctx = Native.context
@@ -525,6 +537,33 @@ private object AndroidVPN : VPN {
 
     override fun resolveNodeID(): String {
         return MyGoIdentityConsensus.resolve(Native.context).nodeId
+    }
+
+    override fun batteryOptimizationIgnored(): Boolean {
+        val ctx = Native.context
+        val pm = ctx.getSystemService(PowerManager::class.java) ?: return false
+        return runCatching { pm.isIgnoringBatteryOptimizations(ctx.packageName) }.getOrDefault(false)
+    }
+
+    override fun requestIgnoreBatteryOptimizations() {
+        Native.onMain {
+            val ctx = Native.activity ?: Native.context
+            val pkgUri = Uri.parse("package:${ctx.packageName}")
+            val candidates = listOf(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+            )
+            for (intent in candidates) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    ctx.startActivity(intent)
+                    return@onMain
+                } catch (t: Throwable) {
+                    Log.w(TAG, "battery optimization intent ${intent.action} failed: ${t.javaClass.simpleName}")
+                }
+            }
+        }
     }
 
     private fun split(s: String): Pair<String, Int> {

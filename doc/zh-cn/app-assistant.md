@@ -15,7 +15,7 @@
 EasyTier MyGo 与所有集成 `github.com/YuanZhe-99/MyGo-Network` 的应用统一计算完全一致的 64 位（16 位小写十六进制）**节点 ID**，标准排版为四组 4 位字符（如 `e4a9 1c08 7b3d 2f10`）：
 
 - **桌面端跨运行方式 100% 一致**：通过 `HMAC-SHA256("mygo/node-id/v1", ...)` 基于操作系统安装指纹派生（Windows 组合 `MachineGuid` 与系统启动盘卷序列号，Linux 读取 `/etc/machine-id`，macOS 组合 `IOPlatformUUID` 与 APFS 数据卷 UUID）。在**免授权**（`HostUser`）、**随界面**与**后台服务**（`HostHelper`）之间切换时，**本机节点 ID** 始终保持不变。
-- **Android 端无需更换 APK 签名证书的跨应用共识**：每款官方 MyGo Android 应用均导出只读 `MyGoIdentityProvider`（`${applicationId}.mygo.netid`），通过 `PackageManager.GET_SIGNING_CERTIFICATES` 核验官方多证书 SHA-256 白名单，并采用绑定当前手机 `ANDROID_ID` 的**最早时间戳胜出**共识（缓存于排除出云备份的 `<filesDir>/mygo_node_id.json`）。无论各应用按何种先后顺序安装，同一台手机上的所有 MyGo 应用始终共享同一个稳定的**节点 ID**。
+- **Android 端无需更换 APK 签名证书的跨应用双向共识**：每款官方 MyGo Android 应用均导出 `MyGoIdentityProvider`（`${applicationId}.mygo.netid`），通过 `PackageManager.GET_SIGNING_CERTIFICATES` 核验预置的官方多证书活跃 `apkContentsSigners` SHA-256 白名单。同系列应用同时结合 `ACTION_IDENTITY_PROVIDER` 意图检索与已安装包 `*.mygo.netid` Provider 扫描实现双通道发现（兼容不索引 Provider `intent-filter` 的定制 Android ROM），并携带 `(caller_node_id, caller_created_at_ms)` 与 `+5 min` 时钟偏移保护执行**最早时间戳胜出**双向同步，每款应用持久化 `<filesDir>/mygo_node_id.json`（排除出云备份）时始终绑定自身 `ANDROID_ID`。每当 `BridgeService` 鉴权通过或 `MyGoIdentityProvider` 收敛至更早的节点 ID 时，EasyTier MyGo 会即时热更新守护进程、`BridgeService` `Status.NodeID` / `watch`、`samehost` 与 Android 界面中的 `4x4` 节点 ID，无需重启应用。
 - **寻址与认证私钥严格分离**：**节点 ID** 仅用于设备寻址与界面展示；融合模式多路径连接分摊所用的 `<state>/computer.json` `Ed25519` 密钥以及各业务应用自身的会话认证密钥（`TLS 1.3`、`Ed25519 + ML-DSA-65`、ECDSA）均始终采用独立的真随机（CSPRNG）私钥。
 
 ## 安全与隔离边界
@@ -45,7 +45,7 @@ EasyTier MyGo 与所有集成 `github.com/YuanZhe-99/MyGo-Network` 的应用统�
 
 ## 按需待机唤醒租约与跨网服务发现
 
-- **无界面后台拉起与防冻结豁免**：当同系列 Android 应用对 `BridgeService` 调用 `bindService(..., BIND_AUTO_CREATE)` 时，系统会在后台无界面静默启动 EasyTier MyGo Go 核心（`HostImpl.startHeadless`），不弹出主界面，且在绑定存续期间自动豁免 Android 12+ 后台应用冻结器（Cached-App Freezer）。
+- **无界面后台拉起、防冻结豁免与电池优化引导**：当同系列 Android 应用对 `BridgeService` 调用 `bindService(..., BIND_AUTO_CREATE)` 时，系统会在后台无界面静默启动 EasyTier MyGo Go 核心（`HostImpl.startHeadless`），异步执行 `MyGoIdentityConsensus.resolve` 节点 ID 对齐，且在绑定存续期间自动豁免 Android 12+ 后台应用冻结器（Cached-App Freezer）。Android 端 **App 组网助手** 页面内置电池优化状态卡片，自动检测 `isIgnoringBatteryOptimizations` 并提供带定制 ROM 回退的一键设为无限制按钮，同时提示 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等定制系统开启**允许自启动**与**允许关联启动**，确保其他 MyGo 应用可稳定从后台唤醒组网助手。
 - **省电优先的唤醒租约（`lease.acquire`）**：单纯绑定 `BridgeService` 或监听 `watch` **不会**阻止 Android 熄屏 30 秒后的零耗电按需待机（`StateStandby`）。仅当业务应用确实需要在锁屏后台随时响应远端主动入站请求时（例如无线设备唤醒待命或正在维持远程桌面会话），才申请 `lease.acquire` 保活租约；所有服务登记与租约均严格绑定底层连接，一旦应用关闭或意外崩溃，套接字 `EOF` / Binder `linkToDeath` 会立即自动释放租约，杜绝后台漏电。
 - **鉴权跨网服务通告**：通过 `service.register` 登记的本机服务仅在 TCP `25880`（`samehost`）询问方提交了合法的同网 `NetKey` HMAC 证明时才予签名返回，并在对端节点行徽标及 `bridge.Resolve` 查询结果中展示。
 

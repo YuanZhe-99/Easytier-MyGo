@@ -69,6 +69,7 @@ const (
 	RequestRetry          RequestType = "network.retry"           // re-authorize automatic recovery
 	RequestNetworkChanged RequestType = "network.changed"         // check active Android workers after a physical link change
 	RequestVPNAccess      RequestType = "vpn.access"              // apply the host's current Android consent gate
+	RequestNodeIDChanged  RequestType = "nodeid.changed"          // propagate converged Android NodeID across daemon, bridge, and GUI
 	RequestRestore        RequestType = "network.restore"         // policy resume with the saved recovery budget
 	RequestExitAutoRoute  RequestType = "network.exit-auto-route" // Network + AutoRoute
 	RequestExitNodeTest   RequestType = "network.exit-test"       // Network: probe internet connectivity
@@ -847,6 +848,7 @@ type TrafficPoint struct {
 // Push is one frame a session receives.
 type Push struct {
 	Session      string                    `json:"session,omitempty"` // first frame only
+	NodeID       string                    `json:"node_id,omitempty"`
 	Networks     []NetworkStatus           `json:"networks,omitempty"`
 	Traffic      map[string][]TrafficPoint `json:"traffic,omitempty"`
 	Events       []health.Event            `json:"events,omitempty"`

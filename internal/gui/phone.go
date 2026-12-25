@@ -540,6 +540,15 @@ func (a *App) phoneHome(mc m3Colors, wide bool) {
 	})
 }
 
+// openPhoneAssistant opens the Android App Network Assistant screen and
+// refreshes Android battery optimization & VPN state when running on Android.
+func (a *App) openPhoneAssistant() {
+	a.update(func() { a.phone.page = phonePageAssistant })
+	if runtime.GOOS == "android" {
+		a.loadPhoneVPN()
+	}
+}
+
 // phoneUserspaceBanner informs the Android user when another VPN app (such as
 // Clash) holds Android's VpnService slot and EasyTier MyGo has automatically
 // fallen back to non-VPN userspace coexistence mode for sibling MyGo apps.
@@ -555,7 +564,7 @@ func (a *App) phoneUserspaceBanner(mc m3Colors) {
 			})
 			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
 				m3Button(mc, "phone-fallback-open", L.PhoneAssistantTitle(), m3Tonal, false, func() {
-					a.update(func() { a.phone.page = phonePageAssistant })
+					a.openPhoneAssistant()
 				})
 			})
 		})
@@ -570,6 +579,21 @@ func (a *App) phoneHomeAssistantCard(mc m3Colors) {
 	eval := func() assistantSummary {
 		return evalAssistant(sig.conn.Get(), sig.settings.Get())
 	}
+	vpnFn := func() phoneVPN {
+		_ = sig.phoneVPNVer.Get()
+		a.mu.Lock()
+		v := a.phone.vpn
+		a.mu.Unlock()
+		return v
+	}
+	ui.Watch(sig.phoneVPNVer.Get, func(_, _ uint64) {
+		a.mu.Lock()
+		need := !a.phone.vpn.loaded && !a.phone.vpn.loading
+		a.mu.Unlock()
+		if need {
+			a.loadPhoneVPN()
+		}
+	})
 	chipCol := func() style.Color {
 		as := eval()
 		switch {
@@ -589,7 +613,7 @@ func (a *App) phoneHomeAssistantCard(mc m3Colors) {
 		head := ui.Row().Key("phone-assist-head").Style(
 			style.Width(style.Fill), style.Gap(12), style.Align(style.Center),
 		).Label(L.PhoneAssistantTitle()).OnClick(func() {
-			a.update(func() { a.phone.page = phonePageAssistant })
+			a.openPhoneAssistant()
 		})
 		mobile.Ink(head)
 		head.Children(func() {
@@ -606,6 +630,12 @@ func (a *App) phoneHomeAssistantCard(mc m3Colors) {
 					m3Chip(mc, func() string { return eval().label }, chipCol)
 					ui.Show(func() bool { return eval().userspace }, func() {
 						m3Chip(mc, L.PhoneAssistantBadgeUserspace(), func() style.Color { return mc.Primary })
+					})
+					ui.Show(func() bool {
+						v := vpnFn()
+						return eval().enabled && v.loaded && !v.batteryIgnored
+					}, func() {
+						m3Chip(mc, L.PhoneAssistantBatteryBadge(), func() style.Color { return mc.Warning })
 					})
 				})
 			})
@@ -1386,7 +1416,7 @@ func (a *App) phoneSettings(mc m3Colors) {
 					}
 					return as.label
 				}, true, func() {
-					open(phonePageAssistant)
+					a.openPhoneAssistant()
 				})
 			},
 			func() {

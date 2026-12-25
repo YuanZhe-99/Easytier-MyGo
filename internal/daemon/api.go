@@ -130,15 +130,18 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		d.refreshDNS()
 		d.notify()
 		return localapi.Response{OK: true, Networks: d.statuses()}
-	case localapi.RequestNetworkChanged, localapi.RequestVPNAccess:
+	case localapi.RequestNetworkChanged, localapi.RequestVPNAccess, localapi.RequestNodeIDChanged:
 		if d.opts.Host != localapi.HostAndroid {
 			return localapi.Fail(localapi.CodeForbidden, "Android only")
 		}
-		if req.Type == localapi.RequestVPNAccess {
+		switch req.Type {
+		case localapi.RequestVPNAccess:
 			if err := d.reconcile(); err != nil {
 				return failOf(err)
 			}
-		} else {
+		case localapi.RequestNodeIDChanged:
+			d.refreshNodeID(req.Text)
+		default:
 			d.refreshLink()
 		}
 		return localapi.Response{OK: true}
