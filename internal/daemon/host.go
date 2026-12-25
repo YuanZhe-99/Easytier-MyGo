@@ -205,6 +205,10 @@ type Daemon struct {
 	// appBridge serves the App Network Assistant (mygo-netbridge/v1) for sibling
 	// MyGo apps (appbridge.go).
 	appBridge *appbridge.Hub
+	// serviceProxies tracks Android UserspaceStack loopback fallback ports
+	// bound for registered sibling app TCP services.
+	serviceProxiesMu sync.Mutex
+	serviceProxies   map[uint16]bool
 	// fusion holds the Fusion Mode multiplexer and ingress state (mode_fusion.go).
 	fusion fusionState
 	// physIf caches the best non-TUN IPv4 default-route interface for direct DNS dialing.

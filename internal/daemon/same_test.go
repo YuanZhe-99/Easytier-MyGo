@@ -1,14 +1,19 @@
 package daemon
 
 import (
+	"context"
+	"net"
 	"net/netip"
 	"testing"
 	"time"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/appbridge"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/samehost"
+	"github.com/YuanZhe-99/MyGo-Helper/localipc"
+	"github.com/YuanZhe-99/MyGo-Network/bridge"
 )
 
 // TestSameComputers verifies that:
@@ -194,14 +199,35 @@ func TestSameNextTickDisarmedWhenIdle(t *testing.T) {
 		t.Fatalf("2 networks active in Fusion Mode: got %v, want %v", got, sameTick)
 	}
 	// Lingering peer during keepGone keeps timer armed even with 1 network.
-	d.same.peers[samePeerKey{"n2", netip.MustParseAddr("10.0.0.2")}] = &samePeer{}
+	d.same.peers[samePeerKey{"n2", netip.MustParseAddr("10.0.0.2")}] = &samePeer{found: samehost.Found{ID: "verified"}}
 	if got := d.sameNextTick([]sameNet{n1}); got != sameTick {
 		t.Fatalf("1 network with lingering peer: got %v, want %v", got, sameTick)
 	}
-	// Independent Mode with remote peers uses gentle discovery interval (never 2s balancing spin).
+	// Independent Mode with a verified peer uses askVerified (60s) cadence (never 2s spin).
 	d.settings.NetworkMode = localapi.ModeIndependent
-	if got := d.sameNextTick([]sameNet{n1, n2}); got != 15*time.Second {
-		t.Fatalf("independent mode with remote peers: got %v, want 15s", got)
+	if got := d.sameNextTick([]sameNet{n1, n2}); got != askVerified {
+		t.Fatalf("independent mode with verified peer: got %v, want %v", got, askVerified)
+	}
+	// Unverified peer within progressive backoff (5s -> 15s -> 45s) wakes on schedule,
+	// and once all 3 retries fail (askFails > 3), periodic timer disarms completely (0).
+	now := time.Now()
+	d.same.peers = map[samePeerKey]*samePeer{
+		{"n1", netip.MustParseAddr("10.126.126.2")}: {asked: now, askFails: 1},
+	}
+	if got := d.sameNextTick([]sameNet{n1}); got < sameTick || got > 6*time.Second {
+		t.Fatalf("unverified fail #1 backoff nextTick = %v, want ~5s", got)
+	}
+	d.same.peers[samePeerKey{"n1", netip.MustParseAddr("10.126.126.2")}].askFails = 2
+	if got := d.sameNextTick([]sameNet{n1}); got < 10*time.Second || got > 16*time.Second {
+		t.Fatalf("unverified fail #2 backoff nextTick = %v, want ~15s", got)
+	}
+	d.same.peers[samePeerKey{"n1", netip.MustParseAddr("10.126.126.2")}].askFails = 3
+	if got := d.sameNextTick([]sameNet{n1}); got < 40*time.Second || got > 46*time.Second {
+		t.Fatalf("unverified fail #3 backoff nextTick = %v, want ~45s", got)
+	}
+	d.same.peers[samePeerKey{"n1", netip.MustParseAddr("10.126.126.2")}].askFails = 4
+	if got := d.sameNextTick([]sameNet{n1}); got != 0 {
+		t.Fatalf("exhausted unverified peers must disarm timer: got %v, want 0", got)
 	}
 	// Android with 0 active networks (all StateStandby) and no peers: strictly 0.
 	d.opts.Host = localapi.HostAndroid
@@ -209,4 +235,70 @@ func TestSameNextTickDisarmedWhenIdle(t *testing.T) {
 	if got := d.sameNextTick(nil); got != 0 {
 		t.Fatalf("Android standby: got %v, want 0", got)
 	}
+}
+
+// TestAndroidPassiveInboundDisarmsSameTimers verifies Android Tier-2
+// PassiveInbound mode: backgrounded with 0 active leases and >=1 registered
+// service disarms sameNextTick to 0, while opening a visible UI session or
+// acquiring an activity lease transitions immediately back to Tier-1 Active.
+func TestAndroidPassiveInboundDisarmsSameTimers(t *testing.T) {
+	d := &Daemon{
+		opts:     Options{Host: localapi.HostAndroid, Logf: t.Logf},
+		settings: localapi.Settings{NetworkMode: localapi.ModeFusion, NoBalance: true},
+		sessions: map[string]*session{},
+		same:     sameState{peers: map[samePeerKey]*samePeer{}},
+	}
+	d.appBridge = appbridge.New(&daemonBridgeProvider{d: d}, localipc.Permissions{}, t.Logf)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cli := bridge.NewClient(func(context.Context) (net.Conn, error) {
+		c1, c2 := net.Pipe()
+		go d.appBridge.ServeConn(ctx, c2, bridge.Caller{UID: 10200, AppID: "com.yuanzhe.androfuse", TrustedAndroid: true})
+		return c1, nil
+	})
+	svcSess, err := cli.RegisterServiceSession(ctx, bridge.ServiceRegistration{
+		AppID:   "com.yuanzhe.androfuse",
+		Service: "companion",
+		Port:    49111,
+		Protos:  []string{"tcp"},
+	})
+	if err != nil {
+		t.Fatalf("RegisterServiceSession: %v", err)
+	}
+	defer svcSess.Close()
+
+	net1 := sameNet{
+		id: "et", own: netip.MustParseAddr("192.168.156.158"), keyOK: true,
+		peers: []localapi.PeerInfo{{IPv4: "192.168.156.10/24"}},
+	}
+	if !d.isAndroidPassiveInbound() {
+		t.Fatal("expected isAndroidPassiveInbound()=true with registered service, 0 leases, no visible UI")
+	}
+	if got := d.sameNextTick([]sameNet{net1}); got != 0 {
+		t.Fatalf("Android PassiveInbound sameNextTick = %v, want 0", got)
+	}
+
+	// Opening a visible UI session exits PassiveInbound immediately.
+	d.sessions["ui"] = &session{id: "ui", hidden: false}
+	if d.isAndroidPassiveInbound() {
+		t.Fatal("visible UI session must exit PassiveInbound")
+	}
+	d.sessions["ui"].hidden = true
+	if !d.isAndroidPassiveInbound() {
+		t.Fatal("hiding UI session must re-enter PassiveInbound")
+	}
+
+	// Acquiring an activity lease exits PassiveInbound immediately.
+	leaseSess, err := cli.AcquireLease(ctx, bridge.LeaseRequest{
+		AppID:  "com.yuanzhe.androfuse",
+		Reason: "active-session",
+	})
+	if err != nil {
+		t.Fatalf("AcquireLease: %v", err)
+	}
+	if d.isAndroidPassiveInbound() {
+		t.Fatal("active lease must exit PassiveInbound")
+	}
+	_ = leaseSess.Close()
 }

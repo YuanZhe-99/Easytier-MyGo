@@ -2,6 +2,14 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.8.3（2026-12-25）
+
+- **修复 EasyTier 与 Android 端 `25880` 端口及动态注册服务入站可达性**（[same-computer.md](same-computer.md#自动识别协议)、[android.md](android.md#双引擎运行机制)、[app-assistant.md](app-assistant.md#共享数据面与-android-无系统-vpn-协同)）：在 Android EasyTier 启动副本中自动投影 `flags.no_tun = false` 与 `flags.use_smoltcp = false`，确保即便导入桌面 `no_tun` 配置，`libeasytier_ffi` 仍始终经由 `SetTunFD` 将入站数据包送入 `netmux` / `UserspaceStack`；在桌面独立 `no_tun` 模式下自动投影 `flags.use_smoltcp = true`；在显式配置了非空 EasyTier `tcp_whitelist` 时自动合并 `25880` 与当前注册的动态 TCP 兄弟服务端口；新增 `UserspaceStack.SetServiceProxyTCP`，使 Android 模式 B（`android_userspace`）与模式 A 下被分应用排除的兄弟应用在动态注册端口上自动接收入站叠加网 TCP 连接（同时保持 `tun0` 直通、`listen.accept` 优先级，并修复服务端回包端口残留于 `UserspaceStack.outFlows` 的问题）；为 `easyTierKey` 与 `sameNets` 增加启动回退以避免首次连接漏检。
+- **渐进退避识别、按需 `ResolveQuery.Refresh`、`Hostname`/`Platform` 透传与服务去重**（[same-computer.md](same-computer.md#自动识别协议)、[app-assistant.md](app-assistant.md#功能概述)）：将未认证节点固定的 5 分钟重试改为 `5 s → 15 s → 45 s` 渐进退避并在 3 次重试后彻底停止周期探测（节点重连或切为直连时自动复位）；新增 `Daemon.RefreshPeers`（`1.2 s` 有界并行探测）并接入 `bridge.Resolve`（支持 `ResolveQuery.Refresh` 及按 `NodeID`/`Service` 未命中时的按需刷新）；在 `bridge.PeerRecord` 中透传原始叠加网 `Hostname` 与归一化 `Platform` 且严格保持 `SameHostVerified` 密码学核验边界；在 `internal/appbridge` 中按 `(AppID, Service)` 去重并始终以最新注册的动态端口取代旧端口。
+- **Android 三级省电调度（`Active` / `PassiveInbound` / `StateStandby`）与 Binder 冷却缓存**（[android.md](android.md#生命周期)、[app-assistant.md](app-assistant.md#按需待机唤醒租约与跨网服务发现)）：新增二级 `PassiveInbound` 调度（`Policy.ShouldSleepFor`、`Hub.HasRegisteredServices`、`Worker.SetPausePoll`），在 Android 退入后台且零活动租约但存在已注册入站服务时保持底层组网套接字在线以承接电脑端入站连接，同时彻底解除所有外出 `samehost` 定时器与 supervisor 周期 `Collect()` / 状态轮询（`nextWake == 0`）；将内部 TCP `25880` 流量排除出 `netmux` `TrackActivity` 与待机唤醒统计；将 `BridgeService.kt` 的 `NodeID` 共识触发移至服务创建期并同步 `MyGoIdentityProvider.kt` 10 分钟内存冷却缓存。
+- 升级 `github.com/YuanZhe-99/MyGo-UI` 至 `v0.1.3`（修复分栏设置页行文字折行挤压）与 `github.com/YuanZhe-99/MyGo-Network` 至 `v0.2.1`。
+- 2026-12-25 检查：MyGo v1.0.0-beta.16（已检查，未变）/ EasyTier v2.7.2（已检查，未变）/ Tailscale 1.106.6（已检查，未变）。
+
 ## 0.8.2（2026-12-25）
 
 - **修复 App 组网助手本机完整主机 FQDN 与 MyGo DNS `Names` 过滤**（[app-assistant.md](app-assistant.md#功能概述)）：修复 `daemonBridgeProvider.Networks()`（`internal/daemon/appbridge.go`）未调用 `decorateDNS` 且仅填充裸域后缀的问题，改为随 `SelfIPv4`/`SelfIPv6` 同步发布本机节点（`peer.Local`）的完整可连主机 FQDN——Tailscale 下填充 `<主机>.<tailnet>.ts.net`（优先 `peer.NodeName`，为空时回退 `<label(host)>.<suffix>`），EasyTier 在启用 `accept_dns` 或 MyGo DNS 服务该网络时填充 `<主机>.<zone>`（自定义 `tld_dns_zone` 或默认 `<主机>.et.net`）以保证未安装 EasyTier MyGo 的独立 Tailscale/EasyTier 对端仍可直接连通，MyGo DNS 下填充 `<主机>.<网络>.mygo.internal`；未连接或无有效主机标签时返回空字符串，绝不发布裸域后缀（`et.net`、`<tailnet>.ts.net`、`<网络>.mygo.internal`）；同步修复 `dnsmanager.Manager.Names()`（`internal/dnsmanager/manager.go`）排除 Tailscale `Tailnet` 记录，避免 `peer.DNSName` 与 `ScopedDomain` 被 `.ts.net` 域名覆盖。

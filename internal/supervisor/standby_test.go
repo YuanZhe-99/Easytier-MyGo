@@ -273,7 +273,19 @@ func TestWorkerNextWakeIntervals(t *testing.T) {
 	if d := w.nextWake(); d != 60*time.Second {
 		t.Fatalf("healthy background after StartupWindow nextWake = %v, want 60s", d)
 	}
+	// Android Tier-2 PassiveInbound (isPausePoll=true): once settled and healthy,
+	// periodic polling disarms completely (0) so zero FFI Collect() timers wake.
+	w.isPausePoll = true
+	if d := w.nextWake(); d != 0 {
+		t.Fatalf("paused healthy background nextWake = %v, want 0", d)
+	}
+	// While still unhealthy or during startup/confirmation, pausePoll never drops
+	// the timer prematurely.
 	w.rawInst = health.Observation{Level: health.LevelUnknown}
+	if d := w.nextWake(); d != 60*time.Second {
+		t.Fatalf("paused unhealthy background nextWake = %v, want 60s", d)
+	}
+	w.isPausePoll = false
 	if d := w.nextWake(); d != 60*time.Second {
 		t.Fatalf("offline background after StartupWindow nextWake = %v, want 60s", d)
 	}

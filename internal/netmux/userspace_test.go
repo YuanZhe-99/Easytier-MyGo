@@ -424,3 +424,99 @@ func TestUserspaceStackModeTransitionsPreserveStack(t *testing.T) {
 	mux.CloseIngress()
 	checkRoundTrip("modeB-3")
 }
+
+// TestUserspaceStackServiceProxyModes verifies SetServiceProxyTCP across
+// Android Mode B (sole ingress), Mode A (VPN-routed vs split-tunnel excluded),
+// and explicit SetInboundTCP (OpListenAccept) precedence.
+func TestUserspaceStackServiceProxyModes(t *testing.T) {
+	selfIP := netip.MustParseAddr("192.168.156.158")
+	peerIP := netip.MustParseAddr("192.168.156.10")
+
+	mux := New(Options{Logf: t.Logf})
+	us, err := NewUserspaceStack(t.Logf)
+	if err != nil {
+		t.Fatalf("NewUserspaceStack: %v", err)
+	}
+	t.Cleanup(func() { _ = us.Close() })
+	mux.SetLocalStack(us)
+
+	peer := newPeerStackLink(t, peerIP)
+	mux.AttachLink("et1", peer)
+	mux.SetRangesWithPeers("et1",
+		[]netip.Prefix{netip.PrefixFrom(selfIP, 24)},
+		[]netip.Prefix{netip.MustParsePrefix("192.168.156.0/24")},
+		[]netip.Addr{peerIP},
+	)
+
+	// 1. Mode B (no tun0): SetServiceProxyTCP(48201, tapModeA=false) accepts inbound TCP.
+	us.SetServiceProxyTCP(48201, false, func(conn net.Conn, _ netip.AddrPort) {
+		defer conn.Close()
+		_, _ = conn.Write([]byte("svc-proxy"))
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := gonet.DialContextTCP(ctx, peer.stack, tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4(selfIP.As4()), Port: 48201}, ipv4.ProtocolNumber)
+	if err != nil {
+		t.Fatalf("Mode B service proxy dial: %v", err)
+	}
+	got := make([]byte, 9)
+	if _, err := io.ReadFull(c, got); err != nil {
+		t.Fatalf("Mode B service proxy read: %v", err)
+	}
+	_ = c.Close()
+	if string(got) != "svc-proxy" {
+		t.Fatalf("Mode B reply = %q, want svc-proxy", got)
+	}
+
+	// 2. Mode A (tun0 active) with tapModeA=false: packet goes to tun0 (not stolen by UserspaceStack).
+	tunIngress := newCaptureLink()
+	mux.SetIngress(tunIngress)
+	probeSYN := buildTCP4Packet(peerIP, selfIP, 51234, 48201, 0x02)
+	if err := peer.WritePacket(probeSYN); err != nil {
+		t.Fatalf("peer write: %v", err)
+	}
+	// Directly test AcceptsInbound semantics for Mode A tapModeA=false vs true.
+	natSYN := buildTCP4Packet(peerIP, FusionIPv4, 51234, 48201, 0x02)
+	if us.AcceptsInbound(natSYN) {
+		t.Fatal("Mode A with tapModeA=false must not intercept tun0-routed service port")
+	}
+
+	// 3. Mode A with tapModeA=true (split-tunnel excluded app): tapped into UserspaceStack.
+	us.SetServiceProxyTCP(48201, true, func(conn net.Conn, _ netip.AddrPort) {
+		defer conn.Close()
+		_, _ = conn.Write([]byte("tap-modeA"))
+	})
+	if !us.AcceptsInbound(natSYN) {
+		t.Fatal("Mode A with tapModeA=true must intercept split-tunnel-excluded service port")
+	}
+	c2, err := gonet.DialContextTCP(ctx, peer.stack, tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4(selfIP.As4()), Port: 48201}, ipv4.ProtocolNumber)
+	if err != nil {
+		t.Fatalf("Mode A tapModeA=true dial: %v", err)
+	}
+	got2 := make([]byte, 9)
+	if _, err := io.ReadFull(c2, got2); err != nil {
+		t.Fatalf("Mode A tapModeA=true read: %v", err)
+	}
+	_ = c2.Close()
+	if string(got2) != "tap-modeA" {
+		t.Fatalf("Mode A tap reply = %q, want tap-modeA", got2)
+	}
+
+	// 4. Explicit SetInboundTCP (OpListenAccept) takes precedence over SetServiceProxyTCP.
+	us.SetInboundTCP(48201, func(conn net.Conn, _ netip.AddrPort) {
+		defer conn.Close()
+		_, _ = conn.Write([]byte("explicit!"))
+	})
+	c3, err := gonet.DialContextTCP(ctx, peer.stack, tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4(selfIP.As4()), Port: 48201}, ipv4.ProtocolNumber)
+	if err != nil {
+		t.Fatalf("explicit inbound dial: %v", err)
+	}
+	got3 := make([]byte, 9)
+	if _, err := io.ReadFull(c3, got3); err != nil {
+		t.Fatalf("explicit inbound read: %v", err)
+	}
+	_ = c3.Close()
+	if string(got3) != "explicit!" {
+		t.Fatalf("explicit reply = %q, want explicit!", got3)
+	}
+}

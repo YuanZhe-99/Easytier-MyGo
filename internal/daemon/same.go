@@ -38,7 +38,6 @@ import (
 const (
 	sameTick    = 2 * time.Second
 	askVerified = 60 * time.Second // a known computer is asked again
-	askOthers   = 5 * time.Minute  // a peer that is not (yet) MyGo
 	probeEvery  = 10 * time.Second
 	downAfter   = 2 // missed probes before a path is down
 	// keepGone is how long a computer's path stays known (down) after its
@@ -48,7 +47,23 @@ const (
 	// unseenAfter is when a peer missing from its network's list counts
 	// as gone from it.
 	unseenAfter = 3 * sameTick
+	// refreshSweepTimeout bounds on-demand active samehost sweeps triggered by
+	// appbridge Resolve.
+	refreshSweepTimeout     = 1200 * time.Millisecond
+	refreshSweepConcurrency = 4
+	refreshMinAgeForce      = 2 * time.Second
+	refreshMinAgeImplicit   = 10 * time.Second
 )
+
+// unverifiedBackoffs defines the progressive retry intervals after an online
+// peer fails port-25880 recognition (5s -> 15s -> 45s). After all retries fail,
+// periodic background re-asking stops completely to avoid wasting battery/CPU
+// until the peer reconnects, switches direct, or Resolve triggers RefreshPeers.
+var unverifiedBackoffs = [...]time.Duration{
+	5 * time.Second,
+	15 * time.Second,
+	45 * time.Second,
+}
 
 // samePeerKey is one peer address on one network.
 type samePeerKey struct {
@@ -61,6 +76,7 @@ type samePeer struct {
 	asked, probed time.Time
 	asking        bool
 	probing       bool
+	askFails      int            // consecutive failed 25880 asks while unverified
 	found         samehost.Found // ID "": not a verified MyGo computer
 	fails         int
 	up            bool
@@ -72,6 +88,44 @@ type samePeer struct {
 	networkName   string
 	label         string // display only, taken from the peer on this path
 	alias         bool
+}
+
+// unverifiedRetryWait returns the remaining delay before an unverified peer
+// should be asked again, and ok=false once periodic retries are exhausted.
+func (sp *samePeer) unverifiedRetryWait(now time.Time) (time.Duration, bool) {
+	if sp.found.ID != "" {
+		return 0, false
+	}
+	if sp.asked.IsZero() {
+		return 0, true
+	}
+	// Initial failure (askFails==1) retries after 5s, fail 2 after 15s, fail 3
+	// after 45s; after fail 4 (all 3 backoff retries failed), stop periodically
+	// re-asking until peer reconnects or Resolve triggers an on-demand sweep.
+	if sp.askFails > len(unverifiedBackoffs) {
+		return 0, false
+	}
+	idx := 0
+	if sp.askFails > 0 {
+		idx = sp.askFails - 1
+	}
+	rem := unverifiedBackoffs[idx] - now.Sub(sp.asked)
+	if rem < 0 {
+		rem = 0
+	}
+	return rem, true
+}
+
+// dueAsk reports whether sp is due for a background samehost (TCP 25880) ask.
+func (sp *samePeer) dueAsk(now time.Time) bool {
+	if sp.asked.IsZero() {
+		return true
+	}
+	if sp.found.ID != "" {
+		return now.Sub(sp.asked) >= askVerified
+	}
+	rem, ok := sp.unverifiedRetryWait(now)
+	return ok && rem <= 0
 }
 
 // peerLabel prefers a chosen tailnet name and otherwise keeps a human-readable
@@ -294,10 +348,29 @@ func (d *Daemon) runSame(ctx context.Context) {
 	}
 }
 
+// isAndroidPassiveInbound reports whether Android is currently in Tier-2
+// PassiveInbound mode (backgrounded with no visible GUI session, zero active
+// wake leases, and >=1 registered sibling app inbound service). In this mode
+// overlay sockets stay open and port 25880 passively answers incoming queries,
+// while outbound 25880 timers disarm completely to save battery.
+func (d *Daemon) isAndroidPassiveInbound() bool {
+	if d.opts.Host != localapi.HostAndroid {
+		return false
+	}
+	if d.hasVisibleSession() {
+		return false
+	}
+	return d.appBridge != nil && !d.appBridge.HasActiveLeases() && d.appBridge.HasRegisteredServices()
+}
+
 // sameNextTick reports how long runSame should wait before its next periodic
 // pass, or 0 to disarm the timer completely when idle (no active networks,
-// Android StateStandby, or no remote peers to refresh).
+// Android StateStandby, Android Tier-2 PassiveInbound, or all unverified peers
+// exhausted with zero verified peers).
 func (d *Daemon) sameNextTick(nets []sameNet) time.Duration {
+	if d.isAndroidPassiveInbound() {
+		return 0
+	}
 	hasRemote := false
 	for _, n := range nets {
 		if !n.keyOK || n.mini || !d.canDialSameNet(n) {
@@ -314,9 +387,35 @@ func (d *Daemon) sameNextTick(nets []sameNet) time.Duration {
 			break
 		}
 	}
+	now := time.Now()
 	s := &d.same
 	s.mu.Lock()
 	hasPeers := len(s.peers) > 0
+	hasVerified := false
+	hasPendingRetry := false
+	minRetry := time.Duration(0)
+	for _, sp := range s.peers {
+		if sp.found.ID != "" {
+			hasVerified = true
+			continue
+		}
+		if sp.asking {
+			hasPendingRetry = true
+			if minRetry == 0 || 5*time.Second < minRetry {
+				minRetry = 5 * time.Second
+			}
+			continue
+		}
+		if rem, ok := sp.unverifiedRetryWait(now); ok {
+			hasPendingRetry = true
+			if rem < sameTick {
+				rem = sameTick
+			}
+			if minRetry == 0 || rem < minRetry {
+				minRetry = rem
+			}
+		}
+	}
 	s.mu.Unlock()
 	if !hasRemote && !hasPeers {
 		return 0
@@ -329,13 +428,23 @@ func (d *Daemon) sameNextTick(nets []sameNet) time.Duration {
 	if d.balances() && !off && (len(nets) >= 2 || hasPeers) {
 		return sameTick
 	}
-	// Single-network / Independent / NoBalance / Android node discovery uses a
-	// gentle 15-second refresh cadence when remote peers are present (and still
-	// wakes immediately via wakeSame on network/peer changes, and disarms to 0
-	// as soon as networks stop or enter Android StateStandby).
-	if hasRemote || hasPeers {
+	// If unverified peers are still within their progressive backoff window
+	// (5s -> 15s -> 45s), wake right when the next retry is due.
+	if hasPendingRetry {
+		return min(max(minRetry, sameTick), 45*time.Second)
+	}
+	// Verified peers refresh gently at askVerified (60s) to pick up updated
+	// NodeID/Services without constant radio wakeups.
+	if hasVerified {
+		return askVerified
+	}
+	// Remote peers exist that have not been tracked yet (e.g. direct call to
+	// sameNextTick before sameRound populates s.peers): schedule initial pass.
+	if hasRemote && !hasPeers {
 		return 15 * time.Second
 	}
+	// All tracked online peers failed all progressive retries: disarm periodic
+	// timers completely (zero background 25880 traffic until reconnect or Resolve).
 	return 0
 }
 
@@ -458,6 +567,11 @@ func (d *Daemon) sameNets() []sameNet {
 			}
 		}
 		if !n.own.IsValid() {
+			if a, ok := parsePeerAddr(st.VirtualIPv4); ok && a.Is4() {
+				n.own = a
+			}
+		}
+		if !n.own.IsValid() {
 			continue
 		}
 		n.peers = detail.Peers
@@ -492,9 +606,11 @@ func (d *Daemon) easyTierKey(p profiles.Profile, rev string) (samehost.NetKey, b
 	if s.keys == nil {
 		s.keys = map[string]sameKeyCache{}
 	}
-	if c, ok := s.keys[p.ID]; ok && c.rev == rev {
-		s.mu.Unlock()
-		return c.key, c.ok
+	if rev != "" {
+		if c, ok := s.keys[p.ID]; ok && c.rev == rev && c.ok {
+			s.mu.Unlock()
+			return c.key, c.ok
+		}
 	}
 	s.mu.Unlock()
 	var text string
@@ -502,6 +618,9 @@ func (d *Daemon) easyTierKey(p profiles.Profile, rev string) (samehost.NetKey, b
 		if b, err := os.ReadFile(path); err == nil {
 			text = string(b)
 		}
+	}
+	if text == "" {
+		text, _, _ = d.store.Config(p.ID)
 	}
 	var doc struct {
 		Identity struct {
@@ -513,9 +632,11 @@ func (d *Daemon) easyTierKey(p profiles.Profile, rev string) (samehost.NetKey, b
 	if text != "" && toml.Unmarshal([]byte(text), &doc) == nil {
 		c.key, c.ok = samehost.EasyTierKey(doc.Identity.Name, doc.Identity.Secret), true
 	}
-	s.mu.Lock()
-	s.keys[p.ID] = c
-	s.mu.Unlock()
+	if rev != "" && c.ok {
+		s.mu.Lock()
+		s.keys[p.ID] = c
+		s.mu.Unlock()
+	}
 	return c.key, c.ok
 }
 
@@ -556,6 +677,7 @@ func (d *Daemon) sameRound(ctx context.Context) time.Duration {
 	off := d.settings.NoBalance
 	d.mu.Unlock()
 	canBalance := d.balances() && !off
+	passiveInbound := d.isAndroidPassiveInbound()
 
 	now := time.Now()
 	byID := map[string]sameNet{}
@@ -563,49 +685,55 @@ func (d *Daemon) sameRound(ctx context.Context) time.Duration {
 		byID[n.id] = n
 	}
 	s.mu.Lock()
-	for _, n := range nets {
-		if !n.keyOK || n.mini || !d.canDialSameNet(n) {
-			continue
-		}
-		for _, peer := range n.peers {
-			a, ok := peerIPv4(peer)
-			if peer.Local || peer.PublicServer || peer.Offline || !ok || a == n.own {
+	if !passiveInbound {
+		for _, n := range nets {
+			if !n.keyOK || n.mini || !d.canDialSameNet(n) {
 				continue
 			}
-			k := samePeerKey{n.id, a}
-			sp := s.peers[k]
-			if sp == nil {
-				sp = &samePeer{}
-				s.peers[k] = sp
-			}
-			if now.Sub(sp.seen) > unseenAfter {
-				sp.asked = time.Time{} // back: ask again before trusting it
-			}
-			sp.seen, sp.relayed, sp.networkName = now, !peer.Direct, n.name
-			sp.label, sp.alias = peerLabel(peer)
-			due := sp.asked.IsZero() || (sp.found.ID != "" && now.Sub(sp.asked) > askVerified) ||
-				(sp.found.ID == "" && now.Sub(sp.asked) > askOthers)
-			if due && !sp.asking {
-				sp.asking, sp.asked = true, now
-				go d.askPeer(ctx, n, k)
+			for _, peer := range n.peers {
+				a, ok := peerIPv4(peer)
+				if peer.Local || peer.PublicServer || peer.Offline || !ok || a == n.own {
+					continue
+				}
+				k := samePeerKey{n.id, a}
+				sp := s.peers[k]
+				if sp == nil {
+					sp = &samePeer{}
+					s.peers[k] = sp
+				}
+				// Reset progressive backoff when a peer reappears after being
+				// offline/absent or upgrades from relayed to direct P2P.
+				if !sp.seen.IsZero() && now.Sub(sp.seen) > unseenAfter {
+					sp.asked, sp.askFails = time.Time{}, 0
+				} else if sp.found.ID == "" && sp.relayed && peer.Direct {
+					sp.asked, sp.askFails = time.Time{}, 0
+				}
+				sp.seen, sp.relayed, sp.networkName = now, !peer.Direct, n.name
+				sp.label, sp.alias = peerLabel(peer)
+				if sp.dueAsk(now) && !sp.asking {
+					sp.asking, sp.asked = true, now
+					go d.askPeer(ctx, n, k)
+				}
 			}
 		}
 	}
 	// Keep recently departed peers marked down for keepGone when Fusion
 	// multi-path failover is active; otherwise prune promptly so standby/idle
 	// stops disarm the timer immediately.
-	for k, sp := range s.peers {
-		if now.Sub(sp.seen) <= unseenAfter {
-			continue
-		}
-		if !canBalance || sp.found.ID == "" || now.Sub(sp.seen) > keepGone {
-			if sp.found.ID != "" && sp.reportedKnown {
-				d.pathEvent(sp, k, "gone")
+	if !passiveInbound {
+		for k, sp := range s.peers {
+			if now.Sub(sp.seen) <= unseenAfter {
+				continue
 			}
-			delete(s.peers, k)
-			continue
+			if !canBalance || sp.found.ID == "" || now.Sub(sp.seen) > keepGone {
+				if sp.found.ID != "" && sp.reportedKnown {
+					d.pathEvent(sp, k, "gone")
+				}
+				delete(s.peers, k)
+				continue
+			}
+			sp.up, sp.fails = false, downAfter
 		}
-		sp.up, sp.fails = false, downAfter
 	}
 	count := map[string]int{}
 	for _, sp := range s.peers {
@@ -613,7 +741,7 @@ func (d *Daemon) sameRound(ctx context.Context) time.Duration {
 			count[sp.found.ID]++
 		}
 	}
-	if canBalance {
+	if canBalance && !passiveInbound {
 		for k, sp := range s.peers {
 			if count[sp.found.ID] < 2 || sp.probing || now.Sub(sp.probed) < probeEvery || now.Sub(sp.seen) > unseenAfter {
 				continue
@@ -648,24 +776,175 @@ func (d *Daemon) askPeer(ctx context.Context, n sameNet, k samePeerKey) {
 	}
 	sp.asking = false
 	changed := false
+	reschedule := false
 	switch {
 	case err == nil:
 		if sp.found.ID != found.ID {
 			sp.fails, sp.reportedKnown = 0, false
 			changed = true
-		} else if sp.found.NodeID != found.NodeID || len(sp.found.Services) != len(found.Services) {
+		} else if sp.found.NodeID != found.NodeID || !sameServicesEqual(sp.found.Services, found.Services) {
 			changed = true
 		}
+		sp.askFails = 0
 		sp.found, sp.up = found, true
 	case errors.Is(err, samehost.ErrNoProof):
 		if sp.found.ID != "" {
 			changed = true
 		}
 		sp.found, sp.up = samehost.Found{}, false
+		sp.askFails++
+		sp.asked = time.Now()
+		reschedule = sp.askFails <= len(unverifiedBackoffs)
 	default:
+		if sp.found.ID == "" {
+			sp.askFails++
+			sp.asked = time.Now()
+			reschedule = sp.askFails <= len(unverifiedBackoffs)
+		}
 	}
 	s.mu.Unlock()
-	if changed {
+	if changed || reschedule {
+		d.wakeSame()
+	}
+}
+
+// sameServicesEqual reports whether two samehost service lists carry identical
+// AppID, AppName, Service, Port, Protos, and Meta entries.
+func sameServicesEqual(a, b []samehost.ServiceInfo) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].AppID != b[i].AppID ||
+			a[i].AppName != b[i].AppName ||
+			a[i].Service != b[i].Service ||
+			a[i].Port != b[i].Port ||
+			!slices.Equal(a[i].Protos, b[i].Protos) ||
+			!maps.Equal(a[i].Meta, b[i].Meta) {
+			return false
+		}
+	}
+	return true
+}
+
+// RefreshPeers runs a bounded (1.2s) parallel on-demand samehost (TCP 25880)
+// discovery sweep across currently online unverified peers so appbridge
+// Resolve discovers newly online devices by NodeID or Service within ~1s
+// without requiring continuous background polling.
+// Inputs: force=true (ResolveQuery.Refresh) re-asks unverified peers not asked
+// in the last 2s; force=false re-asks unverified peers not asked in the last 10s.
+func (d *Daemon) RefreshPeers(ctx context.Context, force bool) {
+	if d.store == nil {
+		return
+	}
+	sweepCtx, cancel := context.WithTimeout(ctx, refreshSweepTimeout)
+	defer cancel()
+
+	minAge := refreshMinAgeImplicit
+	if force {
+		minAge = refreshMinAgeForce
+	}
+	nets := d.sameNets()
+	now := time.Now()
+
+	type target struct {
+		n sameNet
+		k samePeerKey
+	}
+	var targets []target
+	s := &d.same
+	s.mu.Lock()
+	if s.peers == nil {
+		s.peers = map[samePeerKey]*samePeer{}
+	}
+	for _, n := range nets {
+		if !n.keyOK || n.mini || !d.canDialSameNet(n) {
+			continue
+		}
+		for _, peer := range n.peers {
+			a, ok := peerIPv4(peer)
+			if peer.Local || peer.PublicServer || peer.Offline || !ok || a == n.own {
+				continue
+			}
+			k := samePeerKey{n.id, a}
+			sp := s.peers[k]
+			if sp == nil {
+				sp = &samePeer{}
+				s.peers[k] = sp
+			}
+			sp.seen, sp.relayed, sp.networkName = now, !peer.Direct, n.name
+			sp.label, sp.alias = peerLabel(peer)
+			if sp.found.ID != "" && !force {
+				continue
+			}
+			if sp.found.ID != "" && now.Sub(sp.asked) < minAge {
+				continue
+			}
+			if sp.asking || (!sp.asked.IsZero() && now.Sub(sp.asked) < minAge) {
+				continue
+			}
+			sp.asking, sp.asked = true, now
+			targets = append(targets, target{n: n, k: k})
+		}
+	}
+	s.mu.Unlock()
+
+	if len(targets) == 0 {
+		return
+	}
+
+	sem := make(chan struct{}, refreshSweepConcurrency)
+	var wg sync.WaitGroup
+	var anyChanged bool
+	var changeMu sync.Mutex
+
+	for _, t := range targets {
+		wg.Add(1)
+		go func(t target) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-sweepCtx.Done():
+				s.mu.Lock()
+				if sp := s.peers[t.k]; sp != nil {
+					sp.asking = false
+				}
+				s.mu.Unlock()
+				return
+			}
+			found, err := samehost.Ask(sweepCtx, d.sameDial(t.n), t.k.addr, t.n.key)
+			s.mu.Lock()
+			sp := s.peers[t.k]
+			if sp != nil {
+				sp.asking = false
+				if err == nil {
+					if sp.found.ID != found.ID || sp.found.NodeID != found.NodeID || !sameServicesEqual(sp.found.Services, found.Services) {
+						changeMu.Lock()
+						anyChanged = true
+						changeMu.Unlock()
+					}
+					sp.askFails = 0
+					sp.found, sp.up = found, true
+				} else if sp.found.ID == "" {
+					sp.asked = time.Now()
+				}
+			}
+			s.mu.Unlock()
+		}(t)
+	}
+	wg.Wait()
+
+	if anyChanged {
+		s.mu.Lock()
+		count := map[string]int{}
+		for _, sp := range s.peers {
+			if sp.found.ID != "" && (s.id == nil || sp.found.ID != s.id.ID) {
+				count[sp.found.ID]++
+			}
+		}
+		s.mu.Unlock()
+		d.setSameView(count)
 		d.wakeSame()
 	}
 }

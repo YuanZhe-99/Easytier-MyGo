@@ -77,7 +77,20 @@ func (p Policy) ShouldSleep(hasExitRoute bool) bool {
 // standby given active exit routing and sibling-app standby keep-awake leases.
 // Returns: false while any sibling MyGo app holds an active standby lease.
 func (p Policy) ShouldSleepWith(hasExitRoute, hasActiveLease bool) bool {
-	if hasActiveLease {
+	return p.ShouldSleepFor(hasExitRoute, hasActiveLease, false)
+}
+
+// ShouldSleepFor reports whether an active network may enter on-demand
+// standby under the Android 3-tier power model:
+//   - Tier 1 (Active): UI open or hasActiveLease=true -> never sleeps.
+//   - Tier 2 (PassiveInbound): hasActiveLease=false and hasRegisteredServices=true
+//     -> keeps the underlying overlay socket alive without sleeping while
+//     background polling timers disarm to zero so PC->Phone inbound TCP SYNs
+//     still arrive at ultra-low battery cost.
+//   - Tier 3 (Standby): hasActiveLease=false and hasRegisteredServices=false
+//     -> sleeps into zero-keepalive StateStandby after IdleTimeout.
+func (p Policy) ShouldSleepFor(hasExitRoute, hasActiveLease, hasRegisteredServices bool) bool {
+	if hasActiveLease || hasRegisteredServices {
 		return false
 	}
 	return p.ShouldSleep(hasExitRoute)

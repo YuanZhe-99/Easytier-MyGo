@@ -83,6 +83,8 @@ func TestShouldWakePacket(t *testing.T) {
 		want bool
 	}{
 		{"tcp syn wakes", buildTCP4Packet(src, peer, 50000, 443, 0x02), true},
+		{"tcp samehost 25880 syn ignored", buildTCP4Packet(src, peer, 50000, 25880, 0x02), false},
+		{"tcp samehost 25880 reply data ignored", buildTCP4DataPacket(src, peer, 25880, 50000, 0x18, []byte(`{"p":"mygo-same/1"}`)), false},
 		{"tcp fin+ack ignored", buildTCP4Packet(src, peer, 50000, 443, 0x11), false},
 		{"tcp rst ignored", buildTCP4Packet(src, peer, 50000, 443, 0x04), false},
 		{"tcp pure ack ignored", buildTCP4Packet(src, peer, 50000, 443, 0x10), false},
@@ -288,6 +290,20 @@ func TestFlowClassificationSeparatesProbesAndActiveTraffic(t *testing.T) {
 	rstOut := buildTCP4Packet(phone, desktop, 25880, 57336, 0x14)
 	if _, active, td := classifyOutbound(rstOut, self, routes); active || !td {
 		t.Fatalf("outbound RST active=%v teardown=%v", active, td)
+	}
+	// Outbound and inbound samehost (TCP 25880) recognition traffic must never
+	// count as activity or refresh Android standby deadlines.
+	sameOutSyn := buildTCP4Packet(phone, desktop, 49152, 25880, 0x02)
+	if _, active, td := classifyOutbound(sameOutSyn, self, routes); active || td {
+		t.Fatalf("samehost outbound SYN active=%v teardown=%v, want false/false", active, td)
+	}
+	sameOutData := buildTCP4DataPacket(phone, desktop, 49152, 25880, 0x18, []byte(`{"p":"mygo-same/1"}`))
+	if _, active, td := classifyOutbound(sameOutData, self, routes); active || td {
+		t.Fatalf("samehost outbound data active=%v teardown=%v, want false/false", active, td)
+	}
+	sameInData := buildTCP4DataPacket(desktop, etSelf, 25880, 49152, 0x18, []byte(`{"p":"mygo-same/1"}`))
+	if _, data := classifyInbound(sameInData); data {
+		t.Fatalf("samehost inbound data must not count as activity")
 	}
 
 	synOut := buildTCP4Packet(phone, desktop, 45000, 80, 0x02)

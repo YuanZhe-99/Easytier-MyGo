@@ -70,7 +70,6 @@ class BridgeService : Service() {
                 ?: throw SecurityException("BridgeService rejects unauthorized caller UID $callingUid")
 
             HostImpl.startHeadless(applicationContext)
-            scheduleConsensusReconcile()
 
             val fd0 = FileDescriptor()
             val fd1 = FileDescriptor()
@@ -118,6 +117,7 @@ class BridgeService : Service() {
     override fun onCreate() {
         super.onCreate()
         HostImpl.startHeadless(applicationContext)
+        scheduleConsensusReconcile()
     }
 
     override fun onBind(intent: Intent?): IBinder {

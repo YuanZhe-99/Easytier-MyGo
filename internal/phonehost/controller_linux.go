@@ -143,6 +143,17 @@ func (h *host) hasActiveLeases() bool {
 	return hub != nil && hub.HasActiveLeases()
 }
 
+// hasRegisteredServices reports whether any sibling MyGo app currently has a
+// registered inbound service (Android Tier-2 PassiveInbound mode: keep the
+// overlay socket alive for unsolicited PC->Phone TCP SYNs while periodic
+// polling timers stay disarmed).
+func (h *host) hasRegisteredServices() bool {
+	h.bridgeMu.RLock()
+	hub := h.bridgeHub
+	h.bridgeMu.RUnlock()
+	return hub != nil && hub.HasRegisteredServices()
+}
+
 // notifyBridge wakes bridge.watch subscribers after a dataplane change.
 func (h *host) notifyBridge() {
 	h.bridgeMu.RLock()
@@ -238,16 +249,22 @@ func (h *host) reconcileIdle(now time.Time) time.Time {
 	}
 	timeout := p.IdleTimeout()
 	activeLease := h.hasActiveLeases()
+	passiveInbound := h.hasRegisteredServices()
+	keepOnline := activeLease || passiveInbound
 	var nextDue time.Time
 	for _, n := range resp.Networks {
 		if !n.Run || n.State == localapi.StateStopped {
 			continue
 		}
 		if n.State == localapi.StateStandby {
-			if activeLease {
-				h.logf("phone: waking standby network %s for active app lease", n.ID)
+			if keepOnline {
+				reason := "active app lease"
+				if !activeLease {
+					reason = "registered inbound service"
+				}
+				h.logf("phone: waking standby network %s for %s", n.ID, reason)
 				if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestWake, Network: n.ID}); err != nil {
-					h.logf("phone: wake %s for lease: %v", n.ID, err)
+					h.logf("phone: wake %s for %s: %v", n.ID, reason, err)
 				} else {
 					h.poke()
 				}
@@ -256,7 +273,7 @@ func (h *host) reconcileIdle(now time.Time) time.Time {
 		}
 		hasExit := n.ExitNode != nil && (n.ExitNode.State == localapi.ExitNodeActive || n.ExitNode.ActingAsExit)
 		if n.State != localapi.StateConnected {
-			if p.ShouldSleepWith(hasExit, activeLease) {
+			if p.ShouldSleepFor(hasExit, activeLease, passiveInbound) {
 				due := now.Add(15 * time.Second)
 				if nextDue.IsZero() || due.Before(nextDue) {
 					nextDue = due
@@ -264,7 +281,7 @@ func (h *host) reconcileIdle(now time.Time) time.Time {
 			}
 			continue
 		}
-		if !p.ShouldSleepWith(hasExit, activeLease) || !h.mux.HasRoutes(n.ID) {
+		if !p.ShouldSleepFor(hasExit, activeLease, passiveInbound) || !h.mux.HasRoutes(n.ID) {
 			continue
 		}
 		if h.mux.Waking(n.ID) {

@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"io"
 	"math"
 	"net"
 	"net/netip"
@@ -53,6 +54,9 @@ func (d *Daemon) syncAppBridge() {
 	enabled := d.settings.AppBridgeEnabled()
 	d.mu.Unlock()
 	d.appBridge.SetEnabled(enabled)
+	d.syncAndroidServiceProxies()
+	d.applyWatch()
+	d.wakeSame()
 	if d.opts.Host == localapi.HostAndroid || d.opts.BridgeSocketPath == "" {
 		return
 	}
@@ -68,6 +72,8 @@ func (d *Daemon) syncAppBridge() {
 // stopAppBridge closes the desktop bridge.sock listener during daemon shutdown.
 func (d *Daemon) stopAppBridge() {
 	if d.appBridge != nil {
+		d.appBridge.SetEnabled(false)
+		d.syncAndroidServiceProxies()
 		d.appBridge.StopListener()
 	}
 }
@@ -136,11 +142,12 @@ func (p *daemonBridgeProvider) RuntimeState() appbridge.RuntimeState {
 	d.mu.Unlock()
 
 	rt := appbridge.RuntimeState{
-		Enabled:             enabled,
-		NodeID:              d.localNodeID(),
-		HelperEnabled:       d.opts.Host == localapi.HostHelper,
-		NetworkMode:         string(d.effectiveNetworkMode()),
-		AndroidUserspaceHub: androidUserspace,
+		Enabled:                enabled,
+		NodeID:                 d.localNodeID(),
+		HelperEnabled:          d.opts.Host == localapi.HostHelper,
+		NetworkMode:            string(d.effectiveNetworkMode()),
+		AndroidUserspaceHub:    androidUserspace,
+		SupportsInboundForward: d.opts.UserspaceStack != nil,
 	}
 	if !enabled {
 		rt.Dataplane = localapi.DataplaneOff
@@ -503,6 +510,8 @@ func (p *daemonBridgeProvider) Peers() []appbridge.PeerSnapshot {
 				}
 				rec = &appbridge.PeerSnapshot{
 					DisplayName:      name,
+					Hostname:         strings.TrimSpace(peer.Hostname),
+					Platform:         normalizePeerPlatform(peer.OS, comp.Services),
 					SameHostVerified: verified,
 				}
 				if verified {
@@ -512,6 +521,14 @@ func (p *daemonBridgeProvider) Peers() []appbridge.PeerSnapshot {
 				}
 				byGroup[groupKey] = rec
 				order = append(order, groupKey)
+			}
+			if rec.Hostname == "" && strings.TrimSpace(peer.Hostname) != "" {
+				rec.Hostname = strings.TrimSpace(peer.Hostname)
+			}
+			if rec.Platform == "" {
+				if plat := normalizePeerPlatform(peer.OS, nil); plat != "" {
+					rec.Platform = plat
+				}
 			}
 			if hasV4 && !slices.Contains(rec.IPv4s, v4.String()) {
 				rec.IPv4s = append(rec.IPv4s, v4.String())
@@ -683,11 +700,127 @@ func (p *daemonBridgeProvider) BindInboundTCP(port uint16, fn func(conn net.Conn
 	return nil
 }
 
-// OnStateChanged implements appbridge.Provider, waking samehost, session pushers, and Android standby checks.
+// RefreshPeers implements appbridge.PeerRefresher, running a bounded on-demand
+// samehost sweep across unverified online peers during Resolve.
+func (p *daemonBridgeProvider) RefreshPeers(ctx context.Context, force bool) {
+	p.d.RefreshPeers(ctx, force)
+}
+
+// OnStateChanged implements appbridge.Provider, syncing Android dynamic service
+// inbound proxies, worker polling state, samehost, session pushers, and standby checks.
 func (p *daemonBridgeProvider) OnStateChanged() {
+	p.d.syncAndroidServiceProxies()
+	p.d.applyWatch()
 	p.d.wakeSame()
 	p.d.notify()
 	if p.d.opts.OnIntent != nil {
 		p.d.opts.OnIntent()
 	}
+}
+
+// normalizePeerPlatform canonicalizes a peer's OS string (from Tailscale
+// PeerStatus.OS or verified service Meta["platform"]) into lowercase Go-style
+// platform names ("android", "windows", "darwin", "linux", "ios").
+func normalizePeerPlatform(rawOS string, services []localapi.PeerService) string {
+	norm := func(s string) string {
+		s = strings.ToLower(strings.TrimSpace(s))
+		if head, _, ok := strings.Cut(s, "/"); ok {
+			s = strings.TrimSpace(head)
+		}
+		switch s {
+		case "macos", "osx", "darwin":
+			return "darwin"
+		case "windows", "win", "win32":
+			return "windows"
+		case "android":
+			return "android"
+		case "linux":
+			return "linux"
+		case "ios":
+			return "ios"
+		default:
+			return s
+		}
+	}
+	if p := norm(rawOS); p != "" {
+		return p
+	}
+	for _, svc := range services {
+		if p := norm(svc.Meta["platform"]); p != "" {
+			return p
+		}
+	}
+	return ""
+}
+
+// syncAndroidServiceProxies reconciles fallback loopback TCP forwarders on
+// Android's UserspaceStack for all registered sibling app dynamic TCP ports.
+// This ensures inbound connections over both EasyTier and Tailscale reach
+// registered sibling services in Android Mode B (android_userspace) and for
+// split-tunnel-excluded apps in Mode A without interfering with direct tun0
+// delivery for VPN-routed Mode A apps or explicit OpListenAccept waiters.
+func (d *Daemon) syncAndroidServiceProxies() {
+	if d.opts.Host != localapi.HostAndroid || d.opts.UserspaceStack == nil || d.appBridge == nil {
+		return
+	}
+	want := d.appBridge.ServiceProxyPorts()
+	us := d.opts.UserspaceStack
+
+	d.serviceProxiesMu.Lock()
+	if d.serviceProxies == nil {
+		d.serviceProxies = map[uint16]bool{}
+	}
+	for port := range d.serviceProxies {
+		if _, ok := want[port]; !ok {
+			us.SetServiceProxyTCP(port, false, nil)
+			delete(d.serviceProxies, port)
+		}
+	}
+	for port, tapModeA := range want {
+		if prevTap, ok := d.serviceProxies[port]; ok && prevTap == tapModeA {
+			continue
+		}
+		target := net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port)))
+		us.SetServiceProxyTCP(port, tapModeA, func(rc net.Conn, _ netip.AddrPort) {
+			forwardToLocalTCP(d.ctx, rc, target)
+		})
+		d.serviceProxies[port] = tapModeA
+	}
+	d.serviceProxiesMu.Unlock()
+}
+
+// forwardToLocalTCP dials a local loopback TCP service and splices rc to it.
+func forwardToLocalTCP(parent context.Context, rc net.Conn, target string) {
+	defer rc.Close()
+	if parent == nil {
+		parent = context.Background()
+	}
+	dialCtx, cancel := context.WithTimeout(parent, 5*time.Second)
+	lc, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(dialCtx, "tcp", target)
+	cancel()
+	if err != nil {
+		return
+	}
+	defer lc.Close()
+
+	stop := context.AfterFunc(parent, func() {
+		_ = rc.Close()
+		_ = lc.Close()
+	})
+	defer stop()
+
+	done := make(chan struct{}, 2)
+	cp := func(dst, src net.Conn) {
+		_, _ = io.Copy(dst, src)
+		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
+			_ = cw.CloseWrite()
+		}
+		done <- struct{}{}
+	}
+	go cp(lc, rc)
+	go cp(rc, lc)
+	<-done
+	_ = lc.SetDeadline(time.Now().Add(2 * time.Second))
+	_ = rc.SetDeadline(time.Now().Add(2 * time.Second))
+	<-done
 }

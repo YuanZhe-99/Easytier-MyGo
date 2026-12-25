@@ -20,7 +20,7 @@ Android 客户端（当前为 **Beta**，支持 ARM64 架构、Android 10 及以
 
 两个引擎同样实现 `supervisor.Engine` 接口并由工作线程的进程内 `runner` 驱动，健康检查、30 秒配置应用确认、自动回滚及有限恢复逻辑与桌面端完全一致。由于双引擎直接随 APK 内置发布，桌面端的内核下载列表在此不适用；**设置 › 关于**页面会清晰展示内置的 EasyTier 版本、内嵌 `tsnet` 版本及其遵循的 [LocalAPI v0](tailscale-upstream.md#localapi-契约) 参考实现（`1.106.6`）。
 
-- **EasyTier（`libeasytier_ffi.so`）**：连接或应用配置前同时执行 MyGo 校验与 EasyTier 原生 `parse_config` 预检（`supervisor.LibPreflight`），随后调用 `run_network_instance` 启动实例（除非原文显式设置 `disable_relay_data = false`，否则默认投影 `flags.disable_relay_data = true` 与 `flags.relay_network_whitelist = ""` 以节省手机电量与流量）。节点与流量快照由 `collect_network_infos` 采集。待实例上报 `my_node_info` 后，通过 `set_tun_fd` 挂载非阻塞 `AF_UNIX` 数据报套接字对（[easytier-upstream.md](easytier-upstream.md)），注入该网络虚拟网段、跨网段对端 `/32` 主机路由与 `proxy_cidrs`。断开单个网络时调用 `retain_network_instance`，不影响其他并行运行的 EasyTier 实例。
+- **EasyTier（`libeasytier_ffi.so`）**：连接或应用配置前同时执行 MyGo 校验与 EasyTier 原生 `parse_config` 预检（`supervisor.LibPreflight`），随后调用 `run_network_instance` 启动实例（在启动副本中自动投影 `flags.no_tun = false` 与 `flags.use_smoltcp = false`，除非原文显式设置 `disable_relay_data = false` 否则默认投影 `flags.disable_relay_data = true` 与 `flags.relay_network_whitelist = ""`，并在显式配置非空 `tcp_whitelist` 时自动合并 `25880` 与已注册动态 TCP 服务端口）。节点与流量快照由 `collect_network_infos` 采集。待实例上报 `my_node_info` 后，通过 `set_tun_fd` 挂载非阻塞 `AF_UNIX` 数据报套接字对（[easytier-upstream.md](easytier-upstream.md)），注入该网络虚拟网段、跨网段对端 `/32` 主机路由与 `proxy_cidrs`。断开单个网络时调用 `retain_network_instance`，不影响其他并行运行的 EasyTier 实例。
 - **Tailscale（`tsnet` + `MemTun`）**：每个运行中的 Tailscale 网络启动独立的 `tsnet.Server`，设备身份同样保存在 `<state>/identities/<id>/tailscaled.state`；守护进程在进程内直接通过 `LocalClient()` 调用 LocalAPI，浏览器登录、Auth Key 登录、MyGo DNS、身份滚动备份与出口节点均与桌面端一致。数据包通过零系统调用内存桥 `tsengine.MemTun` 直接收发。由于绝大多数 Android 真机禁止普通应用访问 `NETLINK_ROUTE` 套接字（会报错 `netlinkrib: permission denied`），Android 构建专门链接了 `tailscale.com/feature/androidbin` 以无 netlink 方式安全枚举物理网卡。日志上传默认彻底关闭（`TS_NO_LOGS_NO_SUPPORT=true`），默认节点名取自系统“关于本机”中的手机名称。
 
 ## VPN 接口构建
@@ -39,7 +39,7 @@ Android 客户端（当前为 **Beta**，支持 ARM64 架构、Android 10 及以
 Android 每个系统用户同一时间仅允许一个应用持有 `VpnService`。当 Clash、Sing-box 等第三方 VPN 应用接管系统 VPN 槽位触发 `MyGoVpnService.onRevoke()`（且 **App 组网助手**处于开启状态），或当你在**设置 › App 组网助手**中主动开启**无系统 VPN 协同模式**（`Settings.AndroidUserspaceHub`）时，EasyTier MyGo 不会断开 `libeasytier_ffi.so` 与 `tsnet`，而是无缝切入纯用户态 `android_userspace` 模式：
 
 - `internal/netmux` 在 `100.100.100.2` / `fd4d:7947:6f00::1` 上将纯内存 gVisor IPv4/IPv6 TCP/UDP 协议栈（`netmux.UserspaceStack`）与 `netmux.Proxy` 直接挂载为 `netmux.Mux` 入口。
-- 支持该功能的 MyGo 应用绑定 `com.yuanzhe.easytiermygo.BridgeService`（经 `Binder.getCallingUid()` + `PackageManager.GET_SIGNING_CERTIFICATES` 官方多证书 SHA-256 白名单鉴权），获取专用 `Os.socketpair(AF_UNIX, SOCK_STREAM)` 文件描述符，在手机上**零 `127.0.0.1` 本地端口暴露**的前提下直通外出 TCP（`CONNECT`）与 UDP（`UDP ASSOCIATE` 流内长度前缀 RFC 1928 帧），并通过 `bridge.service.register` → `listen.accept` 接收远端发往已注册端口的入站虚拟连接（详见 [app-assistant.md](app-assistant.md)）。
+- 支持该功能的 MyGo 应用绑定 `com.yuanzhe.easytiermygo.BridgeService`（经 `Binder.getCallingUid()` + `PackageManager.GET_SIGNING_CERTIFICATES` 官方多证书 SHA-256 白名单鉴权），获取专用 `Os.socketpair(AF_UNIX, SOCK_STREAM)` 文件描述符，在手机上**零 `127.0.0.1` 本地端口暴露**的前提下直通外出 TCP（`CONNECT`）与 UDP（`UDP ASSOCIATE` 流内长度前缀 RFC 1928 帧），并通过显式 `listen.accept` 流或针对已注册动态 TCP 服务端口的 `UserspaceStack` 自动本地转发接收入站虚拟连接（详见 [app-assistant.md](app-assistant.md)）。
 
 ## DNS
 
@@ -51,8 +51,11 @@ MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` �
 
 ## 生命周期
 
-- **后台零空闲开销**：当应用退入后台或熄屏时（`Activity.onStop` → `App.SetVisible(false)` 及 `Request.Hidden`），界面重绘、详情轮询与守护进程每 500 ms 的会话推送全部暂停；已停止或处于待机状态的 supervisor 工作线程彻底解除定时器（`nextWake == 0`），系统网络回调自动去重，`tsnet.log` 限制在 256 KB 以内。
-- **流量感知的按需待机与兄弟应用保活租约**：手机通常作为主动发起访问的客户端而非全天候中继节点，因此 Android 上 EasyTier 默认关闭数据中继（`disable_relay_data = true`，可在网络详情页随时开关）。`host.idleLoop` 通过流追踪器（`flowTracker`）仅统计手机主动发起的真实业务流量（外出 TCP SYN、非广播杂音的 UDP 载荷、ICMP Echo 请求及对应回包——自动忽略底层打洞、TCP 挥手纯 ACK 及桌面端 `samehost` 入站探测）。静默超时后（`Policy.IdleMinutes` 默认 5 分钟；熄屏时缩短至 30 秒，系统进入 Doze 深度休眠时立即触发；正在使用或提供出口节点、开启**始终保持唤醒**，或有已接入同系列 MyGo 应用持有有效 `bridge.lease.acquire` 唤醒保活租约时不休眠），空闲网络进入**按需待机**（`StateStandby`）：原生 EasyTier 实例与 `tsnet` 服务完全停止，蜂窝/Wi-Fi 保活包降至零，而 `tun0` 继续保留其全部路由与 DNS 后缀。同系列应用通过 `BridgeService`（`BIND_AUTO_CREATE`）接入时会在后台无界面拉起 `HostImpl.startHeadless` 并自动豁免 Android 12+ 后台冻结器（Cached-App Freezer）；若该应用关闭或异常退出，套接字 EOF / Binder 死亡通知会立即释放其保活租约。一旦出现真实外出数据包或匹配的私有域名查询，数据包平滑入队并在数百毫秒内仅唤醒对应的那张网络，全程零 `tun0` 重建、零首包丢失。
+- **后台零空闲开销**：当应用退入后台或熄屏时（`Activity.onStop` → `App.SetVisible(false)` 及 `Request.Hidden`），界面重绘、详情轮询与守护进程每 500 ms 的会话推送全部暂停；已停止、待机以及后台二级 `PassiveInbound` 模式下已稳定健康且无可见界面或 `bridge.watch` 订阅的 supervisor 工作线程彻底解除周期定时器（`nextWake == 0`）；`BridgeService` 仅在创建时在 10 分钟冷却缓存下触发一次 `MyGoIdentityConsensus.resolve()`（绝不在每次 Binder 事务上重复触发），系统网络回调自动去重，`tsnet.log` 限制在 256 KB 以内。
+- **三级流量感知省电机制（`Active`、`PassiveInbound`、`StateStandby`）**：手机通常作为主动发起访问的客户端而非全天候中继节点，因此 Android 上 EasyTier 默认关闭数据中继（`disable_relay_data = true`，可在网络详情页随时开关）。`host.idleLoop` 通过流追踪器（`flowTracker`）仅统计手机主动发起的真实业务流量（外出 TCP SYN、非广播杂音的 UDP 载荷、ICMP Echo 请求及对应回包——自动忽略底层打洞、TCP 挥手纯 ACK、未请求入站探测及内部 TCP `25880` `samehost` 探测流量）。省电调度分为三级：
+  - **一级活跃模式（`Active`）**：界面在前台打开或兄弟应用在活动会话期间持有 `bridge.lease.acquire` 活动租约时，网络全速运行并按 `5 s → 15 s → 45 s → 停止` 渐进识别对端。
+  - **二级被动入站模式（`PassiveInbound`）**：退入后台且无活动租约（`ActiveLeaseCount() == 0`），但有服务端型兄弟应用登记了本地入站服务（`RegisteredServices() > 0`）时，保持底层组网套接字在线以便电脑端入站 TCP SYN 直达手机，同时彻底解除所有外出 `samehost` 定时器与 supervisor 周期 `Collect()` / 状态轮询（`nextWake == 0`），仅由 `samehost.Server` 被动应答 25880 查询。
+  - **三级零唤醒待机（`StateStandby`）**：退入后台且无活动租约、无已注册服务时，静默超时后（`Policy.IdleMinutes` 默认 5 分钟；熄屏时缩短至 30 秒，系统进入 Doze 深度休眠时立即触发；正在使用或提供出口节点或开启**始终保持唤醒**时不休眠），原生 EasyTier 实例与 `tsnet` 服务完全停止，蜂窝/Wi-Fi 保活包降至零，而 `tun0` 继续保留全部路由与 DNS 后缀。同系列应用通过 `BridgeService`（`BIND_AUTO_CREATE`）接入时会在后台无界面拉起 `HostImpl.startHeadless` 并自动豁免 Android 12+ 后台冻结器；套接字 EOF / Binder 死亡通知会立即释放租约与服务登记。一旦出现真实外出数据包或匹配的私有域名查询，数据包平滑入队并在数百毫秒内仅唤醒对应的那张网络，全程零 `tun0` 重建、零首包丢失。
 - **VPN 授权**：首次连接（或被其他 VPN 应用抢占授权后）会请求系统 VPN 授权；无界面启动场景（快捷设置磁贴、开机自启、始终开启的 VPN）复用既有授权，若授权已失效则记录 `await_consent` 并提示打开应用重新授权。
 - **前台通知管理**：以 `systemExempted` 前台服务运行并提供**断开**快捷操作。可在**设置 › 应用 › VPN 状态通知**中隐藏常驻状态通知（`hide_status_notification`）；保持开启时若在 Android 14+ 上滑掉通知会自动通过 `ACTION_RESTORE_NOTIFICATION` 恢复；关闭**显示网络名称**可在通知与快捷磁贴中隐藏具体网络名。
 - **快捷设置磁贴与始终开启的 VPN**：点击下拉快捷磁贴可一键断开所有活动网络，再次点击即可恢复上次磁贴断开的那组网络。当系统开启了**始终开启的 VPN** 时，手动断开会将 `tun0` 保持为零路由空壳（仅保留 `100.100.100.53/32`），避免系统违背用户意愿强行重启连接。

@@ -46,6 +46,14 @@ type outFlowKey struct {
 	port  uint16
 }
 
+// serviceProxyEntry stores a fallback inbound TCP forwarder for a registered
+// sibling app service port (used in Android Mode B or when the sibling app is
+// excluded from Android VpnService tun0).
+type serviceProxyEntry struct {
+	handler  InboundTCPHandler
+	tapModeA bool
+}
+
 // UserspaceStack attaches a pure-Go gVisor IPv4/IPv6 TCP/UDP network stack
 // directly to netmux.Mux as a PacketLink (no OS TUN or VpnService required).
 //
@@ -66,6 +74,7 @@ type UserspaceStack struct {
 
 	mu         sync.RWMutex
 	inboundTCP map[uint16]InboundTCPHandler
+	serviceTCP map[uint16]serviceProxyEntry
 	inboundUDP map[uint16]InboundUDPHandler
 	outFlows   map[outFlowKey]int64
 }
@@ -116,6 +125,7 @@ func NewUserspaceStack(logf func(string, ...any)) (*UserspaceStack, error) {
 		ctx:        ctx,
 		cancel:     cancel,
 		inboundTCP: map[uint16]InboundTCPHandler{},
+		serviceTCP: map[uint16]serviceProxyEntry{},
 		inboundUDP: map[uint16]InboundUDPHandler{},
 		outFlows:   map[outFlowKey]int64{},
 	}
@@ -281,6 +291,23 @@ func (u *UserspaceStack) SetInboundTCP(port uint16, fn InboundTCPHandler) {
 	u.mu.Unlock()
 }
 
+// SetServiceProxyTCP registers or removes (fn==nil) a fallback inbound TCP
+// handler for a registered sibling application service port.
+// Inputs: tapModeA controls whether Mode A (tun0 active) also taps this port
+// into UserspaceStack (set true only when the sibling app is excluded from tun0
+// so tun0-routed apps keep direct kernel delivery and real remote peer IPs).
+// Notes: explicit SetInboundTCP handlers (port 25880 and OpListenAccept) always
+// take precedence over SetServiceProxyTCP.
+func (u *UserspaceStack) SetServiceProxyTCP(port uint16, tapModeA bool, fn InboundTCPHandler) {
+	u.mu.Lock()
+	if fn == nil {
+		delete(u.serviceTCP, port)
+	} else {
+		u.serviceTCP[port] = serviceProxyEntry{handler: fn, tapModeA: tapModeA}
+	}
+	u.mu.Unlock()
+}
+
 // SetInboundUDP registers or removes (fn==nil) an inbound UDP handler for port.
 func (u *UserspaceStack) SetInboundUDP(port uint16, fn InboundUDPHandler) {
 	u.mu.Lock()
@@ -310,6 +337,9 @@ func (u *UserspaceStack) AcceptsInbound(pkt []byte) bool {
 		if _, registered := u.inboundTCP[dstPort]; registered {
 			return true
 		}
+		if entry, ok := u.serviceTCP[dstPort]; ok && entry.tapModeA {
+			return true
+		}
 	} else if proto == 17 {
 		if _, registered := u.inboundUDP[dstPort]; registered {
 			return true
@@ -321,10 +351,26 @@ func (u *UserspaceStack) AcceptsInbound(pkt []byte) bool {
 	return false
 }
 
-// recordOutboundPacket tracks outbound transport source ports emitted by gVisor.
+// recordOutboundPacket tracks outbound transport source ports emitted by gVisor
+// for locally initiated client flows (excluding replies from registered inbound
+// TCP/UDP listeners so server ports never linger in outFlows after unregistering
+// or switching between Mode B and Mode A).
 func (u *UserspaceStack) recordOutboundPacket(pkt []byte) {
 	proto, srcPort, _, ok := parseTransportPorts(pkt)
 	if !ok || srcPort == 0 {
+		return
+	}
+	u.mu.RLock()
+	var isServer bool
+	if proto == 6 {
+		_, isIn := u.inboundTCP[srcPort]
+		_, isSvc := u.serviceTCP[srcPort]
+		isServer = isIn || isSvc
+	} else if proto == 17 {
+		_, isServer = u.inboundUDP[srcPort]
+	}
+	u.mu.RUnlock()
+	if isServer {
 		return
 	}
 	u.recordOutFlow(proto, srcPort)
@@ -352,6 +398,11 @@ func (u *UserspaceStack) handleInboundTCP(r *tcp.ForwarderRequest) {
 	id := r.ID()
 	u.mu.RLock()
 	fn := u.inboundTCP[id.LocalPort]
+	if fn == nil {
+		if entry, ok := u.serviceTCP[id.LocalPort]; ok {
+			fn = entry.handler
+		}
+	}
 	u.mu.RUnlock()
 	if fn == nil {
 		r.Complete(true)

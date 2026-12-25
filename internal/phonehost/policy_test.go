@@ -78,6 +78,12 @@ func TestPolicyPowerSaving(t *testing.T) {
 		if got := tc.p.ShouldSleepWith(tc.hasExit, false); got != tc.canSleep {
 			t.Errorf("%s: ShouldSleepWith(hasActiveLease=false) = %v, want %v", tc.name, got, tc.canSleep)
 		}
+		if tc.p.ShouldSleepFor(tc.hasExit, false, true) {
+			t.Errorf("%s: ShouldSleepFor(hasRegisteredServices=true) must be false (Tier-2 PassiveInbound)", tc.name)
+		}
+		if got := tc.p.ShouldSleepFor(tc.hasExit, false, false); got != tc.canSleep {
+			t.Errorf("%s: ShouldSleepFor(false, false) = %v, want %v", tc.name, got, tc.canSleep)
+		}
 	}
 }
 

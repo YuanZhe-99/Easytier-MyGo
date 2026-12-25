@@ -8,7 +8,7 @@
 
 - **自动去重免重复建网**：对等（P2P）MyGo 应用通过 `MyGo-Network/arbitrator` 将自身配置的 EasyTier 网络与 `bridge.NetworkStatus.PublicNetID` 比对，命中后自动挂起应用内置的 `no_tun` EasyTier 引擎以节省内存、电量与 NAT 端口，同时立即获得所有已连接 Tailscale tailnet 与 `<主机>.<网络>.mygo.internal` 域名的访问能力。每个已连接的 `bridge.NetworkStatus` 均同步通告本机真实虚拟 IP（`SelfIPv4`/`SelfIPv6`）与完整可连主机 FQDN（`MagicDNSDomain` 如 `<主机>.<tailnet>.ts.net` 或 `<主机>.et.net` 以兼容独立 Tailscale/EasyTier 对端，`ScopedDomain` 为 `<主机>.<网络>.mygo.internal` 供 MyGo DNS 对端解析，绝不输出裸域后缀）。
 - **纯客户端应用零引擎直通**：纯客户端型 MyGo 应用平时通过 IP / HTTPS URL 直连，检测到 EasyTier MyGo 在线后即可直接经虚拟网卡或用户态通道访问内网 EasyTier 与 Tailscale 服务，自身无需内置任何 P2P 组网引擎。
-- **跨网认证服务发现**：接入应用通过 `service.register` 登记本机业务监听端口，由 EasyTier MyGo 通过双向鉴权的 TCP `25880` 端口（`samehost`）仅向同一网络的合法成员通告服务信息（[same-computer.md](same-computer.md)）。
+- **跨网认证服务发现**：接入应用绑定操作系统动态分配的空闲端口并通过 `service.register` 登记（同一 `(AppID, Service)` 的新会话会自动取代旧端口），由 EasyTier MyGo 通过双向鉴权的 TCP `25880` 端口（`samehost`）仅向同一网络的合法成员通告服务信息（[same-computer.md](same-computer.md)）。`bridge.PeerRecord` 同时透传对端原始叠加网主机名（`Hostname`）与归一化平台标识（`Platform`）且绝不伪造 `SameHostVerified`，`bridge.Resolve` 支持通过 `ResolveQuery.Refresh` 对未核验在线对端触发有界 `1.2 s` 按需主动探测。
 
 ## 统一 4x4 节点 ID
 
@@ -37,7 +37,7 @@ EasyTier MyGo 与所有集成 `github.com/YuanZhe-99/MyGo-Network` 的应用统�
 | `tun` | 桌面端随界面或后台服务且存在活动虚拟网卡（独立或融合模式） | 直接走操作系统内核虚拟网卡路由（或可选走 `proxy.socks5`） | 经系统虚拟网卡直接送达应用本机监听端口 |
 | `userspace_socks5` | 桌面端免授权方式（或未启用虚拟网卡的纯用户态网络） | 经 `bridge.sock` 上的 `proxy.socks5` 流转发（对接 `netmux.Proxy` 或单网络拨号器，支持 SOCKS5 TCP `CONNECT` 与 UDP `UDP ASSOCIATE`） | 由引擎用户态端口转发或 `listen.accept` 流送达 |
 | `android_vpn` | Android 模式 A（`MyGoVpnService` `tun0` 启用；官方 `com.yuanzhe.*` 应用默认纳入 VPN 路由） | `CallerRouted` 为 `true` 时直接走系统 `tun0` 路由；被分应用 VPN 排除时自动走 `proxy.socks5` | 经 `tun0` 直接送达（另挂载本地 `UserspaceStack` 旁路响应 25880 端口） |
-| `android_userspace` | Android 模式 B（开启**无系统 VPN 协同模式**，或被 Clash 等第三方 VPN 抢占 `VpnService` 后自动切换） | 经 Binder `Os.socketpair` 上的 `proxy.socks5` 进入纯内存 gVisor `UserspaceStack` + `netmux.Proxy`（支持 TCP `CONNECT` 与流内长度前缀 `UDP ASSOCIATE`） | `UserspaceStack` 在已注册端口接收入站连接并经 `listen.accept` 描述符回传应用 |
+| `android_userspace` | Android 模式 B（开启**无系统 VPN 协同模式**，或被 Clash 等第三方 VPN 抢占 `VpnService` 后自动切换） | 经 Binder `Os.socketpair` 上的 `proxy.socks5` 进入纯内存 gVisor `UserspaceStack` + `netmux.Proxy`（支持 TCP `CONNECT` 与流内长度前缀 `UDP ASSOCIATE`） | `UserspaceStack` 在已注册端口通过显式 `listen.accept` 描述符或针对已注册动态 TCP 服务端口的自动本地转发接收入站连接 |
 | `standby` | Android 按需待机（`StateStandby`）且当前无唤醒保活租约 | 首个 `proxy.socks5` 拨号、`tun0` 数据包或 `lease.acquire` 请求自动毫秒级唤醒目标网络 | 应用持有 `lease.acquire` 期间保持实时在线接收入站连接 |
 | `off` | App 组网助手已关闭或当前无已连接网络 | 兄弟应用自动使用自身内置 `no_tun` 组网或局域网/公网直连地址 | 由兄弟应用自身直接处理 |
 
@@ -45,8 +45,8 @@ EasyTier MyGo 与所有集成 `github.com/YuanZhe-99/MyGo-Network` 的应用统�
 
 ## 按需待机唤醒租约与跨网服务发现
 
-- **无界面后台拉起、防冻结豁免与电池优化引导**：当同系列 Android 应用对 `BridgeService` 调用 `bindService(..., BIND_AUTO_CREATE)` 时，系统会在后台无界面静默启动 EasyTier MyGo Go 核心（`HostImpl.startHeadless`），异步执行 `MyGoIdentityConsensus.resolve` 节点 ID 对齐，且在绑定存续期间自动豁免 Android 12+ 后台应用冻结器（Cached-App Freezer）。Android 端 **App 组网助手** 页面内置电池优化状态卡片，自动检测 `isIgnoringBatteryOptimizations` 并提供带定制 ROM 回退的一键设为无限制按钮，同时提示 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等定制系统开启**允许自启动**与**允许关联启动**，确保其他 MyGo 应用可稳定从后台唤醒组网助手。
-- **省电优先的唤醒租约（`lease.acquire`）**：单纯绑定 `BridgeService` 或监听 `watch` **不会**阻止 Android 熄屏 30 秒后的零耗电按需待机（`StateStandby`）。仅当业务应用确实需要在锁屏后台随时响应远端主动入站请求时（例如无线设备唤醒待命或正在维持远程桌面会话），才申请 `lease.acquire` 保活租约；所有服务登记与租约均严格绑定底层连接，一旦应用关闭或意外崩溃，套接字 `EOF` / Binder `linkToDeath` 会立即自动释放租约，杜绝后台漏电。
+- **无界面后台拉起、防冻结豁免与电池优化引导**：当同系列 Android 应用对 `BridgeService` 调用 `bindService(..., BIND_AUTO_CREATE)` 时，系统会在后台无界面静默启动 EasyTier MyGo Go 核心（`HostImpl.startHeadless`），仅在服务创建时于 10 分钟冷却缓存下触发一次 `MyGoIdentityConsensus.resolve` 节点 ID 对齐（不再于每次 Binder 事务重复执行），且在绑定存续期间自动豁免 Android 12+ 后台应用冻结器（Cached-App Freezer）。Android 端 **App 组网助手** 页面内置电池优化状态卡片，自动检测 `isIgnoringBatteryOptimizations` 并提供带定制 ROM 回退的一键设为无限制按钮，同时提示 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等定制系统开启**允许自启动**与**允许关联启动**，确保其他 MyGo 应用可稳定从后台唤醒组网助手。
+- **三级省电生命周期（`Active`、`PassiveInbound`、`StateStandby`）**：单纯绑定 `BridgeService` 或监听 `watch` **不会**阻止 Android 按需待机（`StateStandby`）。需要被动等待电脑端入站连接的服务端型应用在空闲时仅保留 `service.register` 而无需持有 `lease.acquire`，从而进入零定时器的**二级 `PassiveInbound` 模式**（保持底层组网套接字在线以接收 TCP SYN，同时彻底解除外出 `samehost` 与 supervisor `Collect()` 轮询定时器）；仅在发生实际传输或交互会话期间才申请 `lease.acquire` 并在结束后立即释放，所有登记与租约均会在套接字 `EOF` 或 Binder `linkToDeath` 时自动清理。
 - **鉴权跨网服务通告**：通过 `service.register` 登记的本机服务仅在 TCP `25880`（`samehost`）询问方提交了合法的同网 `NetKey` HMAC 证明时才予签名返回，并在对端节点行徽标及 `bridge.Resolve` 查询结果中展示。
 
 ## 界面与命令行控制

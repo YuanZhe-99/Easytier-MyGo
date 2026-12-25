@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import org.json.JSONObject
 import java.io.File
@@ -80,6 +81,7 @@ object MyGoIdentityConsensus {
     const val EXTRA_CALLER_NODE_ID = "caller_node_id"
     const val EXTRA_CALLER_CREATED_AT_MS = "caller_created_at_ms"
     const val FILE_NAME = "mygo_node_id.json"
+    const val MIN_RECONCILE_INTERVAL_MS = 10L * 60L * 1000L
     private const val DOMAIN_SEPARATOR = "mygo/node-id/v1"
     private const val MAX_FUTURE_SKEW_MS = 5L * 60L * 1000L
 
@@ -91,8 +93,20 @@ object MyGoIdentityConsensus {
     )
 
     private val lock = Any()
+    private var cachedRecord: Record? = null
+    private var hasReconciled: Boolean = false
+    private var lastReconcileElapsedMs: Long = 0L
     @Volatile private var lastObservedNodeId: String = ""
     @Volatile var onConverged: ((String) -> Unit)? = null
+
+    /** Clears the in-memory consensus cache and reconciliation cooldown. */
+    fun invalidateCache() {
+        synchronized(lock) {
+            cachedRecord = null
+            hasReconciled = false
+            lastReconcileElapsedMs = 0L
+        }
+    }
 
     /** Registers or clears the callback invoked when consensus converges to a different NodeID. */
     fun setOnConvergedListener(listener: ((String) -> Unit)?) {
@@ -119,6 +133,16 @@ object MyGoIdentityConsensus {
     fun readLocalValid(context: Context): Record? {
         val aid = selfAndroidId(context)
         if (aid.isEmpty()) return null
+        return synchronized(lock) {
+            val cached = cachedRecord
+            if (cached != null && cached.selfAndroidId == aid) {
+                return@synchronized cached
+            }
+            readLocalValidLocked(context, aid)?.also { cachedRecord = it }
+        }
+    }
+
+    private fun readLocalValidLocked(context: Context, aid: String): Record? {
         val file = File(context.filesDir, FILE_NAME)
         if (!file.isFile) return null
         return try {
@@ -151,7 +175,7 @@ object MyGoIdentityConsensus {
             val aid = selfAndroidId(context)
             if (aid.isEmpty()) return null
             val now = System.currentTimeMillis()
-            val initialLocal = readLocalValid(context)
+            val initialLocal = readLocalValidLocked(context, aid)
             val prevNodeId = lastObservedNodeId.ifEmpty { initialLocal?.nodeId.orEmpty() }
 
             var best = initialLocal ?: Record(
@@ -186,6 +210,7 @@ object MyGoIdentityConsensus {
             if (prevNodeId.isNotEmpty() && prevNodeId != best.nodeId) {
                 notifyNew = best.nodeId
             }
+            cachedRecord = best
             lastObservedNodeId = best.nodeId
             best
         }
@@ -198,16 +223,31 @@ object MyGoIdentityConsensus {
      * bidirectional Earliest-Timestamp-Wins consensus across local state and
      * dynamically discovered verified sibling providers.
      *
+     * To avoid repeated PackageManager and ContentResolver work across Binder
+     * calls or rapid Activity transitions, successful reconciliations are cached
+     * in memory for MIN_RECONCILE_INTERVAL_MS (10 minutes) unless force=true or
+     * ANDROID_ID changes.
+     *
      * Cross-process ContentProvider IPC runs strictly outside synchronized(lock)
      * so simultaneous resolve() calls between two sibling apps can never form
      * an AB-BA Binder deadlock.
      */
-    fun resolve(context: Context): Record {
+    @JvmOverloads
+    fun resolve(context: Context, force: Boolean = false): Record {
         val aid = selfAndroidId(context)
         require(aid.isNotEmpty()) { "ANDROID_ID unavailable" }
         val now = System.currentTimeMillis()
 
-        val initialLocal = synchronized(lock) { readLocalValid(context) }
+        val initialLocal = synchronized(lock) {
+            val cached = cachedRecord
+            if (!force && hasReconciled && cached != null && cached.selfAndroidId == aid) {
+                val elapsed = SystemClock.elapsedRealtime() - lastReconcileElapsedMs
+                if (elapsed in 0L until MIN_RECONCILE_INTERVAL_MS) {
+                    return cached
+                }
+            }
+            readLocalValidLocked(context, aid)
+        }
         var best: Record? = initialLocal
         val peersSeen = ArrayList<Triple<String, String, Record>>()
 
@@ -232,7 +272,7 @@ object MyGoIdentityConsensus {
 
         var notifyNew: String? = null
         val winner = synchronized(lock) {
-            val currentLocal = readLocalValid(context)
+            val currentLocal = readLocalValidLocked(context, aid)
             val prevNodeId = lastObservedNodeId.ifEmpty {
                 currentLocal?.nodeId ?: initialLocal?.nodeId.orEmpty()
             }
@@ -251,6 +291,9 @@ object MyGoIdentityConsensus {
             if (prevNodeId.isNotEmpty() && prevNodeId != finalBest.nodeId) {
                 notifyNew = finalBest.nodeId
             }
+            cachedRecord = finalBest
+            hasReconciled = true
+            lastReconcileElapsedMs = SystemClock.elapsedRealtime()
             lastObservedNodeId = finalBest.nodeId
             finalBest
         }

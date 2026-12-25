@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	flowMaxEntries = 2048
-	flowTTL        = 5 * time.Minute
+	flowMaxEntries  = 2048
+	flowTTL         = 5 * time.Minute
+	samehostTCPPort = 25880
 )
 
 // flowKey identifies an active transport conversation without binding to local
@@ -179,6 +180,11 @@ func classifyOutbound(p []byte, selfAddrs, routes []netip.Prefix) (key flowKey, 
 		if flags&0x05 != 0 { // FIN or RST
 			return key, false, true
 		}
+		// Internal samehost (TCP 25880) recognition and RTT probes must never
+		// count as user activity or wake sleeping networks on Android.
+		if key.localPort == samehostTCPPort || key.remPort == samehostTCPPort {
+			return key, false, false
+		}
 		doff := int(payload[12]>>4) * 4
 		if doff < 20 || doff > len(payload) {
 			doff = len(payload)
@@ -283,6 +289,9 @@ func classifyInbound(p []byte) (key flowKey, data bool) {
 			localPort: binary.BigEndian.Uint16(payload[2:4]),
 			remote:    src,
 			remPort:   binary.BigEndian.Uint16(payload[0:2]),
+		}
+		if key.localPort == samehostTCPPort || key.remPort == samehostTCPPort {
+			return flowKey{}, false
 		}
 		return key, true
 	case 17:

@@ -28,15 +28,17 @@ import (
 )
 
 type fakeProvider struct {
-	mu       sync.Mutex
-	rt       RuntimeState
-	nets     []NetworkSnapshot
-	peers    []PeerSnapshot
-	routed   bool
-	socksFn  func(ctx context.Context, caller bridge.Caller, conn net.Conn) error
-	inbound  map[uint16]func(conn net.Conn, remote netip.AddrPort)
-	changes  int
-	changeCh chan struct{}
+	mu          sync.Mutex
+	rt          RuntimeState
+	nets        []NetworkSnapshot
+	peers       []PeerSnapshot
+	routed      bool
+	socksFn     func(ctx context.Context, caller bridge.Caller, conn net.Conn) error
+	inbound     map[uint16]func(conn net.Conn, remote netip.AddrPort)
+	refreshFn   func(ctx context.Context, force bool)
+	refreshCall int
+	changes     int
+	changeCh    chan struct{}
 }
 
 func newFakeProvider() *fakeProvider {
@@ -103,6 +105,16 @@ func (p *fakeProvider) OnStateChanged() {
 	select {
 	case p.changeCh <- struct{}{}:
 	default:
+	}
+}
+
+func (p *fakeProvider) RefreshPeers(ctx context.Context, force bool) {
+	p.mu.Lock()
+	p.refreshCall++
+	fn := p.refreshFn
+	p.mu.Unlock()
+	if fn != nil {
+		fn(ctx, force)
 	}
 }
 
@@ -521,5 +533,164 @@ func TestDesktopSocketAuthAndSOCKS5Stream(t *testing.T) {
 	t.Cleanup(denyHub.StopListener)
 	if _, err := bridge.NewSocketClient(denySock).Status(ctx); err == nil {
 		t.Fatal("unauthorized desktop peer unexpectedly succeeded on bridge.sock")
+	}
+}
+
+// TestServiceRegistrationDeduplicationAndRefresh verifies:
+//   - Re-registering the same (AppID, Service) on a new dynamic port supersedes
+//     the stale port on the same connection AND across reconnected sessions.
+//   - HasRegisteredServices, HasWatchers, and ServiceProxyPorts reflect live state.
+//   - Resolve invokes PeerRefresher.RefreshPeers on a cache miss for NodeID/Service.
+func TestServiceRegistrationDeduplicationAndRefresh(t *testing.T) {
+	fp := newFakeProvider()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hub := New(fp, localipc.Permissions{}, t.Logf)
+
+	cli1 := pipeClient(ctx, hub, bridge.Caller{PID: 2001, UID: 1000, AppID: "com.yuanzhe.androfuse"})
+	cli2 := pipeClient(ctx, hub, bridge.Caller{PID: 2002, UID: 1000, AppID: "com.yuanzhe.androfuse"})
+
+	if hub.HasRegisteredServices() || hub.HasWatchers() {
+		t.Fatal("expected empty hub initially")
+	}
+
+	s1, err := cli1.RegisterServiceSession(ctx, bridge.ServiceRegistration{
+		AppID:   "com.yuanzhe.androfuse",
+		AppName: "AndroFuse",
+		Service: "companion",
+		Port:    41001,
+		Protos:  []string{"tcp"},
+		Meta:    map[string]string{"gen": "1"},
+	})
+	if err != nil {
+		t.Fatalf("register s1: %v", err)
+	}
+	defer s1.Close()
+
+	// Re-register same (AppID, Service) from a newer session on a fresh dynamic OS port.
+	s2, err := cli2.RegisterServiceSession(ctx, bridge.ServiceRegistration{
+		AppID:   "com.yuanzhe.androfuse",
+		AppName: "AndroFuse",
+		Service: "companion",
+		Port:    42002,
+		Protos:  []string{"tcp"},
+		Meta:    map[string]string{"gen": "2"},
+	})
+	if err != nil {
+		t.Fatalf("register s2: %v", err)
+	}
+
+	svcs := hub.RegisteredServices()
+	if len(svcs) != 1 || svcs[0].Port != 42002 || svcs[0].Meta["gen"] != "2" {
+		t.Fatalf("expected newest registration to supersede stale port, got %+v", svcs)
+	}
+	if !hub.HasRegisteredServices() {
+		t.Fatal("HasRegisteredServices = false, want true")
+	}
+	proxies := hub.ServiceProxyPorts()
+	if len(proxies) != 1 || !proxies[42002] {
+		t.Fatalf("ServiceProxyPorts = %+v, want {42002: true}", proxies)
+	}
+
+	// Closing s2 falls back cleanly to still-open s1; closing s1 clears completely.
+	_ = s2.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if svcs = hub.RegisteredServices(); len(svcs) == 1 && svcs[0].Port == 41001 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(svcs) != 1 || svcs[0].Port != 41001 {
+		t.Fatalf("after closing s2: got %+v, want fallback to 41001", svcs)
+	}
+
+	// Resolve miss on NodeID invokes PeerRefresher (force=false) and returns
+	// the freshly verified peer with Hostname & Platform preserved.
+	wantID, _ := nodeid.Parse("0011223344556677")
+	var lastForce bool
+	fp.refreshFn = func(_ context.Context, force bool) {
+		fp.mu.Lock()
+		lastForce = force
+		port := uint16(42002)
+		if force {
+			port = 43003
+		}
+		fp.peers = []PeerSnapshot{{
+			NodeID:           wantID.Hex(),
+			ComputerID:       "comp-1",
+			DisplayName:      "Fold",
+			Hostname:         "af-0011223344556677-a412",
+			Platform:         "android",
+			SameHostVerified: true,
+			IPv4s:            []string{"192.168.156.158"},
+			Services:         []localapi.PeerService{{Service: "companion", Port: port}},
+		}}
+		fp.mu.Unlock()
+	}
+	got, err := cli1.Resolve(ctx, bridge.ResolveQuery{NodeID: wantID})
+	if err != nil {
+		t.Fatalf("Resolve after refresh: %v", err)
+	}
+	if len(got) != 1 || got[0].NodeID != wantID || got[0].Hostname != "af-0011223344556677-a412" || got[0].Platform != "android" {
+		t.Fatalf("Resolve result = %+v, want Hostname+Platform for %s", got, wantID)
+	}
+	fp.mu.Lock()
+	calls, forceWas := fp.refreshCall, lastForce
+	fp.mu.Unlock()
+	if calls != 1 || forceWas {
+		t.Fatalf("implicit Resolve miss: calls=%d force=%v, want 1/false", calls, forceWas)
+	}
+
+	// ResolveQuery.Host matches PeerRecord.Hostname without triggering refresh.
+	byHost, err := cli1.Resolve(ctx, bridge.ResolveQuery{Host: "af-0011223344556677-a412"})
+	if err != nil {
+		t.Fatalf("Resolve by Hostname: %v", err)
+	}
+	if len(byHost) != 1 || byHost[0].NodeID != wantID {
+		t.Fatalf("Resolve by Hostname = %+v, want 1 match", byHost)
+	}
+
+	// Explicit ResolveQuery{Refresh: true} calls RefreshPeers(ctx, true) even
+	// when the peer is already cached, picking up updated dynamic ports.
+	refreshed, err := cli1.Resolve(ctx, bridge.ResolveQuery{NodeID: wantID, Refresh: true})
+	if err != nil {
+		t.Fatalf("Resolve with Refresh=true: %v", err)
+	}
+	if len(refreshed) != 1 || len(refreshed[0].Services) != 1 || refreshed[0].Services[0].Port != 43003 {
+		t.Fatalf("Resolve with Refresh=true = %+v, want updated port 43003", refreshed)
+	}
+	fp.mu.Lock()
+	calls, forceWas = fp.refreshCall, lastForce
+	fp.mu.Unlock()
+	if calls != 2 || !forceWas {
+		t.Fatalf("explicit Refresh: calls=%d force=%v, want 2/true", calls, forceWas)
+	}
+
+	// Capabilities advertise listen.accept/forward ONLY when SupportsInboundForward is true.
+	stDesktop, err := cli1.Status(ctx)
+	if err != nil {
+		t.Fatalf("Status desktop: %v", err)
+	}
+	for _, capName := range stDesktop.Capabilities {
+		if capName == string(bridge.OpListenAccept) || capName == string(bridge.OpForward) {
+			t.Fatalf("desktop status unexpectedly advertised %q: %+v", capName, stDesktop.Capabilities)
+		}
+	}
+	fp.mu.Lock()
+	fp.rt.SupportsInboundForward = true
+	fp.mu.Unlock()
+	stAndroid, err := cli1.Status(ctx)
+	if err != nil {
+		t.Fatalf("Status android: %v", err)
+	}
+	var hasListenAccept bool
+	for _, capName := range stAndroid.Capabilities {
+		if capName == string(bridge.OpListenAccept) {
+			hasListenAccept = true
+		}
+	}
+	if !hasListenAccept {
+		t.Fatalf("android status missing %q capability: %+v", bridge.OpListenAccept, stAndroid.Capabilities)
 	}
 }

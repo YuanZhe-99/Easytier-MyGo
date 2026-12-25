@@ -172,26 +172,28 @@ type Worker struct {
 	core   health.Component
 	inst   health.Component
 
-	cmds chan command
-	done chan struct{} // closed after the loop finishes and releases its engine
-	fast chan bool
-	idle chan bool
+	cmds      chan command
+	done      chan struct{} // closed after the loop finishes and releases its engine
+	fast      chan bool
+	idle      chan bool
+	pausePoll chan bool
 	// poke asks for a check now (Refresh).
 	poke chan struct{}
 
 	// Owned by the Run goroutine.
-	generation uint64 // advances even when two launches have the same StartedAt
-	priorSeq   uint64 // last traffic point from a previous process
-	run        bool
-	standby    bool
-	waking     bool
-	current    revision
-	target     revision // requested revision even when initial start fails
-	pending    *candidate
-	recoveryAt time.Time
-	recoveryOf health.Component
-	isFast     bool
-	isIdle     bool
+	generation  uint64 // advances even when two launches have the same StartedAt
+	priorSeq    uint64 // last traffic point from a previous process
+	run         bool
+	standby     bool
+	waking      bool
+	current     revision
+	target      revision // requested revision even when initial start fails
+	pending     *candidate
+	recoveryAt  time.Time
+	recoveryOf  health.Component
+	isFast      bool
+	isIdle      bool
+	isPausePoll bool
 	// rawCore/rawInst are the latest round's observations; the displayed
 	// state follows them, while recovery follows the settled verdict.
 	rawCore, rawInst health.Observation
@@ -216,18 +218,19 @@ func New(cfg Config) *Worker {
 		eng = newEasyTier(cfg)
 	}
 	w := &Worker{
-		cfg:   cfg,
-		eng:   eng,
-		proc:  newEngineProcess(eng, cfg.Dir),
-		ring:  telemetry.NewRing(cfg.TrafficPoints),
-		track: telemetry.NewTracker(cfg.FastInterval, 2),
-		core:  health.Component{Kind: health.KindCore, ID: cfg.ID},
-		inst:  health.Component{Kind: health.KindInstance, ID: cfg.ID},
-		cmds:  make(chan command),
-		done:  make(chan struct{}),
-		fast:  make(chan bool, 1),
-		idle:  make(chan bool, 1),
-		poke:  make(chan struct{}, 1),
+		cfg:       cfg,
+		eng:       eng,
+		proc:      newEngineProcess(eng, cfg.Dir),
+		ring:      telemetry.NewRing(cfg.TrafficPoints),
+		track:     telemetry.NewTracker(cfg.FastInterval, 2),
+		core:      health.Component{Kind: health.KindCore, ID: cfg.ID},
+		inst:      health.Component{Kind: health.KindInstance, ID: cfg.ID},
+		cmds:      make(chan command),
+		done:      make(chan struct{}),
+		fast:      make(chan bool, 1),
+		idle:      make(chan bool, 1),
+		pausePoll: make(chan bool, 1),
+		poke:      make(chan struct{}, 1),
 	}
 	if ns, ok := eng.(interface{ SetNotify(func()) }); ok {
 		ns.SetNotify(w.Refresh)
@@ -278,6 +281,29 @@ func (w *Worker) Run(ctx context.Context) {
 			if idle {
 				if d := w.nextWake(); d > 0 {
 					timer.Reset(d)
+				} else if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				continue
+			}
+		case paused := <-w.pausePoll:
+			if paused == w.isPausePoll {
+				continue
+			}
+			w.isPausePoll = paused
+			// Entering passive background pause disarms periodic FFI/status polling
+			// once healthy; leaving pause wakes immediately for a fresh snapshot.
+			if paused {
+				if d := w.nextWake(); d > 0 {
+					timer.Reset(d)
+				} else if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
 				}
 				continue
 			}
@@ -324,6 +350,13 @@ func (w *Worker) nextWake() time.Duration {
 		}
 	case w.isFast:
 		d = w.cfg.FastInterval
+	case w.isPausePoll && w.run && w.pending == nil && w.recoveryAt.IsZero() &&
+		w.rawCore.Level == health.LevelHealthy && w.rawInst.Level == health.LevelHealthy && !w.waking:
+		// Zero-timer passive background mode (Android PassiveInbound with no
+		// visible UI and no active bridge watch): disarm periodic Collect()/IPC
+		// polls while still waking immediately on process exit, Refresh(), or
+		// leaving pause.
+		return 0
 	case w.isIdle:
 		d = w.cfg.IdleInterval
 	}
@@ -469,6 +502,22 @@ func (w *Worker) SetIdle(idle bool) {
 		default:
 		}
 		w.idle <- idle
+	}
+}
+
+// SetPausePoll disarms periodic status/FFI polling once a running network is
+// settled and healthy (used in Android background PassiveInbound mode when no
+// UI client or bridge watch subscriber is attached). Leaving pause wakes the
+// worker immediately for a fresh check.
+func (w *Worker) SetPausePoll(paused bool) {
+	select {
+	case w.pausePoll <- paused:
+	default:
+		select {
+		case <-w.pausePoll:
+		default:
+		}
+		w.pausePoll <- paused
 	}
 }
 

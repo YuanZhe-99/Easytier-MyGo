@@ -50,12 +50,14 @@ func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access locala
 	d.sessions[s.id] = s
 	d.mu.Unlock()
 	d.applyWatch()
+	d.wakeSame()
 	d.reconcile()
 	defer func() {
 		d.mu.Lock()
 		delete(d.sessions, s.id)
 		d.mu.Unlock()
 		d.applyWatch()
+		d.wakeSame()
 		d.reconcile() // in Follow GUI mode the networks stop with the last session
 		d.touch()
 	}()
@@ -149,6 +151,7 @@ func (d *Daemon) setWatchFor(id string, watch []string, hidden bool, caller stri
 	d.mu.Unlock()
 	d.applyWatch()
 	if wake && s != nil {
+		d.wakeSame()
 		select {
 		case s.wake <- struct{}{}:
 		default:
@@ -157,10 +160,28 @@ func (d *Daemon) setWatchFor(id string, watch []string, hidden bool, caller stri
 	return true
 }
 
+// hasVisibleSession reports whether at least one attached GUI session is
+// currently visible (foreground).
+func (d *Daemon) hasVisibleSession() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, s := range d.sessions {
+		if !s.isHidden() {
+			return true
+		}
+	}
+	return false
+}
+
 // applyWatch gives watched networks the fast cadence when their session is
-// visible, and slows background polling to IdleInterval when all sessions are
-// hidden (tray) or detached (headless background service).
+// visible, slows background polling to IdleInterval when all sessions are
+// hidden (tray) or detached (headless background service), and pauses periodic
+// Android worker status/FFI polling completely when backgrounded with zero
+// visible UI sessions, zero bridge watch streams, and zero active wake leases.
 func (d *Daemon) applyWatch() {
+	anyBridgeWatch := d.appBridge != nil && d.appBridge.HasWatchers()
+	hasActiveLeases := d.appBridge != nil && d.appBridge.HasActiveLeases()
+
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	anyVisible := false
@@ -170,6 +191,7 @@ func (d *Daemon) applyWatch() {
 			break
 		}
 	}
+	pausePoll := d.opts.Host == localapi.HostAndroid && !anyVisible && !anyBridgeWatch && !hasActiveLeases
 	for id, e := range d.workers {
 		fast := false
 		for _, s := range d.sessions {
@@ -177,5 +199,6 @@ func (d *Daemon) applyWatch() {
 		}
 		e.w.SetFast(fast)
 		e.w.SetIdle(!anyVisible)
+		e.w.SetPausePoll(pausePoll)
 	}
 }

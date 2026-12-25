@@ -6,8 +6,8 @@ tool github.com/egoist/mygo/cmd/mygo
 
 require (
 	github.com/YuanZhe-99/MyGo-Helper v0.1.0
-	github.com/YuanZhe-99/MyGo-Network v0.1.4
-	github.com/YuanZhe-99/MyGo-UI v0.1.1
+	github.com/YuanZhe-99/MyGo-Network v0.2.1
+	github.com/YuanZhe-99/MyGo-UI v0.1.3
 	github.com/egoist/mygo v1.0.0-beta.16
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/tailscale/wireguard-go v0.0.0-20261204003109-5d2f71d36889
@@ -57,7 +57,7 @@ require (
 	go4.org/mem v0.0.0-20240501181205-ae6ca9944745 // indirect
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
-	golang.org/x/image v0.48.0 // indirect
+	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

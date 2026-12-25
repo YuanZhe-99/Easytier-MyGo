@@ -63,6 +63,8 @@ type PeerSnapshot struct {
 	NodeID           string
 	ComputerID       string
 	DisplayName      string
+	Hostname         string
+	Platform         string
 	SameHostVerified bool
 	IPv4s            []string
 	IPv6s            []string
@@ -75,15 +77,16 @@ type PeerSnapshot struct {
 
 // RuntimeState describes the daemon's current identity, mode, and dataplane.
 type RuntimeState struct {
-	Enabled             bool
-	NodeID              string
-	HelperEnabled       bool
-	NetworkMode         string
-	Dataplane           localapi.AppDataplane
-	AndroidUserspaceHub bool
-	VPNRevokedFallback  bool
-	Socks5Addr          string
-	DNSAddr             string
+	Enabled                bool
+	NodeID                 string
+	HelperEnabled          bool
+	NetworkMode            string
+	Dataplane              localapi.AppDataplane
+	AndroidUserspaceHub    bool
+	VPNRevokedFallback     bool
+	SupportsInboundForward bool
+	Socks5Addr             string
+	DNSAddr                string
 }
 
 // Provider supplies secret-free daemon state and dataplane hooks to Hub.
@@ -97,6 +100,20 @@ type Provider interface {
 	OnStateChanged()
 }
 
+// PeerRefresher is an optional Provider extension supporting bounded on-demand
+// active samehost (TCP 25880) discovery sweeps during Resolve.
+type PeerRefresher interface {
+	RefreshPeers(ctx context.Context, force bool)
+}
+
+// registeredService records one active service registration together with a
+// monotonic registration sequence so newer sessions supersede stale ports for
+// the same (AppID, Service).
+type registeredService struct {
+	reg bridge.ServiceRegistration
+	seq uint64
+}
+
 // connState tracks the services and standby lease owned by one bridge connection.
 type connState struct {
 	id          string
@@ -104,7 +121,7 @@ type connState struct {
 	appID       string
 	appName     string
 	connectedAt time.Time
-	services    []bridge.ServiceRegistration
+	services    []registeredService
 	lease       *bridge.LeaseRequest
 }
 
@@ -147,6 +164,7 @@ type Hub struct {
 	boundPort map[uint16]bool
 	watchers  map[uint64]chan struct{}
 	watchSeq  uint64
+	regSeq    uint64
 }
 
 // New constructs a Hub backed by provider and peer authorization perms.
@@ -280,6 +298,89 @@ func (h *Hub) HasActiveLeases() bool {
 	return h.ActiveLeaseCount() > 0
 }
 
+// HasRegisteredServices reports whether at least one sibling application
+// currently advertises a registered local service (used for Android Tier-2
+// PassiveInbound mode).
+func (h *Hub) HasRegisteredServices() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.enabled.Load() {
+		return false
+	}
+	for _, cs := range h.conns {
+		if len(cs.services) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// HasWatchers reports whether at least one sibling application currently holds
+// an active OpWatch stream.
+func (h *Hub) HasWatchers() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.watchers) > 0
+}
+
+// ServiceProxyPorts returns the currently registered dynamic TCP service ports
+// mapped to whether Android Mode A (tun0 active) should also tap that port
+// through UserspaceStack (true when the owning caller is not routed by tun0).
+func (h *Hub) ServiceProxyPorts() map[uint16]bool {
+	h.mu.Lock()
+	if !h.enabled.Load() || len(h.conns) == 0 {
+		h.mu.Unlock()
+		return nil
+	}
+	type svcKey struct {
+		appID   string
+		service string
+	}
+	type latestEntry struct {
+		reg    bridge.ServiceRegistration
+		caller bridge.Caller
+		seq    uint64
+	}
+	latest := map[svcKey]latestEntry{}
+	for _, cs := range h.conns {
+		for _, rs := range cs.services {
+			k := svcKey{appID: rs.reg.AppID, service: rs.reg.Service}
+			if prev, ok := latest[k]; !ok || rs.seq > prev.seq {
+				latest[k] = latestEntry{reg: rs.reg, caller: cs.caller, seq: rs.seq}
+			}
+		}
+	}
+	h.mu.Unlock()
+
+	var out map[uint16]bool
+	for _, ent := range latest {
+		if ent.reg.Port == 0 || ent.reg.Port == samehost.Port || !serviceUsesTCP(ent.reg.Protos) {
+			continue
+		}
+		tapModeA := !h.provider.CallerRouted(ent.caller)
+		if out == nil {
+			out = map[uint16]bool{}
+		}
+		if prev, exists := out[ent.reg.Port]; !exists || tapModeA {
+			out[ent.reg.Port] = prev || tapModeA
+		}
+	}
+	return out
+}
+
+// serviceUsesTCP reports whether protos includes TCP (empty defaults to TCP).
+func serviceUsesTCP(protos []string) bool {
+	if len(protos) == 0 {
+		return true
+	}
+	for _, p := range protos {
+		if strings.EqualFold(strings.TrimSpace(p), "tcp") {
+			return true
+		}
+	}
+	return false
+}
+
 // ActiveLeaseCount returns the number of active standby keep-awake leases.
 func (h *Hub) ActiveLeaseCount() int {
 	h.mu.Lock()
@@ -294,7 +395,8 @@ func (h *Hub) ActiveLeaseCount() int {
 }
 
 // RegisteredServices returns a deduplicated snapshot of local sibling app
-// services for advertisement over port 25880 (samehost).
+// services for advertisement over port 25880 (samehost). When multiple
+// sessions register the same (AppID, Service), the newest registration wins.
 func (h *Hub) RegisteredServices() []samehost.ServiceInfo {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -304,26 +406,27 @@ func (h *Hub) RegisteredServices() []samehost.ServiceInfo {
 	type svcKey struct {
 		appID   string
 		service string
-		port    uint16
 	}
-	seen := map[svcKey]bool{}
-	var out []samehost.ServiceInfo
+	latest := map[svcKey]registeredService{}
 	for _, cs := range h.conns {
-		for _, reg := range cs.services {
-			k := svcKey{appID: reg.AppID, service: reg.Service, port: reg.Port}
-			if seen[k] {
-				continue
+		for _, rs := range cs.services {
+			k := svcKey{appID: rs.reg.AppID, service: rs.reg.Service}
+			if prev, ok := latest[k]; !ok || rs.seq > prev.seq {
+				latest[k] = rs
 			}
-			seen[k] = true
-			out = append(out, samehost.ServiceInfo{
-				AppID:   reg.AppID,
-				AppName: reg.AppName,
-				Service: reg.Service,
-				Port:    reg.Port,
-				Protos:  slices.Clone(reg.Protos),
-				Meta:    maps.Clone(reg.Meta),
-			})
 		}
+	}
+	out := make([]samehost.ServiceInfo, 0, len(latest))
+	for _, rs := range latest {
+		reg := rs.reg
+		out = append(out, samehost.ServiceInfo{
+			AppID:   reg.AppID,
+			AppName: reg.AppName,
+			Service: reg.Service,
+			Port:    reg.Port,
+			Protos:  slices.Clone(reg.Protos),
+			Meta:    maps.Clone(reg.Meta),
+		})
 	}
 	slices.SortFunc(out, func(a, b samehost.ServiceInfo) int {
 		if c := cmp.Compare(a.AppID, b.AppID); c != 0 {
@@ -410,7 +513,11 @@ func (h *Hub) connectedAppsLocked() ([]bridge.ConnectedApp, int) {
 		pid   uint32
 		uid   uint32
 	}
-	grouped := map[appKey]*bridge.ConnectedApp{}
+	type appEntry struct {
+		app    *bridge.ConnectedApp
+		latest map[string]registeredService
+	}
+	grouped := map[appKey]*appEntry{}
 	leases := 0
 	for _, cs := range h.conns {
 		if cs.lease != nil {
@@ -420,33 +527,30 @@ func (h *Hub) connectedAppsLocked() ([]bridge.ConnectedApp, int) {
 			continue
 		}
 		k := appKey{appID: cs.appID, pid: cs.caller.PID, uid: cs.caller.UID}
-		app := grouped[k]
-		if app == nil {
-			app = &bridge.ConnectedApp{
-				AppID:       cs.appID,
-				AppName:     cs.appName,
-				PID:         cs.caller.PID,
-				UID:         cs.caller.UID,
-				ConnectedAt: cs.connectedAt.Unix(),
+		ent := grouped[k]
+		if ent == nil {
+			ent = &appEntry{
+				app: &bridge.ConnectedApp{
+					AppID:       cs.appID,
+					AppName:     cs.appName,
+					PID:         cs.caller.PID,
+					UID:         cs.caller.UID,
+					ConnectedAt: cs.connectedAt.Unix(),
+				},
+				latest: map[string]registeredService{},
 			}
-			grouped[k] = app
+			grouped[k] = ent
 		}
+		app := ent.app
 		if app.AppName == "" && cs.appName != "" {
 			app.AppName = cs.appName
 		}
 		if cs.connectedAt.Unix() > 0 && (app.ConnectedAt == 0 || cs.connectedAt.Unix() < app.ConnectedAt) {
 			app.ConnectedAt = cs.connectedAt.Unix()
 		}
-		for _, reg := range cs.services {
-			dup := false
-			for _, ex := range app.Services {
-				if ex.Service == reg.Service && ex.Port == reg.Port {
-					dup = true
-					break
-				}
-			}
-			if !dup {
-				app.Services = append(app.Services, cloneBridgeService(reg))
+		for _, rs := range cs.services {
+			if prev, ok := ent.latest[rs.reg.Service]; !ok || rs.seq > prev.seq {
+				ent.latest[rs.reg.Service] = rs
 			}
 		}
 		if cs.lease != nil {
@@ -457,7 +561,11 @@ func (h *Hub) connectedAppsLocked() ([]bridge.ConnectedApp, int) {
 		}
 	}
 	out := make([]bridge.ConnectedApp, 0, len(grouped))
-	for _, app := range grouped {
+	for _, ent := range grouped {
+		app := ent.app
+		for _, rs := range ent.latest {
+			app.Services = append(app.Services, cloneBridgeService(rs.reg))
+		}
 		slices.SortFunc(app.Services, func(a, b bridge.ServiceRegistration) int {
 			if c := cmp.Compare(a.Service, b.Service); c != 0 {
 				return c
@@ -514,6 +622,19 @@ func (h *Hub) Status(_ context.Context, caller bridge.Caller) (bridge.Status, er
 			PeerCount:      n.PeerCount,
 		})
 	}
+	caps := []string{
+		string(bridge.OpStatus),
+		string(bridge.OpPeers),
+		string(bridge.OpResolve),
+		string(bridge.OpWatch),
+		string(bridge.OpServiceRegister),
+		string(bridge.OpLeaseAcquire),
+		string(bridge.OpProxySOCKS5),
+		"udp_stream",
+	}
+	if rt.SupportsInboundForward {
+		caps = append(caps, string(bridge.OpListenAccept), string(bridge.OpForward))
+	}
 	return bridge.Status{
 		Protocol:        bridge.Protocol,
 		NodeID:          nid,
@@ -526,18 +647,7 @@ func (h *Hub) Status(_ context.Context, caller bridge.Caller) (bridge.Status, er
 		CallerRouted:    h.provider.CallerRouted(caller),
 		ConnectedApps:   apps,
 		Networks:        nets,
-		Capabilities: []string{
-			string(bridge.OpStatus),
-			string(bridge.OpPeers),
-			string(bridge.OpResolve),
-			string(bridge.OpWatch),
-			string(bridge.OpServiceRegister),
-			string(bridge.OpLeaseAcquire),
-			string(bridge.OpProxySOCKS5),
-			string(bridge.OpListenAccept),
-			string(bridge.OpForward),
-			"udp_stream",
-		},
+		Capabilities:    caps,
 	}, nil
 }
 
@@ -550,20 +660,44 @@ func (h *Hub) Peers(_ context.Context, _ bridge.Caller) ([]bridge.PeerRecord, er
 }
 
 // Resolve implements bridge.Handler.
-func (h *Hub) Resolve(_ context.Context, _ bridge.Caller, q bridge.ResolveQuery) ([]bridge.PeerRecord, error) {
+func (h *Hub) Resolve(ctx context.Context, _ bridge.Caller, q bridge.ResolveQuery) ([]bridge.PeerRecord, error) {
 	if err := h.requireEnabled(); err != nil {
 		return nil, err
 	}
-	all := h.buildPeerRecords()
-	var out []bridge.PeerRecord
-	for _, p := range all {
-		if !matchResolveQuery(p, q) {
-			continue
+	filter := func() []bridge.PeerRecord {
+		all := h.buildPeerRecords()
+		var out []bridge.PeerRecord
+		for _, p := range all {
+			if !matchResolveQuery(p, q) {
+				continue
+			}
+			out = append(out, p)
 		}
-		out = append(out, p)
+		return out
+	}
+	if refresher, ok := h.provider.(PeerRefresher); ok && q.Refresh {
+		refresher.RefreshPeers(ctx, true)
+		return filter(), nil
+	}
+	out := filter()
+	if refresher, ok := h.provider.(PeerRefresher); ok {
+		needSweep := len(out) == 0 && (!q.NodeID.IsZero() || strings.TrimSpace(q.Service) != "")
+		if needSweep {
+			refresher.RefreshPeers(ctx, false)
+			out = filter()
+		}
 	}
 	return out, nil
 }
+
+// ResolveRefresh implements bridge.RefreshResolver by running an immediate
+// bounded on-demand samehost sweep before applying ResolveQuery filters.
+func (h *Hub) ResolveRefresh(ctx context.Context, caller bridge.Caller, q bridge.ResolveQuery) ([]bridge.PeerRecord, error) {
+	q.Refresh = true
+	return h.Resolve(ctx, caller, q)
+}
+
+var _ bridge.RefreshResolver = (*Hub)(nil)
 
 // buildPeerRecords converts provider peer snapshots into bridge.PeerRecord entries.
 func (h *Hub) buildPeerRecords() []bridge.PeerRecord {
@@ -587,6 +721,8 @@ func (h *Hub) buildPeerRecords() []bridge.PeerRecord {
 			NodeIDFormatted:  nid.Format(),
 			ComputerID:       p.ComputerID,
 			DisplayName:      p.DisplayName,
+			Hostname:         p.Hostname,
+			Platform:         p.Platform,
 			SameHostVerified: p.SameHostVerified,
 			IPv4s:            slices.Clone(p.IPv4s),
 			IPv6s:            slices.Clone(p.IPv6s),
@@ -637,6 +773,7 @@ func matchResolveQuery(p bridge.PeerRecord, q bridge.ResolveQuery) bool {
 	}
 	if host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(q.Host)), "."); host != "" {
 		matched := strings.EqualFold(p.DisplayName, host) ||
+			strings.EqualFold(p.Hostname, host) ||
 			strings.EqualFold(strings.TrimSuffix(p.ScopedDomain, "."), host) ||
 			slices.Contains(p.IPv4s, host) ||
 			slices.Contains(p.IPv6s, host)
@@ -656,12 +793,20 @@ func (h *Hub) Watch(ctx context.Context, caller bridge.Caller, send func(bridge.
 	h.mu.Lock()
 	h.watchSeq++
 	id := h.watchSeq
+	wasEmpty := len(h.watchers) == 0
 	h.watchers[id] = ch
 	h.mu.Unlock()
+	if wasEmpty {
+		h.provider.OnStateChanged()
+	}
 	defer func() {
 		h.mu.Lock()
 		delete(h.watchers, id)
+		nowEmpty := len(h.watchers) == 0
 		h.mu.Unlock()
+		if nowEmpty {
+			h.provider.OnStateChanged()
+		}
 	}()
 
 	push := func(kind string) error {
@@ -732,10 +877,12 @@ func (h *Hub) RegisterService(_ context.Context, caller bridge.Caller, connID st
 
 	h.mu.Lock()
 	cs := h.ensureConnLocked(connID, caller, reg.AppID, reg.AppName)
+	h.regSeq++
+	entry := registeredService{reg: cloneBridgeService(reg), seq: h.regSeq}
 	updated := false
 	for i, ex := range cs.services {
-		if ex.Service == reg.Service && ex.Port == reg.Port {
-			cs.services[i] = cloneBridgeService(reg)
+		if ex.reg.AppID == reg.AppID && ex.reg.Service == reg.Service {
+			cs.services[i] = entry
 			updated = true
 			break
 		}
@@ -745,7 +892,7 @@ func (h *Hub) RegisterService(_ context.Context, caller bridge.Caller, connID st
 			h.mu.Unlock()
 			return &bridge.APIError{Code: bridge.CodeInvalid, Message: "too many services registered on one connection"}
 		}
-		cs.services = append(cs.services, cloneBridgeService(reg))
+		cs.services = append(cs.services, entry)
 	}
 	h.mu.Unlock()
 
@@ -761,8 +908,8 @@ func (h *Hub) UnregisterService(_ context.Context, _ bridge.Caller, connID strin
 	changed := false
 	if cs != nil {
 		before := len(cs.services)
-		cs.services = slices.DeleteFunc(cs.services, func(s bridge.ServiceRegistration) bool {
-			return s.Service == reg.Service && s.Port == reg.Port
+		cs.services = slices.DeleteFunc(cs.services, func(s registeredService) bool {
+			return s.reg.Service == reg.Service && (reg.Port == 0 || s.reg.Port == reg.Port)
 		})
 		changed = len(cs.services) != before
 	}
