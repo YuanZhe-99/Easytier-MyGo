@@ -7,14 +7,14 @@ EasyTier MyGo splits unprivileged user interaction from network lifecycle manage
 | Process | Binary | Runs as | Role |
 |---|---|---|---|
 | **GUI** | `easytier-mygo` | Current user (never elevated) | Window, tray Quick panel, onboarding tour, and Settings UI. Pure client of the daemon; holds no authoritative network state of its own. |
-| **Daemon** | `easytier-mygo-svc` | Current user (No privileges) or `root` / `LocalSystem` (privileged helper) | Owns network profiles, spawns one engine process per connected network, runs health probes and bounded recovery, serves MyGo DNS, manages Fusion routing and exit routes, recognizes multi-network computers ([same-computer.md](same-computer.md)), and exposes the local API. |
+| **Daemon** | `easytier-mygo-svc` | Current user (No privileges) or `root` / `LocalSystem` (privileged helper) | Owns network profiles, spawns one engine process per connected network, runs health probes and bounded recovery, serves MyGo DNS, manages Fusion routing and exit routes, recognizes MyGo devices and services ([same-computer.md](same-computer.md)), serves the isolated App Network Assistant ([app-assistant.md](app-assistant.md)), and exposes the local API. |
 | **EasyTier Engine** | `easytier-core` + `easytier-cli` | Inherited from daemon | Runs one EasyTier mesh instance per connected profile; always executed as a version-matched pair from the same release. |
 | **Tailscale Engine** | `tailscaled` (+ `tailscale`) | Inherited from daemon | Runs one isolated Tailscale instance per connected profile with dedicated state, socket/pipe, and UDP port ([tailscale-upstream.md](tailscale-upstream.md)). |
 | **Control CLI** | `easytier-mygo-ctl` | Current user | Scriptable command-line client for every local API operation. |
 
 On desktop (Windows, macOS, and Linux), the daemon runs either as a user-level child process of the GUI (**No privileges** mode) or as an OS-registered system service (**Follow GUI** and **Background service** modes; [run-modes.md](run-modes.md)). Both expose the exact same local API and state machine; only privilege boundaries, state paths, and process lifetime differ.
 
-On **Android**, the GUI, daemon, `libeasytier_ffi.so`, and embedded Tailscale (`tsnet`) run together inside a single app process behind one Android `VpnService` ([android.md](android.md)).
+On **Android**, the GUI, daemon, `libeasytier_ffi.so`, embedded Tailscale (`tsnet`), and the App Network Assistant (`BridgeService`) run together inside a single app process — operating either behind one Android `VpnService` (`tun0`) or in pure-userspace coexistence mode alongside third-party VPNs ([android.md](android.md), [app-assistant.md](app-assistant.md)).
 
 ## Packages
 
@@ -40,14 +40,18 @@ On **Android**, the GUI, daemon, `libeasytier_ffi.so`, and embedded Tailscale (`
 | `internal/exitroute` | Crash-journaled split default routes (`0.0.0.0/1`, `128.0.0.0/1`), physical-gateway `/32` underlay bypass reconciliation, and exit reachability probes. |
 | `internal/routemap` | Read-only detection of CIDR route overlaps between active TUN networks and local physical interfaces. |
 | `internal/dnsmanager` | MyGo DNS: cross-network name registry, UDP/TCP/DoT/DoH forwarder with per-server direct/exit routing and strategies, and OS DNS integration ([dns.md](dns.md)). |
-| `internal/samehost` | Ed25519 computer identity, port-25880 cryptographic ownership proofs, and multi-path peer latency probing ([same-computer.md](same-computer.md)). |
-| `internal/netmux` | Fusion multi-network L3 multiplexer: lock-free `atomic.Pointer` `RouteTable` (Tier-1 peer host routes, Tier-2 priority CIDR routes, Tier-3 exit route), stateless RFC 1624 NAT, desktop gVisor TUN bridge, auto-detecting SOCKS5 + HTTP CONNECT proxy, Android N-network standby/wake, and Same computer connection spreading. |
-| `internal/phonehost` | Android in-process daemon host, `VpnService` lifecycle bridge, and mobile network policies (Trusted Wi-Fi, Wi-Fi only, per-app VPN, on-demand standby). |
-| `internal/androidvpn` | MyGo Kotlin native module implementing Android `VpnService`, foreground notification, Quick Settings tile, boot/replacement receiver, and sticky session recovery. |
+| `internal/samehost` | Unified `4x4` `NodeID` + Ed25519 computer identity, port-25880 cryptographic ownership & local service proofs, and multi-path peer latency probing ([same-computer.md](same-computer.md)). |
+| `internal/appbridge` | App Network Assistant (`mygo-netbridge/v1`) server: isolated desktop `bridge.sock` and Android `Os.socketpair` connections, zero-secret network/peer snapshots, local service registry, standby wake leases, SOCKS5 TCP/UDP streams, and inbound virtual port forwarding ([app-assistant.md](app-assistant.md)). |
+| `internal/netmux` | Fusion multi-network L3 multiplexer: lock-free `atomic.Pointer` `RouteTable` (Tier-1 peer host routes, Tier-2 priority CIDR routes, Tier-3 exit route), stateless RFC 1624 NAT, desktop gVisor TUN bridge, Android non-VPN gVisor `UserspaceStack`, auto-detecting SOCKS5 + HTTP CONNECT proxy, Android N-network standby/wake, and Same computer connection spreading. |
+| `internal/phonehost` | Android in-process daemon host, `VpnService` and non-VPN userspace hub reconciliation, standby wake-lease gating, and mobile network policies (Trusted Wi-Fi, Wi-Fi only, per-app VPN, on-demand standby). |
+| `internal/androidvpn` | MyGo Kotlin native module implementing Android `VpnService`, `BridgeService` (Binder `Os.socketpair` + multi-cert SHA-256 allowlist), `MyGoIdentityProvider` (`4x4` `NodeID` consensus), foreground notification, Quick Settings tile, boot/replacement receiver, and sticky session recovery. |
 | `internal/etffi` | Pure-Go `dlopen` binding to EasyTier's Android native library (`libeasytier_ffi.so`). |
 | `internal/tsengine` | Android in-process Tailscale engine (`tsnet`) bridged to `netmux` via zero-syscall `MemTun`. |
 | `MyGo-Helper/fsutil` | Shared `os.Root`-scoped atomic writes, bounded symlink/junction-safe reads, fixed system binary lookup, and Windows/Unix administrator ACL enforcement. |
-| `internal/gui` | Reactive MyGo desktop and mobile views, tray Quick panel, onboarding tour, and client session synchronization. |
+| `MyGo-Network/nodeid` | Shared deterministic 64-bit `4x4` `NodeID` derivation from OS installation fingerprints and Android consensus provider hooks. |
+| `MyGo-Network/netkey` | Shared `mygo-same-net` network membership key derivation and non-reversible `PublicID()` digests for zero-secret duplicate-network arbitration. |
+| `MyGo-Network/bridge` | Shared `mygo-netbridge/v1` NDJSON protocol, peer-credential-checked Unix listener, and stream-hijacked SOCKS5/inbound transport primitives. |
+| `internal/gui` | Reactive MyGo desktop and mobile views, App Network Assistant controls, tray Quick panel, onboarding tour, and client session synchronization. |
 | `internal/version` | Single product version constant and SemVer comparison utilities. |
 | `third_party` | Embedded EasyTier and Tailscale release manifests and signing root keys. |
 | `tools/deps` | Upstream dependency checker, pin updater, and verified core fetcher. |
@@ -76,6 +80,7 @@ A network runs whenever its stored user intent is `run` **and** the active run m
 - **Transport**: Line-delimited JSON over `AF_UNIX` local sockets on Windows, macOS, Linux, and Android. Standard requests use one connection per call; `session.attach` keeps a persistent stream receiving coalesced incremental `Push` frames (network statuses, traffic curve points, Fusion status, and health events) at most every 500 ms.
 - **Protocol versioning (`ProtocolVersion = 2`)**: Both client and server verify `version` on every request. Enumerations serialize as readable strings rather than brittle integers. Adding new optional fields or request types is backward-compatible within the same protocol version (older daemons reply `"unknown request"`), whereas changing existing field semantics increments `ProtocolVersion`. Tailscale core and update responses also include `tailscale_api` (`version: "v0"`, `reference: "1.106.6"`) so UI and CLI clients display the adapter contract independently of installed binaries.
 - **Peer-credential security**: Authorization derives strictly from kernel peer credentials (`SIO_AF_UNIX_GETPEERPID` + token SID/elevation/integrity on Windows, `LOCAL_PEERCRED` on macOS, `SO_PEERCRED` + `SO_PEERGROUPS` on Linux, and app-UID sandbox ownership on Android) — never from payload fields. Requests pass through a default-deny allowlist separated into read, write, and elevated-admin tiers.
+- **Isolated App Network Assistant endpoint**: Supported MyGo applications connect to `bridge.sock` on desktop or `BridgeService` (`Os.socketpair`) on Android rather than `ctl.sock`, receiving only read-only network/peer metadata, service/lease sessions, and SOCKS5/inbound streams ([app-assistant.md](app-assistant.md)).
 - **Engine RPC boundary**: `easytier-core`'s own `--rpc-portal` listens on loopback TCP (`127.0.0.1:25888+`), which is accessible to local user processes on single-user workstations; EasyTier MyGo protects its own control socket and privileged helper boundary without claiming to add authentication to upstream EasyTier's loopback RPC.
 
 ## Cross-cutting rules
@@ -83,6 +88,6 @@ A network runs whenever its stored user intent is `run` **and** the active run m
 - **Transactional state changes**: Deleting a network requires confirmed worker shutdown first, retaining the profile and identity for retry if stopping or saving fails. Failed settings writes leave in-memory run-mode and core selections unchanged and roll back partial OS background-service toggles.
 - **Health semantics are a strict contract**: Only `local-fault` and `unresponsive` trigger restarts; manual stops always win ([health-monitoring.md](health-monitoring.md)).
 - **Never present stale data as live**: Every snapshot carries sample timestamps; lost daemon sessions or expired samples immediately display as `Unknown`.
-- **Secrets never travel**: `network_secret`, private keys, Tailscale auth keys, and sign-in URLs are scrubbed before caching, logging, API transmission, or event persistence. `tailscaled.state` leaves its directory only during an authorized run-mode migration between user daemon and helper, after which the source copy is deleted.
+- **Secrets never travel**: `network_secret`, private keys, Tailscale auth keys, and sign-in URLs are scrubbed before caching, logging, API transmission, or event persistence, and never cross the `mygo-netbridge/v1` App Network Assistant boundary (which publishes only non-reversible `PublicNetID` digests). `tailscaled.state` leaves its directory only during an authorized run-mode migration between user daemon and helper, after which the source copy is deleted.
 - **Configurations remain lossless raw TOML**: See [configuration.md](configuration.md).
 - **One instance per engine**: Unexpected multi-instance CLI responses fail explicitly with `ErrMultiInstance` rather than being misparsed.

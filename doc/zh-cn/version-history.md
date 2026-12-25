@@ -2,6 +2,15 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.8.0（2026-12-24）
+
+- **跨桌面与 Android 统一 `4x4` 节点 ID**（[same-computer.md](same-computer.md#电脑-id)、[app-assistant.md](app-assistant.md#统一-4x4-节点-id)）：集成 `github.com/YuanZhe-99/MyGo-Network@v0.1.0`（`nodeid`），使桌面免授权（`HostUser`）、特权助手（`HostHelper`）与 Android（`HostAndroid`，基于 `MyGoIdentityProvider` 绑定 `ANDROID_ID` 的跨 APK 最早时间戳胜出共识及当前活跃签名证书 SHA-256 白名单核验）计算并展示完全一致的 `4x4` **本机节点 ID**（`Info.NodeID`、`Computers.Self`，桌面与手机端设置支持一键**复制**），同时保持 `<state>/computer.json` 真随机 `Ed25519` 密钥独立用于融合模式多路径所有权验签。
+- **全模式单网与多网节点及服务识别**（[same-computer.md](same-computer.md#自动识别协议)、[gui.md](gui.md#节点行)）：将向后兼容的 TCP `25880` 端口（`samehost`）节点识别扩展至独立模式、融合模式、单张网络对端与 Android 端（无连接或处于 `StateStandby` 待机时彻底解除定时器保持零唤醒），仅在询问方通过 `reqAuth` 证明同网 `NetKey` 成员身份后才返回经 `mygo-same-ext/2` 签名的 `NodeID` 与本地已注册 `Services[]`，在节点行与**设置 › 同一台电脑**（**已识别的 MyGo 设备**）中展示对端**节点 ID** 与服务徽标，同时严格保持多路径连接分摊仅限融合模式下同一 `Ed25519` 公钥核验的 `>= 2` 条路径。
+- **App 组网助手（`mygo-netbridge/v1`）**（[app-assistant.md](app-assistant.md)、[gui.md](gui.md#设置)、[user-guide.md](user-guide.md)）：新增 `internal/appbridge`，在桌面端提供独立 `bridge.sock`、在 Android 端提供 `BridgeService`（基于 Binder `Os.socketpair` 描述符，零本地 TCP 端口暴露），与管理端口 `ctl.sock` 严格物理隔离并遵循零密钥暴露原则（仅发布不可逆的 `netkey.NetKey.PublicID()` 公开摘要供防重复建网仲裁），支持只读状态/节点/DNS 查询、绑定连接生命周期的 `service.register` 服务登记与 `lease.acquire` 待机唤醒租约、流劫持 SOCKS5（`CONNECT` 与无端口流内分帧 `UDP ASSOCIATE`），配套**设置 › App 组网助手**页面、侧边栏/图标栏/顶部选项卡/托盘快捷面板状态指示与 `easytier-mygo-ctl assistant` 命令。
+- **Android 无系统 VPN 协同模式**（[android.md](android.md#无系统-vpn-协同模式模式-b)、[app-assistant.md](app-assistant.md#共享数据面与-android-无系统-vpn-协同)）：新增常驻挂载于 `Mux.SetLocalStack` 的纯内存 gVisor `netmux.UserspaceStack`、`Proxy.ServeSOCKS5Stream` 与入站虚拟端口转发（`listen.accept`），支持在 Clash 等第三方 VPN 占用系统 `VpnService` 触发 `onRevoke` 时自动降级或通过**无系统 VPN 协同模式**开关（`Settings.AndroidUserspaceHub`）在纯用户态下持续为其他支持该功能的 MyGo 应用提供共享网络（`android_userspace`），并在接入应用申请保活租约时立即唤醒处于 `StateStandby` 的休眠网络。
+- 升级 `github.com/egoist/mygo` 至 `v1.0.0-beta.16`，引入 `github.com/YuanZhe-99/MyGo-Network` `v0.1.0`。
+- 2026-12-24 检查：MyGo v1.0.0-beta.16（由 v1.0.0-beta.15 更新）/ EasyTier v2.7.2（已检查，未变）/ Tailscale 1.106.6（已检查，未变）。
+
 ## 0.7.3（2026-12-23）
 
 - **修复桌面融合模式自环路由风暴与并发限流保护**（[run-modes.md](run-modes.md#网络模式独立模式与融合模式)）：修复 Windows、macOS 与 Linux 桌面特权融合模式下的严重自环放大缺陷——此前向融合 TUN 笼统下发整个 `100.64.0.0/10`、`fd7a:115c:a1e0::/48`、未启用 `accept_routes` 的 Tailscale `PrimaryRoutes` 以及 EasyTier 整段本机 `/24` 网段，会导致用户态引擎（`tailscaled --tun=userspace-networking` 与 `easytier-core` `socks5_proxy`）在访问未匹配 IP 时回退至操作系统 `SystemDial`，经由融合 TUN 以全新临时源端口无限自环，进而耗尽主机临时端口与 CPU。桌面融合模式现仅安装在线远端节点的精确 `/32` 与 `/128` 主机路由、同一台电脑已断开路径的故障转移主机路由，以及显式接受的共享子网（Tailscale 严格遵循 `accept_routes`，网络进入 `StateFailed` 时同步撤回后端路由）；在 `netmux` 中禁止未匹配 CGNAT/ULA 与融合自身地址落入三级出口兜底（`RouteTable.LookupPacket`、`isExitRoutable`）；对仅支持 TCP 的后端同步丢弃非 53 端口 UDP；在 `TUNBridge` 中施加全局及按目标限流（UDP 并发流上限与 TCP 并发拨号上限）并在 `TUNBridge.Close` 时立即中止活跃 UDP 转发；同步修正融合模式下的局域网重叠检测（`routeNetwork` / `decorateOverlaps`）使其与实际安装的精确路由一致。

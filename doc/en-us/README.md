@@ -13,8 +13,9 @@ EasyTier MyGo is a cross-platform native client for [EasyTier](https://github.co
 | [configuration.md](configuration.md) | Users & Developers | Lossless TOML documents, form projection, EasyTier & Tailscale options, save vs. apply, exit nodes, route overlaps, secret protection |
 | [dns.md](dns.md) | Users & Developers | MyGo DNS naming, resolution order, DoH/DoT upstreams, per-server direct vs. exit routing, query strategies, OS DNS integration and cleanup |
 | [certificates.md](certificates.md) | Users & Developers | Built-in private CA, Let's Encrypt via Tailscale, automatic renewal, reload hooks, OS trust store, privileged helper approvals |
-| [same-computer.md](same-computer.md) | Users & Developers | Multi-network peer recognition, friendly display names, cryptographic computer IDs, path probing, weighted connection spreading in Fusion mode |
-| [android.md](android.md) | Users & Developers | Single-process Android app (Beta): multi-network Fusion VPN, embedded engines, standby power saving, Trusted Wi-Fi, per-app VPN, APK builds |
+| [same-computer.md](same-computer.md) | Users & Developers | Unified `4x4` Node ID, single- & multi-network peer and service recognition, friendly display names, path probing, weighted connection spreading in Fusion mode |
+| [app-assistant.md](app-assistant.md) | Users & Developers | App Network Assistant (`mygo-netbridge/v1`), zero-secret security boundary, desktop `bridge.sock`, Android dual-dataplane Clash coexistence, standby wake leases, sibling MyGo app integration |
+| [android.md](android.md) | Users & Developers | Single-process Android app (Beta): multi-network Fusion VPN, no-system-VPN userspace hub mode, embedded engines, standby power saving, Trusted Wi-Fi, per-app VPN, APK builds |
 | [architecture.md](architecture.md) | Developers | Process topology, package responsibilities, network lifecycle, core version management, local API protocol, cross-cutting invariants |
 | [health-monitoring.md](health-monitoring.md) | Developers | Health state model, EasyTier & Tailscale probes, failure attribution, retry policy, bounded recovery |
 | [gui.md](gui.md) | Developers | Desktop & mobile UI design: window chrome, sidebar & top tabs, network pane, forms, Settings, onboarding tour, peer rows, tray Quick panel |
@@ -33,7 +34,7 @@ EasyTier MyGo is a cross-platform native client for [EasyTier](https://github.co
 | Component | Version | Source of Truth |
 |---|---|---|
 | Go | 1.27.5 | `go.mod` |
-| MyGo | v1.0.0-beta.15 | `go.mod` |
+| MyGo | v1.0.0-beta.16 | `go.mod` |
 | EasyTier (bundled) | v2.7.2 | `third_party/easytier.json` |
 | Tailscale (desktop default pin / Android `tsnet`) | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |
 | Tailscale LocalAPI / reference implementation | v0 / 1.106.6 | `internal/tailscaleadapter/client.go` |

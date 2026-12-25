@@ -161,6 +161,14 @@
 | Quick panel (desktop tray flyout) | 快捷面板（桌面托盘浮层） |
 | inline script (certificate renewal hook) | 内联脚本（证书续期 Hook） |
 | script snapshot (admin-locked hook copy) | 脚本快照（管理员独占 Hook 副本） |
+| Node ID | 节点 ID（本机节点 ID） |
+| App Network Assistant (App Assistant) | App 组网助手 |
+| sibling app | 同系列应用（兄弟应用） |
+| sharing mode | 共享通道 |
+| no-system-VPN coexistence mode | 无系统 VPN 协同模式 |
+| keep awake (wake lease) | 保持唤醒（唤醒保活租约） |
+| Recognized MyGo devices | 已识别的 MyGo 设备 |
+| MyGo services | MyGo 服务 |
 
 ## 6. 审校清单
 

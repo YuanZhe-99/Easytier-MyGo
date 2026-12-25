@@ -85,12 +85,13 @@ const phoneImportDocHeight = 260
 
 // The full screens a phone opens over its destinations (phoneState.page).
 const (
-	phonePageJoin     = "join"     // Add network › Join a network
-	phonePageImport   = "import"   // Add network › Import a configuration
-	phonePageDNS      = "dns"      // Settings › DNS
-	phonePageExit     = "exit"     // Settings › Exit node, or a network's Exit node
-	phonePagePriority = "priority" // Settings › Network priority
-	phonePageAbout    = "about"    // Settings › About
+	phonePageJoin      = "join"      // Add network › Join a network
+	phonePageImport    = "import"    // Add network › Import a configuration
+	phonePageDNS       = "dns"       // Settings › DNS
+	phonePageExit      = "exit"      // Settings › Exit node, or a network's Exit node
+	phonePagePriority  = "priority"  // Settings › Network priority
+	phonePageAssistant = "assistant" // Settings › App Network Assistant
+	phonePageAbout     = "about"     // Settings › About
 )
 
 // Navigation placements (Prefs.PhoneNav), as in MyApps UI: at the bottom
@@ -532,8 +533,98 @@ func (a *App) phoneHome(mc m3Colors, wide bool) {
 	a.phoneScroll("phone-home", func() {
 		a.noticesView()
 		a.vpnCard(mc)
+		a.phoneUserspaceBanner(mc)
 		a.phoneConflictBanner(mc)
+		a.phoneHomeAssistantCard(mc)
 		a.phoneNetworkList(mc, wide)
+	})
+}
+
+// phoneUserspaceBanner informs the Android user when another VPN app (such as
+// Clash) holds Android's VpnService slot and EasyTier MyGo has automatically
+// fallen back to non-VPN userspace coexistence mode for sibling MyGo apps.
+func (a *App) phoneUserspaceBanner(mc m3Colors) {
+	sig := a.sig
+	ui.Show(func() bool {
+		return evalAssistant(sig.conn.Get(), sig.settings.Get()).fallback
+	}, func() {
+		m3Card(mc, "phone-userspace-fallback").Style(style.Background(mc.TertiaryContainer), style.Gap(8)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center)).Children(func() {
+				ui.Icon(iconBlocks).Style(style.Width(20), style.Height(20), style.NoShrink(true), style.TextColor(mc.OnTertiaryContainer))
+				ui.Text(L.PhoneUserspaceFallbackBanner()).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.TextColor(mc.OnTertiaryContainer))
+			})
+			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+				m3Button(mc, "phone-fallback-open", L.PhoneAssistantTitle(), m3Tonal, false, func() {
+					a.update(func() { a.phone.page = phonePageAssistant })
+				})
+			})
+		})
+	})
+}
+
+// phoneHomeAssistantCard displays the live App Network Assistant status badge
+// and this phone's 4x4 Node ID with one-click copy on the Networks home screen.
+func (a *App) phoneHomeAssistantCard(mc m3Colors) {
+	c := ui.Current()
+	sig := a.sig
+	eval := func() assistantSummary {
+		return evalAssistant(sig.conn.Get(), sig.settings.Get())
+	}
+	chipCol := func() style.Color {
+		as := eval()
+		switch {
+		case !as.enabled:
+			return mc.OnSurfaceVariant
+		case as.errMsg != "":
+			return mc.Warning
+		case as.ready || as.connected > 0:
+			return mc.Success
+		default:
+			return mc.Warning
+		}
+	}
+	nodeIDFn := func() string { return deviceNodeID(sig.conn.Get().info, nil) }
+
+	m3Card(mc, "phone-assistant-card").Style(style.Gap(10)).Children(func() {
+		head := ui.Row().Key("phone-assist-head").Style(
+			style.Width(style.Fill), style.Gap(12), style.Align(style.Center),
+		).Label(L.PhoneAssistantTitle()).OnClick(func() {
+			a.update(func() { a.phone.page = phonePageAssistant })
+		})
+		mobile.Ink(head)
+		head.Children(func() {
+			ui.DynamicOn(func() bool { return eval().enabled }, func(enabled bool) {
+				if enabled {
+					m3Avatar(iconBlocks, 40, mc.OnPrimaryContainer, mc.PrimaryContainer)
+				} else {
+					m3Avatar(iconBlocks, 40, mc.OnSurfaceVariant, mc.SurfaceHigh)
+				}
+			})
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+				ui.Text(L.PhoneAssistantTitle()).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Wrap(true)).Children(func() {
+					m3Chip(mc, func() string { return eval().label }, chipCol)
+					ui.Show(func() bool { return eval().userspace }, func() {
+						m3Chip(mc, L.PhoneAssistantBadgeUserspace(), func() style.Color { return mc.Primary })
+					})
+				})
+			})
+			ui.Icon(iconChevronRight).Style(style.Width(20), style.Height(20), style.NoShrink(true), style.TextColor(mc.OnSurfaceVariant))
+		})
+		ui.Show(func() bool { return nodeIDFn() != "" }, func() {
+			m3Tile(mc).Style(style.Width(style.Fill), style.Padding(10, 12)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Icon(iconIDCard).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.TextColor(mc.PrimaryText))
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
+						ui.Text(L.NodeIDLabel()).Style(style.FontSize(12), style.TextColor(mc.OnSurfaceVariant), style.SingleLine(true))
+						ui.Text(nodeIDFn).Style(style.FontSize(15), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…")).Selectable()
+					})
+					m3IconButton("phone-home-copy-nid", iconCopy, L.ActionCopyNodeID(), mc.PrimaryText, mc.SurfaceHigh, func() {
+						a.copyNodeID(c, nodeIDFn())
+					})
+				})
+			})
+		})
 	})
 }
 
@@ -751,28 +842,33 @@ type vpnAvatar struct {
 	fg, bg style.Color
 }
 
-func vpnVisualOf(mc m3Colors, running int, worst localapi.State) vpnVisual {
+func vpnVisualOf(mc m3Colors, running int, worst localapi.State, userspace bool) vpnVisual {
 	switch {
 	case running == 0:
 		return vpnVisual{L.PhoneVPNOff(), L.PhoneVPNOffAbout(), iconShield, mc.SurfaceContainer, mc.OnSurface, mc.OnSurfaceVariant, mc.SurfaceHighest, mc.OnSurfaceVariant}
 	case worst == localapi.StateStandby:
 		return vpnVisual{L.PhoneVPNStandby(), L.PhoneVPNStandbyAbout(running), iconShield, mc.SurfaceHigh, mc.OnSurface, mc.OnSurfaceVariant, mc.SecondaryContainer, mc.OnSecondaryContainer}
-	case worst == localapi.StateConnected:
-		return vpnVisual{L.PhoneVPNOn(), L.PhoneVPNOnAbout(running), iconShieldCheck, mc.PrimaryContainer, mc.OnPrimaryContainer, mc.OnPrimaryContainer.Alpha(0.8), mc.Primary, mc.OnPrimary}
 	case worst == localapi.StateFailed:
 		return vpnVisual{L.PhoneVPNTrouble(), L.PhoneVPNTroubleAbout(), iconAlert, mc.ErrorContainer, mc.OnErrorContainer, mc.OnErrorContainer.Alpha(0.8), mc.Error, mc.ErrorContainer}
+	case userspace && worst == localapi.StateConnected:
+		return vpnVisual{L.PhoneVPNUserspaceTitle(), L.PhoneVPNUserspaceAbout(running), iconBlocks, mc.SecondaryContainer, mc.OnSecondaryContainer, mc.OnSecondaryContainer.Alpha(0.82), mc.Primary, mc.OnPrimary}
+	case worst == localapi.StateConnected:
+		return vpnVisual{L.PhoneVPNOn(), L.PhoneVPNOnAbout(running), iconShieldCheck, mc.PrimaryContainer, mc.OnPrimaryContainer, mc.OnPrimaryContainer.Alpha(0.8), mc.Primary, mc.OnPrimary}
 	default:
 		return vpnVisual{L.PhoneVPNConnecting(), L.PhoneVPNOnAbout(running), iconShield, mc.TertiaryContainer, mc.OnTertiaryContainer, mc.OnTertiaryContainer.Alpha(0.8), mc.SurfaceHighest, mc.OnSurfaceVariant}
 	}
 }
 
 // vpnCard is the VPN's state at the top of Networks, tinted by it: the
-// primary container while connected, the error container when a network
-// needs attention.
+// primary container while connected, the secondary container in non-VPN
+// assistant coexistence mode, and the error container when a network needs
+// attention.
 func (a *App) vpnCard(mc m3Colors) {
+	sig := a.sig
 	visFn := func() vpnVisual {
 		running, worst := a.vpnStateSig()
-		return vpnVisualOf(mc, running, worst)
+		userspace := evalAssistant(sig.conn.Get(), sig.settings.Get()).userspace
+		return vpnVisualOf(mc, running, worst, userspace)
 	}
 	ui.Row().Key("vpn-card").Style(
 		style.Width(style.Fill), style.Padding(20), style.Gap(m3Pad), style.Radius(28),
@@ -1223,25 +1319,42 @@ func phoneTile[V ui.StringValue](mc m3Colors, icon *ui.SVG, label string, value 
 	})
 }
 
-// phoneDevices is Devices: the nodes of every running network, network by
-// network.
+// phoneDevices is Devices: this phone's 4x4 Node ID card followed by the
+// nodes of every running network, network by network.
 func (a *App) phoneDevices(mc m3Colors) {
+	c := ui.Current()
+	sig := a.sig
 	m3TopBar(mc, L.PhoneNavDevices(), nil, nil)
 	activeFn := func() []localapi.NetworkStatus {
 		var nets []localapi.NetworkStatus
-		for _, n := range a.sig.networks.Get() {
+		for _, n := range sig.networks.Get() {
 			if n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby {
 				nets = append(nets, n)
 			}
 		}
 		return nets
 	}
-	ui.DynamicOn(func() bool { return len(activeFn()) == 0 }, func(empty bool) {
-		if empty {
-			centered("phone-devices-none", iconLaptop, L.PhoneDevicesNone(), L.PhoneDevicesNoneAbout(), nil)
-			return
-		}
-		a.phoneScroll("phone-devices", func() {
+	nodeIDFn := func() string { return deviceNodeID(sig.conn.Get().info, nil) }
+	a.phoneScroll("phone-devices", func() {
+		ui.Show(func() bool { return nodeIDFn() != "" }, func() {
+			m3Card(mc, "phone-devices-self").Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
+					m3Avatar(iconIDCard, 40, mc.OnPrimaryContainer, mc.PrimaryContainer)
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+						ui.Text(L.NodeIDLabel()).Style(style.FontSize(12), style.TextColor(mc.OnSurfaceVariant))
+						ui.Text(nodeIDFn).Style(style.FontSize(16), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…")).Selectable()
+					})
+					m3Button(mc, "phone-devices-copy-nid", L.ActionCopy(), m3Tonal, false, func() {
+						a.copyNodeID(c, nodeIDFn())
+					})
+				})
+			})
+		})
+		ui.DynamicOn(func() bool { return len(activeFn()) == 0 }, func(empty bool) {
+			if empty {
+				centered("phone-devices-none", iconLaptop, L.PhoneDevicesNone(), L.PhoneDevicesNoneAbout(), nil)
+				return
+			}
 			ui.For(activeFn, func(n localapi.NetworkStatus) string { return n.ID }, func(n localapi.NetworkStatus) {
 				m3Section(mc, "devices-head-"+n.ID, n.Name, nil)
 				a.peerList(n.ID)
@@ -1265,6 +1378,17 @@ func (a *App) phoneSettings(mc m3Colors) {
 		m3ListCard(mc, "set-vpn-card", a.phoneVPNRows(mc)...)
 		m3Section(mc, "set-nets", L.PhoneSectionNetworks(), nil)
 		m3ListCard(mc, "set-nets-card",
+			func() {
+				m3ListRow(mc, "set-assistant", iconBlocks, L.PhoneAssistantTitle(), func() string {
+					as := evalAssistant(sig.conn.Get(), sig.settings.Get())
+					if as.userspace && as.enabled {
+						return L.PhoneAssistantBadgeUserspace() + " · " + as.label
+					}
+					return as.label
+				}, true, func() {
+					open(phonePageAssistant)
+				})
+			},
 			func() {
 				m3ListRow(mc, "set-dns", iconGlobe, L.SettingsDNS(), L.PhoneDNSAbout(), true, func() {
 					open(phonePageDNS)

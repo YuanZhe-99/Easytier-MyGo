@@ -146,6 +146,7 @@ func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 	}
 	row.ContextMenu(func(m *ui.Menu) {
 		p, n := ui.Untrack(cur), ui.Untrack(network)
+		info := ui.Untrack(a.sig.conn.Get).info
 		ex := n.ExitNode
 		ip, dns := r.ip, peerDNSName(p, n)
 		m.Item(L.PeerCopyIP()).Disabled(ip == "").OnClick(func() {
@@ -159,6 +160,11 @@ func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 		m.Item(L.PeerCopyHostname()).OnClick(func() {
 			copyText(p.Hostname)
 		})
+		if nid := peerNodeID(p, info); nid != "" {
+			m.Item(L.PeerCopyNodeID()).OnClick(func() {
+				copyText(nid)
+			})
+		}
 		// A Tailscale peer is chosen by its node ID, and only when it
 		// offers itself as an exit node.
 		node := ip
@@ -230,6 +236,49 @@ func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 				ui.Show(func() bool { return len(cur().Subnets) > 0 }, func() {
 					ui.Text(func() string { return L.PeerSubnets(strings.Join(cur().Subnets, ", ")) }).
 						Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted)).Selectable()
+				})
+				ui.Show(func() bool {
+					p := cur()
+					if peerNodeID(p, a.sig.conn.Get().info) != "" {
+						return true
+					}
+					return p.Computer != nil && len(peerServiceBadges(p.Computer.Services)) > 0
+				}, func() {
+					ui.Dynamic(func() {
+						p := cur()
+						nid := peerNodeID(p, a.sig.conn.Get().info)
+						var badges []string
+						if p.Computer != nil {
+							badges = peerServiceBadges(p.Computer.Services)
+						}
+						if nid == "" && len(badges) == 0 {
+							return
+						}
+						ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Wrap(true), style.Margin(2, 0, 0, 0)).Children(func() {
+							if nid != "" {
+								idBtn := ui.ButtonBase().Key("copy-nid-"+r.key).Label(L.ActionCopyNodeID()).Tooltip(L.ActionCopyNodeID()).Style(
+									style.Padding(1, 7), style.Radius(6),
+									style.Background(tileBackground()),
+									style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+									style.Hover(style.Background(style.Palette.SurfaceHover)),
+								).OnClick(func() {
+									copyText(nid)
+								})
+								idBtn.Children(func() {
+									ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+										ui.Text(nid).Style(
+											style.FontSize(sizeSmall), style.FontFeatures("tnum"),
+											style.TextColor(style.Palette.TextMuted), style.NoWrap(true),
+										)
+										ui.Icon(iconCopy).Style(style.Width(11), style.Height(11), style.TextColor(style.Palette.TextMuted))
+									})
+								})
+							}
+							for _, svc := range badges {
+								capsule(svc, style.Palette.Accent)
+							}
+						})
+					})
 				})
 				ui.Show(func() bool { return sameComputerText(cur()) != "" }, func() {
 					ui.Text(func() string { return sameComputerText(cur()) }).
@@ -351,6 +400,21 @@ func (a *App) setShowPeerVersion(show bool) {
 	}
 	p.ShowPeerVersion = show
 	a.setPrefs(p)
+}
+
+// peerNodeID returns the verified 4x4 formatted NodeID for peer p (using
+// Info.NodeID for the local device row, or PeerComputer.NodeID for verified
+// remote peers), or "" when unavailable.
+func peerNodeID(p localapi.PeerInfo, info localapi.Info) string {
+	if p.Local {
+		if id := localapi.FormatNodeID(info.NodeID); id != "" {
+			return id
+		}
+	}
+	if p.Computer != nil {
+		return localapi.FormatNodeID(p.Computer.NodeID)
+	}
+	return ""
 }
 
 // sameComputerText says that a peer is a computer recognized on other

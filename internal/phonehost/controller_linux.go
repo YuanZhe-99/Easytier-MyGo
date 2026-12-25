@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/androidvpn"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/appbridge"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
@@ -28,6 +29,7 @@ type wakeReq struct {
 type host struct {
 	vpn         androidvpn.VPN
 	mux         *netmux.Mux
+	userspace   *netmux.UserspaceStack
 	linkChanged func()
 	sock        string
 	state       string
@@ -36,6 +38,7 @@ type host struct {
 	idleKick    chan struct{}
 	wakeCh      chan wakeReq
 	watch       io.Closer
+	bridgeWatch io.Closer
 	// pmu serializes the policy file and its transitions. Callbacks only enqueue.
 	pmu          sync.Mutex
 	manualMu     sync.RWMutex // A stop waits for already dispatched actions before listing networks.
@@ -49,6 +52,12 @@ type host struct {
 	linkTimer    *time.Timer
 	lastAlwaysOn atomic.Bool
 
+	bridgeMu         sync.RWMutex
+	bridgeHub        *appbridge.Hub
+	appBridgeEnabled atomic.Bool
+	userspaceHub     atomic.Bool
+	revokedFallback  atomic.Bool
+
 	screenMu    sync.Mutex
 	screenOff   bool
 	screenOffAt time.Time
@@ -56,6 +65,202 @@ type host struct {
 
 	wakeMu sync.Mutex
 	waking map[string]bool
+}
+
+// effectiveUserspaceMode reports whether Android currently operates in Mode B
+// (pure userspace hub without VpnService tun0), either because the user enabled
+// Settings.AndroidUserspaceHub or because another VPN revoked VpnService while
+// App Network Assistant is enabled.
+func (h *host) effectiveUserspaceMode() bool {
+	return h.userspaceHub.Load() || (h.revokedFallback.Load() && h.appBridgeEnabled.Load())
+}
+
+// setBridgeHub attaches the daemon's live appbridge.Hub to host.
+func (h *host) setBridgeHub(hub *appbridge.Hub) {
+	h.bridgeMu.Lock()
+	h.bridgeHub = hub
+	h.bridgeMu.Unlock()
+}
+
+// hasActiveLeases reports whether any sibling MyGo app currently holds a
+// standby keep-awake lease preventing Android idle sleep.
+func (h *host) hasActiveLeases() bool {
+	h.bridgeMu.RLock()
+	hub := h.bridgeHub
+	h.bridgeMu.RUnlock()
+	return hub != nil && hub.HasActiveLeases()
+}
+
+// notifyBridge wakes bridge.watch subscribers after a dataplane change.
+func (h *host) notifyBridge() {
+	h.bridgeMu.RLock()
+	hub := h.bridgeHub
+	h.bridgeMu.RUnlock()
+	if hub != nil {
+		hub.Notify()
+	}
+}
+
+// dataplane reports the live Android AppDataplane and whether Mode B is an
+// automatic fallback caused by third-party VPN revocation.
+func (h *host) dataplane() (localapi.AppDataplane, bool) {
+	if !h.appBridgeEnabled.Load() {
+		return localapi.DataplaneOff, false
+	}
+	if h.effectiveUserspaceMode() {
+		return localapi.DataplaneAndroidUserspace, h.revokedFallback.Load() && !h.userspaceHub.Load()
+	}
+	if !h.mux.HasVPN() && h.mux.HasSleeping() {
+		return localapi.DataplaneStandby, false
+	}
+	return localapi.DataplaneAndroidVPN, false
+}
+
+// callerRouted reports whether Android sibling package pkg currently traverses
+// VpnService tun0 (always false in Mode B userspace hub or when tun0 is down).
+func (h *host) callerRouted(pkg string) bool {
+	if h.effectiveUserspaceMode() || !h.mux.HasVPN() {
+		return false
+	}
+	h.pmu.Lock()
+	p := h.loadPolicy()
+	h.pmu.Unlock()
+	return p.CallerRouted(pkg)
+}
+
+// onAssistantSettings reconciles Mode A vs Mode B whenever Settings.AppBridge
+// or Settings.AndroidUserspaceHub changes.
+func (h *host) onAssistantSettings(appBridgeOn, userspaceOn bool) {
+	h.appBridgeEnabled.Store(appBridgeOn)
+	h.userspaceHub.Store(userspaceOn)
+	if !appBridgeOn {
+		h.revokedFallback.Store(false)
+	}
+	h.event(androidvpn.Event{Kind: "mode"})
+}
+
+// activateUserspaceHub transitions netmux to Mode B (no VpnService tun0,
+// keeping the singleton UserspaceStack attached via SetLocalStack so it is
+// never closed across Mode B <-> Mode A transitions) and keeps daemon workers
+// running uninterrupted.
+func (h *host) activateUserspaceHub() {
+	h.eventMu.Lock()
+	h.accessEpoch++
+	h.ready.Store(true)
+	h.eventMu.Unlock()
+
+	if h.userspace != nil && h.mux.LocalStack() != h.userspace {
+		h.mux.SetLocalStack(h.userspace)
+	}
+	h.mux.CloseVPN()
+	h.vpn.Stop()
+	h.syncAccess()
+	h.notifyBridge()
+	h.poke()
+	h.pokeIdle()
+}
+
+// reconcileIdle runs one pass of on-demand standby evaluation:
+//   - If any sibling MyGo app holds an active standby lease, immediately wakes
+//     any desired network currently in StateStandby and prevents active networks
+//     from entering standby.
+//   - Otherwise puts idle connected networks into StateStandby once their
+//     inactivity deadline passes.
+//
+// Returns: the next earliest wake/sleep deadline, or the zero time when no
+// background timer is needed.
+func (h *host) reconcileIdle(now time.Time) time.Time {
+	h.pmu.Lock()
+	p := h.loadPolicy()
+	h.pmu.Unlock()
+	h.screenMu.Lock()
+	screenOff, screenOffAt, doze := h.screenOff, h.screenOffAt, h.doze
+	h.screenMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c := localapi.NewClient(h.sock)
+	resp, err := c.Do(ctx, localapi.Request{Type: localapi.RequestNetworks})
+	if err != nil {
+		return time.Time{}
+	}
+	timeout := p.IdleTimeout()
+	activeLease := h.hasActiveLeases()
+	var nextDue time.Time
+	for _, n := range resp.Networks {
+		if !n.Run || n.State == localapi.StateStopped {
+			continue
+		}
+		if n.State == localapi.StateStandby {
+			if activeLease {
+				h.logf("phone: waking standby network %s for active app lease", n.ID)
+				if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestWake, Network: n.ID}); err != nil {
+					h.logf("phone: wake %s for lease: %v", n.ID, err)
+				} else {
+					h.poke()
+				}
+			}
+			continue
+		}
+		hasExit := n.ExitNode != nil && (n.ExitNode.State == localapi.ExitNodeActive || n.ExitNode.ActingAsExit)
+		if n.State != localapi.StateConnected {
+			if p.ShouldSleepWith(hasExit, activeLease) {
+				due := now.Add(15 * time.Second)
+				if nextDue.IsZero() || due.Before(nextDue) {
+					nextDue = due
+				}
+			}
+			continue
+		}
+		if !p.ShouldSleepWith(hasExit, activeLease) || !h.mux.HasRoutes(n.ID) {
+			continue
+		}
+		if h.mux.Waking(n.ID) {
+			due := now.Add(15 * time.Second)
+			if nextDue.IsZero() || due.Before(nextDue) {
+				nextDue = due
+			}
+			continue
+		}
+		lastAct := h.mux.LastActivity(n.ID)
+		if n.StartedAt.After(lastAct) {
+			lastAct = n.StartedAt
+		}
+		if lastAct.IsZero() {
+			lastAct = now
+		}
+		effTimeout := timeout
+		sinceBase := lastAct
+		if doze {
+			effTimeout = 0
+		} else if screenOff && effTimeout > 30*time.Second {
+			effTimeout = 30 * time.Second
+			if screenOffAt.After(sinceBase) {
+				sinceBase = screenOffAt
+			}
+		}
+		due := sinceBase.Add(effTimeout)
+		if !now.Before(due) {
+			h.logf("phone: putting idle network %s into standby", n.ID)
+			if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestSleep, Network: n.ID}); err != nil {
+				h.logf("phone: sleep %s: %v", n.ID, err)
+			} else {
+				h.poke()
+			}
+		} else if nextDue.IsZero() || due.Before(nextDue) {
+			nextDue = due
+		}
+	}
+	return nextDue
+}
+
+// enterUserspaceFallback keeps connected networks alive in Mode B when another
+// VPN (such as Clash or Sing-box) revokes Android's VpnService slot while App
+// Network Assistant is enabled.
+func (h *host) enterUserspaceFallback() {
+	h.logf("phone: VPN revoked while App Network Assistant is enabled; falling back to android_userspace mode")
+	h.revokedFallback.Store(true)
+	h.activateUserspaceHub()
 }
 
 // poke asks the apply loop to rebuild the interface.
@@ -100,10 +305,16 @@ func (h *host) networkSummary() (int, bool, bool, string) {
 func (h *host) event(e androidvpn.Event) {
 	h.eventMu.Lock()
 	defer h.eventMu.Unlock()
-	if e.Kind == "revoke" || e.Kind == "stop" {
+	if e.Kind == "stop" {
 		h.pendingStops++
 		h.accessEpoch++
 		h.ready.Store(false)
+	} else if e.Kind == "revoke" {
+		h.accessEpoch++
+		if !h.appBridgeEnabled.Load() {
+			h.pendingStops++
+			h.ready.Store(false)
+		}
 	}
 	if n := len(h.events); n > 0 && e.Kind == "network" && h.events[n-1].Kind == e.Kind {
 		return
@@ -129,9 +340,11 @@ func (h *host) eventLoop() {
 		h.events = nil
 		h.eventMu.Unlock()
 		for _, e := range events {
-			if e.Kind == "stop" || e.Kind == "revoke" {
+			if e.Kind == "stop" || (e.Kind == "revoke" && !h.appBridgeEnabled.Load()) {
 				h.eventMu.Lock()
-				h.pendingStops--
+				if h.pendingStops > 0 {
+					h.pendingStops--
+				}
 				h.eventMu.Unlock()
 			}
 			switch e.Kind {
@@ -151,9 +364,36 @@ func (h *host) eventLoop() {
 // handleEvent applies service events in order. Each link burst schedules one fresh observation.
 func (h *host) handleEvent(e androidvpn.Event) {
 	switch e.Kind {
-	case "stop", "revoke":
-		h.suspend(e.Kind)
+	case "stop":
+		h.revokedFallback.Store(false)
+		h.suspend("stop")
+	case "revoke":
+		if h.appBridgeEnabled.Load() {
+			h.enterUserspaceFallback()
+			return
+		}
+		h.suspend("revoke")
+	case "mode":
+		if h.effectiveUserspaceMode() {
+			h.activateUserspaceHub()
+			return
+		}
+		// Leaving Mode B -> Mode A: UserspaceStack stays alive as LocalStack;
+		// re-evaluate VPN consent and rebuild tun0 when permitted.
+		if h.userspace != nil && h.mux.LocalStack() != h.userspace {
+			h.mux.SetLocalStack(h.userspace)
+		}
+		if h.vpn.Prepared() {
+			h.startNetworks("consent")
+		} else if h.appBridgeEnabled.Load() {
+			h.enterUserspaceFallback()
+		} else {
+			h.suspend("revoke")
+		}
 	case "start":
+		if e.Detail == "consent" {
+			h.revokedFallback.Store(false)
+		}
 		h.startNetworks(e.Detail)
 	case "network":
 		if h.linkChanged != nil {
@@ -170,7 +410,11 @@ func (h *host) handleEvent(e androidvpn.Event) {
 			}
 			return
 		}
-		if !h.vpn.Prepared() {
+		if !h.effectiveUserspaceMode() && !h.vpn.Prepared() {
+			if h.appBridgeEnabled.Load() {
+				h.enterUserspaceFallback()
+				return
+			}
 			h.suspend("revoke")
 			return
 		}
@@ -265,7 +509,19 @@ func (h *host) startNetworks(source string) {
 			return
 		}
 	}
+	if h.effectiveUserspaceMode() {
+		if !h.resume(source) || !h.evaluate() {
+			h.deferStart(source)
+			return
+		}
+		h.activateUserspaceHub()
+		return
+	}
 	if !h.vpn.Prepared() {
+		if h.appBridgeEnabled.Load() {
+			h.enterUserspaceFallback()
+			return
+		}
 		h.suspend("revoke")
 		return
 	}

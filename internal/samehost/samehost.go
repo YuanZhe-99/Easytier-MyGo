@@ -15,11 +15,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
+	"github.com/YuanZhe-99/MyGo-Network/netkey"
+	"github.com/YuanZhe-99/MyGo-Network/nodeid"
 )
 
 // Port is the TCP port every MyGo daemon answers on, on each of its
@@ -28,14 +33,34 @@ import (
 const Port = 25880
 
 // proto names the statement format; a change of meaning bumps it.
-const proto = "mygo-same/1"
+const (
+	proto        = "mygo-same/1"
+	reqAuthTag   = "mygo-same-req\x00"
+	extSignTag   = "mygo-same-ext/2\x00"
+	maxServices  = 32
+	maxMetaPairs = 16
+)
 
-// Identity is this daemon's computer key.
+// ServiceInfo describes one local sibling MyGo application service advertised
+// over port 25880 to peers proving membership in the same overlay network.
+type ServiceInfo struct {
+	AppID   string            `json:"app_id,omitempty"`
+	AppName string            `json:"app_name,omitempty"`
+	Service string            `json:"service"`
+	Port    uint16            `json:"port"`
+	Protos  []string          `json:"protos,omitempty"`
+	Meta    map[string]string `json:"meta,omitempty"`
+}
+
+// Identity is this daemon's cryptographic computer key and unified NodeID.
 type Identity struct {
 	priv ed25519.PrivateKey
-	// ID is the short form of the public key shown and compared
-	// everywhere (16 hex digits).
+	// ID is the short form of the Ed25519 public key (16 hex digits), used as
+	// the cryptographic grouping key for Fusion multi-path verification.
 	ID string
+	// NodeID is this machine's deterministic unified 16-hex NodeID computed
+	// via MyGo-Network/nodeid (empty when unavailable).
+	NodeID string
 }
 
 // identityFile is <state>/computer.json. Machine is a hash of the
@@ -74,7 +99,11 @@ func LoadIdentity(dir string) (*Identity, error) {
 }
 
 func newIdentity(priv ed25519.PrivateKey) *Identity {
-	return &Identity{priv: priv, ID: KeyID(priv.Public().(ed25519.PublicKey))}
+	id := &Identity{priv: priv, ID: KeyID(priv.Public().(ed25519.PublicKey))}
+	if nid, err := nodeid.LocalNodeID(); err == nil {
+		id.NodeID = nid.Hex()
+	}
+	return id
 }
 
 // NewIdentity makes an identity that is not stored (tests).
@@ -106,32 +135,34 @@ func machineHash() string {
 // NetKey identifies one network to the statements: only members of the
 // network can compute it, so a statement made for one network does not
 // pass on another network that happens to use the same addresses.
-type NetKey [32]byte
+type NetKey = netkey.NetKey
 
 // EasyTierKey is an EasyTier network's key, from its network name and
 // secret (the secret itself never leaves this computer).
 func EasyTierKey(name, secret string) NetKey {
-	return netKey("easytier", name, secret)
+	return netkey.EasyTierKey(name, secret)
 }
 
 // TailscaleKey is a tailnet's key, from its name; a tailnet's addresses
 // are assigned by its control server, so the name is enough.
 func TailscaleKey(tailnet string) NetKey {
-	return netKey("tailscale", tailnet)
+	return netkey.TailscaleKey(tailnet)
 }
 
-func netKey(parts ...string) NetKey {
-	h := sha256.New()
-	h.Write([]byte("mygo-same-net"))
-	for _, p := range parts {
-		var n [4]byte
-		binary.BigEndian.PutUint32(n[:], uint32(len(p)))
-		h.Write(n[:])
-		h.Write([]byte(p))
-	}
-	var k NetKey
-	copy(k[:], h.Sum(nil))
-	return k
+// reqAuth proves the requester holds k for (nonce, addr) before the responder
+// discloses its signed NodeID and local sibling application Services.
+func reqAuth(k NetKey, nonce []byte, addr netip.Addr) []byte {
+	m := hmac.New(sha256.New, k[:])
+	m.Write([]byte(reqAuthTag))
+	var n [4]byte
+	binary.BigEndian.PutUint32(n[:], uint32(len(nonce)))
+	m.Write(n[:])
+	m.Write(nonce)
+	addrStr := addr.Unmap().String()
+	binary.BigEndian.PutUint32(n[:], uint32(len(addrStr)))
+	m.Write(n[:])
+	m.Write([]byte(addrStr))
+	return m.Sum(nil)
 }
 
 // tag binds a statement to a network: HMAC over the nonce, the address
@@ -152,31 +183,189 @@ func message(nonce []byte, addr netip.Addr, pub []byte) []byte {
 	return b
 }
 
-// sign makes one proof: the network tag and a signature over the message
-// and the tag.
-func (i *Identity) sign(k NetKey, nonce []byte, addr netip.Addr) proof {
-	t := tag(k, nonce, addr, i.Public())
-	return proof{Tag: t, Sig: ed25519.Sign(i.priv, append(message(nonce, addr, i.Public()), t...))}
+// appendLenPrefixed appends u32be(len(s)) || s to b.
+func appendLenPrefixed(b []byte, s string) []byte {
+	b = binary.BigEndian.AppendUint32(b, uint32(len(s)))
+	return append(b, s...)
+}
+
+// extPayload produces a canonical, order-deterministic encoding of (nodeID, services)
+// for Ed25519 signing and verification.
+func extPayload(nodeID string, services []ServiceInfo) []byte {
+	var b []byte
+	b = appendLenPrefixed(b, nodeID)
+	b = binary.BigEndian.AppendUint32(b, uint32(len(services)))
+	for _, svc := range services {
+		b = appendLenPrefixed(b, svc.AppID)
+		b = appendLenPrefixed(b, svc.AppName)
+		b = appendLenPrefixed(b, svc.Service)
+		b = binary.BigEndian.AppendUint16(b, svc.Port)
+		b = binary.BigEndian.AppendUint32(b, uint32(len(svc.Protos)))
+		for _, p := range svc.Protos {
+			b = appendLenPrefixed(b, p)
+		}
+		keys := make([]string, 0, len(svc.Meta))
+		for k := range svc.Meta {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		b = binary.BigEndian.AppendUint32(b, uint32(len(keys)))
+		for _, k := range keys {
+			b = appendLenPrefixed(b, k)
+			b = appendLenPrefixed(b, svc.Meta[k])
+		}
+	}
+	return b
+}
+
+// extMessage constructs the domain-separated message signed by ExtSig, binding
+// the extended NodeID and Services payload to the challenge nonce, dialed IP,
+// public key, and network membership tag.
+func extMessage(nonce []byte, addr netip.Addr, pub, t []byte, nodeID string, services []ServiceInfo) []byte {
+	payload := extPayload(nodeID, services)
+	b := []byte(extSignTag)
+	for _, p := range [][]byte{nonce, []byte(addr.Unmap().String()), pub, t, payload} {
+		b = binary.BigEndian.AppendUint32(b, uint32(len(p)))
+		b = append(b, p...)
+	}
+	return b
+}
+
+// sign makes one proof: the network tag, a legacy mygo-same/1 signature, and
+// optionally an extended signature over NodeID and Services when authenticated.
+func (i *Identity) sign(k NetKey, nonce []byte, addr netip.Addr, withExt bool, nodeID string, services []ServiceInfo) proof {
+	pub := i.Public()
+	t := tag(k, nonce, addr, pub)
+	p := proof{Tag: t, Sig: ed25519.Sign(i.priv, append(message(nonce, addr, pub), t...))}
+	if withExt {
+		p.ExtSig = ed25519.Sign(i.priv, extMessage(nonce, addr, pub, t, nodeID, services))
+	}
+	return p
 }
 
 // verify checks an answer to (nonce, addr) on the network k.
-// Returns: the answering key's ID, or an error when no proof holds.
-func verify(a answer, nonce []byte, addr netip.Addr, k NetKey) (string, error) {
+// Returns: the verified Found computer record (including signed NodeID and
+// Services when ExtSig verifies), or an error when no proof holds.
+func verify(a answer, nonce []byte, addr netip.Addr, k NetKey) (Found, error) {
 	if a.Proto != proto {
-		return "", ErrNotMyGo
+		return Found{}, ErrNotMyGo
 	}
 	if len(a.Key) != ed25519.PublicKeySize {
-		return "", ErrNoProof
+		return Found{}, ErrNoProof
 	}
 	pub := ed25519.PublicKey(a.Key)
 	want := tag(k, nonce, addr, pub)
 	msg := message(nonce, addr, pub)
 	for _, p := range a.Proofs {
-		if hmac.Equal(p.Tag, want) && ed25519.Verify(pub, append(msg, p.Tag...), p.Sig) {
-			return KeyID(pub), nil
+		if !hmac.Equal(p.Tag, want) || !ed25519.Verify(pub, append(msg, p.Tag...), p.Sig) {
+			continue
+		}
+		found := Found{ID: KeyID(pub), Name: cleanName(a.Name)}
+		if len(p.ExtSig) > 0 {
+			if !ed25519.Verify(pub, extMessage(nonce, addr, pub, p.Tag, a.NodeID, a.Services), p.ExtSig) {
+				return Found{}, ErrNoProof
+			}
+			if a.NodeID != "" {
+				nid, err := nodeid.Parse(a.NodeID)
+				if err != nil {
+					return Found{}, ErrNoProof
+				}
+				found.NodeID = nid.Hex()
+			}
+			found.Services = sanitizeServices(a.Services)
+		}
+		return found, nil
+	}
+	return Found{}, ErrNoProof
+}
+
+// sanitizeServices returns a bounded, printable clone of services safe to
+// advertise over the wire and expose through localapi/bridge.
+func sanitizeServices(in []ServiceInfo) []ServiceInfo {
+	if len(in) == 0 {
+		return nil
+	}
+	limit := min(len(in), maxServices)
+	out := make([]ServiceInfo, 0, limit)
+	for _, s := range in[:limit] {
+		name := cleanText(s.Service, 64)
+		if name == "" {
+			continue
+		}
+		cp := ServiceInfo{
+			AppID:   cleanText(s.AppID, 96),
+			AppName: cleanText(s.AppName, 64),
+			Service: name,
+			Port:    s.Port,
+		}
+		for _, proto := range s.Protos {
+			p := strings.ToLower(cleanText(proto, 16))
+			if p != "" && !slices.Contains(cp.Protos, p) && len(cp.Protos) < 8 {
+				cp.Protos = append(cp.Protos, p)
+			}
+		}
+		if len(s.Meta) > 0 {
+			keys := make([]string, 0, len(s.Meta))
+			for k := range s.Meta {
+				keys = append(keys, k)
+			}
+			slices.Sort(keys)
+			cp.Meta = make(map[string]string, min(len(keys), maxMetaPairs))
+			for _, k := range keys {
+				if len(cp.Meta) >= maxMetaPairs {
+					break
+				}
+				ck := cleanText(k, 48)
+				cv := cleanText(s.Meta[k], 128)
+				if ck != "" {
+					cp.Meta[ck] = cv
+				}
+			}
+			if len(cp.Meta) == 0 {
+				cp.Meta = nil
+			}
+		}
+		out = append(out, cp)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// CloneServices returns a deep copy of services.
+func CloneServices(in []ServiceInfo) []ServiceInfo {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]ServiceInfo, len(in))
+	for i, s := range in {
+		out[i] = ServiceInfo{
+			AppID:   s.AppID,
+			AppName: s.AppName,
+			Service: s.Service,
+			Port:    s.Port,
+			Protos:  slices.Clone(s.Protos),
+			Meta:    maps.Clone(s.Meta),
 		}
 	}
-	return "", ErrNoProof
+	return out
+}
+
+// cleanText strips control characters and caps rune length to maxLen.
+func cleanText(s string, maxLen int) string {
+	s = strings.TrimSpace(s)
+	r := []rune(s)
+	if len(r) > maxLen {
+		r = r[:maxLen]
+	}
+	out := r[:0]
+	for _, c := range r {
+		if c >= 0x20 && c != 0x7f {
+			out = append(out, c)
+		}
+	}
+	return string(out)
 }
 
 var (
@@ -188,25 +377,30 @@ var (
 	ErrNoProof = errors.New("no valid statement for this address")
 )
 
-// request is one question: a statement for Addr (with Nonce), or a probe
-// that only measures the round trip.
+// request is one question: a statement for Addr (with Nonce and optional
+// NetKey membership Auth), or a probe that only measures the round trip.
 type request struct {
 	Proto string `json:"p"`
 	Nonce []byte `json:"n,omitempty"`
 	Addr  string `json:"a,omitempty"`
+	Auth  []byte `json:"auth,omitempty"`
 	Probe bool   `json:"probe,omitempty"`
 }
 
-// answer is the reply: the computer's key and display name, and one
-// proof per own network holding the address asked (none: not ours).
+// answer is the reply: the computer's key and display name, optional signed
+// NodeID and Services (revealed only when request.Auth proves network
+// membership), and one proof per own network holding the address asked.
 type answer struct {
-	Proto  string  `json:"p"`
-	Key    []byte  `json:"k,omitempty"`
-	Name   string  `json:"name,omitempty"`
-	Proofs []proof `json:"proofs,omitempty"`
+	Proto    string        `json:"p"`
+	Key      []byte        `json:"k,omitempty"`
+	Name     string        `json:"name,omitempty"`
+	NodeID   string        `json:"node_id,omitempty"`
+	Services []ServiceInfo `json:"services,omitempty"`
+	Proofs   []proof       `json:"proofs,omitempty"`
 }
 
 type proof struct {
-	Tag []byte `json:"t"`
-	Sig []byte `json:"s"`
+	Tag    []byte `json:"t"`
+	Sig    []byte `json:"s"`
+	ExtSig []byte `json:"es,omitempty"`
 }

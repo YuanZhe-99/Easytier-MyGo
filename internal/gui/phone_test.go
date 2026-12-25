@@ -206,6 +206,7 @@ func TestPhoneRowsOpen(t *testing.T) {
 		{"power saving", L.PhonePowerSaving(), settings, L.PhonePowerSavingAbout, true},
 		{"trusted wifi", L.PhoneTrustedWifi(), settings, L.PhoneTrustedWifiAdd, true},
 		{"apps", L.PhoneApps(), settings, L.PhoneAppsAbout, false},
+		{"app assistant", L.PhoneAssistantTitle(), settings, L.PhoneUserspaceHubTitle, true},
 		{"dns", L.SettingsDNS(), settings, L.PhoneSettingsDNSAbout, false},
 		{"exit node", L.SettingsExit(), settings, L.PhoneSettingsExitAbout, false},
 		{"appearance", L.SettingsTheme(), settings, L.ThemeDark, true},

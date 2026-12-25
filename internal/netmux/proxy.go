@@ -29,7 +29,13 @@ type Proxy struct {
 	Mux        *Mux
 	Resolve    ResolverFunc
 	DirectDial DialFunc
-	Logf       func(string, ...any)
+	// DialTCP optionally overrides overlay TCP dialing (used on Android
+	// UserspaceStack where backends are L3 PacketLinks rather than SOCKS5 servers).
+	DialTCP func(ctx context.Context, addr netip.AddrPort) (net.Conn, error)
+	// OpenUDP optionally overrides overlay UDP socket creation (used on Android
+	// UserspaceStack for portless stream-framed SOCKS5 UDP ASSOCIATE).
+	OpenUDP func(v6 bool) (net.PacketConn, error)
+	Logf    func(string, ...any)
 
 	mu     sync.Mutex
 	ln     net.Listener
@@ -114,6 +120,23 @@ func (p *Proxy) acceptLoop(ln net.Listener) {
 	}
 }
 
+// ServeSOCKS5Stream serves a single pre-accepted or hijacked stream as an RFC
+// 1928 SOCKS5 channel (used by bridge.proxy.socks5 over desktop bridge.sock and
+// Android Binder Os.socketpair FDs without opening any localhost TCP/UDP ports).
+// Inputs: ctx bounds the session; conn is the raw SOCKS5 stream; streamUDPOnly
+// replies BND=0.0.0.0:0 to UDP ASSOCIATE and relays uint16-be length-prefixed
+// RFC 1928 UDP frames directly over conn.
+// Side effects: closes conn before returning.
+func (p *Proxy) ServeSOCKS5Stream(ctx context.Context, conn net.Conn, streamUDPOnly bool) {
+	defer conn.Close()
+	if ctx == nil {
+		ctx = p.baseCtx()
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	p.handleSOCKS5With(ctx, conn, bufio.NewReader(conn), streamUDPOnly)
+}
+
 func (p *Proxy) serveConn(conn net.Conn) {
 	defer conn.Close()
 	br := bufio.NewReader(conn)
@@ -122,13 +145,13 @@ func (p *Proxy) serveConn(conn net.Conn) {
 		return
 	}
 	if first[0] == 0x05 {
-		p.handleSOCKS5(conn, br)
+		p.handleSOCKS5With(p.baseCtx(), conn, br, false)
 		return
 	}
 	p.handleHTTP(conn, br)
 }
 
-func (p *Proxy) handleSOCKS5(conn net.Conn, br *bufio.Reader) {
+func (p *Proxy) handleSOCKS5With(ctx context.Context, conn net.Conn, br *bufio.Reader, streamUDPOnly bool) {
 	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
 	var hdr [2]byte
 	if _, err := io.ReadFull(br, hdr[:]); err != nil || hdr[0] != 0x05 {
@@ -185,8 +208,8 @@ func (p *Proxy) handleSOCKS5(conn net.Conn, br *bufio.Reader) {
 
 	switch cmd {
 	case 0x01: // CONNECT
-		ctx, cancel := context.WithTimeout(p.baseCtx(), 20*time.Second)
-		upstream, err := p.dialTarget(ctx, "tcp", host, port)
+		dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		upstream, err := p.dialTarget(dctx, "tcp", host, port)
 		cancel()
 		if err != nil {
 			writeSOCKS5Reply(conn, socks5ErrCode(err), netip.AddrPort{})
@@ -197,10 +220,218 @@ func (p *Proxy) handleSOCKS5(conn net.Conn, br *bufio.Reader) {
 		splice(conn, br, upstream)
 
 	case 0x03: // UDP ASSOCIATE
+		if streamUDPOnly {
+			p.handleSOCKS5StreamUDP(ctx, conn, br)
+			return
+		}
 		p.handleSOCKS5UDP(conn)
 
 	default:
 		writeSOCKS5Reply(conn, 0x07, netip.AddrPort{})
+	}
+}
+
+// handleSOCKS5StreamUDP serves portless in-band UDP ASSOCIATE over a hijacked
+// Unix socket / Android Os.socketpair stream: replies BND=0.0.0.0:0 and relays
+// uint16 big-endian length-prefixed RFC 1928 UDP frames with zero localhost ports.
+func (p *Proxy) handleSOCKS5StreamUDP(ctx context.Context, conn net.Conn, br *bufio.Reader) {
+	writeSOCKS5Reply(conn, 0x00, netip.AddrPort{})
+
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var writeMu sync.Mutex
+	writeFrame := func(frame []byte) error {
+		if len(frame) == 0 || len(frame) > 65535 {
+			return nil
+		}
+		var lenBuf [2]byte
+		binary.BigEndian.PutUint16(lenBuf[:], uint16(len(frame)))
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		if _, err := conn.Write(lenBuf[:]); err != nil {
+			return err
+		}
+		_, err := conn.Write(frame)
+		return err
+	}
+
+	type udpSession struct {
+		socks  *SOCKS5UDPConn
+		packet net.PacketConn
+		direct *net.UDPConn
+	}
+	var mu sync.Mutex
+	sessions := map[string]*udpSession{}
+	defer func() {
+		cancel()
+		mu.Lock()
+		for _, s := range sessions {
+			if s.socks != nil {
+				_ = s.socks.Close()
+			}
+			if s.packet != nil {
+				_ = s.packet.Close()
+			}
+			if s.direct != nil {
+				_ = s.direct.Close()
+			}
+		}
+		mu.Unlock()
+	}()
+
+	for {
+		var lenBuf [2]byte
+		if _, err := io.ReadFull(br, lenBuf[:]); err != nil {
+			return
+		}
+		n := int(binary.BigEndian.Uint16(lenBuf[:]))
+		if n == 0 {
+			continue
+		}
+		raw := make([]byte, n)
+		if _, err := io.ReadFull(br, raw); err != nil {
+			return
+		}
+		dstIP, dstHost, dstPort, payload, err := parseSOCKS5UDPFrame(raw)
+		if err != nil {
+			continue
+		}
+		var hintNet string
+		if !dstIP.IsValid() && dstHost != "" {
+			if p.Resolve != nil {
+				addrs, nid, handled := p.Resolve(sctx, dstHost)
+				if handled {
+					if len(addrs) == 0 {
+						continue
+					}
+					dstIP, hintNet = addrs[0], nid
+				}
+			}
+			if !dstIP.IsValid() {
+				if ips, err := net.DefaultResolver.LookupNetIP(sctx, "ip", dstHost); err == nil && len(ips) > 0 {
+					dstIP = ips[0].Unmap()
+				}
+			}
+		}
+		if !dstIP.IsValid() || dstPort == 0 {
+			continue
+		}
+		var cands []RouteTarget
+		if p.Mux != nil {
+			cands = p.Mux.Table().ResolveCandidates(dstIP, hintNet, true)
+		}
+		// Route overlay targets through OpenUDP (Android UserspaceStack) when set.
+		if p.OpenUDP != nil && len(cands) > 0 {
+			key := "_stack4"
+			if dstIP.Is6() {
+				key = "_stack6"
+			}
+			mu.Lock()
+			sess := sessions[key]
+			if sess == nil {
+				if pc, err := p.OpenUDP(dstIP.Is6()); err == nil {
+					sess = &udpSession{packet: pc}
+					sessions[key] = sess
+					go func(pc net.PacketConn) {
+						rbuf := make([]byte, 65535)
+						for {
+							k, from, err := pc.ReadFrom(rbuf)
+							if err != nil {
+								return
+							}
+							var fromAP netip.AddrPort
+							if ua, ok := from.(*net.UDPAddr); ok {
+								if ip, ok := netip.AddrFromSlice(ua.IP); ok {
+									fromAP = netip.AddrPortFrom(ip.Unmap(), uint16(ua.Port))
+								}
+							}
+							if !fromAP.IsValid() {
+								continue
+							}
+							if frame, err := encodeSOCKS5UDPHeader(fromAP.Addr(), "", fromAP.Port(), rbuf[:k]); err == nil {
+								if writeFrame(frame) != nil {
+									return
+								}
+							}
+						}
+					}(pc)
+				}
+			}
+			mu.Unlock()
+			if sess != nil && sess.packet != nil {
+				_, _ = sess.packet.WriteTo(payload, net.UDPAddrFromAddrPort(netip.AddrPortFrom(dstIP, dstPort)))
+			}
+			continue
+		}
+		if len(cands) > 0 {
+			b, dialIP := cands[0].Backend, cands[0].DialIP
+			if !supportsUDP(b) {
+				continue
+			}
+			mu.Lock()
+			sess := sessions[b.ID]
+			mu.Unlock()
+			if sess == nil && b.Spec.SOCKS5.IsValid() {
+				sc, err := DialSOCKS5UDP(sctx, b.Spec.SOCKS5, netip.AddrPort{})
+				if err != nil {
+					continue
+				}
+				sess = &udpSession{socks: sc}
+				mu.Lock()
+				sessions[b.ID] = sess
+				mu.Unlock()
+				go func(sc *SOCKS5UDPConn, origDst, mappedDst netip.Addr) {
+					rbuf := make([]byte, 65535)
+					for {
+						k, from, err := sc.ReadFromAddr(rbuf)
+						if err != nil {
+							return
+						}
+						repAddr := from.Addr()
+						if repAddr == mappedDst && origDst.IsValid() {
+							repAddr = origDst
+						}
+						if frame, err := encodeSOCKS5UDPHeader(repAddr, "", from.Port(), rbuf[:k]); err == nil {
+							if writeFrame(frame) != nil {
+								return
+							}
+						}
+					}
+				}(sc, dstIP, dialIP)
+			}
+			if sess != nil && sess.socks != nil {
+				_, _ = sess.socks.WriteToAddr(payload, netip.AddrPortFrom(dialIP, dstPort))
+			}
+			continue
+		}
+		// Direct UDP fallback when no overlay route covers dstIP.
+		mu.Lock()
+		ds := sessions["_direct"]
+		if ds == nil {
+			if u, err := net.ListenUDP("udp", nil); err == nil {
+				ds = &udpSession{direct: u}
+				sessions["_direct"] = ds
+				go func(u *net.UDPConn) {
+					rbuf := make([]byte, 65535)
+					for {
+						k, from, err := u.ReadFromUDPAddrPort(rbuf)
+						if err != nil {
+							return
+						}
+						if frame, err := encodeSOCKS5UDPHeader(from.Addr().Unmap(), "", from.Port(), rbuf[:k]); err == nil {
+							if writeFrame(frame) != nil {
+								return
+							}
+						}
+					}
+				}(u)
+			}
+		}
+		mu.Unlock()
+		if ds != nil && ds.direct != nil {
+			_, _ = ds.direct.WriteToUDPAddrPort(payload, netip.AddrPortFrom(dstIP, dstPort))
+		}
 	}
 }
 
@@ -447,19 +678,38 @@ func (p *Proxy) dialCandidates(ctx context.Context, network string, candidates [
 	return nil, ErrNoRoute
 }
 
+func (p *Proxy) directDial(ctx context.Context, network, addr string) (net.Conn, error) {
+	if p.DirectDial != nil {
+		return p.DirectDial(ctx, network, addr)
+	}
+	var d net.Dialer
+	d.Timeout = 15 * time.Second
+	return d.DialContext(ctx, network, addr)
+}
+
 // dialTarget resolves host (via MyGo DNS with network-hint disambiguation when
 // applicable) and connects through the winning Fusion backend, exit node, or
 // direct underlay.
 func (p *Proxy) dialTarget(ctx context.Context, network, host string, port uint16) (net.Conn, error) {
-	tbl := p.Mux.Table()
+	var tbl *RouteTable
+	if p.Mux != nil {
+		tbl = p.Mux.Table()
+	}
+
+	dialOverlay := func(ip netip.Addr, netID string) (net.Conn, error) {
+		cands := tbl.ResolveCandidates(ip, netID, false)
+		if len(cands) == 0 {
+			return p.directDial(ctx, network, net.JoinHostPort(ip.String(), strconv.Itoa(int(port))))
+		}
+		if p.DialTCP != nil && (network == "tcp" || network == "tcp4" || network == "tcp6") {
+			return p.DialTCP(ctx, netip.AddrPortFrom(cands[0].DialIP, port))
+		}
+		return p.dialCandidates(ctx, network, cands, port)
+	}
 
 	// Case 1: literal IP address.
 	if ip, err := netip.ParseAddr(host); err == nil {
-		ip = ip.Unmap()
-		if cands := tbl.ResolveCandidates(ip, "", false); len(cands) > 0 {
-			return p.dialCandidates(ctx, network, cands, port)
-		}
-		return p.DirectDial(ctx, network, net.JoinHostPort(ip.String(), strconv.Itoa(int(port))))
+		return dialOverlay(ip.Unmap(), "")
 	}
 
 	// Case 2: domain name — consult MyGo DNS first to get owning network hint
@@ -472,20 +722,11 @@ func (p *Proxy) dialTarget(ctx context.Context, network, host string, port uint1
 			}
 			var lastErr error
 			for _, ip := range addrs {
-				ip = ip.Unmap()
-				if cands := tbl.ResolveCandidates(ip, netID, false); len(cands) > 0 {
-					c, err := p.dialCandidates(ctx, network, cands, port)
-					if err == nil {
-						return c, nil
-					}
-					lastErr = err
-				} else {
-					c, err := p.DirectDial(ctx, network, net.JoinHostPort(ip.String(), strconv.Itoa(int(port))))
-					if err == nil {
-						return c, nil
-					}
-					lastErr = err
+				c, err := dialOverlay(ip.Unmap(), netID)
+				if err == nil {
+					return c, nil
 				}
+				lastErr = err
 			}
 			if lastErr != nil {
 				return nil, lastErr
@@ -495,11 +736,17 @@ func (p *Proxy) dialTarget(ctx context.Context, network, host string, port uint1
 	}
 
 	// Case 3: external internet domain — if an exit node is active, forward the
-	// raw domain through the exit backend's SOCKS5 proxy so there is zero DNS leak.
+	// raw domain through the exit backend's SOCKS5 proxy (or resolve + DialTCP
+	// on Android UserspaceStack) so there is zero DNS leak.
 	if tbl != nil && tbl.exit != nil {
+		if p.DialTCP != nil && (network == "tcp" || network == "tcp4" || network == "tcp6") {
+			if ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host); err == nil && len(ips) > 0 {
+				return p.DialTCP(ctx, netip.AddrPortFrom(ips[0].Unmap(), port))
+			}
+		}
 		return DialBackend(ctx, tbl.exit, network, host, port)
 	}
-	return p.DirectDial(ctx, network, net.JoinHostPort(host, strconv.Itoa(int(port))))
+	return p.directDial(ctx, network, net.JoinHostPort(host, strconv.Itoa(int(port))))
 }
 
 func (p *Proxy) baseCtx() context.Context {

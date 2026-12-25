@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/androidvpn"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/appbridge"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/daemon"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/etffi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
@@ -20,6 +21,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsengine"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
+	"github.com/YuanZhe-99/MyGo-Network/nodeid"
 )
 
 var (
@@ -52,10 +54,25 @@ func start(logf func(string, ...any)) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Register Android's Earliest-Timestamp-Wins NodeID consensus provider
+	// before daemon startup so Info.NodeID, samehost, and appbridge share the
+	// exact consensus NodeID immediately.
+	nodeid.RegisterAndroidProvider(func() (nodeid.NodeID, error) {
+		raw, err := v.ResolveNodeID()
+		if err != nil {
+			return nodeid.NodeID{}, err
+		}
+		return nodeid.Parse(raw)
+	})
+	us, err := netmux.NewUserspaceStack(logf)
+	if err != nil {
+		logf("userspace stack: %v", err)
+	}
 	ts := tsengine.New(v.DeviceName, logf)
 	h := &host{
 		vpn:         v,
 		mux:         netmux.New(netmux.Options{TrackActivity: true, Logf: logf}),
+		userspace:   us,
 		linkChanged: ts.NetworkChanged,
 		sock:        controlSocket(home),
 		state:       filepath.Join(home, "state"),
@@ -65,6 +82,10 @@ func start(logf func(string, ...any)) (string, error) {
 		idleKick:    make(chan struct{}, 1),
 		wakeCh:      make(chan wakeReq, 8),
 		waking:      map[string]bool{},
+	}
+	h.appBridgeEnabled.Store(true)
+	if us != nil {
+		h.mux.SetLocalStack(us)
 	}
 	h.mux.OnChange(func(netmux.Config) {
 		h.poke()
@@ -76,15 +97,28 @@ func start(logf func(string, ...any)) (string, error) {
 		default:
 		}
 	})
+	bridgeReady := make(chan struct{})
+	var bridgeOnce sync.Once
 	opts := daemon.Options{
 		Host:         localapi.HostAndroid,
 		AndroidReady: h.ready.Load,
-		OnIntent:     h.poke,
-		Version:      version.Version,
-		StateDir:     h.state,
-		SocketPath:   h.sock,
-		Authorizer:   localapi.Authorizer{OwnerUID: uint32(os.Getuid()), Private: true},
-		Policy:       health.DefaultPolicy(),
+		OnIntent: func() {
+			h.poke()
+			h.pokeIdle()
+		},
+		UserspaceStack:      us,
+		AndroidDataplane:    h.dataplane,
+		AndroidCallerRouted: h.callerRouted,
+		OnBridgeReady: func(hub *appbridge.Hub) {
+			h.setBridgeHub(hub)
+			bridgeOnce.Do(func() { close(bridgeReady) })
+		},
+		OnAssistantSettings: h.onAssistantSettings,
+		Version:             version.Version,
+		StateDir:            h.state,
+		SocketPath:          h.sock,
+		Authorizer:          localapi.Authorizer{OwnerUID: uint32(os.Getuid()), Private: true},
+		Policy:              health.DefaultPolicy(),
 		Worker: supervisor.Config{
 			SlowInterval:      60 * time.Second,
 			StartPollInterval: 200 * time.Millisecond,
@@ -115,6 +149,26 @@ func start(logf func(string, ...any)) (string, error) {
 	go h.wakeLoop()
 	go h.idleLoop()
 	h.watch = v.Watch(h.event)
+	h.bridgeWatch = v.WatchBridge(func(ch androidvpn.BridgeChannel) {
+		go func(ch androidvpn.BridgeChannel) {
+			select {
+			case <-bridgeReady:
+			case <-time.After(15 * time.Second):
+				_ = os.NewFile(uintptr(ch.FD), "expired-bridge-fd").Close()
+				return
+			}
+			h.bridgeMu.RLock()
+			hub := h.bridgeHub
+			h.bridgeMu.RUnlock()
+			if hub == nil {
+				_ = os.NewFile(uintptr(ch.FD), "nil-bridge-fd").Close()
+				return
+			}
+			if err := hub.ServeFD(context.Background(), ch.FD, ch.Package, uint32(ch.UID)); err != nil {
+				logf("android bridge fd (%s): %v", ch.Package, err)
+			}
+		}(ch)
+	})
 	h.event(androidvpn.Event{Kind: "initial"})
 	go h.eventLoop()
 	return h.sock, nil
@@ -173,7 +227,8 @@ func (h *host) wakeLoop() {
 }
 
 // idleLoop sleeps idle connected networks into on-demand standby on a single
-// event-driven deadline timer so zero background polling runs at rest.
+// event-driven deadline timer so zero background polling runs at rest, and
+// immediately wakes standby networks whenever a sibling app acquires a lease.
 func (h *host) idleLoop() {
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
@@ -183,75 +238,7 @@ func (h *host) idleLoop() {
 		case <-h.idleKick:
 		case <-timer.C:
 		}
-		now := time.Now()
-		h.pmu.Lock()
-		p := h.loadPolicy()
-		h.pmu.Unlock()
-		h.screenMu.Lock()
-		screenOff, screenOffAt, doze := h.screenOff, h.screenOffAt, h.doze
-		h.screenMu.Unlock()
-
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		c := localapi.NewClient(h.sock)
-		resp, err := c.Do(ctx, localapi.Request{Type: localapi.RequestNetworks})
-		var nextDue time.Time
-		if err == nil {
-			timeout := p.IdleTimeout()
-			for _, n := range resp.Networks {
-				if !n.Run || n.State == localapi.StateStopped || n.State == localapi.StateStandby {
-					continue
-				}
-				hasExit := n.ExitNode != nil && (n.ExitNode.State == localapi.ExitNodeActive || n.ExitNode.ActingAsExit)
-				if n.State != localapi.StateConnected {
-					if p.ShouldSleep(hasExit) {
-						due := now.Add(15 * time.Second)
-						if nextDue.IsZero() || due.Before(nextDue) {
-							nextDue = due
-						}
-					}
-					continue
-				}
-				if !p.ShouldSleep(hasExit) || !h.mux.HasRoutes(n.ID) {
-					continue
-				}
-				if h.mux.Waking(n.ID) {
-					due := now.Add(15 * time.Second)
-					if nextDue.IsZero() || due.Before(nextDue) {
-						nextDue = due
-					}
-					continue
-				}
-				lastAct := h.mux.LastActivity(n.ID)
-				if n.StartedAt.After(lastAct) {
-					lastAct = n.StartedAt
-				}
-				if lastAct.IsZero() {
-					lastAct = now
-				}
-				effTimeout := timeout
-				sinceBase := lastAct
-				if doze {
-					effTimeout = 0
-				} else if screenOff && effTimeout > 30*time.Second {
-					effTimeout = 30 * time.Second
-					if screenOffAt.After(sinceBase) {
-						sinceBase = screenOffAt
-					}
-				}
-				due := sinceBase.Add(effTimeout)
-				if !now.Before(due) {
-					h.logf("phone: putting idle network %s into standby", n.ID)
-					if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestSleep, Network: n.ID}); err != nil {
-						h.logf("phone: sleep %s: %v", n.ID, err)
-					} else {
-						h.poke()
-					}
-				} else if nextDue.IsZero() || due.Before(nextDue) {
-					nextDue = due
-				}
-			}
-		}
-		cancel()
+		nextDue := h.reconcileIdle(time.Now())
 		if !nextDue.IsZero() {
 			timer.Reset(max(nextDue.Sub(time.Now()), time.Second))
 		} else if !timer.Stop() {

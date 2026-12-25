@@ -16,7 +16,7 @@
 
 | 模式 | 默认平台 | 引擎运行形态 | 流量入口与路由 | 同一台电脑 | 出口节点 |
 |---|---|---|---|---|---|
-| **独立模式**（`independent`） | 桌面端 | 每个 EasyTier 与 Tailscale 网络各自管理自己的虚拟网卡或用户态代理 | 按网络写入系统路由（特权助手）或按网络暴露代理（免授权）；整机最多运行一个 Tailscale TUN 网络 | 关闭（`needs-fusion`） | 按引擎独立配置；macOS 禁止在独立 TUN 模式下启用 Tailscale 出口（`macos-fusion-required`） |
+| **独立模式**（`independent`） | 桌面端 | 每个 EasyTier 与 Tailscale 网络各自管理自己的虚拟网卡或用户态代理 | 按网络写入系统路由（特权助手）或按网络暴露代理（免授权）；整机最多运行一个 Tailscale TUN 网络 | 对端**节点 ID** 与服务识别开启；多路径连接分摊关闭（`needs-fusion`） | 按引擎独立配置；macOS 禁止在独立 TUN 模式下启用 Tailscale 出口（`macos-fusion-required`） |
 | **融合模式（Beta）**（`fusion`） | Android（桌面端可选开启） | 所有 EasyTier 与 Tailscale 引擎统一运行于用户态（EasyTier 投影 `no_tun` + `use_smoltcp` + `socks5_proxy`，Tailscale 使用 `--tun=userspace-networking` + `--socks5-server`；磁盘上的原始配置文件保持不变） | 由 MyGo 统一接管单张虚拟网络（`internal/netmux`）：桌面特权助手使用单张 TUN（`EasyTier MyGo` / `utun` / `etmygo0`），Android 使用单张 `tun0`，免授权方式使用单一回环 SOCKS5（TCP+UDP）+ HTTP CONNECT 代理（默认 `127.0.0.1:10808`） | 在特权 TUN 与免授权代理下均可用（[same-computer.md](same-computer.md)） | 跨引擎统一出口：桌面特权 TUN 下管理双半段默认路由（`0.0.0.0/1` + `128.0.0.0/1`）、`/32` 底层绕行路由与 `ExitDNS`；免授权下作为融合代理默认出口；Android 下作为 `tun0` 默认出口 |
 
 - **重叠网段融合与网络优先级**：在融合模式下，任意数量的 EasyTier 与 Tailscale 网络（即使多个网络都使用 `10.126.126.0/24` 或接入多个 `100.64.0.0/10` tailnet）均可通过一级远端节点 `/32`、`/128` 精确主机路由与二级最长前缀 CIDR 路由无缝共存，不会产生误报冲突。当两个网络分配了完全相同的节点 IP 或共享局域网网段时，按 `Settings.NetworkPriority` 顺序立即选出优胜网络，并在 `FusionStatus.Conflicts` 中列出被遮蔽的网络；在代理模式下访问 `<主机>.<网络>.mygo.internal` 域名时，还会自动附带所属网络提示以直达被遮蔽节点。
@@ -32,11 +32,12 @@
   - **macOS**：通过内核 `LOCAL_PEERCRED` 校验调用方身份（若管理员创建了 `easytier-mygo` 组亦会一并认可）。
   - **Linux**：通过连接建立时内核捕获的 `SO_PEERCRED` 与 `SO_PEERGROUPS` 校验凭据，并与 `/proc/<pid>/status` 交叉核对以防 PID 复用伪造附属组。
 - **默认拒绝的请求白名单**：所有未登记的请求类型在进入业务处理器前即被拦截（`localapi.IsKnownRequest`、`Access.Allows`）。停止特权助手（`shutdown`）仅限 `root`、`SYSTEM` 或提权管理员调用，实时会话推送严格绑定至所属账户。
+- **物理隔离的 App 组网助手套接字（`bridge.sock`）**：同系列 MyGo 应用绝不连接管理端口 `ctl.sock`，而是由 `internal/appbridge` 提供独立的 `bridge.sock`（`mygo-netbridge/v1`，详见 [app-assistant.md](app-assistant.md)），通过 `MyGo-Helper/localipc` 在免授权与特权助手模式下对当前桌面用户/操作者鉴权，严格保证零密钥暴露且禁止任何配置或管理变更。
 - **何时才会弹出管理员提示**：仅在安装或卸载特权助手、导入自定义内核二进制、从未经签名的开发版更新助手、批准或撤销证书任务的自定义目录及 Hook 命令，或强制续期带 Hook 的助手证书（[certificates.md](certificates.md)）时才会请求提权；启动 GUI 绝不弹窗。助手安装后，GUI 发起的提权子命令始终调用管理员所有的已安装副本（`helper.SvcPath()`），绝不直接提权运行用户可写目录中的副本。
 
 ## 会话绑定
 
-在**随界面**方式下，GUI 与特权助手保持一条长连接会话（`session.attach`）。一旦最后一个 GUI 会话断开（无论是正常退出还是进程崩溃），助手会立即停止所有运行中的网络。Linux 下无会话且无运行中网络的助手会在空闲 60 秒后自动退出，下次套接字连接到达时由 `systemd` 按需唤醒；Windows 与 macOS 服务则保持零负载待命，直至新会话接入或切换为后台服务。
+在**随界面**方式下，GUI 与特权助手保持一条长连接会话（`session.attach`）。一旦最后一个 GUI 会话断开（无论是正常退出还是进程崩溃），助手会立即停止所有运行中的网络；当前接入的同系列 MyGo 应用与保活租约（`AppAssistantStatus`）会实时显示在**设置 › App 组网助手**与托盘快捷面板中，便于退出前确认是否有其他应用正在复用网络。Linux 下无会话且无运行中网络的助手会在空闲 60 秒后自动退出，下次套接字连接到达时由 `systemd` 按需唤醒；Windows 与 macOS 服务则保持零负载待命，直至新会话接入或切换为后台服务。
 
 ## 助手的安全规则
 

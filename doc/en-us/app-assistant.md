@@ -1,0 +1,120 @@
+# App Network Assistant
+
+**App Network Assistant** (`internal/appbridge`, protocol `mygo-netbridge/v1`) allows supported MyGo applications to share EasyTier MyGo's active EasyTier and Tailscale networks, unified `4x4` **Node ID**, MyGo DNS names, and peer service discovery without creating duplicate P2P meshes, requiring administrator elevation in the attached app, or conflicting with third-party Android VPN apps such as Clash.
+
+## Overview
+
+Sibling MyGo applications remain self-contained when EasyTier MyGo is not installed. When EasyTier MyGo is running on the same desktop or phone with **App Network Assistant** enabled (on by default, `Settings.AppBridge`):
+
+- **Zero duplicate P2P networks**: Peer-to-peer MyGo apps match their configured EasyTier networks against `bridge.NetworkStatus.PublicNetID` (`MyGo-Network/arbitrator`) and suspend their embedded `no_tun` EasyTier engines automatically while EasyTier MyGo maintains that network — while simultaneously gaining access to every connected Tailscale tailnet and `<host>.<network>.mygo.internal` domain.
+- **Client-only app acceleration**: Pure client MyGo apps connect directly over IP/HTTPS URLs when standalone and automatically gain userspace or TUN access to private EasyTier and Tailscale servers when EasyTier MyGo is active, without embedding any P2P mesh engine of their own.
+- **Cross-network service discovery**: Attached apps register their local service ports (`service.register`), which EasyTier MyGo advertises over authenticated TCP port `25880` (`samehost`) to verified members of shared networks ([same-computer.md](same-computer.md)).
+
+## Unified 4x4 Node ID
+
+EasyTier MyGo and every application built on `github.com/YuanZhe-99/MyGo-Network` compute the exact same 64-bit (`16`-hex) **Node ID**, formatted as four 4-character groups (`e4a9 1c08 7b3d 2f10`):
+
+- **Desktop consistency across privilege modes**: Derived via `HMAC-SHA256("mygo/node-id/v1", ...)` from the OS installation fingerprint (`MachineGuid` + system boot volume serial on Windows, `/etc/machine-id` on Linux, `IOPlatformUUID` + APFS data volume UUID on macOS). Switching between **No privileges** (`HostUser`), **Follow GUI**, and **Background service** (`HostHelper`) preserves the exact same `Node ID`.
+- **Android cross-APK consensus without changing signing keys**: Each official MyGo Android app exports a read-only `MyGoIdentityProvider` (`${applicationId}.mygo.netid`) verified against the official multi-keystore SHA-256 certificate allowlist (`PackageManager.GET_SIGNING_CERTIFICATES`). Using **Earliest-Timestamp Wins** consensus bound to `ANDROID_ID` (`<filesDir>/mygo_node_id.json`, excluded from cloud backup), all sibling MyGo apps on the same phone share one stable `Node ID` regardless of installation order.
+- **Key separation**: `Node ID` is used strictly for addressing and device display. Cryptographic multi-path load balancing in Fusion mode (`<state>/computer.json` `Ed25519`) and each sibling app's own session authentication (`TLS 1.3`, `Ed25519 + ML-DSA-65`, ECDSA) always use independent CSPRNG private keys.
+
+## Security and isolation boundary
+
+`internal/appbridge` is physically and logically isolated from EasyTier MyGo's administrative control socket (`ctl.sock`):
+
+- **Separate IPC endpoints**:
+  - **Desktop**: Serves `bridge.sock` (`bridge.SystemSocketPath()` in helper modes, `bridge.UserSocketPath()` in No privileges mode), authenticated via `MyGo-Helper/localipc`. In helper modes, `bridge.sock` permits unprivileged local desktop processes (Medium+ integrity on Windows, local UID on macOS/Linux) to use shared networks while `ctl.sock` stays locked to the installing operator and administrators.
+  - **Android**: Exports `com.yuanzhe.easytiermygo.BridgeService`. Callers are verified via `Binder.getCallingUid()` + `PackageManager.GET_SIGNING_CERTIFICATES` against the official MyGo SHA-256 certificate allowlist (plus same-signer debug builds), and communication runs exclusively over Binder-passed `Os.socketpair(AF_UNIX, SOCK_STREAM)` file descriptors — **never** exposing an unauthenticated `127.0.0.1` TCP port on Android.
+- **Zero secret exposure**: `network_secret`, raw TOML configurations (`NodeInfo.Config`), `tailscaled.state`, `computer.json` private keys, auth keys, sign-in URLs, and raw `NetKey` HMAC material never cross `mygo-netbridge/v1`. Networks publish only `netkey.NetKey.PublicID()` (a non-reversible 32-hex SHA-256 digest under `"mygo-netkey-pub\x00"`).
+- **Least-privilege operations**: Connected apps can invoke read-only discovery (`status`, `peers`, `resolve`, `watch`), register their own session-scoped services (`service.register` / `service.unregister`), hold standby wake leases (`lease.acquire` / `lease.release`), and open application transport streams (`proxy.socks5`, `listen.accept`, `forward`). No bridge call can create, edit, or delete networks, alter routes or DNS settings, switch exit nodes, or manage certificates.
+
+## Dataplanes and Android no-VPN coexistence
+
+`AppAssistantStatus.Dataplane` (`bridge.Status.Dataplane`) tells attached applications how to reach overlay peers across every run mode:
+
+| Dataplane (`AppDataplane`) | Active When | Outbound Sibling App Traffic | Inbound Virtual Connections |
+|---|---|---|---|
+| `tun` | Desktop Follow GUI or Background service with active TUN (Independent or Fusion) | Direct OS kernel routing (or optional `proxy.socks5`) | Direct OS virtual interface routing to local listening port |
+| `userspace_socks5` | Desktop No privileges mode (or userspace-only networks without TUN) | `proxy.socks5` stream over `bridge.sock` (SOCKS5 TCP `CONNECT` + UDP `UDP ASSOCIATE` via `netmux.Proxy` / per-network dialer) | Engine userspace forwarder or `listen.accept` stream |
+| `android_vpn` | Android Mode A (`MyGoVpnService` `tun0` active; official `com.yuanzhe.*` apps routed by default) | Direct kernel `tun0` routing when `CallerRouted` is `true`, or `proxy.socks5` when excluded by per-app VPN | Direct `tun0` delivery (plus local `UserspaceStack` tap for port 25880) |
+| `android_userspace` | Android Mode B (**No-system-VPN coexistence mode** enabled, or automatic fallback when Clash / another VPN revokes `VpnService`) | `proxy.socks5` over Binder `Os.socketpair` into in-memory gVisor `UserspaceStack` + `netmux.Proxy` (TCP `CONNECT` + in-band framed `UDP ASSOCIATE`) | `UserspaceStack` accepts virtual streams on registered ports and delivers them over `listen.accept` FDs |
+| `standby` | Android on-demand standby (`StateStandby`) with zero active wake leases | First `proxy.socks5` dial, `tun0` packet, or `lease.acquire` wakes engines automatically | Wakes immediately when an app holds `lease.acquire` |
+| `off` | App Network Assistant disabled or no networks connected | Sibling apps use their own standalone `no_tun` mesh or direct LAN/WAN endpoints | Handled directly by sibling app |
+
+On Android, **Mode B (`android_userspace`)** solves Android's single-`VpnService` limitation: you can keep Clash, Sing-box, or a corporate VPN active as the system VPN while supported MyGo apps simultaneously traverse all of EasyTier MyGo's EasyTier and Tailscale networks in pure userspace.
+
+## Standby wake leases and service discovery
+
+- **Headless startup and freezer exemption**: When a sibling Android app calls `bindService(..., BIND_AUTO_CREATE)` on `BridgeService`, Android boots EasyTier MyGo headlessly in the background (`HostImpl.startHeadless`) without opening an Activity, and automatically exempts the bound service process from the Android 12+ cached-app freezer.
+- **Battery-safe wake leases (`lease.acquire`)**: Attaching to `BridgeService` or `watch` alone does **not** block Android's 30-second screen-off zero-idle `StateStandby`. Only when a connected app actively awaits unsolicited inbound connections in the background (such as wireless device-wake standby or an active remote-desktop session) does it hold `lease.acquire`. All service registrations and wake leases are bound to their underlying socket connection and auto-release immediately on socket `EOF` or Binder `linkToDeath`.
+- **Authenticated peer service discovery**: Local services registered via `service.register` are advertised in TCP port `25880` (`samehost`) responses **only** to callers presenting a valid `NetKey` membership HMAC, appearing as service badges on peer rows and in `bridge.Resolve` queries on authorized peers.
+
+## UI and command-line controls
+
+Manage the assistant graphically in **Settings › App Network Assistant** on desktop and Android (with quick status indicators in the desktop sidebar footer, collapsed icon rail, top tab bar, tray Quick panel when apps are connected, and Android home banner), or via `easytier-mygo-ctl`:
+
+```bash
+easytier-mygo-ctl assistant status                  # Show Node ID, assistant state, dataplane, socket, and connected apps
+easytier-mygo-ctl assistant on                      # Enable App Network Assistant (default)
+easytier-mygo-ctl assistant off                     # Disable App Network Assistant and close bridge.sock
+easytier-mygo-ctl assistant android-userspace on    # Enable Android no-system-VPN coexistence policy
+```
+
+## Integrating a MyGo application
+
+External and sibling MyGo applications integrate by importing `github.com/YuanZhe-99/MyGo-Network` (`MIT` license — never importing `Easytier-MyGo` internal packages):
+
+1. **Identity & target parsing (`nodeid`, `androidbridge`)**: Call `nodeid.LocalNodeID()` for this device's `4x4` `NodeID` and `nodeid.ParseTarget(input)` to classify `4x4` `NodeID`s, legacy 9-digit host IDs (`KindLegacyKyokaiID`), and direct IPs/domains/URLs.
+2. **Bridge discovery & deduplication (`bridge`, `arbitrator`, `etcores`)**: Connect `bridge.NewDefaultClient()` to query `Status`, `Resolve`, and `Watch`, register local services (`RegisterServiceSession`), acquire inbound wake leases (`AcquireLease`) when needed, and run `arbitrator.Arbitrator` so P2P apps pause standalone `no_tun` EasyTier whenever `DelegatedToHub` is returned (downloading official `v2.7.2` cores via `etcores` only on demand for `RunStandalone`). Client-only apps omit standalone EasyTier completely.
+3. **Proxy-clean 3-tier dialing (`netaddr`, `endpoints`, `dialer`)**: Strip proxy TUNs, `198.18.0.0/15` Fake-IPs, and Fusion sentinels (`100.100.100.2`, `100.100.100.53`, `fd4d:7947:6f00::1`, `169.254.53.53`, `127.0.0.153`), rank Tier 1 > Tier 2 > Tier 3 endpoints, and dial TCP/UDP seamlessly across TUN or `client.OpenSOCKS5`:
+
+```go
+package appnet
+
+import (
+	"context"
+	"net"
+
+	"github.com/YuanZhe-99/MyGo-Network/bridge"
+	"github.com/YuanZhe-99/MyGo-Network/dialer"
+	"github.com/YuanZhe-99/MyGo-Network/nodeid"
+)
+
+func DialPeerService(ctx context.Context, targetNodeID string, service string) (net.Conn, error) {
+	id, err := nodeid.Parse(targetNodeID)
+	if err != nil {
+		return nil, err
+	}
+	client := bridge.NewDefaultClient()
+	st, err := client.Status(ctx)
+	if err != nil {
+		return nil, err
+	}
+	peers, err := client.Resolve(ctx, bridge.ResolveQuery{
+		NodeID:  id,
+		Service: service,
+	})
+	if err != nil || len(peers) == 0 {
+		return nil, bridge.ErrUnavailable
+	}
+
+	var opener dialer.ProxyConnOpener
+	if st.Dataplane == bridge.DataplaneUserspaceSOCKS5 ||
+		st.Dataplane == bridge.DataplaneAndroidUserspace ||
+		(st.Dataplane == bridge.DataplaneAndroidVPN && !st.CallerRouted) {
+		opener = client.OpenSOCKS5
+	}
+	d := dialer.New(dialer.Config{
+		Bridge:        client,
+		OpenProxyConn: opener,
+		HubDNSAddr:    st.DNSAddr,
+	})
+	host := peers[0].ScopedDomain
+	if host == "" && len(peers[0].IPv4s) > 0 {
+		host = peers[0].IPv4s[0]
+	}
+	return d.DialContext(ctx, "tcp", net.JoinHostPort(host, "443"))
+}
+```
+
+For the full multi-layer architecture, Android `MyGoIdentityProvider` manifest setup, legacy 9-digit host ID in-place promotion, and 3-tier RTT probing code examples, see `doc/en-us/app-integration.md` in the `github.com/YuanZhe-99/MyGo-Network` repository.

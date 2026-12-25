@@ -63,15 +63,17 @@ func (a *App) trayPanelView() {
 	wordFn, runColFn := runStateOf(ts.conn, ts.prefs, ts.settings)
 
 	type aggStatus struct {
-		connected int
-		running   int
-		failed    bool
-		stale     bool
-		daemonOn  bool
-		rx, tx    float64
-		exitNet   string
-		exitPeer  string
-		proxyAddr string
+		connected      int
+		running        int
+		failed         bool
+		stale          bool
+		daemonOn       bool
+		rx, tx         float64
+		exitNet        string
+		exitPeer       string
+		proxyAddr      string
+		assistantApps  int
+		assistantNames string
 	}
 	aggFn := func() aggStatus {
 		cn := ts.conn.Get()
@@ -104,6 +106,21 @@ func (a *App) trayPanelView() {
 		}
 		if !st.stale && cn.info.Fusion != nil && cn.info.Fusion.Active && cn.info.Fusion.Ingress == "proxy" {
 			st.proxyAddr = cn.info.Fusion.ProxyAddr
+		}
+		if !st.stale && cn.info.AppAssistant != nil && cn.info.AppAssistant.Enabled {
+			as := cn.info.AppAssistant
+			st.assistantApps = max(as.ConnectedCount, len(as.Apps))
+			if len(as.Apps) > 0 {
+				var names []string
+				for _, ap := range as.Apps {
+					if name := connectedAppDisplayName(ap); name != "" && !slices.Contains(names, name) {
+						names = append(names, name)
+					}
+				}
+				if len(names) > 0 {
+					st.assistantNames = joinDot(names)
+				}
+			}
 		}
 		return st
 	}
@@ -238,6 +255,36 @@ func (a *App) trayPanelView() {
 							ui.Icon(iconCopy).Style(s.Width(13), s.Height(13), s.TextColor(s.Palette.TextMuted))
 						}
 					})
+				})
+			})
+		})
+
+		// Optional App Network Assistant summary strip when sibling apps are attached.
+		ui.Show(func() bool { return aggFn().assistantApps > 0 }, func() {
+			btn := ui.ButtonBase().Key("tray-assistant-strip").Style(
+				s.Width(s.Fill), s.Padding(7, 10), s.Radius(trayPanelRowRad),
+				s.Background(k.good.Alpha(0.10)),
+				s.Hover(s.Background(k.good.Alpha(0.16))),
+			).Label(func() string { return L.TrayAssistantSummary(aggFn().assistantApps) }).OnClick(func() {
+				a.openSettings(setAssistant)
+				a.Focus()
+			})
+			btn.Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Icon(iconBlocks).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(k.good))
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+						ui.Text(func() string { return L.TrayAssistantSummary(aggFn().assistantApps) }).Style(
+							s.FontSize(sizeSmall), s.FontWeight(500), s.TextColor(s.Palette.Text),
+							s.SingleLine(true), s.Ellipsis("…"),
+						)
+						ui.Show(func() bool { return aggFn().assistantNames != "" }, func() {
+							ui.Text(func() string { return aggFn().assistantNames }).Style(
+								s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted),
+								s.SingleLine(true), s.Ellipsis("…"),
+							)
+						})
+					})
+					ui.Icon(iconChevronRight).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 				})
 			})
 		})

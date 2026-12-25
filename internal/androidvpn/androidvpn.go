@@ -68,6 +68,16 @@ type AppInfo struct {
 	Label   string
 }
 
+// BridgeChannel is one authenticated AF_UNIX socketpair file descriptor
+// handed from Android's exported BridgeService to Go's appbridge.Hub after
+// verifying Binder.getCallingUid() against the official MyGo signing
+// certificate allowlist.
+type BridgeChannel struct {
+	FD      int
+	UID     int
+	Package string
+}
+
 // VPN is Android's VpnService for this app.
 //
 //mygo:native
@@ -117,4 +127,11 @@ type VPN interface {
 	// DeviceName is the phone's name (Settings, About phone), the default
 	// name of its nodes.
 	DeviceName() string
+	// WatchBridge delivers authenticated AF_UNIX socketpair file descriptors
+	// accepted by BridgeService until closed.
+	WatchBridge(onChannel func(BridgeChannel)) io.Closer
+	// ResolveNodeID computes and persists this device's unified 16-hex NodeID
+	// using Earliest-Timestamp-Wins consensus across official MyGo sibling
+	// MyGoIdentityProvider authorities bound to Settings.Secure.ANDROID_ID.
+	ResolveNodeID() (string, error)
 }

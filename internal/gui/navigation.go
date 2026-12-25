@@ -308,6 +308,7 @@ func (a *App) topTabsView() {
 		iconButton("top-settings", iconSettings, L.PageSettings(), sig.settingsOpen.Get, func() {
 			a.openSettings(setGeneral)
 		})
+		a.topAssistantButton("top-assistant", false)
 		a.runChip("top-run", false)
 		a.windowButtons("top-win", false)
 	})

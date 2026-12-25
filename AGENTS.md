@@ -58,9 +58,10 @@ about to change, verify against the code, then fix the docs in the same commit.
 | Raw TOML documents, form projection, save vs. apply, exit nodes | `doc/en-us/configuration.md` |
 | Built-in private CA, Let's Encrypt via Tailscale, renewal hooks | `doc/en-us/certificates.md` |
 | MyGo DNS: naming, DoH/DoT upstreams, strategies, OS DNS cleanup | `doc/en-us/dns.md` |
-| Multi-network peer recognition and weighted connection spreading | `doc/en-us/same-computer.md` |
+| Unified `4x4` Node ID, single- & multi-network peer/service recognition, weighted Fusion spreading | `doc/en-us/same-computer.md` |
+| App Network Assistant (`mygo-netbridge/v1`), security model, sibling MyGo app integration | `doc/en-us/app-assistant.md` |
 | Desktop & mobile UI layout, wording, charts, tray Quick panel, i18n | `doc/en-us/gui.md` |
-| Android single-process app: Fusion VPN, standby, policies, build | `doc/en-us/android.md` |
+| Android single-process app: Fusion VPN, no-VPN userspace hub mode, standby, policies, build | `doc/en-us/android.md` |
 | Per-platform OS integration details, test coverage, limitations | `doc/en-us/platform-notes.md` |
 | EasyTier CLI contract, release archives, mini, Android FFI, quirks | `doc/en-us/easytier-upstream.md` |
 | Tailscale LocalAPI v0 contract, package signing, macOS builds, `tsnet` | `doc/en-us/tailscale-upstream.md` |
@@ -69,7 +70,7 @@ about to change, verify against the code, then fix the docs in the same commit.
 | GitHub Actions workflows, signing secrets, upstream update steps | `doc/en-us/ci-cd.md` |
 | Structural mirror rules and English→Chinese glossary | `doc/en-us/translation-guide.md` |
 | Release changelog and historical upstream version pins | `doc/en-us/version-history.md` |
-| Shared UI and daemon modules (`MyGo-UI`, `MyGo-Helper`) | [Working with shared Go modules](#working-with-shared-go-modules), `doc/en-us/gui.md`, `doc/en-us/run-modes.md` |
+| Shared UI, daemon, and networking modules (`MyGo-UI`, `MyGo-Helper`, `MyGo-Network`) | [Working with shared Go modules](#working-with-shared-go-modules), `doc/en-us/gui.md`, `doc/en-us/run-modes.md`, `doc/en-us/app-assistant.md` |
 
 ## Documentation standards and maintenance
 
@@ -155,10 +156,10 @@ order, and a stale comment leads to a wrong change.
 
 ## Working with shared Go modules
 
-Resolve `github.com/YuanZhe-99/MyGo-UI` and `github.com/YuanZhe-99/MyGo-Helper` through `go.mod`.
-Read each module's `doc/en-us/architecture.md` and `doc/en-us/functions/INDEX.md` in the directory
-reported by `go list -m`. Import public packages and keep shared implementation in the owning
-repository:
+Resolve `github.com/YuanZhe-99/MyGo-UI`, `github.com/YuanZhe-99/MyGo-Helper`, and
+`github.com/YuanZhe-99/MyGo-Network` through `go.mod`. Read each module's
+`doc/en-us/architecture.md` and `doc/en-us/functions/INDEX.md` in the directory reported by
+`go list -m`. Import public packages and keep shared implementation in the owning repository:
 
 - **MyGo-UI**: Follow `internal/gui/shell.go` for `chrome.DesktopShell` and `forms.ToastManager`,
   `signals.go` for reactive bindings, and `phone.go` for mobile navigation. Reuse `theme`, `tray`,
@@ -169,6 +170,10 @@ repository:
   file list and keys through `internal/bundlesig` and `tools/sign`. Keep request scopes, certificate
   approvals, explicit uninstall, Tailscale identity, route and DNS ownership, and restart policy
   here. A missing app path alone never authorizes cleanup.
+- **MyGo-Network**: Use `nodeid` for deterministic `4x4` `NodeID` derivation across desktop and
+  Android, `netkey` for `mygo-same-net` membership keys and non-reversible `PublicID()` digests, and
+  `bridge` through `internal/appbridge` to serve the `mygo-netbridge/v1` App Network Assistant IPC
+  protocol without exposing secrets or administrative controls.
 
 Run upgrades from a clean checkout: set `GOWORK=off`, clear `GOFLAGS`, run
 `go get github.com/YuanZhe-99/MyGo-Helper@vX.Y.Z` (or `MyGo-UI@vX.Y.Z`) with the chosen published
@@ -199,10 +204,13 @@ Do not change any of these invariants without an explicit decision from the user
 - **Never show stale data as current.** A green connected state must never outlive live evidence.
 - **Secrets never travel.** `NodeInfo.Config` (raw TOML containing `network_secret`), private keys,
   auth keys, and sign-in URLs are never logged, cached into API snapshots, sent in diagnostics, or
-  persisted in events. Event details are scrubbed before storage. The single exception: a run-mode
-  switch transfers a Tailscale network's identity (`tailscaled.state`) to the target daemon over
-  the authorized local API, after which the source deletes its copy. A Tailscale identity is never
-  silently replaced by a fresh node.
+  persisted in events. Event details are scrubbed before storage. The App Network Assistant
+  (`internal/appbridge`, `bridge.sock` / Android `BridgeService`) is strictly isolated from
+  `ctl.sock`, exposes only sanitized status and non-reversible `netkey.NetKey.PublicID()` digests,
+  and never permits administrative mutations. The single exception: a run-mode switch transfers a
+  Tailscale network's identity (`tailscaled.state`) to the target daemon over the authorized local
+  API, after which the source deletes its copy. A Tailscale identity is never silently replaced by a
+  fresh node.
 - **Configs are raw documents.** Form edits rewrite only changed byte spans; saves are
   conflict-checked and backed up; applying is a separate explicit action with automatic rollback on
   failure; invalid drafts may be saved but never activated.
@@ -222,11 +230,15 @@ Do not change any of these invariants without an explicit decision from the user
   networks are never answered; conflicting names claimed by two nodes are never answered; private
   names are never forwarded upstream. Disabling EasyTier's built-in `accept_dns` under MyGo DNS is
   a runtime projection of the started copy, never an edit of the saved TOML document.
-- **Same computer.** Two addresses belong to one computer only when proven by a valid Ed25519
-  signature over the exact address dialed plus a network membership tag; the computer's private key
-  never leaves its file. Connection spreading runs only in Fusion mode for this computer's own new
-  outgoing connections over MyGo's own virtual adapter/proxy, routes, and rules (cleaned up on stop
-  and on startup recovery). Nothing is ever forwarded between networks.
+- **Same computer.** Every device derives a deterministic `4x4` `NodeID` from its OS install
+  fingerprint (or Android `MyGoIdentityProvider` consensus) solely for display and addressing, while
+  two addresses belong to one computer only when proven by a valid Ed25519 signature (`computer.json`)
+  over the exact address dialed plus a network membership tag; the computer's private key never
+  leaves its file. Peer Node ID and local service recognition run across single- and multi-network
+  topologies, whereas connection spreading runs only in Fusion mode for this computer's own new
+  outgoing connections across `>= 2` paths verified by the exact same Ed25519 public key over MyGo's
+  own virtual adapter/proxy, routes, and rules (cleaned up on stop and on startup recovery). Nothing
+  is ever forwarded between networks.
 - **Cores.** Download cores only on explicit user request, or when the user enabled that engine's
   unattended updates (off by default, configured per engine with its own channel). Unattended
   installs verify signatures/checksums like manual ones, confirm every restarted network reaches

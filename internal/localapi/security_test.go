@@ -32,7 +32,7 @@ func TestDefaultDenyRequestPermissions(t *testing.T) {
 		RequestCertStatus, RequestCertCAGenerate, RequestCertCAImport, RequestCertCAExport,
 		RequestCertJobSet, RequestCertJobRemove, RequestCertRenew,
 		RequestDNSStatus, RequestDNSSet, RequestDNSQuery, RequestDNSBind, RequestDNSLabel,
-		RequestComputers,
+		RequestComputers, RequestAppAssistant,
 	}
 	for _, rt := range allKnown {
 		if !IsKnownRequest(rt) {

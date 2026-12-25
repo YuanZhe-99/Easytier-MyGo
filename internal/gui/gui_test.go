@@ -49,6 +49,12 @@ func demoApp(t *testing.T) *App {
 	a.prefs.Mode = ModeHelper
 	a.page = pageNetwork
 	a.connected, a.lastPush = true, time.Now()
+	a.info.NodeID = "e4a91c087b3d2f10"
+	a.info.AppAssistant = &localapi.AppAssistantStatus{
+		Enabled:   true,
+		Ready:     true,
+		Dataplane: localapi.DataplaneTUN,
+	}
 	now := time.Now()
 	a.networks = []localapi.NetworkStatus{
 		{ID: "n1", Name: "Home", Run: true, State: localapi.StateConnected, Level: health.LevelHealthy,
@@ -497,6 +503,11 @@ func TestViewsRender(t *testing.T) {
 		"settings-exit": func(a *App) {
 			demoTailscale(a)
 			a.settingsOpen, a.settingsAt = true, setExit
+		},
+		"settings-assistant": func(a *App) {
+			demoTailscale(a)
+			demoAssistant(a)
+			a.settingsOpen, a.settingsAt = true, setAssistant
 		},
 		"settings-computers": func(a *App) {
 			demoTailscale(a)

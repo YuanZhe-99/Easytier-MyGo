@@ -230,6 +230,64 @@ func cloneTraffic(m map[string][]localapi.TrafficPoint) map[string][]localapi.Tr
 	return out
 }
 
+// clonePeerServices returns a deep copy of peer service records so signal
+// snapshots never alias slices or metadata maps mutated in App.
+func clonePeerServices(svcs []localapi.PeerService) []localapi.PeerService {
+	if len(svcs) == 0 {
+		return nil
+	}
+	out := make([]localapi.PeerService, len(svcs))
+	for i, sv := range svcs {
+		sv.Protos = slices.Clone(sv.Protos)
+		sv.Meta = maps.Clone(sv.Meta)
+		out[i] = sv
+	}
+	return out
+}
+
+// cloneInfo returns a deep copy of daemon Info, including Fusion conflicts
+// and AppAssistant connected app slices, for safe signal change detection.
+func cloneInfo(in localapi.Info) localapi.Info {
+	cp := in
+	if in.Fusion != nil {
+		f := *in.Fusion
+		if len(in.Fusion.Conflicts) > 0 {
+			f.Conflicts = make([]localapi.RouteConflict, len(in.Fusion.Conflicts))
+			for i, cf := range in.Fusion.Conflicts {
+				cf.Shadowed = slices.Clone(cf.Shadowed)
+				cf.ShadowedNames = slices.Clone(cf.ShadowedNames)
+				f.Conflicts[i] = cf
+			}
+		}
+		cp.Fusion = &f
+	}
+	if in.AppAssistant != nil {
+		as := *in.AppAssistant
+		if len(in.AppAssistant.Apps) > 0 {
+			as.Apps = make([]localapi.ConnectedApp, len(in.AppAssistant.Apps))
+			for i, ap := range in.AppAssistant.Apps {
+				ap.Services = clonePeerServices(ap.Services)
+				as.Apps[i] = ap
+			}
+		}
+		cp.AppAssistant = &as
+	}
+	return cp
+}
+
+// cloneSettings returns a deep copy of daemon Settings, cloning slice fields
+// and the optional AppBridge pointer so edits never alias cached state.
+func cloneSettings(in localapi.Settings) localapi.Settings {
+	cp := in
+	cp.NoBalanceComputers = slices.Clone(in.NoBalanceComputers)
+	cp.NetworkPriority = slices.Clone(in.NetworkPriority)
+	if in.AppBridge != nil {
+		v := *in.AppBridge
+		cp.AppBridge = &v
+	}
+	return cp
+}
+
 func cloneDetails(m map[string]*localapi.NetworkDetail) map[string]*localapi.NetworkDetail {
 	if len(m) == 0 {
 		return nil
@@ -239,6 +297,16 @@ func cloneDetails(m map[string]*localapi.NetworkDetail) map[string]*localapi.Net
 		if v != nil {
 			cp := *v
 			cp.Peers = slices.Clone(v.Peers)
+			for i := range cp.Peers {
+				cp.Peers[i].Subnets = slices.Clone(cp.Peers[i].Subnets)
+				cp.Peers[i].Conns = slices.Clone(cp.Peers[i].Conns)
+				if cp.Peers[i].Computer != nil {
+					pc := *cp.Peers[i].Computer
+					pc.Others = slices.Clone(pc.Others)
+					pc.Services = clonePeerServices(pc.Services)
+					cp.Peers[i].Computer = &pc
+				}
+			}
 			cp.Listeners = slices.Clone(v.Listeners)
 			cp.ProxyCIDRs = slices.Clone(v.ProxyCIDRs)
 			cp.PublicIPs = slices.Clone(v.PublicIPs)
@@ -305,11 +373,27 @@ func cloneExitState(st exitState) exitState {
 	return cp
 }
 
+// cloneCompList returns a deep copy of recognized computer entries including
+// their path and advertised service slices.
+func cloneCompList(list []localapi.ComputerInfo) []localapi.ComputerInfo {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]localapi.ComputerInfo, len(list))
+	for i, pc := range list {
+		pc.Paths = slices.Clone(pc.Paths)
+		pc.Services = clonePeerServices(pc.Services)
+		out[i] = pc
+	}
+	return out
+}
+
 func cloneCompState(st computersState) computersState {
 	cp := st
 	if st.view != nil {
 		v := *st.view
-		v.List = slices.Clone(st.view.List)
+		v.List = cloneCompList(st.view.List)
+		v.Peers = cloneCompList(st.view.Peers)
 		cp.view = &v
 	}
 	return cp
@@ -346,7 +430,7 @@ func (a *App) initSignals() *appSignals {
 		stale:          a.stale(),
 		connErr:        a.connErr,
 		socket:         a.socket,
-		info:           a.info,
+		info:           cloneInfo(a.info),
 		helperSt:       a.helperSt,
 		helperOutdated: a.helperOutdated,
 		modeErr:        a.modeErr,
@@ -357,7 +441,7 @@ func (a *App) initSignals() *appSignals {
 	tVer := a.trafficVer
 	dVer := a.detailsVer
 	eVer := a.eventsVer
-	settings := a.settings
+	settings := cloneSettings(a.settings)
 	sVer := a.summariesVer
 	etVer := a.exitTestsVer
 	exVer := a.expandedVer
@@ -591,14 +675,14 @@ func (a *App) initTraySignals() *trayPanelSignals {
 		stale:          a.stale(),
 		connErr:        a.connErr,
 		socket:         a.socket,
-		info:           a.info,
+		info:           cloneInfo(a.info),
 		helperSt:       a.helperSt,
 		helperOutdated: a.helperOutdated,
 		modeErr:        a.modeErr,
 	}
 	busy := maps.Clone(a.busy)
 	nets := slices.Clone(a.networks)
-	settings := a.settings
+	settings := cloneSettings(a.settings)
 	a.mu.Unlock()
 
 	ts := &trayPanelSignals{
@@ -638,14 +722,14 @@ func (a *App) syncSignals() {
 		stale:          a.stale(),
 		connErr:        a.connErr,
 		socket:         a.socket,
-		info:           a.info,
+		info:           cloneInfo(a.info),
 		helperSt:       a.helperSt,
 		helperOutdated: a.helperOutdated,
 		modeErr:        a.modeErr,
 	}
 	busy := maps.Clone(a.busy)
 	nets := slices.Clone(a.networks)
-	settings := a.settings
+	settings := cloneSettings(a.settings)
 	if s == nil {
 		a.mu.Unlock()
 		for _, ts := range trays {

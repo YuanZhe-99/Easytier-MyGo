@@ -53,6 +53,18 @@ type vpnPlan struct {
 
 // applyVPN applies one debounced snapshot and schedules a recheck on transient errors.
 func (h *host) applyVPN(plan *vpnPlan, recheck func()) {
+	if h.userspace != nil && h.mux.LocalStack() != h.userspace {
+		h.mux.SetLocalStack(h.userspace)
+	}
+	if h.effectiveUserspaceMode() {
+		// Mode B (android_userspace): pure userspace hub coexisting with Clash
+		// or other third-party VPNs — never claim VpnService or build tun0;
+		// UserspaceStack remains mounted via SetLocalStack.
+		h.mux.CloseVPN()
+		h.vpn.Stop()
+		*plan = vpnPlan{}
+		return
+	}
 	h.eventMu.Lock()
 	epoch, allowed := h.accessEpoch, h.ready.Load()
 	h.eventMu.Unlock()

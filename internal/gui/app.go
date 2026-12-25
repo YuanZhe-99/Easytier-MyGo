@@ -474,6 +474,9 @@ func (a *App) applyPush(p *localapi.Push) {
 	if p.Fusion != nil {
 		a.info.Fusion = p.Fusion
 	}
+	if p.AppAssistant != nil {
+		a.info.AppAssistant = p.AppAssistant
+	}
 	for id, pts := range p.Traffic {
 		cur := append(a.traffic[id], pts...)
 		if len(cur) > trafficKeep {

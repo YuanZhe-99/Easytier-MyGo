@@ -13,8 +13,9 @@ EasyTier MyGo 是面向 **Windows、macOS、Linux 与 Android（Beta）** 的跨
 | [configuration.md](configuration.md) | 用户与开发者 | 无损 TOML 原文配置、表单投影、EasyTier 与 Tailscale 参数说明、保存与应用、出口节点、路由重叠与密钥保护 |
 | [dns.md](dns.md) | 用户与开发者 | MyGo DNS 域名体系、解析优先级、DoH/DoT 安全上游、单服务器直连与出口分流、查询策略、各系统 DNS 接入与清理 |
 | [certificates.md](certificates.md) | 用户与开发者 | 内置私有 CA、经由 Tailscale 获取 Let's Encrypt 证书、自动续期、重载 Hook、系统信任库与助手管理员授权 |
-| [same-computer.md](same-computer.md) | 用户与开发者 | 多网络同机自动识别、友好显示名称、加密电脑 ID、路径探测与融合模式下的加权连接分摊 |
-| [android.md](android.md) | 用户与开发者 | Android 单进程客户端（Beta）：多网络融合 VPN、内嵌双引擎、按需待机省电、受信任的 Wi-Fi、分应用 VPN 与构建签名 |
+| [same-computer.md](same-computer.md) | 用户与开发者 | 统一 `4x4` 节点 ID、单网与多网节点及服务自动识别、友好显示名称、路径探测与融合模式下的加权连接分摊 |
+| [app-assistant.md](app-assistant.md) | 用户与开发者 | App 组网助手（`mygo-netbridge/v1`）、零密钥暴露安全边界、桌面 `bridge.sock`、Android 无系统 VPN 协同（与 Clash 并存）、唤醒保活租约与外部应用接入指南 |
+| [android.md](android.md) | 用户与开发者 | Android 单进程客户端（Beta）：多网络融合 VPN、无系统 VPN 用户态协同模式、内嵌双引擎、按需待机省电、受信任的 Wi-Fi、分应用 VPN 与构建签名 |
 | [architecture.md](architecture.md) | 开发者 | 进程拓扑、代码包职责划分、网络生命周期与轮询、内核版本管理、本地 API 协议与跨模块不变量 |
 | [health-monitoring.md](health-monitoring.md) | 开发者 | 健康状态模型、EasyTier 与 Tailscale 探针观察项、故障归因、重试预算与有限自动恢复 |
 | [gui.md](gui.md) | 开发者 | 桌面与移动端界面规范：窗口外观、侧边栏与顶部选项卡、网络面板、配置表单、设置面板、首次启动引导、节点行与托盘快捷面板 |
@@ -33,7 +34,7 @@ EasyTier MyGo 是面向 **Windows、macOS、Linux 与 Android（Beta）** 的跨
 | 组件 | 版本 | 权威定义位置 |
 |---|---|---|
 | Go | 1.27.5 | `go.mod` |
-| MyGo | v1.0.0-beta.15 | `go.mod` |
+| MyGo | v1.0.0-beta.16 | `go.mod` |
 | EasyTier（内置） | v2.7.2 | `third_party/easytier.json` |
 | Tailscale（桌面默认固定版本 / Android `tsnet`） | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |
 | Tailscale LocalAPI / 参考实现版本 | v0 / 1.106.6 | `internal/tailscaleadapter/client.go` |

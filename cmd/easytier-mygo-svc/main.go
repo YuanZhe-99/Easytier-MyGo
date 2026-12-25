@@ -38,6 +38,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/sdnotify"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
+	"github.com/YuanZhe-99/MyGo-Network/bridge"
 )
 
 func main() {
@@ -86,6 +87,7 @@ func run(args []string) error {
 	host := fs.String("host", "user", "user (no privileges, child of the GUI) or helper (privileged)")
 	stateDir := fs.String("state-dir", "", "state directory (default per host)")
 	socket := fs.String("socket", "", "socket path (default per host)")
+	bridgeSocket := fs.String("bridge-socket", "", "App Network Assistant socket path (default per host)")
 	coreBin := fs.String("core-bin", "", "easytier-core (default: next to this binary, else PATH)")
 	cliBin := fs.String("cli-bin", "", "easytier-cli (default: next to this binary, else PATH)")
 	rpcBase := fs.Int("rpc-base", 25888, "first port for the cores' management portals")
@@ -112,6 +114,7 @@ func run(args []string) error {
 		upxPath = upxBinary()
 		opts.StateDir = orDefault(*stateDir, userStateDir())
 		opts.SocketPath = orDefault(*socket, localapi.UserSocketPath())
+		opts.BridgeSocketPath = orDefault(*bridgeSocket, bridge.UserSocketPath())
 		opts.Authorizer = localapi.Authorizer{OwnerUID: uint32(os.Getuid()), Private: true, OwnerSID: localapi.CurrentSID()}
 		opts.Privileged = helper.Elevated()
 	case "helper":
@@ -124,6 +127,7 @@ func run(args []string) error {
 		upxPath = helperCompanion("", "upx")
 		opts.StateDir = orDefault(*stateDir, helper.StateDir)
 		opts.SocketPath = orDefault(*socket, localapi.SystemSocketPath)
+		opts.BridgeSocketPath = orDefault(*bridgeSocket, bridge.SystemSocketPath())
 		opts.Privileged = helper.Elevated()
 		if opts.Privileged && *stateDir == "" && opts.StateDir != "" {
 			if _, err := os.Lstat(opts.StateDir); err == nil {

@@ -84,6 +84,11 @@ Turning on **Handle all DNS** in **Settings › DNS** routes non-network DNS que
 ### Routing Internet Traffic Through an Exit Node (`Settings › Exit node`)
 Select **Settings › Exit node (Beta)** (or right-click an eligible peer and choose **Use as exit node**) to route your device's internet traffic through a remote EasyTier or Tailscale peer. Click **Turn off** in Settings, the network callout, or the desktop tray Quick panel to return to direct internet access.
 
+### Sharing Networks with Supported MyGo Apps (`Settings › App Network Assistant`)
+**App Network Assistant** (enabled by default) lets other supported MyGo apps on the same computer or phone share your active EasyTier and Tailscale networks, unified `4x4` **Node ID**, and MyGo DNS names without creating duplicate peer-to-peer connections or accessing your network secrets ([app-assistant.md](app-assistant.md)):
+- Copy this device's `4x4` **Node ID** (`e4a9 1c08 7b3d 2f10`) or inspect attached apps and active keep-awake leases in **Settings › App Network Assistant**.
+- On Android, enable **No-system-VPN coexistence mode** whenever you want EasyTier MyGo to serve connected MyGo apps in pure userspace alongside Clash or another third-party system VPN (EasyTier MyGo also falls back to this mode automatically if another VPN takes over Android's VPN slot).
+
 ## 5. Local HTTPS Certificates (`Settings › Certificates`)
 
 Internal virtual network domains (`laptop.et.net`, `nas.home.mygo.internal`) cannot obtain public certificates from public CAs. On desktop, EasyTier MyGo includes an automated certificate manager supporting both a **Private CA** and **Let's Encrypt via Tailscale** (`*.ts.net`).
@@ -138,6 +143,7 @@ When running in the privileged helper (Follow GUI or Background service), custom
 | Inspect or query MyGo DNS | `easytier-mygo-ctl dns status` / `dns query NAME` |
 | Manage engine versions & updates | `easytier-mygo-ctl cores` / `ts-cores` / `updates` / `auto-update ...` |
 | Manage Same computer balancing | `easytier-mygo-ctl computers` / `computers balance on|off` |
+| Inspect or toggle App Network Assistant | `easytier-mygo-ctl assistant [status|on|off]` |
 | Manage CA & TLS certificates | `easytier-mygo-ctl cert status|ca-generate|job-set|renew ...` |
 
 ## 7. Troubleshooting & Diagnostics

@@ -62,6 +62,8 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		return localapi.Response{OK: true, Detail: &detail}
 	case localapi.RequestComputers:
 		return localapi.Response{OK: true, Computers: d.computers()}
+	case localapi.RequestAppAssistant:
+		return localapi.Response{OK: true, AppAssistant: d.appAssistantStatus()}
 	case localapi.RequestTraffic:
 		e, _, fail := d.lookup(req.Network)
 		if fail != nil {
@@ -283,6 +285,9 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 	case localapi.RequestSettingsGet:
 		d.mu.Lock()
 		s := d.settings
+		if s.AppBridge == nil {
+			s.SetAppBridge(true)
+		}
 		d.mu.Unlock()
 		return localapi.Response{OK: true, Settings: &s}
 	case localapi.RequestSettingsSet:
@@ -349,6 +354,9 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 			}
 		}
 		s := *req.Settings
+		if s.AppBridge == nil {
+			s.SetAppBridge(true)
+		}
 		if err := fsutil.WriteJSON(d.settingsPath(), s); err != nil {
 			if d.opts.OnBackground != nil && s.Background != old.Background {
 				err = errors.Join(err, d.opts.OnBackground(old.Background))
@@ -398,6 +406,13 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		}
 		if s.NoBalance != old.NoBalance || !slices.Equal(s.NoBalanceComputers, old.NoBalanceComputers) {
 			d.wakeSame()
+		}
+		if s.AppBridgeEnabled() != old.AppBridgeEnabled() || s.AndroidUserspaceHub != old.AndroidUserspaceHub {
+			d.syncAppBridge()
+			if d.opts.OnAssistantSettings != nil {
+				d.opts.OnAssistantSettings(s.AppBridgeEnabled(), s.AndroidUserspaceHub)
+			}
+			d.notify()
 		}
 		return localapi.Response{OK: true, Settings: &s}
 	case localapi.RequestCoreAdd:
@@ -762,9 +777,14 @@ func (d *Daemon) decorate(s *localapi.NetworkStatus, p profiles.Profile) {
 
 func (d *Daemon) info(access localapi.Access) *localapi.Info {
 	return &localapi.Info{
-		Version: d.opts.Version, Host: d.opts.Host, Access: access,
-		StartedAt: d.startedAt, Privileged: d.opts.Privileged,
-		Fusion: d.fusionStatus(),
+		Version:      d.opts.Version,
+		Host:         d.opts.Host,
+		Access:       access,
+		StartedAt:    d.startedAt,
+		Privileged:   d.opts.Privileged,
+		NodeID:       d.localNodeID(),
+		Fusion:       d.fusionStatus(),
+		AppAssistant: d.appAssistantStatus(),
 	}
 }
 

@@ -72,6 +72,35 @@ func TestPolicyPowerSaving(t *testing.T) {
 		if got := tc.p.ShouldSleep(tc.hasExit); got != tc.canSleep {
 			t.Errorf("%s: ShouldSleep = %v, want %v", tc.name, got, tc.canSleep)
 		}
+		if tc.p.ShouldSleepWith(tc.hasExit, true) {
+			t.Errorf("%s: ShouldSleepWith(hasActiveLease=true) must be false", tc.name)
+		}
+		if got := tc.p.ShouldSleepWith(tc.hasExit, false); got != tc.canSleep {
+			t.Errorf("%s: ShouldSleepWith(hasActiveLease=false) = %v, want %v", tc.name, got, tc.canSleep)
+		}
+	}
+}
+
+// TestPolicyCallerRouted verifies per-app VPN routing visibility for official
+// MyGo sibling packages (routed by default unless excluded or outside Inside).
+func TestPolicyCallerRouted(t *testing.T) {
+	cases := []struct {
+		name string
+		p    Policy
+		pkg  string
+		want bool
+	}{
+		{"empty package is never routed", Policy{}, "", false},
+		{"sibling routed by default", Policy{}, "com.yuanzhe.kyokai", true},
+		{"sibling excluded in Outside", Policy{Outside: []string{"com.yuanzhe.kyokai"}}, "com.yuanzhe.kyokai", false},
+		{"other sibling still routed when one excluded", Policy{Outside: []string{"com.yuanzhe.kyokai"}}, "com.yuanzhe.androfuse", true},
+		{"Inside allowlist includes listed sibling", Policy{Inside: []string{"com.yuanzhe.androfuse"}}, "com.yuanzhe.androfuse", true},
+		{"Inside allowlist excludes unlisted sibling", Policy{Inside: []string{"com.yuanzhe.androfuse"}}, "com.yuanzhe.kyokai", false},
+	}
+	for _, tc := range cases {
+		if got := tc.p.CallerRouted(tc.pkg); got != tc.want {
+			t.Errorf("%s: CallerRouted(%q) = %v, want %v", tc.name, tc.pkg, got, tc.want)
+		}
 	}
 }
 

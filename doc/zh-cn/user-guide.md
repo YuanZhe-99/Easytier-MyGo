@@ -84,6 +84,11 @@ xattr -dr com.apple.quarantine "/Applications/EasyTier MyGo.app"
 ### 出口节点（`设置 › 出口节点`）
 在**设置 › 出口节点（Beta）**中（或右键点击可用节点选择**用作出口节点**），即可将整台电脑或手机的互联网流量经由选定的 EasyTier 或 Tailscale 节点转发。需要恢复直连时，在设置页、网络提示栏或桌面托盘快捷面板中点击**关闭**即可。
 
+### 与其他 MyGo 应用共享网络（`设置 › App 组网助手`）
+默认开启的 **App 组网助手**允许同一台电脑或手机上其他支持该功能的 MyGo 应用直接复用已连接的 EasyTier 与 Tailscale 网络、统一 `4x4` **本机节点 ID** 以及 MyGo DNS 域名，无需各自重复建立点对点连接，且无法读取你的网络密钥（[app-assistant.md](app-assistant.md)）：
+- 在**设置 › App 组网助手**中可一键复制本机的 `4x4` **节点 ID**（如 `e4a9 1c08 7b3d 2f10`），并查看当前已接入应用及保持唤醒状态。
+- 在 Android 上可开启**无系统 VPN 协同模式**，不占用系统 VPN 槽位，与 Clash 等第三方 VPN 应用同时并存（当系统 VPN 被其他应用接管时也会自动切入该模式以保持其他 MyGo 应用不断联）。
+
 ## 5. 本地 HTTPS 证书（`设置 › 证书`）
 
 内网虚拟域名（如 `laptop.et.net`、`nas.home.mygo.internal`）无法从公共 CA 申请证书。桌面端内置自动证书管理器，支持**本机私有 CA** 以及**通过 Tailscale 申请 Let's Encrypt 公共证书**（`*.ts.net`）。
@@ -138,6 +143,7 @@ laptop.et.net, grafana.laptop.et.net {
 | 查看或测试 MyGo DNS 解析 | `easytier-mygo-ctl dns status` / `dns query NAME` |
 | 管理内核版本与自动更新 | `easytier-mygo-ctl cores` / `ts-cores` / `updates` / `auto-update ...` |
 | 管理同一台电脑多路径分摊 | `easytier-mygo-ctl computers` / `computers balance on|off` |
+| 查看或开关 App 组网助手 | `easytier-mygo-ctl assistant [status|on|off]` |
 | 管理私有 CA 与 TLS 证书 | `easytier-mygo-ctl cert status|ca-generate|job-set|renew ...` |
 
 ## 7. 故障排查与导出诊断包

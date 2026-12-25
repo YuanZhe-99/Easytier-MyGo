@@ -3,6 +3,8 @@ package daemon
 import (
 	"context"
 	"errors"
+	"maps"
+	"net"
 	"net/netip"
 	"os"
 	"slices"
@@ -18,14 +20,21 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/samehost"
+	"github.com/YuanZhe-99/MyGo-Network/nodeid"
 )
 
-// Same computer on several networks (doc/en-us/same-computer.md): a feature
-// inside Fusion Mode. Every daemon answers on port 25880; in Fusion Mode, the
-// daemon asks peers across all participating networks via netmux.DialBackend,
-// probes multi-network computers every 10 s, and pushes weighted path targets
-// into netmux.RouteTable so both Privileged TUN and No-Privileges SOCKS5 spread
-// new connections and fail over automatically without a sidecar TUN.
+// Same computer and unified node/service discovery (doc/en-us/same-computer.md):
+// Every daemon (Desktop User, Desktop Helper, and Android) answers on TCP port
+// 25880 with an Ed25519 + NetKey proof carrying its signed unified 4x4 NodeID
+// and local sibling app Services (disclosed only to peers proving NetKey
+// membership).
+//
+// Outbound node recognition runs across Fusion Mode, Independent Mode,
+// single-network peers, and Android whenever at least one active network has
+// remote peers (with zero background timers when idle or in Android
+// StateStandby). Multi-path connection spreading in netmux.RouteTable stays
+// strictly limited to Fusion Mode computers with >= 2 verified paths sharing
+// the exact same Ed25519 public key.
 const (
 	sameTick    = 2 * time.Second
 	askVerified = 60 * time.Second // a known computer is asked again
@@ -85,6 +94,7 @@ type sameNet struct {
 	id, name string
 	tun      bool
 	mini     bool
+	socks5   netip.AddrPort
 	own      netip.Addr
 	key      samehost.NetKey
 	keyOK    bool
@@ -110,8 +120,37 @@ type sameKeyCache struct {
 	ok  bool
 }
 
-// initSame loads this computer's identity and initializes sameState before
-// the local API listener begins serving requests.
+// localNodeID returns this device's unified canonical 16-hex NodeID computed
+// via MyGo-Network/nodeid (identical across HostUser, HostHelper, and
+// HostAndroid), falling back to the daemon's Ed25519 computer key ID only when
+// OS platform identity is unavailable.
+func (d *Daemon) localNodeID() string {
+	if nid, err := nodeid.LocalNodeID(); err == nil && !nid.IsZero() {
+		return nid.Hex()
+	}
+	d.same.mu.Lock()
+	id := d.same.id
+	d.same.mu.Unlock()
+	if id != nil {
+		if id.NodeID != "" {
+			return id.NodeID
+		}
+		return id.ID
+	}
+	return ""
+}
+
+// localServices returns the local sibling app services currently registered
+// with the App Network Assistant bridge for advertisement on port 25880.
+func (d *Daemon) localServices() []samehost.ServiceInfo {
+	if d.appBridge == nil {
+		return nil
+	}
+	return d.appBridge.RegisteredServices()
+}
+
+// initSame loads this computer's Ed25519 identity and initializes sameState
+// before the local API listener begins serving requests.
 func (d *Daemon) initSame() bool {
 	id, err := samehost.LoadIdentity(d.opts.StateDir)
 	if err != nil {
@@ -121,31 +160,52 @@ func (d *Daemon) initSame() bool {
 	d.mu.Lock()
 	off := d.settings.NoBalance
 	d.mu.Unlock()
+	srv := samehost.NewServer(id, hostname)
+	srv.SetNodeID(d.localNodeID)
+	srv.SetServices(d.localServices)
+
 	s := &d.same
 	s.mu.Lock()
 	s.id = id
-	s.srv = samehost.NewServer(id, hostname)
+	s.srv = srv
 	s.peers = map[samePeerKey]*samePeer{}
 	s.keys = map[string]sameKeyCache{}
 	s.sem = make(chan struct{}, 8)
 	s.wake = make(chan struct{}, 1)
-	s.view = localapi.Computers{Self: id.ID, Balance: d.balanceState(off)}
+	s.view = localapi.Computers{
+		Self:    d.localNodeID(),
+		KeyID:   id.ID,
+		Balance: d.balanceState(off),
+	}
 	s.mu.Unlock()
 	return true
 }
 
-// runSame runs the same-computer loop until ctx ends.
-// Side effects: answers on port 25880 of active networks; in Fusion Mode (when
-// enabled) asks peers over netmux.DialBackend, probes paths, and pushes
-// weighted path targets into netmux.RouteTable. Disarms its timer completely
-// when idle, turned off, or in Independent Mode.
+// runSame runs the node recognition and multi-path balancing loop until ctx ends.
+// Side effects: answers on port 25880 of active networks (or Android
+// UserspaceStack), discovers peer NodeIDs & sibling app services across active
+// networks, probes multi-network computers in enabled Fusion Mode, and pushes
+// weighted targets into netmux.RouteTable. Disarms its timer completely when
+// idle or during Android StateStandby.
 func (d *Daemon) runSame(ctx context.Context) {
 	s := &d.same
 	s.mu.Lock()
 	ready := s.id != nil
+	srv := s.srv
 	s.mu.Unlock()
 	if !ready && !d.initSame() {
 		return
+	}
+	if srv == nil {
+		s.mu.Lock()
+		srv = s.srv
+		s.mu.Unlock()
+	}
+	if d.opts.UserspaceStack != nil && srv != nil {
+		d.opts.UserspaceStack.SetInboundTCP(samehost.Port, func(conn net.Conn, _ netip.AddrPort) {
+			srv.ServeConn(conn)
+		})
+		defer d.opts.UserspaceStack.SetInboundTCP(samehost.Port, nil)
 	}
 	if d.opts.Privileged && d.opts.Host == localapi.HostHelper {
 		if exe, err := os.Executable(); err == nil {
@@ -190,7 +250,9 @@ func (d *Daemon) runSame(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			s.mu.Lock()
-			s.srv.Close()
+			if s.srv != nil {
+				s.srv.Close()
+			}
 			s.mu.Unlock()
 			d.setFusionComputers(nil)
 			return
@@ -201,26 +263,48 @@ func (d *Daemon) runSame(ctx context.Context) {
 }
 
 // sameNextTick reports how long runSame should wait before its next periodic
-// pass, or 0 to disarm the timer completely when idle, turned off, or in
-// Independent Mode.
+// pass, or 0 to disarm the timer completely when idle (no active networks,
+// Android StateStandby, or no remote peers to refresh).
 func (d *Daemon) sameNextTick(nets []sameNet) time.Duration {
-	if !d.discovers() {
-		return 0
-	}
-	d.mu.Lock()
-	off := d.settings.NoBalance
-	d.mu.Unlock()
-	if off {
-		return 0
+	hasRemote := false
+	for _, n := range nets {
+		if !n.keyOK || n.mini || !d.canDialSameNet(n) {
+			continue
+		}
+		for _, peer := range n.peers {
+			a, ok := peerIPv4(peer)
+			if !peer.Local && !peer.PublicServer && !peer.Offline && ok && a != n.own {
+				hasRemote = true
+				break
+			}
+		}
+		if hasRemote {
+			break
+		}
 	}
 	s := &d.same
 	s.mu.Lock()
 	hasPeers := len(s.peers) > 0
 	s.mu.Unlock()
-	if len(nets) < 2 && !hasPeers {
+	if !hasRemote && !hasPeers {
 		return 0
 	}
-	return sameTick
+	d.mu.Lock()
+	off := d.settings.NoBalance
+	d.mu.Unlock()
+	// Fast 2-second cadence when multi-path balancing can actively run (Fusion
+	// Mode enabled with >= 2 networks or lingering peer failover state).
+	if d.balances() && !off && (len(nets) >= 2 || hasPeers) {
+		return sameTick
+	}
+	// Single-network / Independent / NoBalance / Android node discovery uses a
+	// gentle 15-second refresh cadence when remote peers are present (and still
+	// wakes immediately via wakeSame on network/peer changes, and disarms to 0
+	// as soon as networks stop or enter Android StateStandby).
+	if hasRemote || hasPeers {
+		return 15 * time.Second
+	}
+	return 0
 }
 
 // wakeSame nudges runSame to run a round promptly after a network or setting change.
@@ -241,13 +325,64 @@ func hostname() string {
 	return h
 }
 
-// discovers reports whether this daemon actively discovers peers and spreads
-// connections: Desktop Fusion Mode (both Privileged TUN and No-Privileges Proxy).
-func (d *Daemon) discovers() bool {
-	return d.isFusion() && d.opts.Host != localapi.HostAndroid
+// balances reports whether this daemon can spread connections across multiple
+// verified networks in netmux (Desktop or Android Fusion Mode).
+func (d *Daemon) balances() bool {
+	return d.isFusion()
 }
 
-// sameNets returns the running networks with this computer's virtual IPv4 on each.
+// discovers reports whether this daemon can actively spread connections across
+// multi-network computers (kept as an alias for balances).
+func (d *Daemon) discovers() bool {
+	return d.balances()
+}
+
+// canDialSameNet reports whether this daemon has a reachable transport to dial
+// TCP 25880 on network n.
+func (d *Daemon) canDialSameNet(n sameNet) bool {
+	if d.opts.Host == localapi.HostAndroid {
+		return d.opts.UserspaceStack != nil
+	}
+	if d.isFusion() {
+		return !n.mini
+	}
+	return n.tun || n.socks5.IsValid()
+}
+
+// sameDial returns the samehost.DialFunc appropriate for network n across
+// Desktop Fusion, Desktop Independent (TUN or SOCKS5 userspace), and Android.
+func (d *Daemon) sameDial(n sameNet) samehost.DialFunc {
+	if d.opts.Host == localapi.HostAndroid {
+		us := d.opts.UserspaceStack
+		return func(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
+			if us == nil {
+				return nil, samehost.ErrNotMyGo
+			}
+			return us.DialTCP(ctx, addr)
+		}
+	}
+	if d.isFusion() {
+		return d.fusionDial(n.id)
+	}
+	if n.tun {
+		return func(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
+			dialer := net.Dialer{Timeout: 3 * time.Second}
+			return dialer.DialContext(ctx, "tcp", addr.String())
+		}
+	}
+	if n.socks5.IsValid() {
+		proxy := n.socks5
+		return func(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
+			return netmux.DialSOCKS5TCP(ctx, proxy, addr.Addr().String(), addr.Port())
+		}
+	}
+	return func(context.Context, netip.AddrPort) (net.Conn, error) {
+		return nil, samehost.ErrNotMyGo
+	}
+}
+
+// sameNets returns the active (non-standby, non-stopped) networks with this
+// device's virtual IPv4 on each.
 func (d *Daemon) sameNets() []sameNet {
 	d.mu.Lock()
 	ids := make([]string, 0, len(d.workers))
@@ -266,13 +401,22 @@ func (d *Daemon) sameNets() []sameNet {
 		switch st.State {
 		case localapi.StateConnected, localapi.StateConnecting, localapi.StateDegraded:
 		default:
+			// StateStopped, StateStandby, StateStarting, StateFailed: skip so
+			// Android StateStandby never triggers probes or wakes engines.
 			continue
 		}
 		p, err := d.store.Get(id)
 		if err != nil {
 			continue
 		}
-		n := sameNet{id: id, name: p.Name, mini: p.Mini, tun: !fusion && d.routeDocOf(p, st.Applied).tun}
+		rdoc := d.routeDocOf(p, st.Applied)
+		n := sameNet{
+			id:     id,
+			name:   p.Name,
+			mini:   p.Mini,
+			tun:    !fusion && rdoc.tun,
+			socks5: rdoc.socks5,
+		}
 		detail := e.w.Detail()
 		for _, peer := range detail.Peers {
 			if peer.Local {
@@ -313,6 +457,9 @@ func peerIPv4(p localapi.PeerInfo) (netip.Addr, bool) {
 func (d *Daemon) easyTierKey(p profiles.Profile, rev string) (samehost.NetKey, bool) {
 	s := &d.same
 	s.mu.Lock()
+	if s.keys == nil {
+		s.keys = map[string]sameKeyCache{}
+	}
 	if c, ok := s.keys[p.ID]; ok && c.rev == rev {
 		s.mu.Unlock()
 		return c.key, c.ok
@@ -340,8 +487,9 @@ func (d *Daemon) easyTierKey(p profiles.Profile, rev string) (samehost.NetKey, b
 	return c.key, c.ok
 }
 
-// sameRound performs one pass: answer port 25880, and in enabled Fusion Mode
-// ask peers, probe multi-network computers, and push targets into netmux.
+// sameRound performs one pass: answers port 25880, asks peers on active
+// networks (Fusion, Independent, single-network, and Android), probes
+// multi-network computers when Fusion balancing is enabled, and updates views.
 // Returns: the delay until the next periodic pass, or 0 to disarm the timer.
 func (d *Daemon) sameRound(ctx context.Context) time.Duration {
 	nets := d.sameNets()
@@ -354,36 +502,28 @@ func (d *Daemon) sameRound(ctx context.Context) time.Duration {
 			continue
 		}
 		own = append(own, samehost.Own{Addr: n.own, Key: n.key})
-		if n.tun {
-			listen = append(listen, netip.AddrPortFrom(n.own, samehost.Port))
-		} else {
-			loopback = true
+		if d.opts.Host != localapi.HostAndroid {
+			if n.tun {
+				listen = append(listen, netip.AddrPortFrom(n.own, samehost.Port))
+			} else {
+				loopback = true
+			}
 		}
 	}
 	if loopback {
 		listen = append(listen, netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), samehost.Port))
 	}
-	s.srv.SetOwn(own)
-	s.srv.Listen(listen)
-	if !d.discovers() {
-		s.mu.Lock()
-		clear(s.peers)
-		s.mu.Unlock()
-		d.setFusionComputers(nil)
-		d.setSameView(nil)
-		return 0
+	if s.srv != nil {
+		s.srv.SetOwn(own)
+		if d.opts.Host != localapi.HostAndroid {
+			s.srv.Listen(listen)
+		}
 	}
+
 	d.mu.Lock()
 	off := d.settings.NoBalance
 	d.mu.Unlock()
-	if off {
-		s.mu.Lock()
-		clear(s.peers)
-		s.mu.Unlock()
-		d.setFusionComputers(nil)
-		d.setSameView(nil)
-		return 0
-	}
+	canBalance := d.balances() && !off
 
 	now := time.Now()
 	byID := map[string]sameNet{}
@@ -392,7 +532,7 @@ func (d *Daemon) sameRound(ctx context.Context) time.Duration {
 	}
 	s.mu.Lock()
 	for _, n := range nets {
-		if !n.keyOK || n.mini {
+		if !n.keyOK || n.mini || !d.canDialSameNet(n) {
 			continue
 		}
 		for _, peer := range n.peers {
@@ -419,13 +559,14 @@ func (d *Daemon) sameRound(ctx context.Context) time.Duration {
 			}
 		}
 	}
-	// Keep recently departed peers marked down for keepGone so traffic to their
-	// address automatically fails over to the computer's remaining networks.
+	// Keep recently departed peers marked down for keepGone when Fusion
+	// multi-path failover is active; otherwise prune promptly so standby/idle
+	// stops disarm the timer immediately.
 	for k, sp := range s.peers {
 		if now.Sub(sp.seen) <= unseenAfter {
 			continue
 		}
-		if sp.found.ID == "" || now.Sub(sp.seen) > keepGone {
+		if !canBalance || sp.found.ID == "" || now.Sub(sp.seen) > keepGone {
 			if sp.found.ID != "" && sp.reportedKnown {
 				d.pathEvent(sp, k, "gone")
 			}
@@ -436,26 +577,28 @@ func (d *Daemon) sameRound(ctx context.Context) time.Duration {
 	}
 	count := map[string]int{}
 	for _, sp := range s.peers {
-		if sp.found.ID != "" && sp.found.ID != s.id.ID {
+		if sp.found.ID != "" && (s.id == nil || sp.found.ID != s.id.ID) {
 			count[sp.found.ID]++
 		}
 	}
-	for k, sp := range s.peers {
-		if count[sp.found.ID] < 2 || sp.probing || now.Sub(sp.probed) < probeEvery || now.Sub(sp.seen) > unseenAfter {
-			continue
+	if canBalance {
+		for k, sp := range s.peers {
+			if count[sp.found.ID] < 2 || sp.probing || now.Sub(sp.probed) < probeEvery || now.Sub(sp.seen) > unseenAfter {
+				continue
+			}
+			if _, ok := byID[k.network]; !ok {
+				continue
+			}
+			sp.probing, sp.probed = true, now
+			go d.probePeer(ctx, byID[k.network], k)
 		}
-		if _, ok := byID[k.network]; !ok {
-			continue
-		}
-		sp.probing, sp.probed = true, now
-		go d.probePeer(ctx, byID[k.network], k)
 	}
 	s.mu.Unlock()
 	d.setSameView(count)
 	return d.sameNextTick(nets)
 }
 
-// askPeer asks one peer over its Fusion backend bridge which computer it is.
+// askPeer asks one peer over its active network transport which computer it is.
 func (d *Daemon) askPeer(ctx context.Context, n sameNet, k samePeerKey) {
 	s := &d.same
 	select {
@@ -463,30 +606,41 @@ func (d *Daemon) askPeer(ctx context.Context, n sameNet, k samePeerKey) {
 	case <-ctx.Done():
 		return
 	}
-	found, err := samehost.Ask(ctx, d.fusionDial(n.id), k.addr, n.key)
+	found, err := samehost.Ask(ctx, d.sameDial(n), k.addr, n.key)
 	<-s.sem
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	sp := s.peers[k]
 	if sp == nil {
+		s.mu.Unlock()
 		return
 	}
 	sp.asking = false
+	changed := false
 	switch {
 	case err == nil:
 		if sp.found.ID != found.ID {
 			sp.fails, sp.reportedKnown = 0, false
+			changed = true
+		} else if sp.found.NodeID != found.NodeID || len(sp.found.Services) != len(found.Services) {
+			changed = true
 		}
 		sp.found, sp.up = found, true
 	case errors.Is(err, samehost.ErrNoProof):
+		if sp.found.ID != "" {
+			changed = true
+		}
 		sp.found, sp.up = samehost.Found{}, false
 	default:
 	}
+	s.mu.Unlock()
+	if changed {
+		d.wakeSame()
+	}
 }
 
-// probePeer measures one path's round trip over its Fusion backend bridge.
+// probePeer measures one path's round trip over its active network transport.
 func (d *Daemon) probePeer(ctx context.Context, n sameNet, k samePeerKey) {
-	rtt, err := samehost.Probe(ctx, d.fusionDial(n.id), k.addr)
+	rtt, err := samehost.Probe(ctx, d.sameDial(n), k.addr)
 	s := &d.same
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -522,17 +676,26 @@ func weight(sp *samePeer) float64 {
 	return w
 }
 
-// setSameView rebuilds the computers list, records path-change events, and
-// publishes the active weighted multi-path overlay into netmux.
+// setSameView rebuilds the computers snapshot (both multi-network List and
+// all-verified Peers), records path-change events, and publishes the active
+// weighted multi-path overlay into netmux strictly for Fusion Mode peers with
+// >= 2 paths proven by the exact same Ed25519 public key.
 func (d *Daemon) setSameView(count map[string]int) {
 	s := &d.same
 	d.mu.Lock()
 	settings := d.settings
 	d.mu.Unlock()
+
+	selfNodeID := d.localNodeID()
+
 	s.mu.Lock()
-	view := localapi.Computers{Self: s.id.ID}
+	selfKeyID := ""
+	if s.id != nil {
+		selfKeyID = s.id.ID
+	}
+	view := localapi.Computers{Self: selfNodeID, KeyID: selfKeyID}
 	var targets []netmux.ComputerTarget
-	list := map[string]*localapi.ComputerInfo{}
+	allMap := map[string]*localapi.ComputerInfo{}
 	tgt := map[string]*netmux.ComputerTarget{}
 	keys := make([]samePeerKey, 0, len(s.peers))
 	for k := range s.peers {
@@ -548,13 +711,17 @@ func (d *Daemon) setSameView(count map[string]int) {
 	aliased := map[string]bool{}
 	for _, id := range settings.NoBalanceComputers {
 		excluded[id] = true
+		if norm := localapi.NormalizeNodeID(id); norm != "" {
+			excluded[norm] = true
+		}
 	}
 	for _, k := range keys {
 		sp := s.peers[k]
-		if sp.found.ID == "" || count[sp.found.ID] < 2 {
+		if sp.found.ID == "" || (selfKeyID != "" && sp.found.ID == selfKeyID) {
 			continue
 		}
-		if !sp.reportedKnown || sp.reported != sp.up {
+		multi := count[sp.found.ID] >= 2
+		if multi && (!sp.reportedKnown || sp.reported != sp.up) {
 			if sp.reportedKnown || !sp.up {
 				reason := "up"
 				if !sp.up {
@@ -564,11 +731,27 @@ func (d *Daemon) setSameView(count map[string]int) {
 			}
 			sp.reported, sp.reportedKnown = sp.up, true
 		}
-		c := list[sp.found.ID]
+		c := allMap[sp.found.ID]
 		if c == nil {
-			c = &localapi.ComputerInfo{ID: sp.found.ID, Name: sp.found.Name, Excluded: excluded[sp.found.ID]}
-			list[sp.found.ID] = c
+			isExcl := excluded[sp.found.ID] || (sp.found.NodeID != "" && excluded[sp.found.NodeID])
+			c = &localapi.ComputerInfo{
+				ID:       sp.found.ID,
+				NodeID:   sp.found.NodeID,
+				Name:     sp.found.Name,
+				Excluded: isExcl,
+			}
+			allMap[sp.found.ID] = c
 			tgt[sp.found.ID] = &netmux.ComputerTarget{ID: sp.found.ID}
+		} else {
+			if c.NodeID == "" && sp.found.NodeID != "" {
+				c.NodeID = sp.found.NodeID
+			}
+			if !c.Excluded && sp.found.NodeID != "" && excluded[sp.found.NodeID] {
+				c.Excluded = true
+			}
+		}
+		if len(sp.found.Services) > 0 {
+			c.Services = mergePeerServices(c.Services, sp.found.Services)
 		}
 		// Iterate in stable path order. A chosen alias outranks an automatic
 		// device name even when its path sorts last. Never name a group from a down path.
@@ -579,23 +762,28 @@ func (d *Daemon) setSameView(count map[string]int) {
 			Network: k.network, NetworkName: sp.networkName, Addr: k.addr.String(), Up: sp.up,
 			RTTMS: float64(sp.rtt.Microseconds()) / 1000, Relayed: sp.relayed,
 		})
-		tgt[sp.found.ID].Paths = append(tgt[sp.found.ID].Paths, netmux.SamePath{
-			Network: k.network, Dst: k.addr, Weight: weight(sp),
-		})
+		if multi {
+			tgt[sp.found.ID].Paths = append(tgt[sp.found.ID].Paths, netmux.SamePath{
+				Network: k.network, Dst: k.addr, Weight: weight(sp),
+			})
+		}
 	}
-	ids := make([]string, 0, len(list))
-	for id := range list {
+	ids := make([]string, 0, len(allMap))
+	for id := range allMap {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	activeBalance := d.discovers() && !settings.NoBalance
+	activeBalance := d.balances() && !settings.NoBalance
 	for _, id := range ids {
-		c := list[id]
-		if activeBalance && !excluded[id] && hasWorkingPath(tgt[id].Paths) {
-			targets = append(targets, *tgt[id])
-			c.Balanced = true
+		c := allMap[id]
+		if len(c.Paths) >= 2 {
+			if activeBalance && !c.Excluded && hasWorkingPath(tgt[id].Paths) {
+				targets = append(targets, *tgt[id])
+				c.Balanced = true
+			}
+			view.List = append(view.List, *c)
 		}
-		view.List = append(view.List, *c)
+		view.Peers = append(view.Peers, *c)
 	}
 	s.mu.Unlock()
 
@@ -615,6 +803,51 @@ func (d *Daemon) setSameView(count map[string]int) {
 	}
 }
 
+// mergePeerServices deduplicates and appends verified samehost services onto existing.
+func mergePeerServices(existing []localapi.PeerService, incoming []samehost.ServiceInfo) []localapi.PeerService {
+	out := existing
+	for _, s := range incoming {
+		dup := false
+		for _, ex := range out {
+			if ex.AppID == s.AppID && ex.Service == s.Service && ex.Port == s.Port {
+				dup = true
+				break
+			}
+		}
+		if dup {
+			continue
+		}
+		out = append(out, localapi.PeerService{
+			AppID:   s.AppID,
+			AppName: s.AppName,
+			Service: s.Service,
+			Port:    s.Port,
+			Protos:  slices.Clone(s.Protos),
+			Meta:    maps.Clone(s.Meta),
+		})
+	}
+	return out
+}
+
+// cloneLocalServices returns a deep copy of localapi.PeerService entries.
+func cloneLocalServices(in []localapi.PeerService) []localapi.PeerService {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]localapi.PeerService, len(in))
+	for i, s := range in {
+		out[i] = localapi.PeerService{
+			AppID:   s.AppID,
+			AppName: s.AppName,
+			Service: s.Service,
+			Port:    s.Port,
+			Protos:  slices.Clone(s.Protos),
+			Meta:    maps.Clone(s.Meta),
+		}
+	}
+	return out
+}
+
 func hasWorkingPath(paths []netmux.SamePath) bool {
 	if len(paths) < 2 {
 		return false
@@ -632,7 +865,7 @@ func (d *Daemon) balanceState(off bool) string {
 	switch {
 	case off:
 		return localapi.BalanceOff
-	case !d.discovers():
+	case !d.balances():
 		return localapi.BalanceNeedsFusion
 	}
 	return localapi.BalanceOn
@@ -660,17 +893,31 @@ func (d *Daemon) pathEvent(sp *samePeer, k samePeerKey, reason string) {
 
 // sameViews compares two computers snapshots, ignoring round-trip jitter.
 func sameViews(a, b localapi.Computers) bool {
-	if a.Self != b.Self || a.Balance != b.Balance || a.Error != b.Error || a.Open != b.Open || len(a.List) != len(b.List) {
+	if a.Self != b.Self || a.KeyID != b.KeyID || a.Balance != b.Balance || a.Error != b.Error || a.Open != b.Open {
 		return false
 	}
-	for i := range a.List {
-		x, y := a.List[i], b.List[i]
-		if x.ID != y.ID || x.Name != y.Name || x.DisplayName != y.DisplayName || x.Balanced != y.Balanced || x.Excluded != y.Excluded || len(x.Paths) != len(y.Paths) {
+	return sameComputerSlice(a.List, b.List) && sameComputerSlice(a.Peers, b.Peers)
+}
+
+// sameComputerSlice compares two ComputerInfo slices, ignoring RTT jitter.
+func sameComputerSlice(a, b []localapi.ComputerInfo) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		x, y := a[i], b[i]
+		if x.ID != y.ID || x.NodeID != y.NodeID || x.Name != y.Name || x.DisplayName != y.DisplayName ||
+			x.Balanced != y.Balanced || x.Excluded != y.Excluded || len(x.Paths) != len(y.Paths) || len(x.Services) != len(y.Services) {
 			return false
 		}
 		for j := range x.Paths {
 			p, q := x.Paths[j], y.Paths[j]
 			if p.Network != q.Network || p.Addr != q.Addr || p.Up != q.Up || p.Relayed != q.Relayed || p.Connections != q.Connections {
+				return false
+			}
+		}
+		for j := range x.Services {
+			if x.Services[j].Service != y.Services[j].Service || x.Services[j].Port != y.Services[j].Port || x.Services[j].AppID != y.Services[j].AppID {
 				return false
 			}
 		}
@@ -687,28 +934,43 @@ func (d *Daemon) computers() *localapi.Computers {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := s.view
+	if v.Self == "" {
+		v.Self = d.localNodeID()
+	}
 	v.Balance = d.balanceState(off)
 	v.List = slices.Clone(v.List)
+	v.Peers = slices.Clone(v.Peers)
 	return &v
 }
 
-// decorateSame marks the peers of one network that are a computer seen on
-// several networks.
+// decorateSame marks every peer of one network that proved itself over port
+// 25880 (both single-network verified peers with Others==nil and multi-network
+// computers with sibling network names in Others).
 func (d *Daemon) decorateSame(detail *localapi.NetworkDetail, network string) {
 	v := d.computers()
+	source := v.Peers
+	if len(source) == 0 {
+		source = v.List
+	}
 	for i := range detail.Peers {
 		a, ok := peerIPv4(detail.Peers[i])
 		if !ok || detail.Peers[i].Local {
 			continue
 		}
-		for _, c := range v.List {
+		for _, c := range source {
 			mine := slices.ContainsFunc(c.Paths, func(p localapi.ComputerPath) bool {
 				return p.Network == network && p.Addr == a.String()
 			})
 			if !mine {
 				continue
 			}
-			pc := &localapi.PeerComputer{ID: c.ID, Name: c.Name, Balanced: c.Balanced}
+			pc := &localapi.PeerComputer{
+				ID:       c.ID,
+				NodeID:   c.NodeID,
+				Name:     c.Name,
+				Balanced: c.Balanced,
+				Services: cloneLocalServices(c.Services),
+			}
 			for _, p := range c.Paths {
 				if p.Network != network && !slices.Contains(pc.Others, p.NetworkName) {
 					pc.Others = append(pc.Others, p.NetworkName)

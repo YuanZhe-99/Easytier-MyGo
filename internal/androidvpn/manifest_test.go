@@ -80,3 +80,77 @@ func TestBootstrapReceiver(t *testing.T) {
 	}
 	t.Fatal("no receiver for boot and app replacement")
 }
+
+// TestBridgeServiceAndIdentityProviderManifest checks that the exported
+// App Network Assistant BridgeService, MyGoIdentityProvider authority, and
+// dynamic IDENTITY_PROVIDER intent-filter / <queries> entries are declared cleanly.
+func TestBridgeServiceAndIdentityProviderManifest(t *testing.T) {
+	type nameAttr struct {
+		Name string `xml:"name,attr"`
+	}
+	var manifest struct {
+		Queries struct {
+			Intents []struct {
+				Action nameAttr `xml:"action"`
+			} `xml:"intent"`
+		} `xml:"queries"`
+		Services []struct {
+			Name     string     `xml:"name,attr"`
+			Exported string     `xml:"exported,attr"`
+			Actions  []nameAttr `xml:"intent-filter>action"`
+		} `xml:"application>service"`
+		Providers []struct {
+			Name        string     `xml:"name,attr"`
+			Authorities string     `xml:"authorities,attr"`
+			Exported    string     `xml:"exported,attr"`
+			Actions     []nameAttr `xml:"intent-filter>action"`
+		} `xml:"application>provider"`
+	}
+	data, err := os.ReadFile("kotlin/src/main/AndroidManifest.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := xml.Unmarshal(data, &manifest); err != nil {
+		t.Fatal(err)
+	}
+
+	foundQueryIntent := false
+	for _, qi := range manifest.Queries.Intents {
+		if qi.Action.Name == "com.yuanzhe.mygo.action.IDENTITY_PROVIDER" {
+			foundQueryIntent = true
+			break
+		}
+	}
+	if !foundQueryIntent {
+		t.Error("missing <queries><intent> for com.yuanzhe.mygo.action.IDENTITY_PROVIDER")
+	}
+
+	foundBridge := false
+	for _, s := range manifest.Services {
+		if s.Name != "com.yuanzhe.easytiermygo.BridgeService" {
+			continue
+		}
+		foundBridge = true
+		if s.Exported != "true" || !slices.Contains(s.Actions, nameAttr{Name: "com.yuanzhe.easytiermygo.action.MYGO_NETBRIDGE"}) {
+			t.Errorf("misconfigured BridgeService: %+v", s)
+		}
+	}
+	if !foundBridge {
+		t.Error("missing exported com.yuanzhe.easytiermygo.BridgeService")
+	}
+
+	foundProvider := false
+	for _, p := range manifest.Providers {
+		if p.Name != "com.yuanzhe.easytiermygo.MyGoIdentityProvider" {
+			continue
+		}
+		foundProvider = true
+		if p.Exported != "true" || p.Authorities != "${applicationId}.mygo.netid" ||
+			!slices.Contains(p.Actions, nameAttr{Name: "com.yuanzhe.mygo.action.IDENTITY_PROVIDER"}) {
+			t.Errorf("misconfigured MyGoIdentityProvider: %+v", p)
+		}
+	}
+	if !foundProvider {
+		t.Error("missing exported com.yuanzhe.easytiermygo.MyGoIdentityProvider")
+	}
+}

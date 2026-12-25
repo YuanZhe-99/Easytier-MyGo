@@ -1,6 +1,6 @@
 # Android 客户端
 
-Android 客户端（当前为 **Beta**，支持 ARM64 架构、Android 10 及以上系统）采用**单进程架构**：Material Design 3 图形界面、MyGo 守护进程、EasyTier 原生引擎（`libeasytier_ffi.so`）与 Tailscale 引擎（`tsnet`）运行在同一个应用进程内，在默认开启的**融合模式**下共用单张 Android `VpnService` 虚拟网卡。你可以**同时连接任意数量的 EasyTier 与 Tailscale 网络**（包括网段相同的多张 EasyTier 网络或多个 tailnet），并在地址重叠时按自定义网络优先级裁决路由。
+Android 客户端（当前为 **Beta**，支持 ARM64 架构、Android 10 及以上系统）采用**单进程架构**：Material Design 3 图形界面、MyGo 守护进程、EasyTier 原生引擎（`libeasytier_ffi.so`）、Tailscale 引擎（`tsnet`）与 **App 组网助手**（`internal/appbridge`）运行在同一个应用进程内，在默认开启的**融合模式**下既可共用单张 Android `VpnService` 虚拟网卡（`tun0`），也可以**无系统 VPN 协同模式**与 Clash 等第三方 VPN 应用同时并存（[app-assistant.md](app-assistant.md)）。你可以**同时连接任意数量的 EasyTier 与 Tailscale 网络**（包括网段相同的多张 EasyTier 网络或多个 tailnet），并在地址重叠时按自定义网络优先级裁决路由。
 
 ## 组件结构
 
@@ -10,8 +10,9 @@ Android 客户端（当前为 **Beta**，支持 ARM64 架构、Android 10 及以
 | **守护进程** | `internal/daemon`（`HostAndroid`） | 复用桌面端守护进程的配置存储、无损表单投影、健康引擎、有限恢复、MyGo DNS 与本地 API（`files/run/ctl.sock`，`0700` 目录内 `0600` 权限，仅应用自身 UID 可访问）；无特权助手与子进程。 |
 | **EasyTier 引擎** | `internal/etffi`、`supervisor.NewEasyTierLib` | 通过 `dlopen` 加载 `libeasytier_ffi.so`（LGPL-3.0），每个已连接 EasyTier 网络运行一个名为 `mygo-<id>` 的实例。 |
 | **Tailscale 引擎** | `internal/tsengine` | 将 Tailscale Go 引擎（`tsnet`，BSD-3-Clause）直接编译进 Android 应用，通过零系统调用内存隧道 `MemTun` 桥接至 `netmux`。 |
-| **Android VPN 模块** | `internal/androidvpn` | 基于 Kotlin 编写的 MyGo 原生模块，负责 `VpnService`、前台状态通知、快捷设置磁贴、VPN 授权、开机/更新广播接收及系统网络监听。 |
-| **融合分发器** | `internal/netmux` | 持有 Android `tun0` 文件描述符，基于无锁路由表与无状态 RFC 1624 NAT 在多网络间高速分发数据包，管理多网络按需待机与唤醒，并将 `100.100.100.53` 转发至 MyGo DNS。 |
+| **Android VPN 与 IPC 模块** | `internal/androidvpn` | 基于 Kotlin 编写的 MyGo 原生模块，负责 `VpnService`、`BridgeService`（Binder `Os.socketpair` + 多证书 SHA-256 白名单鉴权）、`MyGoIdentityProvider`（跨 APK `4x4` `NodeID` 共识）、前台状态通知、快捷设置磁贴、VPN 授权、开机/更新广播接收及系统网络监听。 |
+| **App 组网助手** | `internal/appbridge` | 基于 Binder `Os.socketpair` 描述符向支持该功能的 MyGo 应用提供 `mygo-netbridge/v1` 服务，管理本地服务注册、待机唤醒租约、SOCKS5 TCP/UDP 数据流与入站虚拟端口转发。 |
+| **融合分发器** | `internal/netmux` | 持有 Android `tun0`（模式 A）或挂载纯内存 gVisor `UserspaceStack` + `Proxy`（模式 B 无系统 VPN 协同），基于无锁路由表与无状态 RFC 1624 NAT 在多网络间高速分发数据包，管理多网络按需待机与唤醒，并将 `100.100.100.53` 转发至 MyGo DNS。 |
 
 采用单进程设计既能避免 Android 12+ 系统后台清理机制误杀子进程，又能最大限度减少跨进程通信带来的 CPU 唤醒与耗电。
 
@@ -24,14 +25,21 @@ Android 客户端（当前为 **Beta**，支持 ARM64 架构、Android 10 及以
 
 ## VPN 接口构建
 
-`internal/netmux` 构建纯三层 IP 数据包分发的 Android `tun0` 接口（Android 端无需用户态 gVisor 协议栈）：
+`internal/netmux` 在 Android 上支持两种数据面——基于纯三层 `tun0` 接口的系统级**模式 A（`android_vpn`）**，以及不占用 `VpnService`、可与第三方 VPN 并存的**模式 B（`android_userspace`）**：
 
-- **固定虚拟主机地址**：固定分配 `100.100.100.2/32` 与 `fd4d:7947:6f00::1/128`，因此单个网络的连接、断开或 DHCP 地址续租均无需重建 `tun0`，也不会向系统主路由表注入宽泛的 `/10` 直连路由。`netmux` 在固定融合地址与各后端网络的真实虚拟 IP 之间执行无锁无状态的 RFC 1624 校验和中性 NAT 转换，并以非阻塞 `MSG_DONTWAIT` 写入 EasyTier 套接字，防止单个卡顿引擎阻塞其他网络或 DNS。
+- **固定虚拟主机地址**：固定分配 `100.100.100.2/32` 与 `fd4d:7947:6f00::1/128`，因此单个网络的连接、断开或 DHCP 地址续租均无需重建 `tun0`，也不会向系统主路由表注入宽泛的 `/10` 直连路由。`netmux` 在固定融合地址与各后端网络的真实虚拟 IP 之间执行无锁无状态的 RFC 1624 校验和中性 NAT 转换，并以非阻塞 `MSG_DONTWAIT` 写入 EasyTier 套接字，防止单个卡顿引擎阻塞其他网络或 DNS。同时在 `tun0` 旁挂载轻量本地 `UserspaceStack` 旁路，使被排除在系统 VPN 之外的 EasyTier MyGo 自身进程也能正常响应并主动探测 TCP `25880` 端口（`samehost` 节点 ID 与服务识别）。
 - **多网络分级路由**：一级精确远端节点 `/32`、`/128` 主机路由使相同网段的多张网络无冲突并存；二级最长前缀 CIDR 路由覆盖 Tailscale 网段（`100.64.0.0/10`、`fd7a:115c:a1e0::/48` 及已接受的共享子网）、EasyTier 网段及对端 `proxy_cidrs`，出口节点在线时自动纳入默认路由，并按 `Settings.NetworkPriority` 裁决重叠路由。
 - **DNS 与 MTU**：VPN DNS 设为 `100.100.100.53` 并附带各网络搜索域（发往 `100.100.100.53` 的非 UDP 53 端口杂包直接丢弃），MTU 设为 `1280`。
-- **应用排除与双栈放行**：自动将本应用自身排除在 VPN 之外（`addDisallowedApplication`），使双引擎底层加密套接字无需逐个 `protect()` 即可直走物理 Wi-Fi 或移动数据；同时应用用户的分应用代理名单，并对 IPv4 和 IPv6 均调用 `allowFamily`，确保未配置 IPv6 虚拟路由时手机原有的 IPv6 网络仍可正常直连上网。
+- **应用排除与双栈放行**：自动将本应用自身排除在 VPN 之外（`addDisallowedApplication`），使双引擎底层加密套接字无需逐个 `protect()` 即可直走物理 Wi-Fi 或移动数据；默认保持官方同系列 MyGo 应用包（`com.yuanzhe.*`）走 VPN 路由（除非用户显式将其排除，并在 `mygo-netbridge/v1` 中如实上报 `CallerRouted`），应用用户的分应用代理名单，并对 IPv4 和 IPv6 均调用 `allowFamily`，确保未配置 IPv6 虚拟路由时手机原有的 IPv6 网络仍可正常直连上网。
 
 路由变更时先建立新 `tun0` 描述符再关闭旧描述符，并在 `host.applyLoop` 中以 150 ms 防抖窗口合并连续变动；若仅有状态文字变化则只刷新通知（`VPN.UpdateStatus`），同时连接多张网络时绝不反复重建 VPN。
+
+### 无系统 VPN 协同模式（模式 B）
+
+Android 每个系统用户同一时间仅允许一个应用持有 `VpnService`。当 Clash、Sing-box 等第三方 VPN 应用接管系统 VPN 槽位触发 `MyGoVpnService.onRevoke()`（且 **App 组网助手**处于开启状态），或当你在**设置 › App 组网助手**中主动开启**无系统 VPN 协同模式**（`Settings.AndroidUserspaceHub`）时，EasyTier MyGo 不会断开 `libeasytier_ffi.so` 与 `tsnet`，而是无缝切入纯用户态 `android_userspace` 模式：
+
+- `internal/netmux` 在 `100.100.100.2` / `fd4d:7947:6f00::1` 上将纯内存 gVisor IPv4/IPv6 TCP/UDP 协议栈（`netmux.UserspaceStack`）与 `netmux.Proxy` 直接挂载为 `netmux.Mux` 入口。
+- 支持该功能的 MyGo 应用绑定 `com.yuanzhe.easytiermygo.BridgeService`（经 `Binder.getCallingUid()` + `PackageManager.GET_SIGNING_CERTIFICATES` 官方多证书 SHA-256 白名单鉴权），获取专用 `Os.socketpair(AF_UNIX, SOCK_STREAM)` 文件描述符，在手机上**零 `127.0.0.1` 本地端口暴露**的前提下直通外出 TCP（`CONNECT`）与 UDP（`UDP ASSOCIATE` 流内长度前缀 RFC 1928 帧），并通过 `bridge.service.register` → `listen.accept` 接收远端发往已注册端口的入站虚拟连接（详见 [app-assistant.md](app-assistant.md)）。
 
 ## DNS
 
@@ -44,7 +52,7 @@ MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` �
 ## 生命周期
 
 - **后台零空闲开销**：当应用退入后台或熄屏时（`Activity.onStop` → `App.SetVisible(false)` 及 `Request.Hidden`），界面重绘、详情轮询与守护进程每 500 ms 的会话推送全部暂停；已停止或处于待机状态的 supervisor 工作线程彻底解除定时器（`nextWake == 0`），系统网络回调自动去重，`tsnet.log` 限制在 256 KB 以内。
-- **流量感知的按需待机**：手机通常作为主动发起访问的客户端而非全天候中继节点，因此 Android 上 EasyTier 默认关闭数据中继（`disable_relay_data = true`，可在网络详情页随时开关）。`host.idleLoop` 通过流追踪器（`flowTracker`）仅统计手机主动发起的真实业务流量（外出 TCP SYN、非广播杂音的 UDP 载荷、ICMP Echo 请求及对应回包——自动忽略底层打洞、TCP 挥手纯 ACK 及桌面端 `samehost` 入站探测）。静默超时后（`Policy.IdleMinutes` 默认 5 分钟；熄屏时缩短至 30 秒，系统进入 Doze 深度休眠时立即触发；正在使用或提供出口节点以及开启**始终保持唤醒**时不休眠），空闲网络进入**按需待机**（`StateStandby`）：原生 EasyTier 实例与 `tsnet` 服务完全停止，蜂窝/Wi-Fi 保活包降至零，而 `tun0` 继续保留其全部路由与 DNS 后缀。一旦出现真实外出数据包或匹配的私有域名查询，数据包平滑入队并在数百毫秒内仅唤醒对应的那张网络，全程零 `tun0` 重建、零首包丢失。
+- **流量感知的按需待机与兄弟应用保活租约**：手机通常作为主动发起访问的客户端而非全天候中继节点，因此 Android 上 EasyTier 默认关闭数据中继（`disable_relay_data = true`，可在网络详情页随时开关）。`host.idleLoop` 通过流追踪器（`flowTracker`）仅统计手机主动发起的真实业务流量（外出 TCP SYN、非广播杂音的 UDP 载荷、ICMP Echo 请求及对应回包——自动忽略底层打洞、TCP 挥手纯 ACK 及桌面端 `samehost` 入站探测）。静默超时后（`Policy.IdleMinutes` 默认 5 分钟；熄屏时缩短至 30 秒，系统进入 Doze 深度休眠时立即触发；正在使用或提供出口节点、开启**始终保持唤醒**，或有已接入同系列 MyGo 应用持有有效 `bridge.lease.acquire` 唤醒保活租约时不休眠），空闲网络进入**按需待机**（`StateStandby`）：原生 EasyTier 实例与 `tsnet` 服务完全停止，蜂窝/Wi-Fi 保活包降至零，而 `tun0` 继续保留其全部路由与 DNS 后缀。同系列应用通过 `BridgeService`（`BIND_AUTO_CREATE`）接入时会在后台无界面拉起 `HostImpl.startHeadless` 并自动豁免 Android 12+ 后台冻结器（Cached-App Freezer）；若该应用关闭或异常退出，套接字 EOF / Binder 死亡通知会立即释放其保活租约。一旦出现真实外出数据包或匹配的私有域名查询，数据包平滑入队并在数百毫秒内仅唤醒对应的那张网络，全程零 `tun0` 重建、零首包丢失。
 - **VPN 授权**：首次连接（或被其他 VPN 应用抢占授权后）会请求系统 VPN 授权；无界面启动场景（快捷设置磁贴、开机自启、始终开启的 VPN）复用既有授权，若授权已失效则记录 `await_consent` 并提示打开应用重新授权。
 - **前台通知管理**：以 `systemExempted` 前台服务运行并提供**断开**快捷操作。可在**设置 › 应用 › VPN 状态通知**中隐藏常驻状态通知（`hide_status_notification`）；保持开启时若在 Android 14+ 上滑掉通知会自动通过 `ACTION_RESTORE_NOTIFICATION` 恢复；关闭**显示网络名称**可在通知与快捷磁贴中隐藏具体网络名。
 - **快捷设置磁贴与始终开启的 VPN**：点击下拉快捷磁贴可一键断开所有活动网络，再次点击即可恢复上次磁贴断开的那组网络。当系统开启了**始终开启的 VPN** 时，手动断开会将 `tun0` 保持为零路由空壳（仅保留 `100.100.100.53/32`），避免系统违背用户意愿强行重启连接。
@@ -56,7 +64,7 @@ MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` �
 
 ## Android 不包含的桌面特性
 
-桌面端三种权限运行方式与特权助手、在线下载切换多版本内核（Android 引擎随 APK 内置更新）、EasyTier mini、本地私有 CA / Let's Encrypt 证书任务、同一台电脑多路径连接分摊、桌面系统托盘以及应用内自更新器。
+桌面端三种权限运行方式与特权助手、在线下载切换多版本内核（Android 引擎随 APK 内置更新）、EasyTier mini、本地私有 CA / Let's Encrypt 证书任务、同一台电脑多路径连接分摊（统一 `4x4` **节点 ID** 与 TCP 25880 节点及服务识别在 Android 上已完整支持）、桌面系统托盘以及应用内自更新器。
 
 ## 构建说明
 

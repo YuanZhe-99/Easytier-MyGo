@@ -53,6 +53,7 @@ const (
 	setAbout
 	setTailscale
 	setExit
+	setAssistant
 	setComputers
 )
 
@@ -79,6 +80,7 @@ func settingsGroups() []settingsGroup {
 			{setCore, iconCPU, L.SettingsCores()},
 			{setTailscale, iconTailnet, L.SettingsTailscale()},
 			{setExit, iconExit, L.SettingsExit()},
+			{setAssistant, iconBlocks, L.SettingsAssistant()},
 			{setComputers, iconMonitor, L.SettingsComputers()},
 			{setCerts, iconLock, L.SettingsCerts()},
 			{setDNS, iconGlobe, L.SettingsDNS()},
@@ -198,6 +200,8 @@ func (a *App) settingsPageView(pg settingsPage) {
 		a.tailscalePage()
 	case setExit:
 		a.exitPage()
+	case setAssistant:
+		a.assistantPage()
 	case setComputers:
 		a.computersPage()
 	case setAbout:
@@ -348,6 +352,9 @@ func settingsHits() []settingsHit {
 		{setTailscale, L.SettingsCheckTSUpdates(), L.SettingsCheckTSUpdatesHint()},
 		{setTailscale, L.UpdateChannel(), join(L.AutoInstallCore(), L.AutoInstallTSAbout(), L.ChannelPre(), "Tailscale")},
 		{setExit, L.SectionExitChoice(), join(L.SettingsExitAbout(), L.ExitNone(), L.ExitAllowLAN(), "exit node VPN")},
+		{setAssistant, L.NodeIDLabel(), join(L.NodeIDAbout(), L.SectionThisDevice(), "node id nodeid 4x4")},
+		{setAssistant, L.AssistantEnableTitle(), join(L.SettingsAssistant(), L.SettingsAssistantAbout(), L.AssistantEnableAbout(), "app bridge assistant sibling mygo")},
+		{setAssistant, L.SectionConnectedApps(), join(L.AssistantNoAppsTitle(), L.AssistantNoAppsAbout(), "connected apps lease")},
 		{setComputers, L.SectionBalancing(), join(L.SettingsComputersAbout(), L.BalanceSwitch(), L.ComputerBalance(), "load balancing multipath")},
 		{setCerts, L.SectionCertAuthority(), join(L.SettingsCertsAbout(), L.CertExportTitle(), L.ActionImportCA(), L.CertNotTrusted())},
 		{setCerts, L.SectionCerts(), join(L.ActionAddCert(), L.ActionRenewCert(), L.FieldCertHook(), "HTTPS MagicDNS")},

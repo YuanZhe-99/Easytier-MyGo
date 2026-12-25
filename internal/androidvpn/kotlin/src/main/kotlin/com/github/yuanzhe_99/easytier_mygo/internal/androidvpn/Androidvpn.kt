@@ -29,6 +29,7 @@ import android.system.OsConstants
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.util.Log
+import com.yuanzhe.easytiermygo.MyGoIdentityConsensus
 import dev.mygo.HostImpl
 import dev.mygo.Native
 import dev.mygo.NativeCloser
@@ -45,6 +46,41 @@ private const val TAG = "EasyTierMyGo"
 
 /** Creates the VPN bridge for Go. */
 fun makeVPN(): VPN = AndroidVPN
+
+/** Events and the running service, shared by Go's bridge, the service and the tile. */
+internal object BridgeHub {
+    private const val MAX_PENDING = 32
+    @Volatile private var listener: ((BridgeChannel) -> kotlin.Unit)? = null
+    private val pending = ArrayDeque<BridgeChannel>()
+
+    @Synchronized fun subscribe(onChannel: (BridgeChannel) -> kotlin.Unit): AutoCloseable {
+        listener = onChannel
+        while (pending.isNotEmpty()) {
+            val ch = pending.removeFirst()
+            runCatching { onChannel(ch) }.onFailure {
+                runCatching { android.os.ParcelFileDescriptor.adoptFd(ch.fd.toInt()).close() }
+            }
+        }
+        return NativeCloser {
+            synchronized(this) {
+                if (listener === onChannel) listener = null
+            }
+        }
+    }
+
+    @Synchronized fun deliver(ch: BridgeChannel): Boolean {
+        val l = listener
+        if (l != null) {
+            l(ch)
+            return true
+        }
+        if (pending.size >= MAX_PENDING) {
+            return false
+        }
+        pending.addLast(ch)
+        return true
+    }
+}
 
 /** Events and the running service, shared by Go's bridge, the service and the tile. */
 internal object VpnHub {
@@ -481,6 +517,14 @@ private object AndroidVPN : VPN {
         val ctx = Native.context
         val name = runCatching { Settings.Global.getString(ctx.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()
         return (name ?: Build.MODEL ?: "android").trim()
+    }
+
+    override fun watchBridge(onChannel: (BridgeChannel) -> kotlin.Unit): AutoCloseable {
+        return BridgeHub.subscribe(onChannel)
+    }
+
+    override fun resolveNodeID(): String {
+        return MyGoIdentityConsensus.resolve(Native.context).nodeId
     }
 
     private fun split(s: String): Pair<String, Int> {

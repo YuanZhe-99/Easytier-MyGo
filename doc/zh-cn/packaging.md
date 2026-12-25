@@ -31,7 +31,7 @@ codesign -dvv "build/darwin-arm64/EasyTier MyGo.app"   # TeamIdentifier=982C6JDN
 ## 开源许可证合规
 
 - **EasyTier MyGo 本体**：采用 **GPL-3.0** 许可证（`LICENSE`）。
-- **共用 MyGo 基础模块**：链接 **MIT** 许可的 `MyGo-UI` 与 `MyGo-Helper`；Android 安装包另包含用于折叠屏姿态检测的 AndroidX Window 1.4.0（**Apache-2.0**）。
+- **共用 MyGo 基础模块**：链接 **MIT** 许可的 `MyGo-UI`、`MyGo-Helper` 与 `MyGo-Network`；Android 安装包另包含用于折叠屏姿态检测的 AndroidX Window 1.4.0（**Apache-2.0**）。
 - **EasyTier**：随桌面端附带的可执行文件与 Android APK 内置的 `libeasytier_ffi.so` 均遵循 **LGPL-3.0**，所有发行包均附带其许可证全文及 `third_party/easytier.json` 记录的源码地址。
 - **Tailscale**：`internal/tailscaleadapter` 中复制的少量协议结构（`LICENSE.tailscale`）以及 Android APK 内嵌的 `tsnet` 引擎均遵循 **BSD-3-Clause**。EasyTier MyGo 与 Tailscale Inc. 无关联关系。
 - **内置 `upx`**（仅 Windows 与 Linux）：遵循带 UPX 例外条款的 **GPL-2.0-or-later**（`upx-COPYING`）。

@@ -19,6 +19,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
@@ -106,10 +107,13 @@ const (
 	RequestDNSBind   RequestType = "dns.bind"   // DNS.Name (a legacy name) stays with Network
 	RequestDNSLabel  RequestType = "dns.label"  // Network's names move to <DNS.Label>.mygo.internal ("": follow its name)
 
-	// RequestComputers lists the MyGo computers seen on several running
-	// networks, their paths and whether connections to them are balanced
+	// RequestComputers lists the MyGo computers seen on active networks, their
+	// paths, advertised sibling services, and multi-path balancing status
 	// (Response.Computers).
 	RequestComputers RequestType = "computers"
+	// RequestAppAssistant returns the live status of the App Network Assistant
+	// bridge (Response.AppAssistant).
+	RequestAppAssistant RequestType = "app.assistant"
 )
 
 // ErrorCode classifies a failed request for clients that react to it.
@@ -227,6 +231,8 @@ type Response struct {
 	Exit *ExitPage `json:"exit,omitempty"`
 	// Computers answers computers.
 	Computers *Computers `json:"computers,omitempty"`
+	// AppAssistant answers app.assistant.
+	AppAssistant *AppAssistantStatus `json:"app_assistant,omitempty"`
 }
 
 // TailscaleAccount is the account and node of a Tailscale network.
@@ -343,8 +349,71 @@ type Info struct {
 	CoreVersion string `json:"core_version,omitempty"`
 	// Privileged reports whether TUN networks can run.
 	Privileged bool `json:"privileged"`
+	// NodeID is this device's unified canonical 16-hex NodeID (aligned across
+	// HostUser, HostHelper, and HostAndroid; format with FormatNodeID).
+	NodeID string `json:"node_id,omitempty"`
 	// Fusion reports the Fusion multi-network multiplexer status (nil when not loaded).
 	Fusion *FusionStatus `json:"fusion,omitempty"`
+	// AppAssistant reports the live App Network Assistant (mygo-netbridge/v1) status.
+	AppAssistant *AppAssistantStatus `json:"app_assistant,omitempty"`
+}
+
+// AppDataplane names the active transport mode through which sibling MyGo
+// applications reach EasyTier-MyGo's shared networks.
+type AppDataplane string
+
+const (
+	// DataplaneOff reports that the App Network Assistant is disabled.
+	DataplaneOff AppDataplane = "off"
+	// DataplaneTUN reports that desktop traffic flows through TUN interfaces.
+	DataplaneTUN AppDataplane = "tun"
+	// DataplaneUserspaceSOCKS5 reports desktop userspace SOCKS5 bridging (no privileges / no_tun).
+	DataplaneUserspaceSOCKS5 AppDataplane = "userspace_socks5"
+	// DataplaneAndroidVPN reports Android Mode A with VpnService tun0 active.
+	DataplaneAndroidVPN AppDataplane = "android_vpn"
+	// DataplaneAndroidUserspace reports Android Mode B pure userspace hub (coexists with third-party VPNs).
+	DataplaneAndroidUserspace AppDataplane = "android_userspace"
+	// DataplaneStandby reports that active networks are currently in on-demand standby.
+	DataplaneStandby AppDataplane = "standby"
+)
+
+// PeerService describes a local application service advertised by a verified
+// MyGo computer over port 25880 or registered by a local sibling application.
+type PeerService struct {
+	AppID   string            `json:"app_id,omitempty"`
+	AppName string            `json:"app_name,omitempty"`
+	Service string            `json:"service"`
+	Port    uint16            `json:"port"`
+	Protos  []string          `json:"protos,omitempty"`
+	Meta    map[string]string `json:"meta,omitempty"`
+}
+
+// ConnectedApp describes one sibling MyGo application currently attached to
+// the App Network Assistant bridge.
+type ConnectedApp struct {
+	AppID       string        `json:"app_id"`
+	AppName     string        `json:"app_name,omitempty"`
+	PID         int           `json:"pid,omitempty"`
+	UID         uint32        `json:"uid,omitempty"`
+	Services    []PeerService `json:"services,omitempty"`
+	ActiveLease bool          `json:"active_lease,omitempty"`
+	LeaseReason string        `json:"lease_reason,omitempty"`
+	ConnectedAt time.Time     `json:"connected_at,omitzero"`
+}
+
+// AppAssistantStatus summarizes the live state of the App Network Assistant
+// (mygo-netbridge/v1) server for Desktop, Tray, Android UI, and CLI.
+type AppAssistantStatus struct {
+	Enabled             bool           `json:"enabled"`
+	Ready               bool           `json:"ready"`
+	Dataplane           AppDataplane   `json:"dataplane"`
+	AndroidUserspaceHub bool           `json:"android_userspace_hub,omitempty"`
+	VPNRevokedFallback  bool           `json:"vpn_revoked_fallback,omitempty"`
+	SocketPath          string         `json:"socket_path,omitempty"`
+	Error               string         `json:"error,omitempty"`
+	ConnectedCount      int            `json:"connected_count"`
+	ActiveLeases        int            `json:"active_leases,omitempty"`
+	Apps                []ConnectedApp `json:"apps,omitempty"`
 }
 
 // NetworkMode selects how EasyTier-MyGo manages multiple networks.
@@ -411,7 +480,22 @@ type Settings struct {
 	// FusionProxy is the listen address for Desktop No-Privileges Fusion mode
 	// (empty defaults to 127.0.0.1:10808).
 	FusionProxy string `json:"fusion_proxy,omitempty"`
+	// AppBridge enables the App Network Assistant (mygo-netbridge/v1) server
+	// for sibling MyGo applications. Nil defaults to true (enabled); read with
+	// AppBridgeEnabled and write with SetAppBridge.
+	AppBridge *bool `json:"app_bridge,omitempty"`
+	// AndroidUserspaceHub runs Android exclusively as an App Network Assistant
+	// in userspace mode without claiming system VpnService (coexists with
+	// third-party VPN apps such as Clash or Sing-box).
+	AndroidUserspaceHub bool `json:"android_userspace_hub,omitempty"`
 }
+
+// AppBridgeEnabled reports whether the App Network Assistant server is enabled
+// (defaulting to true when AppBridge is nil).
+func (s Settings) AppBridgeEnabled() bool { return s.AppBridge == nil || *s.AppBridge }
+
+// SetAppBridge records an explicit enabled/disabled choice for AppBridge.
+func (s *Settings) SetAppBridge(on bool) { s.AppBridge = &on }
 
 // CoreUpdatePolicy is one engine's update channel and whether this
 // daemon installs its updates by itself.
@@ -762,11 +846,12 @@ type TrafficPoint struct {
 
 // Push is one frame a session receives.
 type Push struct {
-	Session  string                    `json:"session,omitempty"` // first frame only
-	Networks []NetworkStatus           `json:"networks,omitempty"`
-	Traffic  map[string][]TrafficPoint `json:"traffic,omitempty"`
-	Events   []health.Event            `json:"events,omitempty"`
-	Fusion   *FusionStatus             `json:"fusion,omitempty"`
+	Session      string                    `json:"session,omitempty"` // first frame only
+	Networks     []NetworkStatus           `json:"networks,omitempty"`
+	Traffic      map[string][]TrafficPoint `json:"traffic,omitempty"`
+	Events       []health.Event            `json:"events,omitempty"`
+	Fusion       *FusionStatus             `json:"fusion,omitempty"`
+	AppAssistant *AppAssistantStatus       `json:"app_assistant,omitempty"`
 }
 
 // ErrNotRunning is returned when no daemon answers on the socket.
@@ -935,15 +1020,60 @@ func Fail(code ErrorCode, format string, args ...any) Response {
 	return Response{OK: false, Code: code, Error: fmt.Sprintf(format, args...)}
 }
 
-// PeerComputer is the computer a peer is, seen from one of its networks.
+// NormalizeNodeID canonicalizes a 16-hex NodeID string (accepting spaces,
+// hyphens, or an optional "mg:" prefix) to 16 lowercase hex digits, or returns
+// "" if raw is not a valid 64-bit NodeID.
+func NormalizeNodeID(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) >= 3 && strings.EqualFold(s[:3], "mg:") {
+		s = s[3:]
+	}
+	var out [16]byte
+	n := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == ' ' || c == '-' || c == '\t' {
+			continue
+		}
+		if c >= 'A' && c <= 'F' {
+			c += 'a' - 'A'
+		}
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) || n >= 16 {
+			return ""
+		}
+		out[n] = c
+		n++
+	}
+	if n != 16 {
+		return ""
+	}
+	return string(out[:])
+}
+
+// FormatNodeID formats a canonical 16-hex NodeID into 4x4 space-separated
+// groups (e.g. "e4a9 1c08 7b3d 2f10"). Non-NodeID inputs are returned trimmed.
+func FormatNodeID(raw string) string {
+	norm := NormalizeNodeID(raw)
+	if norm == "" {
+		return strings.TrimSpace(raw)
+	}
+	return norm[0:4] + " " + norm[4:8] + " " + norm[8:12] + " " + norm[12:16]
+}
+
+// PeerComputer is the verified MyGo computer a peer proved to be over port
+// 25880. Populated for both single-network verified peers (Others empty,
+// Balanced false) and multi-network computers (Others non-empty).
 type PeerComputer struct {
-	ID   string `json:"id"`
-	Name string `json:"name,omitempty"`
+	ID     string `json:"id"`
+	NodeID string `json:"node_id,omitempty"`
+	Name   string `json:"name,omitempty"`
 	// Others names the other running networks it is on.
 	Others []string `json:"others,omitempty"`
 	// Balanced reports that new connections to it are spread over its
 	// networks now.
 	Balanced bool `json:"balanced,omitempty"`
+	// Services lists the sibling MyGo application services advertised by this peer.
+	Services []PeerService `json:"services,omitempty"`
 }
 
 // Balance states of Computers.Balance.
@@ -958,20 +1088,30 @@ const (
 
 // Computers answers RequestComputers.
 type Computers struct {
-	// Self is this computer's ID.
+	// Self is this device's unified canonical 16-hex NodeID (aligned across
+	// HostUser, HostHelper, and HostAndroid; format with FormatNodeID).
 	Self string `json:"self"`
+	// KeyID is this daemon's Ed25519 computer key ID (16-hex) used for
+	// cryptographic Same-computer multi-path verification.
+	KeyID string `json:"key_id,omitempty"`
 	// Balance is one of the Balance* states; Error says why for "error".
 	Balance string `json:"balance"`
 	Error   string `json:"error,omitempty"`
 	// Open is how many balanced connections are open now.
-	Open int64          `json:"open,omitempty"`
+	Open int64 `json:"open,omitempty"`
+	// List holds computers seen on two or more running networks (candidates
+	// for Fusion multi-path spreading).
 	List []ComputerInfo `json:"list,omitempty"`
+	// Peers holds all verified MyGo computers seen on at least one running
+	// network (including single-network peers and their advertised services).
+	Peers []ComputerInfo `json:"peers,omitempty"`
 }
 
-// ComputerInfo is one MyGo computer seen on several running networks.
+// ComputerInfo is one verified MyGo computer seen on one or more networks.
 type ComputerInfo struct {
-	ID   string `json:"id"`
-	Name string `json:"name,omitempty"`
+	ID     string `json:"id"`
+	NodeID string `json:"node_id,omitempty"`
+	Name   string `json:"name,omitempty"`
 	// DisplayName is an existing peer alias or readable device name. It is
 	// display-only and never replaces the reported hostname or computer ID.
 	DisplayName string `json:"display_name,omitempty"`
@@ -980,6 +1120,7 @@ type ComputerInfo struct {
 	Balanced bool           `json:"balanced,omitempty"`
 	Excluded bool           `json:"excluded,omitempty"`
 	Paths    []ComputerPath `json:"paths"`
+	Services []PeerService  `json:"services,omitempty"`
 }
 
 // ComputerPath is one network a computer is reached on.

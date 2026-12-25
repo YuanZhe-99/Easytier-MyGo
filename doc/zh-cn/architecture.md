@@ -7,14 +7,14 @@ EasyTier MyGo 将非特权的用户交互界面与后台网络生命周期管理
 | 进程 | 二进制 | 运行身份 | 核心职责 |
 |---|---|---|---|
 | **GUI** | `easytier-mygo` | 当前普通用户（绝不提权） | 主窗口、托盘快捷面板、首次启动引导与设置面板。纯本地 API 客户端，自身不持有网络权威状态。 |
-| **Daemon** | `easytier-mygo-svc` | 当前用户（免授权）或 `root` / `LocalSystem`（特权助手） | 管理网络配置，为每个已连接网络启动独立引擎进程，执行健康检查与有限恢复，运行 MyGo DNS、融合路由与出口路由，识别多网络同机设备（[same-computer.md](same-computer.md)），对外提供本地 API。 |
+| **Daemon** | `easytier-mygo-svc` | 当前用户（免授权）或 `root` / `LocalSystem`（特权助手） | 管理网络配置，为每个已连接网络启动独立引擎进程，执行健康检查与有限恢复，运行 MyGo DNS、融合路由与出口路由，识别 MyGo 设备与本地服务（[same-computer.md](same-computer.md)），提供隔离的 App 组网助手服务（[app-assistant.md](app-assistant.md)），对外暴露本地 API。 |
 | **EasyTier 内核** | `easytier-core` + `easytier-cli` | 继承自 Daemon | 每个运行中的 EasyTier 网络对应一个进程，始终使用同一发布版本的配套内核与管理 CLI。 |
 | **Tailscale 内核** | `tailscaled`（+ `tailscale`） | 继承自 Daemon | 每个运行中的 Tailscale 网络对应一个独立实例，拥有专属状态文件、套接字/管道与 UDP 端口（[tailscale-upstream.md](tailscale-upstream.md)）。 |
 | **控制 CLI** | `easytier-mygo-ctl` | 当前普通用户 | 覆盖全部本地 API 能力的可脚本化命令行客户端。 |
 
 在桌面端（Windows、macOS 与 Linux），守护进程根据运行方式（[run-modes.md](run-modes.md)）运行在两种权限环境之一：作为 GUI 子进程启动的用户态守护进程（**免授权**），或在操作系统一次性注册的系统级特权助手（**随界面**与**后台服务**）。两种形态共享完全一致的本地 API 与状态机，仅权限边界、存储路径和生命周期不同。
 
-在 **Android** 端，图形界面、守护进程、`libeasytier_ffi.so` 与内嵌 Tailscale 引擎（`tsnet`）运行在同一个应用进程内，共用单张 Android `VpnService` 虚拟网卡（[android.md](android.md)）。
+在 **Android** 端，图形界面、守护进程、`libeasytier_ffi.so`、内嵌 Tailscale 引擎（`tsnet`）与 App 组网助手（`BridgeService`）运行在同一个应用进程内，既可共用单张 Android `VpnService` 虚拟网卡（`tun0`），也可在纯用户态无系统 VPN 协同模式下与第三方 VPN 并存（[android.md](android.md)、[app-assistant.md](app-assistant.md)）。
 
 ## 代码包职责
 
@@ -40,14 +40,18 @@ EasyTier MyGo 将非特权的用户交互界面与后台网络生命周期管理
 | `internal/exitroute` | 带崩溃恢复日志的双半段默认路由（`0.0.0.0/1`、`128.0.0.0/1`）、物理默认网关 `/32` 底层绕行路由同步与外网连通性探测。 |
 | `internal/routemap` | 运行中 TUN 网络与本机物理局域网之间的 CIDR 路由重叠只读检测。 |
 | `internal/dnsmanager` | MyGo DNS：跨网络名称注册表、支持直连/出口分流与四种策略的 UDP/TCP/DoT/DoH 转发器，以及各操作系统 DNS 路由接入（[dns.md](dns.md)）。 |
-| `internal/samehost` | Ed25519 电脑身份、TCP 25880 端口地址归属签名证明与多路径节点延迟探测（[same-computer.md](same-computer.md)）。 |
-| `internal/netmux` | 融合多网络三层分发器：无锁 `atomic.Pointer` `RouteTable`（一级节点主机路由、二级优先级 CIDR 路由、三级出口路由）、无状态 RFC 1624 NAT、桌面 gVisor 单 TUN 桥接、自动识别 SOCKS5 + HTTP CONNECT 代理、Android 多网络按需待机唤醒与同一台电脑连接分摊。 |
-| `internal/phonehost` | Android 进程内守护进程宿主、`VpnService` 生命周期桥接与手机网络策略（受信任的 Wi-Fi、仅限 Wi-Fi、分应用 VPN、按需待机）。 |
-| `internal/androidvpn` | 基于 Kotlin 的 MyGo 原生模块，实现 Android `VpnService`、前台服务通知、快捷设置磁贴、开机/更新广播接收器与粘性会话恢复。 |
+| `internal/samehost` | 统一 `4x4` `NodeID` + Ed25519 电脑身份、TCP 25880 端口地址归属与本地服务签名证明，以及多路径节点延迟探测（[same-computer.md](same-computer.md)）。 |
+| `internal/appbridge` | App 组网助手（`mygo-netbridge/v1`）服务端：隔离的桌面 `bridge.sock` 与 Android `Os.socketpair` 连接、零密钥网络与节点快照、本地服务注册表、待机唤醒租约、SOCKS5 TCP/UDP 流桥接与入站虚拟端口转发（[app-assistant.md](app-assistant.md)）。 |
+| `internal/netmux` | 融合多网络三层分发器：无锁 `atomic.Pointer` `RouteTable`（一级节点主机路由、二级优先级 CIDR 路由、三级出口路由）、无状态 RFC 1624 NAT、桌面 gVisor 单 TUN 桥接、Android 无系统 VPN gVisor `UserspaceStack`、自动识别 SOCKS5 + HTTP CONNECT 代理、Android 多网络按需待机唤醒与同一台电脑连接分摊。 |
+| `internal/phonehost` | Android 进程内守护进程宿主、`VpnService` 与无系统 VPN 用户态协同调度、唤醒保活租约门控及手机网络策略（受信任的 Wi-Fi、仅限 Wi-Fi、分应用 VPN、按需待机）。 |
+| `internal/androidvpn` | 基于 Kotlin 的 MyGo 原生模块，实现 Android `VpnService`、`BridgeService`（Binder `Os.socketpair` + 多证书 SHA-256 白名单）、`MyGoIdentityProvider`（`4x4` `NodeID` 共识）、前台服务通知、快捷设置磁贴、开机/更新广播接收器与粘性会话恢复。 |
 | `internal/etffi` | 通过纯 Go `dlopen` 绑定 EasyTier Android 原生动态库（`libeasytier_ffi.so`）。 |
 | `internal/tsengine` | Android 进程内 Tailscale 引擎（`tsnet`），经零系统调用内存隧道 `MemTun` 直连 `netmux`。 |
 | `MyGo-Helper/fsutil` | 基于 `os.Root` 的原子文件写入、防符号链接/挂载点有界读取、固定系统工具查找与管理员独占目录 ACL 校验。 |
-| `internal/gui` | 基于响应式信号的桌面与移动端界面、托盘快捷面板、首次启动引导与会话状态同步。 |
+| `MyGo-Network/nodeid` | 基于操作系统安装指纹与 Android 跨 APK 共识钩子的确定性 64 位 `4x4` `NodeID` 派生。 |
+| `MyGo-Network/netkey` | 跨网络一致的 `mygo-same-net` 成员密钥派生与用于零密钥重复组网仲裁的不可逆 `PublicID()` 摘要。 |
+| `MyGo-Network/bridge` | `mygo-netbridge/v1` 按行 JSON 协议、对端凭据鉴权 Unix 监听器及流劫持 SOCKS5/入站传输原语。 |
+| `internal/gui` | 基于响应式信号的桌面与移动端界面、App 组网助手交互面板、托盘快捷面板、首次启动引导与会话状态同步。 |
 | `internal/version` | 唯一产品版本号常量与语义化版本比较工具。 |
 | `third_party` | 内嵌的 EasyTier 与 Tailscale 版本清单及分发签名根公钥。 |
 | `tools/deps` | 上游依赖版本检查、版本锁定更新与内置内核下载工具。 |
@@ -76,6 +80,7 @@ EasyTier MyGo 将非特权的用户交互界面与后台网络生命周期管理
 - **传输层**：Windows、macOS、Linux 与 Android 统一使用本地 `AF_UNIX` 套接字承载按行分隔的 JSON 协议。普通请求采用一问一答短连接；`session.attach` 建立长连接并最多每 500 ms 接收一次合并增量推送帧（网络状态、新增流量曲线点、融合路由状态与健康事件）。
 - **协议版本（`ProtocolVersion = 2`）**：客户端与服务端在每次请求时双向核验 `version`，所有枚举均以可读字符串传输。在同一主协议版本内新增可选字段或请求类型保持向后兼容（旧守护进程对未知请求返回 `"unknown request"`）；只有改变既有字段语义时才递增 `ProtocolVersion`。Tailscale 内核与更新接口同时返回 `tailscale_api`（`version: "v0"`、`reference: "1.106.6"`），使界面与命令行无需依赖已安装内核即可展示适配器接口依据。
 - **内核级对端凭据鉴权**：权限判定完全依据操作系统内核提供的连接对端凭据（Windows 使用 `SIO_AF_UNIX_GETPEERPID` 与令牌 SID/提权/完整性校验，macOS 使用 `LOCAL_PEERCRED`，Linux 使用 `SO_PEERCRED` + `SO_PEERGROUPS`，Android 使用应用沙盒专属 UID），绝不信任请求体自称的身份。所有请求均经默认拒绝白名单按只读、写入和提权管理员三级放行。
+- **物理隔离的 App 组网助手端点**：其他支持该功能的 MyGo 应用在桌面端连接 `bridge.sock`、在 Android 端连接 `BridgeService`（`Os.socketpair`），绝不触碰 `ctl.sock`，仅能访问脱敏网络与节点元数据、服务/保活会话及 SOCKS5/入站数据流（[app-assistant.md](app-assistant.md)）。
 - **引擎自身 RPC 边界**：`easytier-core` 的 `--rpc-portal` 监听在本机回环 TCP 端口（`127.0.0.1:25888+`），面向单用户个人桌面设计；本应用严格保护自身的控制套接字与特权助手边界，不对上游 EasyTier 回环 RPC 额外承诺访问隔离。
 
 ## 跨模块基本准则
@@ -83,6 +88,6 @@ EasyTier MyGo 将非特权的用户交互界面与后台网络生命周期管理
 - **状态变更具备事务性**：删除网络前必须先确认工作线程已停止，停止或落盘失败时保留配置与身份供重试；写入守护进程设置失败时保持内存中的原运行方式与内核选择不变，并回滚已触发的系统后台服务开关。
 - **健康语义是严格的产品契约**：只有 `local-fault` 与 `unresponsive` 可触发自动重启，用户的手动停止永远优先（[health-monitoring.md](health-monitoring.md)）。
 - **绝不将陈旧数据伪装为实时状态**：每份快照均携带采样时间戳，会话断开或数据过期立即显示为**未知**。
-- **密钥绝不外泄**：`network_secret`、私钥、Tailscale Auth Key 与登录链接在进入缓存、日志、API 响应或事件存储前一律脱敏清空；`tailscaled.state` 仅在经授权切换运行方式时在两个守护进程之间迁移，且迁出方随即删除原副本。
+- **密钥绝不外泄**：`network_secret`、私钥、Tailscale Auth Key 与登录链接在进入缓存、日志、API 响应或事件存储前一律脱敏清空，且绝不跨越 `mygo-netbridge/v1` App 组网助手边界（仅公布不可逆的 `PublicNetID` 摘要）；`tailscaled.state` 仅在经授权切换运行方式时在两个守护进程之间迁移，且迁出方随即删除原副本。
 - **配置始终保持无损原文 TOML**：详见 [configuration.md](configuration.md)。
 - **单内核单实例**：遇到多实例 CLI 输出一律显式报告 `ErrMultiInstance`，绝不勉强解析。

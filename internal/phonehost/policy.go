@@ -73,6 +73,31 @@ func (p Policy) ShouldSleep(hasExitRoute bool) bool {
 	return !p.KeepAwake && !hasExitRoute && p.IdleTimeout() > 0
 }
 
+// ShouldSleepWith reports whether an active network may enter on-demand
+// standby given active exit routing and sibling-app standby keep-awake leases.
+// Returns: false while any sibling MyGo app holds an active standby lease.
+func (p Policy) ShouldSleepWith(hasExitRoute, hasActiveLease bool) bool {
+	if hasActiveLease {
+		return false
+	}
+	return p.ShouldSleep(hasExitRoute)
+}
+
+// CallerRouted reports whether Android package pkg is routed through VpnService
+// tun0 under the current per-app VPN policy. Official sibling MyGo packages are
+// routed by default unless explicitly excluded in Outside (or omitted when an
+// explicit Inside allowlist is configured).
+func (p Policy) CallerRouted(pkg string) bool {
+	pkg = strings.TrimSpace(pkg)
+	if pkg == "" {
+		return false
+	}
+	if len(p.Inside) > 0 {
+		return slices.Contains(p.Inside, pkg)
+	}
+	return !slices.Contains(p.Outside, pkg)
+}
+
 // Link is the phone's connection as the policy sees it.
 type Link struct {
 	Connected bool

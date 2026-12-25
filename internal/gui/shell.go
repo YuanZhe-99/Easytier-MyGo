@@ -226,6 +226,7 @@ func (a *App) sidebarFull() {
 			})
 			ui.For(a.navItems, func(it navItem) string { return it.ID }, a.sidebarNetwork)
 		})
+		ui.Box().Style(s.Padding(6, 0, 0, 0), s.NoShrink(true)).Children(a.sidebarAssistantChip)
 		ui.Row().Key("sb-foot").Style(s.NoShrink(true), s.Gap(2), s.Align(s.Center), s.Padding(8, 0, 0, 0)).Children(func() {
 			iconButton("sb-activity", iconActivity, L.PageLogs(), func() bool { return sig.page.Get() == pageLogs }, func() {
 				a.update(func() { a.page = pageLogs })
@@ -374,6 +375,7 @@ func (a *App) railView() {
 				})
 			})
 		})
+		a.topAssistantButton("rail-assistant", true)
 		iconButton("rail-activity", iconActivity, L.PageLogs(), func() bool { return sig.page.Get() == pageLogs }, func() {
 			a.update(func() { a.page = pageLogs })
 		})

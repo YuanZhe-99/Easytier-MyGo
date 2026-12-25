@@ -115,7 +115,7 @@ func isExitRoutable(dst netip.Addr) bool {
 
 // supportsUDP reports whether backend b can relay general UDP datagrams.
 func supportsUDP(b *BackendRef) bool {
-	return b != nil && !b.Spec.ReceiveOnly && (b.Spec.UDPAssoc || b.Spec.Dial != nil)
+	return b != nil && !b.Spec.ReceiveOnly && (b.Link != nil || b.Spec.UDPAssoc || b.Spec.Dial != nil)
 }
 
 // pickWeightedUDP selects one index in paths proportionally to Weight using

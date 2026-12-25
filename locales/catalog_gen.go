@@ -13452,3 +13452,531 @@ func NetworkModeFusionShort() string {
 func (msgs Messages) NetworkModeFusionShort() string {
 	return Catalog.Format(msgs.locale, "NetworkModeFusionShort", nil)
 }
+
+// NodeIDLabel says "Node ID"
+// in the language the app shows.
+func NodeIDLabel() string {
+	return Catalog.Say("NodeIDLabel", nil)
+}
+
+// NodeIDLabel says "Node ID"
+// in the language of msgs.
+func (msgs Messages) NodeIDLabel() string {
+	return Catalog.Format(msgs.locale, "NodeIDLabel", nil)
+}
+
+// NodeIDAbout says "Identifies this device across EasyTier, Tailscale, and sibling MyGo apps. Stays the same across No privileges and hel…"
+// in the language the app shows.
+func NodeIDAbout() string {
+	return Catalog.Say("NodeIDAbout", nil)
+}
+
+// NodeIDAbout says "Identifies this device across EasyTier, Tailscale, and sibling MyGo apps. Stays the same across No privileges and hel…"
+// in the language of msgs.
+func (msgs Messages) NodeIDAbout() string {
+	return Catalog.Format(msgs.locale, "NodeIDAbout", nil)
+}
+
+// PhoneNodeIDAbout says "Identifies this phone across EasyTier, Tailscale, and sibling MyGo apps."
+// in the language the app shows.
+func PhoneNodeIDAbout() string {
+	return Catalog.Say("PhoneNodeIDAbout", nil)
+}
+
+// PhoneNodeIDAbout says "Identifies this phone across EasyTier, Tailscale, and sibling MyGo apps."
+// in the language of msgs.
+func (msgs Messages) PhoneNodeIDAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneNodeIDAbout", nil)
+}
+
+// ActionCopy says "Copy"
+// in the language the app shows.
+func ActionCopy() string {
+	return Catalog.Say("ActionCopy", nil)
+}
+
+// ActionCopy says "Copy"
+// in the language of msgs.
+func (msgs Messages) ActionCopy() string {
+	return Catalog.Format(msgs.locale, "ActionCopy", nil)
+}
+
+// ActionCopyNodeID says "Copy Node ID"
+// in the language the app shows.
+func ActionCopyNodeID() string {
+	return Catalog.Say("ActionCopyNodeID", nil)
+}
+
+// ActionCopyNodeID says "Copy Node ID"
+// in the language of msgs.
+func (msgs Messages) ActionCopyNodeID() string {
+	return Catalog.Format(msgs.locale, "ActionCopyNodeID", nil)
+}
+
+// SectionThisDevice says "This device"
+// in the language the app shows.
+func SectionThisDevice() string {
+	return Catalog.Say("SectionThisDevice", nil)
+}
+
+// SectionThisDevice says "This device"
+// in the language of msgs.
+func (msgs Messages) SectionThisDevice() string {
+	return Catalog.Format(msgs.locale, "SectionThisDevice", nil)
+}
+
+// NodeIDUnavailable says "Unavailable"
+// in the language the app shows.
+func NodeIDUnavailable() string {
+	return Catalog.Say("NodeIDUnavailable", nil)
+}
+
+// NodeIDUnavailable says "Unavailable"
+// in the language of msgs.
+func (msgs Messages) NodeIDUnavailable() string {
+	return Catalog.Format(msgs.locale, "NodeIDUnavailable", nil)
+}
+
+// PeerNodeID says "Node ID {id}"
+// in the language the app shows.
+func PeerNodeID(id string) string {
+	return Catalog.Say("PeerNodeID", map[string]any{"id": id})
+}
+
+// PeerNodeID says "Node ID {id}"
+// in the language of msgs.
+func (msgs Messages) PeerNodeID(id string) string {
+	return Catalog.Format(msgs.locale, "PeerNodeID", map[string]any{"id": id})
+}
+
+// PeerNodeIDLabel says "Node ID"
+// in the language the app shows.
+func PeerNodeIDLabel() string {
+	return Catalog.Say("PeerNodeIDLabel", nil)
+}
+
+// PeerNodeIDLabel says "Node ID"
+// in the language of msgs.
+func (msgs Messages) PeerNodeIDLabel() string {
+	return Catalog.Format(msgs.locale, "PeerNodeIDLabel", nil)
+}
+
+// PeerCopyNodeID says "Copy Node ID"
+// in the language the app shows.
+func PeerCopyNodeID() string {
+	return Catalog.Say("PeerCopyNodeID", nil)
+}
+
+// PeerCopyNodeID says "Copy Node ID"
+// in the language of msgs.
+func (msgs Messages) PeerCopyNodeID() string {
+	return Catalog.Format(msgs.locale, "PeerCopyNodeID", nil)
+}
+
+// PeerServicesLabel says "MyGo services: {services}"
+// in the language the app shows.
+func PeerServicesLabel(services string) string {
+	return Catalog.Say("PeerServicesLabel", map[string]any{"services": services})
+}
+
+// PeerServicesLabel says "MyGo services: {services}"
+// in the language of msgs.
+func (msgs Messages) PeerServicesLabel(services string) string {
+	return Catalog.Format(msgs.locale, "PeerServicesLabel", map[string]any{"services": services})
+}
+
+// SectionRecognizedPeers says "Recognized MyGo devices"
+// in the language the app shows.
+func SectionRecognizedPeers() string {
+	return Catalog.Say("SectionRecognizedPeers", nil)
+}
+
+// SectionRecognizedPeers says "Recognized MyGo devices"
+// in the language of msgs.
+func (msgs Messages) SectionRecognizedPeers() string {
+	return Catalog.Format(msgs.locale, "SectionRecognizedPeers", nil)
+}
+
+// SettingsAssistant says "App Network Assistant"
+// in the language the app shows.
+func SettingsAssistant() string {
+	return Catalog.Say("SettingsAssistant", nil)
+}
+
+// SettingsAssistant says "App Network Assistant"
+// in the language of msgs.
+func (msgs Messages) SettingsAssistant() string {
+	return Catalog.Format(msgs.locale, "SettingsAssistant", nil)
+}
+
+// SettingsAssistantAbout says "Let supported MyGo apps directly share your EasyTier and Tailscale networks without creating duplicate peer-to-peer c…"
+// in the language the app shows.
+func SettingsAssistantAbout() string {
+	return Catalog.Say("SettingsAssistantAbout", nil)
+}
+
+// SettingsAssistantAbout says "Let supported MyGo apps directly share your EasyTier and Tailscale networks without creating duplicate peer-to-peer c…"
+// in the language of msgs.
+func (msgs Messages) SettingsAssistantAbout() string {
+	return Catalog.Format(msgs.locale, "SettingsAssistantAbout", nil)
+}
+
+// AssistantShort says "App Assistant"
+// in the language the app shows.
+func AssistantShort() string {
+	return Catalog.Say("AssistantShort", nil)
+}
+
+// AssistantShort says "App Assistant"
+// in the language of msgs.
+func (msgs Messages) AssistantShort() string {
+	return Catalog.Format(msgs.locale, "AssistantShort", nil)
+}
+
+// AssistantEnableTitle says "Enable App Network Assistant"
+// in the language the app shows.
+func AssistantEnableTitle() string {
+	return Catalog.Say("AssistantEnableTitle", nil)
+}
+
+// AssistantEnableTitle says "Enable App Network Assistant"
+// in the language of msgs.
+func (msgs Messages) AssistantEnableTitle() string {
+	return Catalog.Format(msgs.locale, "AssistantEnableTitle", nil)
+}
+
+// AssistantEnableAbout says "Sibling MyGo apps automatically use this device's Node ID, reach peers over your active networks, and register local …"
+// in the language the app shows.
+func AssistantEnableAbout() string {
+	return Catalog.Say("AssistantEnableAbout", nil)
+}
+
+// AssistantEnableAbout says "Sibling MyGo apps automatically use this device's Node ID, reach peers over your active networks, and register local …"
+// in the language of msgs.
+func (msgs Messages) AssistantEnableAbout() string {
+	return Catalog.Format(msgs.locale, "AssistantEnableAbout", nil)
+}
+
+// AssistantStatusReady says "Ready"
+// in the language the app shows.
+func AssistantStatusReady() string {
+	return Catalog.Say("AssistantStatusReady", nil)
+}
+
+// AssistantStatusReady says "Ready"
+// in the language of msgs.
+func (msgs Messages) AssistantStatusReady() string {
+	return Catalog.Format(msgs.locale, "AssistantStatusReady", nil)
+}
+
+// AssistantStatusOff says "Off"
+// in the language the app shows.
+func AssistantStatusOff() string {
+	return Catalog.Say("AssistantStatusOff", nil)
+}
+
+// AssistantStatusOff says "Off"
+// in the language of msgs.
+func (msgs Messages) AssistantStatusOff() string {
+	return Catalog.Format(msgs.locale, "AssistantStatusOff", nil)
+}
+
+// AssistantStatusConnected says "{count, plural, one {# app connected} other {# apps connected}}"
+// in the language the app shows.
+func AssistantStatusConnected(count int) string {
+	return Catalog.Say("AssistantStatusConnected", map[string]any{"count": count})
+}
+
+// AssistantStatusConnected says "{count, plural, one {# app connected} other {# apps connected}}"
+// in the language of msgs.
+func (msgs Messages) AssistantStatusConnected(count int) string {
+	return Catalog.Format(msgs.locale, "AssistantStatusConnected", map[string]any{"count": count})
+}
+
+// AssistantStatusError says "Unavailable"
+// in the language the app shows.
+func AssistantStatusError() string {
+	return Catalog.Say("AssistantStatusError", nil)
+}
+
+// AssistantStatusError says "Unavailable"
+// in the language of msgs.
+func (msgs Messages) AssistantStatusError() string {
+	return Catalog.Format(msgs.locale, "AssistantStatusError", nil)
+}
+
+// AssistantModeLabel says "Sharing mode"
+// in the language the app shows.
+func AssistantModeLabel() string {
+	return Catalog.Say("AssistantModeLabel", nil)
+}
+
+// AssistantModeLabel says "Sharing mode"
+// in the language of msgs.
+func (msgs Messages) AssistantModeLabel() string {
+	return Catalog.Format(msgs.locale, "AssistantModeLabel", nil)
+}
+
+// AssistantModeTUN says "Virtual network device"
+// in the language the app shows.
+func AssistantModeTUN() string {
+	return Catalog.Say("AssistantModeTUN", nil)
+}
+
+// AssistantModeTUN says "Virtual network device"
+// in the language of msgs.
+func (msgs Messages) AssistantModeTUN() string {
+	return Catalog.Format(msgs.locale, "AssistantModeTUN", nil)
+}
+
+// AssistantModeProxy says "Built-in local proxy (no privileges)"
+// in the language the app shows.
+func AssistantModeProxy() string {
+	return Catalog.Say("AssistantModeProxy", nil)
+}
+
+// AssistantModeProxy says "Built-in local proxy (no privileges)"
+// in the language of msgs.
+func (msgs Messages) AssistantModeProxy() string {
+	return Catalog.Format(msgs.locale, "AssistantModeProxy", nil)
+}
+
+// AssistantModeAndroidVPN says "Android VPN"
+// in the language the app shows.
+func AssistantModeAndroidVPN() string {
+	return Catalog.Say("AssistantModeAndroidVPN", nil)
+}
+
+// AssistantModeAndroidVPN says "Android VPN"
+// in the language of msgs.
+func (msgs Messages) AssistantModeAndroidVPN() string {
+	return Catalog.Format(msgs.locale, "AssistantModeAndroidVPN", nil)
+}
+
+// AssistantModeAndroidUserspace says "No-VPN coexistence mode"
+// in the language the app shows.
+func AssistantModeAndroidUserspace() string {
+	return Catalog.Say("AssistantModeAndroidUserspace", nil)
+}
+
+// AssistantModeAndroidUserspace says "No-VPN coexistence mode"
+// in the language of msgs.
+func (msgs Messages) AssistantModeAndroidUserspace() string {
+	return Catalog.Format(msgs.locale, "AssistantModeAndroidUserspace", nil)
+}
+
+// AssistantModeStandby says "On-demand standby"
+// in the language the app shows.
+func AssistantModeStandby() string {
+	return Catalog.Say("AssistantModeStandby", nil)
+}
+
+// AssistantModeStandby says "On-demand standby"
+// in the language of msgs.
+func (msgs Messages) AssistantModeStandby() string {
+	return Catalog.Format(msgs.locale, "AssistantModeStandby", nil)
+}
+
+// SectionConnectedApps says "Connected apps"
+// in the language the app shows.
+func SectionConnectedApps() string {
+	return Catalog.Say("SectionConnectedApps", nil)
+}
+
+// SectionConnectedApps says "Connected apps"
+// in the language of msgs.
+func (msgs Messages) SectionConnectedApps() string {
+	return Catalog.Format(msgs.locale, "SectionConnectedApps", nil)
+}
+
+// AssistantNoAppsTitle says "No MyGo app connected right now"
+// in the language the app shows.
+func AssistantNoAppsTitle() string {
+	return Catalog.Say("AssistantNoAppsTitle", nil)
+}
+
+// AssistantNoAppsTitle says "No MyGo app connected right now"
+// in the language of msgs.
+func (msgs Messages) AssistantNoAppsTitle() string {
+	return Catalog.Format(msgs.locale, "AssistantNoAppsTitle", nil)
+}
+
+// AssistantNoAppsAbout says "Open a supported MyGo app and it will attach automatically and appear here."
+// in the language the app shows.
+func AssistantNoAppsAbout() string {
+	return Catalog.Say("AssistantNoAppsAbout", nil)
+}
+
+// AssistantNoAppsAbout says "Open a supported MyGo app and it will attach automatically and appear here."
+// in the language of msgs.
+func (msgs Messages) AssistantNoAppsAbout() string {
+	return Catalog.Format(msgs.locale, "AssistantNoAppsAbout", nil)
+}
+
+// AssistantAppAttached says "Connected"
+// in the language the app shows.
+func AssistantAppAttached() string {
+	return Catalog.Say("AssistantAppAttached", nil)
+}
+
+// AssistantAppAttached says "Connected"
+// in the language of msgs.
+func (msgs Messages) AssistantAppAttached() string {
+	return Catalog.Format(msgs.locale, "AssistantAppAttached", nil)
+}
+
+// AssistantAppLease says "Keep awake"
+// in the language the app shows.
+func AssistantAppLease() string {
+	return Catalog.Say("AssistantAppLease", nil)
+}
+
+// AssistantAppLease says "Keep awake"
+// in the language of msgs.
+func (msgs Messages) AssistantAppLease() string {
+	return Catalog.Format(msgs.locale, "AssistantAppLease", nil)
+}
+
+// AssistantAppNoServices says "Using shared networks"
+// in the language the app shows.
+func AssistantAppNoServices() string {
+	return Catalog.Say("AssistantAppNoServices", nil)
+}
+
+// AssistantAppNoServices says "Using shared networks"
+// in the language of msgs.
+func (msgs Messages) AssistantAppNoServices() string {
+	return Catalog.Format(msgs.locale, "AssistantAppNoServices", nil)
+}
+
+// AssistantServicePort says "{service} · port {port}"
+// in the language the app shows.
+func AssistantServicePort(service string, port string) string {
+	return Catalog.Say("AssistantServicePort", map[string]any{"service": service, "port": port})
+}
+
+// AssistantServicePort says "{service} · port {port}"
+// in the language of msgs.
+func (msgs Messages) AssistantServicePort(service string, port string) string {
+	return Catalog.Format(msgs.locale, "AssistantServicePort", map[string]any{"service": service, "port": port})
+}
+
+// TrayAssistantSummary says "App Assistant · {count, plural, one {# app connected} other {# apps connected}}"
+// in the language the app shows.
+func TrayAssistantSummary(count int) string {
+	return Catalog.Say("TrayAssistantSummary", map[string]any{"count": count})
+}
+
+// TrayAssistantSummary says "App Assistant · {count, plural, one {# app connected} other {# apps connected}}"
+// in the language of msgs.
+func (msgs Messages) TrayAssistantSummary(count int) string {
+	return Catalog.Format(msgs.locale, "TrayAssistantSummary", map[string]any{"count": count})
+}
+
+// PhoneAssistantTitle says "App Network Assistant"
+// in the language the app shows.
+func PhoneAssistantTitle() string {
+	return Catalog.Say("PhoneAssistantTitle", nil)
+}
+
+// PhoneAssistantTitle says "App Network Assistant"
+// in the language of msgs.
+func (msgs Messages) PhoneAssistantTitle() string {
+	return Catalog.Format(msgs.locale, "PhoneAssistantTitle", nil)
+}
+
+// PhoneUserspaceHubTitle says "No-system-VPN coexistence mode"
+// in the language the app shows.
+func PhoneUserspaceHubTitle() string {
+	return Catalog.Say("PhoneUserspaceHubTitle", nil)
+}
+
+// PhoneUserspaceHubTitle says "No-system-VPN coexistence mode"
+// in the language of msgs.
+func (msgs Messages) PhoneUserspaceHubTitle() string {
+	return Catalog.Format(msgs.locale, "PhoneUserspaceHubTitle", nil)
+}
+
+// PhoneUserspaceHubAbout says "Run only as an App Network Assistant without claiming Android's VPN slot, so EasyTier MyGo coexists smoothly with thi…"
+// in the language the app shows.
+func PhoneUserspaceHubAbout() string {
+	return Catalog.Say("PhoneUserspaceHubAbout", nil)
+}
+
+// PhoneUserspaceHubAbout says "Run only as an App Network Assistant without claiming Android's VPN slot, so EasyTier MyGo coexists smoothly with thi…"
+// in the language of msgs.
+func (msgs Messages) PhoneUserspaceHubAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneUserspaceHubAbout", nil)
+}
+
+// PhoneUserspaceFallbackBanner says "Another VPN app is currently using Android's VPN slot. EasyTier MyGo automatically switched to no-VPN coexistence mod…"
+// in the language the app shows.
+func PhoneUserspaceFallbackBanner() string {
+	return Catalog.Say("PhoneUserspaceFallbackBanner", nil)
+}
+
+// PhoneUserspaceFallbackBanner says "Another VPN app is currently using Android's VPN slot. EasyTier MyGo automatically switched to no-VPN coexistence mod…"
+// in the language of msgs.
+func (msgs Messages) PhoneUserspaceFallbackBanner() string {
+	return Catalog.Format(msgs.locale, "PhoneUserspaceFallbackBanner", nil)
+}
+
+// PhoneUserspaceActiveBanner says "Running in no-system-VPN coexistence mode — coexists with third-party VPNs while serving sibling MyGo apps."
+// in the language the app shows.
+func PhoneUserspaceActiveBanner() string {
+	return Catalog.Say("PhoneUserspaceActiveBanner", nil)
+}
+
+// PhoneUserspaceActiveBanner says "Running in no-system-VPN coexistence mode — coexists with third-party VPNs while serving sibling MyGo apps."
+// in the language of msgs.
+func (msgs Messages) PhoneUserspaceActiveBanner() string {
+	return Catalog.Format(msgs.locale, "PhoneUserspaceActiveBanner", nil)
+}
+
+// PhoneVPNUserspaceTitle says "Assistant mode"
+// in the language the app shows.
+func PhoneVPNUserspaceTitle() string {
+	return Catalog.Say("PhoneVPNUserspaceTitle", nil)
+}
+
+// PhoneVPNUserspaceTitle says "Assistant mode"
+// in the language of msgs.
+func (msgs Messages) PhoneVPNUserspaceTitle() string {
+	return Catalog.Format(msgs.locale, "PhoneVPNUserspaceTitle", nil)
+}
+
+// PhoneVPNUserspaceAbout says "No system VPN · {count, plural, one {# network} other {# networks}} shared with MyGo apps"
+// in the language the app shows.
+func PhoneVPNUserspaceAbout(count int) string {
+	return Catalog.Say("PhoneVPNUserspaceAbout", map[string]any{"count": count})
+}
+
+// PhoneVPNUserspaceAbout says "No system VPN · {count, plural, one {# network} other {# networks}} shared with MyGo apps"
+// in the language of msgs.
+func (msgs Messages) PhoneVPNUserspaceAbout(count int) string {
+	return Catalog.Format(msgs.locale, "PhoneVPNUserspaceAbout", map[string]any{"count": count})
+}
+
+// PhoneAssistantBadgeUserspace says "No-VPN mode"
+// in the language the app shows.
+func PhoneAssistantBadgeUserspace() string {
+	return Catalog.Say("PhoneAssistantBadgeUserspace", nil)
+}
+
+// PhoneAssistantBadgeUserspace says "No-VPN mode"
+// in the language of msgs.
+func (msgs Messages) PhoneAssistantBadgeUserspace() string {
+	return Catalog.Format(msgs.locale, "PhoneAssistantBadgeUserspace", nil)
+}
+
+// PhoneAssistantLeasesActive says "{count, plural, one {# app keeping networks awake} other {# apps keeping networks awake}}"
+// in the language the app shows.
+func PhoneAssistantLeasesActive(count int) string {
+	return Catalog.Say("PhoneAssistantLeasesActive", map[string]any{"count": count})
+}
+
+// PhoneAssistantLeasesActive says "{count, plural, one {# app keeping networks awake} other {# apps keeping networks awake}}"
+// in the language of msgs.
+func (msgs Messages) PhoneAssistantLeasesActive(count int) string {
+	return Catalog.Format(msgs.locale, "PhoneAssistantLeasesActive", map[string]any{"count": count})
+}

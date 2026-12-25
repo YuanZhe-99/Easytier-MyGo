@@ -3,6 +3,7 @@ package samehost
 import (
 	"bufio"
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/YuanZhe-99/MyGo-Network/nodeid"
 )
 
 // Own is one of this computer's addresses on a running network.
@@ -26,6 +29,8 @@ type Server struct {
 	name func() string
 
 	mu        sync.Mutex
+	nodeIDFn  func() string
+	svcFn     func() []ServiceInfo
 	own       []Own
 	listeners map[netip.AddrPort]net.Listener
 	sem       chan struct{}
@@ -38,7 +43,33 @@ const ioTimeout = 3 * time.Second
 // NewServer makes a server answering for id; name gives the computer's
 // display name.
 func NewServer(id *Identity, name func() string) *Server {
-	return &Server{id: id, name: name, listeners: map[netip.AddrPort]net.Listener{}, sem: make(chan struct{}, 32)}
+	return &Server{
+		id:        id,
+		name:      name,
+		nodeIDFn:  func() string { return id.NodeID },
+		listeners: map[netip.AddrPort]net.Listener{},
+		sem:       make(chan struct{}, 32),
+	}
+}
+
+// SetNodeID installs a callback supplying this device's canonical 16-hex NodeID.
+// Passing nil falls back to the static NodeID stored on the server's Identity.
+func (s *Server) SetNodeID(fn func() string) {
+	s.mu.Lock()
+	if fn == nil {
+		s.nodeIDFn = func() string { return s.id.NodeID }
+	} else {
+		s.nodeIDFn = fn
+	}
+	s.mu.Unlock()
+}
+
+// SetServices installs a callback supplying currently registered local sibling
+// application services to disclose to NetKey-authenticated peers.
+func (s *Server) SetServices(fn func() []ServiceInfo) {
+	s.mu.Lock()
+	s.svcFn = fn
+	s.mu.Unlock()
 }
 
 // SetOwn replaces the addresses and networks statements are made for.
@@ -133,11 +164,24 @@ func (s *Server) accept(l net.Listener) {
 	}
 }
 
+// ServeConn answers one accepted port-25880 connection under the server's
+// concurrency semaphore (used by Android UserspaceStack without an OS listener).
+// Side effects: always closes c before returning.
+func (s *Server) ServeConn(c net.Conn) {
+	select {
+	case s.sem <- struct{}{}:
+		defer func() { <-s.sem }()
+		s.serve(c)
+	default:
+		_ = c.Close()
+	}
+}
+
 // serve answers one connection's question.
 func (s *Server) serve(c net.Conn) {
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(ioTimeout))
-	line, err := bufio.NewReader(io.LimitReader(c, 1024)).ReadBytes('\n')
+	line, err := bufio.NewReader(io.LimitReader(c, 4096)).ReadBytes('\n')
 	if err != nil {
 		return
 	}
@@ -162,11 +206,39 @@ func (s *Server) answer(q request) answer {
 	}
 	s.mu.Lock()
 	own := s.own
+	nidFn := s.nodeIDFn
+	svcFn := s.svcFn
 	s.mu.Unlock()
+
+	var matched []Own
+	authed := make([]bool, 0, len(own))
+	anyAuthed := false
 	for _, o := range own {
-		if o.Addr.Unmap() == addr.Unmap() {
-			a.Proofs = append(a.Proofs, s.id.sign(o.Key, q.Nonce, addr))
+		if o.Addr.Unmap() != addr.Unmap() {
+			continue
 		}
+		ok := len(q.Auth) > 0 && hmac.Equal(q.Auth, reqAuth(o.Key, q.Nonce, addr))
+		matched = append(matched, o)
+		authed = append(authed, ok)
+		if ok {
+			anyAuthed = true
+		}
+	}
+	if len(matched) == 0 {
+		return a
+	}
+	if anyAuthed {
+		if nidFn != nil {
+			if nid, err := nodeid.Parse(nidFn()); err == nil {
+				a.NodeID = nid.Hex()
+			}
+		}
+		if svcFn != nil {
+			a.Services = sanitizeServices(svcFn())
+		}
+	}
+	for i, o := range matched {
+		a.Proofs = append(a.Proofs, s.id.sign(o.Key, q.Nonce, addr, authed[i], a.NodeID, a.Services))
 	}
 	if len(a.Proofs) > 0 {
 		a.Key = s.id.Public()
@@ -180,28 +252,34 @@ func (s *Server) answer(q request) answer {
 // DialFunc opens a TCP connection to a peer over one network.
 type DialFunc func(ctx context.Context, addr netip.AddrPort) (net.Conn, error)
 
-// Found is a verified answer: the computer's key ID and display name.
+// Found is a verified answer: the computer's Ed25519 key ID, signed unified
+// NodeID (when supported), display name, and signed sibling app services.
 type Found struct {
-	ID, Name string
+	ID       string
+	NodeID   string
+	Name     string
+	Services []ServiceInfo
 }
 
 // Ask asks the peer at addr, over the network k, which computer it is.
-// Returns: the computer, ErrNotMyGo when nothing answers like MyGo,
-// ErrNoProof when the answer does not hold for this address and network.
+// Returns: the verified computer record, ErrNotMyGo when nothing answers like
+// MyGo, or ErrNoProof when the answer does not hold for this address and network.
 func Ask(ctx context.Context, dial DialFunc, addr netip.Addr, k NetKey) (Found, error) {
 	nonce := make([]byte, 32)
 	if _, err := randRead(nonce); err != nil {
 		return Found{}, err
 	}
-	a, err := exchange(ctx, dial, addr, request{Proto: proto, Nonce: nonce, Addr: addr.Unmap().String()})
+	q := request{
+		Proto: proto,
+		Nonce: nonce,
+		Addr:  addr.Unmap().String(),
+		Auth:  reqAuth(k, nonce, addr),
+	}
+	a, err := exchange(ctx, dial, addr, q)
 	if err != nil {
 		return Found{}, err
 	}
-	id, err := verify(a, nonce, addr, k)
-	if err != nil {
-		return Found{}, err
-	}
-	return Found{ID: id, Name: cleanName(a.Name)}, nil
+	return verify(a, nonce, addr, k)
 }
 
 // Probe measures one round trip to the peer at addr.
@@ -228,7 +306,7 @@ func exchange(ctx context.Context, dial DialFunc, addr netip.Addr, q request) (a
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return answer{}, ErrNotMyGo
 	}
-	line, err := bufio.NewReader(io.LimitReader(c, 8192)).ReadBytes('\n')
+	line, err := bufio.NewReader(io.LimitReader(c, 65536)).ReadBytes('\n')
 	if err != nil {
 		return answer{}, ErrNotMyGo
 	}

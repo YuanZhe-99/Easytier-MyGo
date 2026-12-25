@@ -73,7 +73,12 @@ func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access locala
 			ticker.Reset(pushInterval)
 		}
 		if first || !hidden {
-			push := &localapi.Push{Networks: d.statuses(), Traffic: map[string][]localapi.TrafficPoint{}, Fusion: d.fusionStatus()}
+			push := &localapi.Push{
+				Networks:     d.statuses(),
+				Traffic:      map[string][]localapi.TrafficPoint{},
+				Fusion:       d.fusionStatus(),
+				AppAssistant: d.appAssistantStatus(),
+			}
 			if first {
 				push.Session = s.id
 				push.Events = d.events.recent(50)

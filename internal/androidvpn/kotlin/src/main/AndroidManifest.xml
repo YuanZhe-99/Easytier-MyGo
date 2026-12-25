@@ -13,6 +13,9 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="com.yuanzhe.mygo.action.IDENTITY_PROVIDER" />
+        </intent>
     </queries>
     <application>
         <receiver
@@ -51,5 +54,20 @@
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="true" />
         </service>
+        <service
+            android:name="com.yuanzhe.easytiermygo.BridgeService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.yuanzhe.easytiermygo.action.MYGO_NETBRIDGE" />
+            </intent-filter>
+        </service>
+        <provider
+            android:name="com.yuanzhe.easytiermygo.MyGoIdentityProvider"
+            android:authorities="${applicationId}.mygo.netid"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.yuanzhe.mygo.action.IDENTITY_PROVIDER" />
+            </intent-filter>
+        </provider>
     </application>
 </manifest>

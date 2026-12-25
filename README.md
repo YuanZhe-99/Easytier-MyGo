@@ -15,7 +15,7 @@ It lets you run multiple EasyTier and Tailscale networks side by side, manages D
 | **Windows** | x64, ARM64 | NSIS installer (`.exe`), portable `.zip` | Windows Service helper, WinTun & userspace modes, NRPT DNS routing |
 | **macOS** | Apple silicon (`arm64`), Intel (`x64`) | `.dmg` (`EasyTier MyGo.app`) | LaunchDaemon helper, `utun` & userspace modes, `/etc/resolver` DNS routing |
 | **Linux** | x64, ARM64 | `.deb`, `.tar.gz` (`install.sh`) | systemd helper, TUN & userspace modes, `systemd-resolved` DNS routing |
-| **Android (Beta)** | ARM64 (Android 10+) | `.apk` | Single-process app running multiple EasyTier and Tailscale networks under one Android VPN |
+| **Android (Beta)** | ARM64 (Android 10+) | `.apk` | Single-process app running multiple EasyTier and Tailscale networks under one Android VPN or in no-system-VPN App Network Assistant mode |
 
 Features currently marked **Beta**: Android client, Fusion mode, Exit nodes, and Same computer multi-path spreading.
 
@@ -39,7 +39,8 @@ Features currently marked **Beta**: Android client, Fusion mode, Exit nodes, and
 ### Unified DNS, Exit Nodes & Multi-Path Routing
 - **MyGo DNS**: One local resolver across all active networks answering `<host>.<network>.mygo.internal`, EasyTier MagicDNS (`*.et.net`), Tailscale MagicDNS (`*.ts.net`), split DNS, reverse `PTR` records, and custom aliases. Optional **Handle all DNS** adds loop-safe system routing, ordered custom upstreams (UDP, TCP, **DoT** `tls://`, and **DoH** `https://`), per-server **Direct** vs. **Exit node** routing, and four query strategies (**Ordered**, **Strict order**, **Parallel**, **Fastest**).
 - **Exit nodes (Beta)**: Route internet traffic for your computer or phone through an EasyTier or Tailscale exit peer, complete with split default routes and automatic physical-gateway bypasses.
-- **Same computer (Beta)**: Automatically recognizes another device running EasyTier MyGo across two or more shared networks without manual pairing, and spreads new outgoing connections across healthy paths in Fusion mode.
+- **Same computer (Beta)**: Assigns every desktop and phone a unified `4x4` **Node ID**, automatically recognizes peers and registered sibling MyGo services across single or multiple shared networks without manual pairing, and spreads new outgoing connections across healthy paths in Fusion mode.
+- **App Network Assistant**: Lets supported MyGo apps share active EasyTier and Tailscale networks, `Node ID`s, and MyGo DNS over an isolated, zero-secret local bridge (`bridge.sock` on desktop; Binder `Os.socketpair` on Android with **No-system-VPN coexistence mode** alongside Clash and other third-party VPNs).
 - **Local HTTPS certificates**: Run a private Certificate Authority for internal network names (`*.et.net`, `*.mygo.internal`) or fetch public Let's Encrypt certificates through Tailscale (`*.ts.net`), with automatic renewal and server reload hooks for Caddy, Nginx, or containers.
 
 ### Native Desktop & Mobile Experience
@@ -74,6 +75,7 @@ easytier-mygo-ctl tailscale login <network-id>          # Start interactive or a
 easytier-mygo-ctl dns query nas.office.mygo.internal    # Test MyGo DNS resolution and routing
 easytier-mygo-ctl exit list                             # List available cross-engine exit nodes
 easytier-mygo-ctl fusion mode fusion                    # Switch between Independent and Fusion modes
+easytier-mygo-ctl assistant status                      # Inspect Node ID, App Network Assistant, and connected apps
 easytier-mygo-ctl cert status                           # Inspect private CA and TLS certificate jobs
 ```
 
@@ -112,10 +114,10 @@ Device vendor logos are bundled offline and never fetched over the network. Netw
 
 ## Documentation
 
-- **For Users**: [User Guide](doc/en-us/user-guide.md) · [Run Modes](doc/en-us/run-modes.md) · [Configuration](doc/en-us/configuration.md) · [MyGo DNS](doc/en-us/dns.md) · [HTTPS Certificates](doc/en-us/certificates.md) · [Same Computer](doc/en-us/same-computer.md) · [Android](doc/en-us/android.md)
+- **For Users**: [User Guide](doc/en-us/user-guide.md) · [Run Modes](doc/en-us/run-modes.md) · [Configuration](doc/en-us/configuration.md) · [MyGo DNS](doc/en-us/dns.md) · [HTTPS Certificates](doc/en-us/certificates.md) · [Same Computer](doc/en-us/same-computer.md) · [App Network Assistant](doc/en-us/app-assistant.md) · [Android](doc/en-us/android.md)
 - **For Developers**: [Architecture](doc/en-us/architecture.md) · [Package & Function Index](doc/en-us/functions/INDEX.md) · [Health Monitoring](doc/en-us/health-monitoring.md) · [GUI Design](doc/en-us/gui.md) · [Platform Notes](doc/en-us/platform-notes.md) · [Development](doc/en-us/development.md) · [Packaging](doc/en-us/packaging.md) · [CI/CD](doc/en-us/ci-cd.md)
 - **Upstream References**: [EasyTier Upstream](doc/en-us/easytier-upstream.md) · [Tailscale Upstream](doc/en-us/tailscale-upstream.md) · [Version History](doc/en-us/version-history.md)
-- **中文文档**: [文档首页](doc/zh-cn/README.md) · [用户指南](doc/zh-cn/user-guide.md) · [架构设计](doc/zh-cn/architecture.md) · [开发指南](doc/zh-cn/development.md)
+- **中文文档**: [文档首页](doc/zh-cn/README.md) · [用户指南](doc/zh-cn/user-guide.md) · [App 组网助手](doc/zh-cn/app-assistant.md) · [架构设计](doc/zh-cn/architecture.md) · [开发指南](doc/zh-cn/development.md)
 
 ## Acknowledgements
 
@@ -129,4 +131,4 @@ Device vendor logos are bundled offline and never fetched over the network. Netw
 
 ## License
 
-EasyTier MyGo is licensed under [GPL-3.0](LICENSE). Bundled EasyTier binaries and `libeasytier_ffi.so` are licensed under LGPL-3.0, and the Tailscale engine (`tsnet`) linked into the Android APK is licensed under BSD-3-Clause; binary distributions include their license texts and source locations in [resources/NOTICE](resources/NOTICE).
+EasyTier MyGo is licensed under [GPL-3.0](LICENSE). Shared foundation modules (`MyGo-UI`, `MyGo-Helper`, and `MyGo-Network`) are licensed under MIT. Bundled EasyTier binaries and `libeasytier_ffi.so` are licensed under LGPL-3.0, and the Tailscale engine (`tsnet`) linked into the Android APK is licensed under BSD-3-Clause; binary distributions include their license texts and source locations in [resources/NOTICE](resources/NOTICE).

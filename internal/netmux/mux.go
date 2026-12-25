@@ -45,8 +45,12 @@ type Mux struct {
 
 	// table is the lock-free hot-path routing snapshot.
 	table atomic.Pointer[RouteTable]
-	// ingress is the host-side L3 PacketLink (Android VpnService or Desktop TUN).
+	// ingress is the host-side L3 PacketLink (Android VpnService, Desktop TUN, or Mode B UserspaceStack).
 	ingress atomic.Pointer[PacketLink]
+	// localStack is an optional Mode A UserspaceStack tapped alongside tun0 so
+	// port 25880 (samehost) and local helper dials work even when the app UID is
+	// excluded from Android's VpnService.
+	localStack atomic.Pointer[UserspaceStack]
 
 	mu             sync.Mutex
 	nextAttachment uint64 // monotonic even when a backend ID is removed and reused
@@ -531,10 +535,54 @@ func (m *Mux) HasIngress() bool {
 	return p != nil && *p != nil
 }
 
-// toIngress writes one inbound packet to the host-side L3 PacketLink.
+// SetLocalStack binds (or detaches when nil) a local UserspaceStack tapped
+// alongside the primary host ingress (Android Mode A). Outbound packets from
+// us route into Dispatch, and inbound packets matching us.AcceptsInbound are
+// delivered to us instead of the primary ingress.
+func (m *Mux) SetLocalStack(us *UserspaceStack) {
+	prev := m.localStack.Swap(us)
+	if us != nil && prev != us {
+		go m.fromLocalStack(us)
+	}
+}
+
+// LocalStack returns the currently attached local UserspaceStack, or nil.
+func (m *Mux) LocalStack() *UserspaceStack {
+	return m.localStack.Load()
+}
+
+// fromLocalStack reads outbound L3 packets produced by a tapped UserspaceStack
+// until it is detached or closed.
+func (m *Mux) fromLocalStack(us *UserspaceStack) {
+	buf := make([]byte, 65536)
+	for {
+		k, err := us.ReadPacket(buf)
+		if err != nil {
+			return
+		}
+		if m.localStack.Load() != us {
+			m.dropped.Add(1)
+			return
+		}
+		m.Dispatch(buf[:k])
+	}
+}
+
+// toIngress writes one inbound packet to the host-side L3 PacketLink (or to
+// localStack when no OS ingress is attached in Mode B, or when localStack owns
+// the packet's destination port/flow in Mode A).
 func (m *Mux) toIngress(p []byte) {
 	ptr := m.ingress.Load()
-	if ptr == nil || *ptr == nil {
+	hasIngress := ptr != nil && *ptr != nil
+	if us := m.localStack.Load(); us != nil && (!hasIngress || us.AcceptsInbound(p)) {
+		if err := us.WritePacket(p); err != nil {
+			m.dropped.Add(1)
+		} else {
+			m.in.Add(1)
+		}
+		return
+	}
+	if !hasIngress {
 		m.dropped.Add(1)
 		return
 	}

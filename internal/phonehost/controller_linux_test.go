@@ -4,15 +4,21 @@ package phonehost
 
 import (
 	"context"
+	"net"
+	"net/netip"
 	"os"
 	"reflect"
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/androidvpn"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/appbridge"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
+	"github.com/YuanZhe-99/MyGo-Helper/localipc"
+	"github.com/YuanZhe-99/MyGo-Network/bridge"
 )
 
 // phoneFixture substitutes the OS and daemon at opposite ends of the real control socket.
@@ -467,4 +473,152 @@ func TestHoldRoundTrip(t *testing.T) {
 		}
 		f.mu.Unlock()
 	}
+}
+
+// TestAndroidDualDataplaneUserspaceFallbackAndToggle verifies Mode B
+// (android_userspace):
+//  1. When AppBridge is enabled and another VPN revokes VpnService, networks stay
+//     connected without disconnecting, UserspaceStack becomes Mux's sole ingress,
+//     dataplane reports DataplaneAndroidUserspace with revokedFallback=true, and
+//     granting consent restores Mode A.
+//  2. Enabling Settings.AndroidUserspaceHub switches cleanly to Mode B without
+//     requiring VpnService consent or tun0.
+func TestAndroidDualDataplaneUserspaceFallbackAndToggle(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	us, err := netmux.NewUserspaceStack(t.Logf)
+	if err != nil {
+		t.Fatalf("NewUserspaceStack: %v", err)
+	}
+	t.Cleanup(func() { _ = us.Close() })
+	h.userspace = us
+	h.appBridgeEnabled.Store(true)
+
+	// Start in Mode A (VPN prepared).
+	h.handleEvent(androidvpn.Event{Kind: "start", Detail: "boot"})
+	if !h.ready.Load() || h.effectiveUserspaceMode() {
+		t.Fatalf("expected Mode A ready, got ready=%v userspace=%v", h.ready.Load(), h.effectiveUserspaceMode())
+	}
+
+	// Third-party VPN (e.g. Clash) revokes VpnService -> automatic fallback to Mode B!
+	f.permission = false
+	h.handleEvent(androidvpn.Event{Kind: "revoke", Detail: "revoked"})
+	if !h.ready.Load() || !h.effectiveUserspaceMode() {
+		t.Fatalf("expected Mode B fallback after revoke, got ready=%v userspace=%v", h.ready.Load(), h.effectiveUserspaceMode())
+	}
+	f.mu.Lock()
+	stillRunning := f.profiles[0].Run
+	f.mu.Unlock()
+	if !stillRunning {
+		t.Fatal("onRevoke disconnected profiles instead of keeping them alive in android_userspace mode")
+	}
+	dp, fallback := h.dataplane()
+	if dp != localapi.DataplaneAndroidUserspace || !fallback {
+		t.Fatalf("dataplane = (%q, %v), want (android_userspace, true)", dp, fallback)
+	}
+	if h.callerRouted("com.yuanzhe.kyokai") {
+		t.Fatal("CallerRouted must be false in android_userspace mode")
+	}
+	if h.mux.HasIngress() {
+		t.Fatal("Mode B must not mount UserspaceStack on OS ingress (would close on Mode A switch)")
+	}
+	if h.mux.LocalStack() != us {
+		t.Fatal("expected UserspaceStack mounted persistently on Mux.LocalStack in Mode B")
+	}
+
+	// Re-granting VPN consent returns cleanly to Mode A without closing UserspaceStack.
+	f.permission = true
+	h.handleEvent(androidvpn.Event{Kind: "start", Detail: "consent"})
+	if h.effectiveUserspaceMode() {
+		t.Fatal("consent did not leave automatic revoked fallback")
+	}
+
+	// Explicit AndroidUserspaceHub=true -> Mode B -> Mode A -> Mode B keeps UserspaceStack alive.
+	h.onAssistantSettings(true, true)
+	h.handleEvent(androidvpn.Event{Kind: "mode"})
+	dp, fallback = h.dataplane()
+	if dp != localapi.DataplaneAndroidUserspace || fallback {
+		t.Fatalf("explicit userspace hub dataplane = (%q, %v), want (android_userspace, false)", dp, fallback)
+	}
+	h.onAssistantSettings(true, false)
+	h.handleEvent(androidvpn.Event{Kind: "mode"})
+	if h.effectiveUserspaceMode() || h.mux.LocalStack() != us {
+		t.Fatalf("returning to Mode A lost LocalStack: userspace=%v stack=%v", h.effectiveUserspaceMode(), h.mux.LocalStack() == us)
+	}
+	if pc, err := us.OpenUDP(false); err != nil {
+		t.Fatalf("UserspaceStack was closed during Mode B -> Mode A transition: %v", err)
+	} else {
+		_ = pc.Close()
+	}
+}
+
+type noopBridgeProvider struct{}
+
+func (noopBridgeProvider) RuntimeState() appbridge.RuntimeState {
+	return appbridge.RuntimeState{Enabled: true, Dataplane: localapi.DataplaneAndroidVPN}
+}
+func (noopBridgeProvider) Networks() []appbridge.NetworkSnapshot                      { return nil }
+func (noopBridgeProvider) Peers() []appbridge.PeerSnapshot                            { return nil }
+func (noopBridgeProvider) CallerRouted(bridge.Caller) bool                            { return true }
+func (noopBridgeProvider) ServeSOCKS5(context.Context, bridge.Caller, net.Conn) error { return nil }
+func (noopBridgeProvider) BindInboundTCP(uint16, func(net.Conn, netip.AddrPort)) error {
+	return nil
+}
+func (noopBridgeProvider) OnStateChanged() {}
+
+// TestStandbyLeaseWakesSleepingNetworksAndPreventsSleep verifies that
+// acquiring a bridge standby lease immediately wakes networks already in
+// StateStandby and blocks idle sleep until the lease is released.
+func TestStandbyLeaseWakesSleepingNetworksAndPreventsSleep(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	h.idleKick = make(chan struct{}, 1)
+	f.profiles = []localapi.NetworkStatus{
+		{ID: "sleeping", Run: true, State: localapi.StateStandby},
+		{ID: "active", Run: true, State: localapi.StateConnected, StartedAt: time.Now().Add(-10 * time.Minute)},
+	}
+	h.mux.UpsertBackend(netmux.BackendSpec{
+		ID:     "active",
+		SelfV4: netip.MustParseAddr("10.126.126.1"),
+		Addrs:  []netip.Prefix{netip.MustParsePrefix("10.126.126.1/24")},
+	})
+
+	hub := appbridge.New(noopBridgeProvider{}, localipc.Permissions{}, t.Logf)
+	h.setBridgeHub(hub)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cli := bridge.NewClient(func(context.Context) (net.Conn, error) {
+		c1, c2 := net.Pipe()
+		go hub.ServeConn(ctx, c2, bridge.Caller{UID: 10200, AppID: "com.yuanzhe.androfuse", TrustedAndroid: true})
+		return c1, nil
+	})
+	leaseSess, err := cli.AcquireLease(ctx, bridge.LeaseRequest{
+		AppID:  "com.yuanzhe.androfuse",
+		Reason: "inbound-ready",
+	})
+	if err != nil {
+		t.Fatalf("AcquireLease: %v", err)
+	}
+
+	// With active lease: sleeping network wakes immediately and idle active network stays awake.
+	h.reconcileIdle(time.Now())
+	f.mu.Lock()
+	if f.profiles[0].State != localapi.StateConnected {
+		t.Fatalf("standby network did not wake on active lease: %+v", f.profiles[0])
+	}
+	if f.profiles[1].State != localapi.StateConnected {
+		t.Fatalf("active network slept while lease was held: %+v", f.profiles[1])
+	}
+	f.mu.Unlock()
+
+	// Releasing lease allows the idle active network to sleep normally on the next pass.
+	_ = leaseSess.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && hub.HasActiveLeases() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	h.reconcileIdle(time.Now().Add(10 * time.Minute))
+	f.mu.Lock()
+	if f.profiles[1].State != localapi.StateStandby {
+		t.Fatalf("idle network did not sleep after lease released: %+v", f.profiles[1])
+	}
+	f.mu.Unlock()
 }

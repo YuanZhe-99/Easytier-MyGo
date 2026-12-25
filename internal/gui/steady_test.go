@@ -366,9 +366,13 @@ func TestPathBadgeLayoutAndPreview(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
 		if err := tt.Click(L.PathBadgeStacked()); err != nil {
 			t.Fatal(err)
 		}
+		tt.Frame()
+		tt.Advance(time.Second)
 		tt.Frame()
 		if got := loadPrefs().PathBadge; got != badgeStacked {
 			t.Fatalf("phone gui.json PathBadge = %q, want %q", got, badgeStacked)

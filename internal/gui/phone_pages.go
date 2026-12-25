@@ -46,6 +46,9 @@ func (a *App) phonePage(mc m3Colors, page string) {
 	case phonePagePriority:
 		m3TopBar(mc, L.PhonePriorityTitle(), back, nil)
 		a.phonePriorityPage(mc)
+	case phonePageAssistant:
+		m3TopBar(mc, L.PhoneAssistantTitle(), back, nil)
+		a.phoneAssistantPage(mc)
 	case phonePageAbout:
 		m3TopBar(mc, L.PhoneAbout(), back, nil)
 		a.phoneAbout(mc)
@@ -123,6 +126,149 @@ func (a *App) phonePriorityPage(mc m3Colors) {
 					})
 				}
 			})
+		})
+	})
+}
+
+// phoneAssistantPage renders the Android Material 3 App Network Assistant
+// screen: this phone's 4x4 Node ID with one-click copy, master enable switch,
+// non-VPN coexistence mode toggle & automatic Clash-fallback banner, and live
+// connected sibling MyGo apps.
+func (a *App) phoneAssistantPage(mc m3Colors) {
+	c := ui.Current()
+	sig := a.sig
+	eval := func() assistantSummary {
+		return evalAssistant(sig.conn.Get(), sig.settings.Get())
+	}
+	chipCol := func() s.Color {
+		as := eval()
+		switch {
+		case !as.enabled:
+			return mc.OnSurfaceVariant
+		case as.errMsg != "":
+			return mc.Warning
+		case as.ready || as.connected > 0:
+			return mc.Success
+		default:
+			return mc.Warning
+		}
+	}
+	nodeIDFn := func() string { return deviceNodeID(sig.conn.Get().info, nil) }
+	busyFn := func() bool { return sig.busy.Get()["assistant"] || !sig.conn.Get().connected }
+
+	a.phoneScroll("phone-assistant", func() {
+		// This phone's unified 4x4 Node ID card.
+		m3Card(mc, "phone-assist-id").Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
+				m3Avatar(iconIDCard, 44, mc.OnPrimaryContainer, mc.PrimaryContainer)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text(L.NodeIDLabel()).Style(s.FontSize(16), s.FontWeight(600), s.TextColor(mc.OnSurface))
+					ui.Text(L.PhoneNodeIDAbout()).Style(s.FontSize(13), s.TextColor(mc.OnSurfaceVariant))
+				})
+			})
+			m3Tile(mc).Style(s.Width(s.Fill), s.Padding(12, 14)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(func() string {
+						if nid := nodeIDFn(); nid != "" {
+							return nid
+						}
+						return L.NodeIDUnavailable()
+					}).Style(
+						s.Grow(1), s.MinWidth(0), s.FontSize(17), s.FontWeight(600),
+						s.FontFeatures("tnum"), s.TextColor(mc.OnSurface), s.SingleLine(true), s.Ellipsis("…"),
+					).Selectable()
+					m3Button(mc, "phone-assist-copy", L.ActionCopy(), m3Tonal, func() bool { return nodeIDFn() == "" }, func() {
+						a.copyNodeID(c, nodeIDFn())
+					})
+				})
+			})
+		})
+
+		// Non-VPN coexistence status banner (fallback or user-enabled).
+		ui.Dynamic(func() {
+			as := eval()
+			switch {
+			case as.fallback:
+				m3Card(mc, "phone-assist-fallback").Style(s.Background(mc.TertiaryContainer)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+						ui.Icon(iconInfo).Style(s.Width(20), s.Height(20), s.NoShrink(true), s.TextColor(mc.OnTertiaryContainer))
+						ui.Text(L.PhoneUserspaceFallbackBanner()).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.TextColor(mc.OnTertiaryContainer))
+					})
+				})
+			case as.userspace:
+				m3Card(mc, "phone-assist-userspace").Style(s.Background(mc.SecondaryContainer)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+						ui.Icon(iconBlocks).Style(s.Width(20), s.Height(20), s.NoShrink(true), s.TextColor(mc.OnSecondaryContainer))
+						ui.Text(L.PhoneUserspaceActiveBanner()).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.TextColor(mc.OnSecondaryContainer))
+					})
+				})
+			}
+		})
+
+		// Master enable and Android non-VPN coexistence mode controls.
+		m3ListCard(mc, "phone-assist-controls",
+			func() {
+				m3SwitchRow(mc, "phone-assist-enable", iconBlocks, L.AssistantEnableTitle(), L.AssistantEnableAbout(), func() bool {
+					return sig.settings.Get().AppBridgeEnabled()
+				}, busyFn, func(on bool) {
+					a.setAppAssistant(func(st *localapi.Settings) { st.SetAppBridge(on) })
+				})
+			},
+			func() {
+				m3SwitchRow(mc, "phone-assist-hub", iconShield, L.PhoneUserspaceHubTitle(), L.PhoneUserspaceHubAbout(), func() bool {
+					return sig.settings.Get().AndroidUserspaceHub
+				}, busyFn, func(on bool) {
+					a.setAppAssistant(func(st *localapi.Settings) { st.AndroidUserspaceHub = on })
+				})
+			},
+		)
+
+		// Live connected sibling MyGo apps.
+		m3Section(mc, "phone-assist-apps-head", L.SectionConnectedApps(), func() {
+			m3Chip(mc, func() string { return eval().label }, chipCol)
+		})
+		ui.Dynamic(func() {
+			as := eval()
+			if as.leases > 0 {
+				ui.Text(L.PhoneAssistantLeasesActive(as.leases)).Style(s.FontSize(13), s.TextColor(mc.PrimaryText), s.Margin(0, 4, 0, 4))
+			}
+			if as.enabled && as.errMsg != "" {
+				m3Card(mc, "phone-assist-err").Style(s.Background(mc.ErrorContainer)).Children(func() {
+					ui.Text(as.errMsg).Style(s.FontSize(13), s.TextColor(mc.OnErrorContainer))
+				})
+			}
+			if !as.enabled || len(as.apps) == 0 {
+				m3Card(mc, "phone-assist-empty").Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
+						m3Avatar(iconBlocks, 40, mc.OnSurfaceVariant, mc.SurfaceHigh)
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+							ui.Text(L.AssistantNoAppsTitle()).Style(s.FontSize(15), s.FontWeight(500), s.TextColor(mc.OnSurface))
+							ui.Text(L.AssistantNoAppsAbout()).Style(s.FontSize(13), s.TextColor(mc.OnSurfaceVariant))
+						})
+					})
+				})
+				return
+			}
+			rows := make([]func(), 0, len(as.apps))
+			for _, app := range as.apps {
+				app := app
+				rows = append(rows, func() {
+					ui.Row().Key("phone-assist-app-"+app.AppID).Style(s.Width(s.Fill), s.MinHeight(68), s.Padding(12, m3Pad), s.Gap(12), s.Align(s.Center)).Children(func() {
+						m3Avatar(iconBlocks, m3Badge, mc.OnPrimaryContainer, mc.PrimaryContainer)
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+							ui.Text(connectedAppDisplayName(app)).Style(s.FontSize(16), s.FontWeight(500), s.TextColor(mc.OnSurface), s.SingleLine(true), s.Ellipsis("…"))
+							ui.Text(formatConnectedAppSub(app)).Style(s.FontSize(13), s.TextColor(mc.OnSurfaceVariant))
+							ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+								m3Chip(mc, L.AssistantAppAttached(), func() s.Color { return mc.Success })
+								if app.ActiveLease {
+									m3Chip(mc, L.AssistantAppLease(), func() s.Color { return mc.Primary })
+								}
+							})
+						})
+					})
+				})
+			}
+			m3ListCard(mc, "phone-assist-apps-list", rows...)
 		})
 	})
 }

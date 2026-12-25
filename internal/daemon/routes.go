@@ -2,10 +2,14 @@ package daemon
 
 import (
 	"net/netip"
+	"net/url"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/pelletier/go-toml/v2"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -39,6 +43,9 @@ type routeDoc struct {
 	acceptRoutes bool
 	// peerURIs are an EasyTier network's configured peers.
 	peerURIs []string
+	// socks5 is the loopback SOCKS5 address configured for a userspace network
+	// in Independent Mode (empty for TUN or unproxied networks).
+	socks5 netip.AddrPort
 }
 
 // routeDocOf reads the routing facts of the revision a network runs
@@ -62,10 +69,11 @@ func (d *Daemon) routeDocOf(p profiles.Profile, rev string) routeDoc {
 	doc := routeDoc{rev: rev}
 	if p.EngineKind() == profiles.EngineTailscale {
 		if s, err := tsdoc.Parse(text); err == nil {
-			doc.tun, doc.acceptRoutes = s.Mode == tsdoc.ModeTUN, s.AcceptRoutes
+			doc.tun, doc.acceptRoutes, doc.socks5 = s.Mode == tsdoc.ModeTUN, s.AcceptRoutes, s.SOCKS5
 		}
 	} else if sum, err := configdoc.Parse(text); err == nil {
 		doc.tun, doc.peerURIs = !sum.NoTun, sum.PeerURIs
+		doc.socks5 = parseEasyTierSocks5(text)
 	}
 	d.routes.mu.Lock()
 	if d.routes.docs == nil {
@@ -262,4 +270,44 @@ func (d *Daemon) underlayFor(id string) (peerURIs, remoteAddrs []string) {
 	slices.Sort(peerURIs)
 	slices.Sort(remoteAddrs)
 	return slices.Compact(peerURIs), slices.Compact(remoteAddrs)
+}
+
+// parseEasyTierSocks5 extracts a local loopback SOCKS5 AddrPort from an EasyTier
+// TOML document's socks5_proxy setting (e.g. "socks5://127.0.0.1:1080"), returning
+// the zero value if unset, non-local, or malformed.
+func parseEasyTierSocks5(text string) netip.AddrPort {
+	var doc struct {
+		Socks5Proxy string `toml:"socks5_proxy"`
+	}
+	if toml.Unmarshal([]byte(text), &doc) != nil {
+		return netip.AddrPort{}
+	}
+	raw := strings.TrimSpace(doc.Socks5Proxy)
+	if raw == "" {
+		return netip.AddrPort{}
+	}
+	hostport := raw
+	if strings.Contains(raw, "://") {
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" {
+			return netip.AddrPort{}
+		}
+		hostport = u.Host
+	}
+	ap, err := netip.ParseAddrPort(hostport)
+	if err != nil {
+		return netip.AddrPort{}
+	}
+	ip := ap.Addr().Unmap()
+	if ip.IsUnspecified() {
+		if ip.Is4() {
+			ip = netip.AddrFrom4([4]byte{127, 0, 0, 1})
+		} else {
+			ip = netip.IPv6Loopback()
+		}
+	}
+	if !ip.IsLoopback() {
+		return netip.AddrPort{}
+	}
+	return netip.AddrPortFrom(ip, ap.Port())
 }

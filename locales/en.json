@@ -2090,5 +2090,101 @@
       }
     }
   },
-  "NetworkModeFusionShort": "Fusion"
+  "NetworkModeFusionShort": "Fusion",
+  "NodeIDLabel": "Node ID",
+  "NodeIDAbout": "Identifies this device across EasyTier, Tailscale, and sibling MyGo apps. Stays the same across No privileges and helper modes.",
+  "PhoneNodeIDAbout": "Identifies this phone across EasyTier, Tailscale, and sibling MyGo apps.",
+  "ActionCopy": "Copy",
+  "ActionCopyNodeID": "Copy Node ID",
+  "SectionThisDevice": "This device",
+  "NodeIDUnavailable": "Unavailable",
+  "PeerNodeID": "Node ID {id}",
+  "@PeerNodeID": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "PeerNodeIDLabel": "Node ID",
+  "PeerCopyNodeID": "Copy Node ID",
+  "PeerServicesLabel": "MyGo services: {services}",
+  "@PeerServicesLabel": {
+    "placeholders": {
+      "services": {
+        "type": "String"
+      }
+    }
+  },
+  "SectionRecognizedPeers": "Recognized MyGo devices",
+  "SettingsAssistant": "App Network Assistant",
+  "SettingsAssistantAbout": "Let supported MyGo apps directly share your EasyTier and Tailscale networks without creating duplicate peer-to-peer connections.",
+  "AssistantShort": "App Assistant",
+  "AssistantEnableTitle": "Enable App Network Assistant",
+  "AssistantEnableAbout": "Sibling MyGo apps automatically use this device's Node ID, reach peers over your active networks, and register local services without accessing your network secrets.",
+  "AssistantStatusReady": "Ready",
+  "AssistantStatusOff": "Off",
+  "AssistantStatusConnected": "{count, plural, one {# app connected} other {# apps connected}}",
+  "@AssistantStatusConnected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "AssistantStatusError": "Unavailable",
+  "AssistantModeLabel": "Sharing mode",
+  "AssistantModeTUN": "Virtual network device",
+  "AssistantModeProxy": "Built-in local proxy (no privileges)",
+  "AssistantModeAndroidVPN": "Android VPN",
+  "AssistantModeAndroidUserspace": "No-VPN coexistence mode",
+  "AssistantModeStandby": "On-demand standby",
+  "SectionConnectedApps": "Connected apps",
+  "AssistantNoAppsTitle": "No MyGo app connected right now",
+  "AssistantNoAppsAbout": "Open a supported MyGo app and it will attach automatically and appear here.",
+  "AssistantAppAttached": "Connected",
+  "AssistantAppLease": "Keep awake",
+  "AssistantAppNoServices": "Using shared networks",
+  "AssistantServicePort": "{service} · port {port}",
+  "@AssistantServicePort": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "TrayAssistantSummary": "App Assistant · {count, plural, one {# app connected} other {# apps connected}}",
+  "@TrayAssistantSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "PhoneAssistantTitle": "App Network Assistant",
+  "PhoneUserspaceHubTitle": "No-system-VPN coexistence mode",
+  "PhoneUserspaceHubAbout": "Run only as an App Network Assistant without claiming Android's VPN slot, so EasyTier MyGo coexists smoothly with third-party VPN apps such as Clash.",
+  "PhoneUserspaceFallbackBanner": "Another VPN app is currently using Android's VPN slot. EasyTier MyGo automatically switched to no-VPN coexistence mode to keep sibling MyGo apps connected.",
+  "PhoneUserspaceActiveBanner": "Running in no-system-VPN coexistence mode — coexists with third-party VPNs while serving sibling MyGo apps.",
+  "PhoneVPNUserspaceTitle": "Assistant mode",
+  "PhoneVPNUserspaceAbout": "No system VPN · {count, plural, one {# network} other {# networks}} shared with MyGo apps",
+  "@PhoneVPNUserspaceAbout": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "PhoneAssistantBadgeUserspace": "No-VPN mode",
+  "PhoneAssistantLeasesActive": "{count, plural, one {# app keeping networks awake} other {# apps keeping networks awake}}",
+  "@PhoneAssistantLeasesActive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

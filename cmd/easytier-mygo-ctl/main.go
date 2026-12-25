@@ -23,6 +23,7 @@
 //	easytier-mygo-ctl exit-test ID           test exit-node internet reachability
 //	easytier-mygo-ctl cert ...               private CA and TLS certificates (cert alone: usage)
 //	easytier-mygo-ctl dns ...                MyGo DNS: names, routing, queries (dns alone: usage)
+//	easytier-mygo-ctl assistant [on|off]     App Network Assistant status and toggle
 //
 // Without -socket it uses the privileged helper's socket when it exists,
 // else the per-user socket.
@@ -46,7 +47,7 @@ import (
 func main() {
 	socket := flag.String("socket", "", "daemon socket")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|sleep|wake|apply|retry|delete|detail|config|save|watch|background|cert|dns|tailscale|exit|computers|fusion ...")
+		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|sleep|wake|apply|retry|delete|detail|config|save|watch|background|cert|dns|tailscale|exit|computers|fusion|assistant ...")
 	}
 	flag.Parse()
 	args := flag.Args()
@@ -370,6 +371,8 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 		return runComputers(ctx, c, args[1:])
 	case "fusion":
 		return runFusion(ctx, c, args[1:])
+	case "assistant":
+		return runAssistant(ctx, c, args[1:])
 	case "watch":
 		return c.Attach(ctx, args[1:], func(p *localapi.Push) error {
 			if p.Session != "" {

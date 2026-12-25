@@ -20,12 +20,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/appbridge"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/certmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
@@ -93,7 +95,25 @@ type Options struct {
 	AndroidReady func() bool
 	// OnIntent asks the phone to recheck the notification and boot preference.
 	OnIntent func()
-	Logf     func(string, ...any)
+	// BridgeSocketPath is the desktop AF_UNIX socket path for the App Network
+	// Assistant (mygo-netbridge/v1). Empty skips binding a desktop socket while
+	// keeping the in-process appbridge.Hub active (Android and tests).
+	BridgeSocketPath string
+	// UserspaceStack is Android's gVisor userspace TCP/UDP stack attached to
+	// netmux.Mux for port 25880 discovery, Mode B SOCKS5, and inbound forwards.
+	UserspaceStack *netmux.UserspaceStack
+	// AndroidDataplane reports the phone host's active dataplane and whether
+	// android_userspace is an automatic fallback after VPN revocation.
+	AndroidDataplane func() (dp localapi.AppDataplane, revokedFallback bool)
+	// AndroidCallerRouted reports whether an Android sibling package is routed
+	// through VpnService tun0 under the current per-app VPN policy.
+	AndroidCallerRouted func(pkg string) bool
+	// OnBridgeReady hands Android phonehost the live appbridge.Hub once created.
+	OnBridgeReady func(*appbridge.Hub)
+	// OnAssistantSettings notifies Android phonehost when AppBridge or
+	// AndroidUserspaceHub settings change (and on initial daemon load).
+	OnAssistantSettings func(appBridgeEnabled, androidUserspaceHub bool)
+	Logf                func(string, ...any)
 }
 
 // daemonExitLease lets one network at a time own the computer's exit
@@ -175,9 +195,12 @@ type Daemon struct {
 	upd coreUpdater
 	// routes caches what the route overlap check reads (PLAN.md M3.3).
 	routes routeState
-	// same recognizes computers seen on several networks and balances
-	// connections to them (same.go).
+	// same recognizes computers seen on active networks, exchanges signed
+	// NodeID/Services over port 25880, and balances multi-network paths (same.go).
 	same sameState
+	// appBridge serves the App Network Assistant (mygo-netbridge/v1) for sibling
+	// MyGo apps (appbridge.go).
+	appBridge *appbridge.Hub
 	// fusion holds the Fusion Mode multiplexer and ingress state (mode_fusion.go).
 	fusion fusionState
 	// physIf caches the best non-TUN IPv4 default-route interface for direct DNS dialing.
@@ -258,13 +281,16 @@ func Run(ctx context.Context, opts Options) error {
 	d := &Daemon{
 		opts: opts, store: store, events: events, startedAt: time.Now(),
 		exitBackend: exitBackend,
-		settings:    localapi.Settings{NoBalance: true},
+		settings:    localapi.Settings{NoBalance: true, AppBridge: new(true)},
 		workers:     map[string]*workerEntry{}, sessions: map[string]*session{},
 		changed: make(chan struct{}, 1), ctx: ctx, cancel: cancel,
 		ports: map[int]string{}, lastUse: time.Now(), docMeta: map[string]docSummary{},
 	}
 	if _, err := fsutil.ReadJSON(d.settingsPath(), &d.settings); err != nil {
 		opts.Logf("settings: %v", err)
+	}
+	if d.settings.AppBridge == nil {
+		d.settings.SetAppBridge(true)
 	}
 	d.loadUpdates()
 
@@ -284,6 +310,14 @@ func Run(ctx context.Context, opts Options) error {
 	d.openDNS()
 	d.initFusion()
 	defer d.stopFusion()
+	d.initAppBridge(ctx)
+	defer d.stopAppBridge()
+	if opts.OnAssistantSettings != nil {
+		d.mu.Lock()
+		abOn, uhOn := d.settings.AppBridgeEnabled(), d.settings.AndroidUserspaceHub
+		d.mu.Unlock()
+		opts.OnAssistantSettings(abOn, uhOn)
+	}
 	d.wg.Add(1)
 	go func() { defer d.wg.Done(); d.dns.Run(ctx) }()
 	for _, p := range store.List() {
@@ -296,10 +330,10 @@ func Run(ctx context.Context, opts Options) error {
 			d.wg.Add(1)
 			go func() { defer d.wg.Done(); d.certs.Run(ctx) }()
 		}
-		if d.initSame() {
-			d.wg.Add(1)
-			go func() { defer d.wg.Done(); d.runSame(ctx) }()
-		}
+	}
+	if d.initSame() {
+		d.wg.Add(1)
+		go func() { defer d.wg.Done(); d.runSame(ctx) }()
 	}
 	if opts.Cores != nil {
 		d.wg.Add(1)
@@ -794,11 +828,14 @@ func (d *Daemon) checkMini(id string, w *supervisor.Worker) error {
 // errNeedsHelper refuses a TUN network in a daemon without privileges.
 var errNeedsHelper = errors.New("this network creates a virtual network device, which needs the privileged helper")
 
-// notify wakes session pushers (coalesced).
+// notify wakes session pushers and App Network Assistant watchers (coalesced).
 func (d *Daemon) notify() {
 	select {
 	case d.changed <- struct{}{}:
 	default:
+	}
+	if d.appBridge != nil {
+		d.appBridge.Notify()
 	}
 }
 

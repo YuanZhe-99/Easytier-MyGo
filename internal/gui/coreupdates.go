@@ -200,11 +200,11 @@ func updateStatusText(u localapi.CoreUpdateStatus, name string) (string, bool) {
 	return "", false
 }
 
-// settingsCopy is the daemon's settings as last read.
+// settingsCopy is a deep copy of the daemon's settings as last read.
 func (a *App) settingsCopy() localapi.Settings {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.settings
+	return cloneSettings(a.settings)
 }
 
 // setKeepTSBuild saves whether Build here keeps its Go toolchain and

@@ -9,7 +9,7 @@ EasyTier MyGo 原生支持 **Windows**、**macOS**、**Linux** 与 **Android（B
 | **Windows** | x64、ARM64 | `EasyTierMyGoHelper` Windows 系统服务（`LocalSystem`） | WinTun（融合模式为 `EasyTier MyGo`；独立模式为按网络独立 WinTun） | 注册表 NRPT 规则（`127.0.0.153:53`）+ `RefreshPolicyEx` | NSIS 安装程序（`.exe`）与便携版 `.zip` |
 | **macOS** | Apple silicon（`arm64`）、Intel（`x64`） | `com.yuanzhe.easytiermygo.helper` LaunchDaemon（`root`） | 内核 `utun` | 带标识头的 `/etc/resolver/<zone>` 文件 + `scutil` 动态存储（`127.0.0.1:53`） | 签名 `.app` 应用包与 `.dmg` 磁盘镜像 |
 | **Linux** | x64、ARM64 | `easytier-mygo.service` + `.socket`（`systemd`，`root`） | 内核 TUN（融合模式为 `etmygo0`；独立模式为 `tunN` / `tsmygo0`） | 专属 dummy 网卡 `etmdns` 上的 `systemd-resolved` 链路路由（`169.254.53.53:53`） | `.deb` 安装包与免 root `.tar.gz`（`install.sh`） |
-| **Android（Beta）** | ARM64（Android 10+） | 单进程应用（`VpnService` + `VpnSessionService`） | Android `VpnService` `tun0`（融合模式，内嵌 `libeasytier_ffi.so` + `tsnet` `MemTun`） | VPN DNS `100.100.100.53`（由 `netmux` 内部转发） | 签名 ARM64 `.apk` / `.aab` |
+| **Android（Beta）** | ARM64（Android 10+） | 单进程应用（`VpnService` + `VpnSessionService` + `BridgeService`） | Android `VpnService` `tun0`（模式 A）或无系统 VPN gVisor `UserspaceStack`（模式 B 与 Clash 并存） | VPN DNS `100.100.100.53`（由 `netmux` 内部转发，并供接入兄弟应用解析） | 签名 ARM64 `.apk` / `.aab` |
 
 ## Windows
 
@@ -32,8 +32,8 @@ EasyTier MyGo 原生支持 **Windows**、**macOS**、**Linux** 与 **Android（B
 
 ## Android
 
-- **单进程多网络融合 VPN**：支持 Android 10+（API 29+）ARM64 设备，在单一应用进程内融合 M3 界面、守护进程、`libeasytier_ffi.so`（`v2.7.2`，16 KB 页对齐）与内嵌 `tsnet`（零系统调用 `MemTun`），共用单张 `VpnService` 虚拟网卡（固定地址 `100.100.100.2/32` 与 `fd4d:7947:6f00::1/128`、无状态 NAT 及 `100.100.100.53` MyGo DNS），并链接 `tailscale.com/feature/androidbin` 以兼容禁用普通应用访问 `NETLINK_ROUTE` 的真机系统。
-- **低功耗待机与系统级恢复**：退入后台后自动暂停界面重绘、会话推送与空闲工作线程定时器，实现后台零空闲 CPU 占用；无业务流量时自动进入流量感知的按需待机（`standby`），收到匹配的虚拟网流量或私有域名查询时按需唤醒目标网络且全程无需重建 `tun0`；完整支持始终开启的 VPN（手动断开或连入受信任 Wi-Fi 时自动收缩为零路由休眠空壳）、快捷设置磁贴、支持自动恢复或隐藏的 VPN 状态通知、开机与覆盖更新广播恢复以及 `VpnSessionService` 粘性会话守护。
+- **单进程多网络融合 VPN 与双数据面 App 组网助手**：支持 Android 10+（API 29+）ARM64 设备，在单一应用进程内融合 M3 界面、守护进程、`libeasytier_ffi.so`（`v2.7.2`，16 KB 页对齐）与内嵌 `tsnet`（零系统调用 `MemTun`），支持双数据面运行（[android.md](android.md)、[app-assistant.md](app-assistant.md)）：**模式 A（`android_vpn`）**使用系统 `VpnService` `tun0`（固定地址 `100.100.100.2/32` 与 `fd4d:7947:6f00::1/128`、无状态 NAT、`100.100.100.53` MyGo DNS，以及供 TCP 25880 节点发现使用的本地 `UserspaceStack` 旁路）；**模式 B（`android_userspace`）**在 Clash 等第三方 VPN 抢占系统 VPN 槽位（`onRevoke`）或开启**无系统 VPN 协同模式**时，将纯 Go gVisor `UserspaceStack` + `netmux.Proxy` 直接挂载至 `netmux.Mux`。同时导出 `BridgeService`（通过官方 MyGo 多证书 SHA-256 白名单鉴权与 Binder `Os.socketpair` 传递描述符，零 `127.0.0.1` 端口暴露）与 `MyGoIdentityProvider`（绑定 `ANDROID_ID` 的跨 APK 最早时间戳胜出 `4x4` `NodeID` 共识），并链接 `tailscale.com/feature/androidbin` 兼容禁用 `NETLINK_ROUTE` 的真机系统。
+- **低功耗待机与系统级恢复**：退入后台后自动暂停界面重绘、会话推送与空闲工作线程定时器，实现后台零空闲 CPU 占用；无业务流量时自动进入流量感知的按需待机（`standby`），收到匹配的虚拟网流量或私有域名查询时按需唤醒目标网络且全程无需重建 `tun0`（当接入的同系列应用持有 `bridge.lease.acquire` 保活租约时保持在线，并在套接字 EOF / Binder 死亡时自动释放租约）；完整支持始终开启的 VPN（手动断开或连入受信任 Wi-Fi 时自动收缩为零路由休眠空壳）、快捷设置磁贴、支持自动恢复或隐藏的 VPN 状态通知、开机与覆盖更新广播恢复以及 `VpnSessionService` 粘性会话守护。
 - **Android 模拟器调试注意事项**：官方 Android 模拟器镜像会将默认路由置于优先级高于 VPN 策略表的内核 `local` 表中，且若测试 VPN 拦截了系统底层 UID 会导致模拟器桌面框架重启（在模拟器上自动化测试 VPN 时可通过 `phone.json` 的 `inside` 仅限定测试应用包），同时 `adb shell` 以 `root` 身份运行在分应用 VPN 之外，模拟器的虚拟 Wi-Fi 也不返回真实 SSID。
 
 ## 自动化测试与实测覆盖

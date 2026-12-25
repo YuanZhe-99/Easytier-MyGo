@@ -605,12 +605,3 @@ func (b *TUNBridge) logDialErr(format string, args ...any) {
 		b.logf(format, args...)
 	}
 }
-
-func tcpipAddrToNetip(a tcpip.Address) (netip.Addr, bool) {
-	raw := a.AsSlice()
-	ip, ok := netip.AddrFromSlice(raw)
-	if !ok {
-		return netip.Addr{}, false
-	}
-	return ip.Unmap(), true
-}

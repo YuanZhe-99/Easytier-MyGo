@@ -89,16 +89,17 @@ const (
 // explicit entry here; unlisted operations are refused for all tiers.
 var requestScopes = localipc.ScopeTable[RequestType]{
 	// Read-only snapshots and non-secret metadata.
-	RequestInfo:        scopeRead,
-	RequestNetworks:    scopeRead,
-	RequestDetail:      scopeRead,
-	RequestTraffic:     scopeRead,
-	RequestEvents:      scopeRead,
-	RequestExitList:    scopeRead,
-	RequestSettingsGet: scopeRead,
-	RequestCores:       scopeRead,
-	RequestCoreUpdates: scopeRead,
-	RequestComputers:   scopeRead,
+	RequestInfo:         scopeRead,
+	RequestNetworks:     scopeRead,
+	RequestDetail:       scopeRead,
+	RequestTraffic:      scopeRead,
+	RequestEvents:       scopeRead,
+	RequestExitList:     scopeRead,
+	RequestSettingsGet:  scopeRead,
+	RequestCores:        scopeRead,
+	RequestCoreUpdates:  scopeRead,
+	RequestComputers:    scopeRead,
+	RequestAppAssistant: scopeRead,
 
 	// Write tier: state mutations, secret reads, and privileged daemon operations.
 	RequestConfigGet:      scopeWrite, // returns raw TOML carrying network_secret

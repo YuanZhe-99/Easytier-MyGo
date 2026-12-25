@@ -48,6 +48,7 @@ func (a *App) computersPage() {
 	pageColumn("set-computers", pageColumnW, func() {
 		pageIntro(L.SettingsComputers(), L.SettingsComputersAbout())
 		ui.Dynamic(func() {
+			c := ui.Current()
 			r := a.settingsRows()
 			cn := sig.conn.Get()
 			if !cn.connected {
@@ -64,6 +65,9 @@ func (a *App) computersPage() {
 			a.mu.Unlock()
 
 			v := cv.view
+			r.Section("comp-device", L.SectionThisDevice(), nil, func(r *rows) {
+				a.nodeIDRow(r, "comp-node-id", L.NodeIDAbout(), deviceNodeID(cn.info, v))
+			})
 			fusionOn := settings.NetworkMode == localapi.ModeFusion
 			if !fusionOn {
 				ui.Box().Style(style.Height(14))
@@ -96,37 +100,94 @@ func (a *App) computersPage() {
 				ui.Row().Key("comp-loading").Style(style.Gap(8), style.Align(style.Center), style.Margin(18, 4, 0, 4)).Children(func() { ui.Spinner() })
 				return
 			}
+			multiIDs := make(map[string]bool, len(v.List))
+			for _, pc := range v.List {
+				multiIDs[pc.ID] = true
+			}
 			if len(v.List) == 0 {
 				r.Section("comp-none", L.SettingsComputers(), nil, func(r *rows) {
 					r.Row("comp-none-row", iconMonitor, L.ComputersNone(), L.ComputersNoneAbout(), nil)
 				})
-				return
-			}
-			titles := computerTitles(v.List)
-			for i, pc := range v.List {
-				pc := pc
-				aside := func() {
-					if pc.Balanced && !pc.Excluded {
-						pill(L.ComputerSpreading(), k.good)
+			} else {
+				titles := computerTitles(v.List)
+				for i, pc := range v.List {
+					pc := pc
+					nodeID := localapi.FormatNodeID(pc.NodeID)
+					badges := peerServiceBadges(pc.Services)
+					aside := func() {
+						ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+							for _, svc := range badges {
+								pill(svc, style.Palette.Accent)
+							}
+							if pc.Balanced && !pc.Excluded {
+								pill(L.ComputerSpreading(), k.good)
+							}
+						})
 					}
-				}
-				r.Section("comp-"+pc.ID, titles[i], aside, func(r *rows) {
-					for _, p := range pc.Paths {
-						r.Row("comp-"+pc.ID+"-"+p.Network+"-"+p.Addr, iconNetwork, p.NetworkName, pathAbout(p), nil)
-					}
-					include := ui.NewSignal(!pc.Excluded)
-					r.Row("comp-"+pc.ID+"-sw-row", iconSplit, L.ComputerBalance(), "", func() {
-						ui.Switch(include, "").Key("comp-" + pc.ID + "-sw").Label(L.ComputerBalance()).Disabled(busy || !fusionOn || settings.NoBalance).OnChange(func() {
-							id := pc.ID
-							inc := include.Peek()
-							a.setBalance(func(s *localapi.Settings) {
-								s.NoBalanceComputers = without(s.NoBalanceComputers, id)
-								if !inc {
-									s.NoBalanceComputers = append(s.NoBalanceComputers, id)
-								}
+					r.Section("comp-"+pc.ID, titles[i], aside, func(r *rows) {
+						if nodeID != "" {
+							r.Row("comp-"+pc.ID+"-id", iconIDCard, L.PeerNodeIDLabel(), "", func() {
+								ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+									ui.Text(nodeID).Style(style.FontSize(sizeSmall), style.FontWeight(style.Bold), style.FontFeatures("tnum")).Selectable()
+									ui.Button(L.ActionCopy()).Key("comp-" + pc.ID + "-copy").OnClick(func() {
+										a.copyNodeID(c, nodeID)
+									})
+								})
+							})
+						}
+						for _, p := range pc.Paths {
+							r.Row("comp-"+pc.ID+"-"+p.Network+"-"+p.Addr, iconNetwork, p.NetworkName, pathAbout(p), nil)
+						}
+						include := ui.NewSignal(!pc.Excluded)
+						r.Row("comp-"+pc.ID+"-sw-row", iconSplit, L.ComputerBalance(), "", func() {
+							ui.Switch(include, "").Key("comp-" + pc.ID + "-sw").Label(L.ComputerBalance()).Disabled(busy || !fusionOn || settings.NoBalance).OnChange(func() {
+								id := pc.ID
+								inc := include.Peek()
+								a.setBalance(func(s *localapi.Settings) {
+									s.NoBalanceComputers = without(s.NoBalanceComputers, id)
+									if !inc {
+										s.NoBalanceComputers = append(s.NoBalanceComputers, id)
+									}
+								})
 							})
 						})
 					})
+				}
+			}
+
+			var singlePeers []localapi.ComputerInfo
+			for _, pc := range v.Peers {
+				if !multiIDs[pc.ID] {
+					singlePeers = append(singlePeers, pc)
+				}
+			}
+			if len(singlePeers) > 0 {
+				peerTitles := computerTitles(singlePeers)
+				r.Section("comp-peers", L.SectionRecognizedPeers(), nil, func(r *rows) {
+					for i, pc := range singlePeers {
+						pc := pc
+						nodeID := localapi.FormatNodeID(pc.NodeID)
+						badges := peerServiceBadges(pc.Services)
+						var aboutParts []string
+						if nodeID != "" {
+							aboutParts = append(aboutParts, L.PeerNodeID(nodeID))
+						}
+						if len(pc.Paths) > 0 {
+							aboutParts = append(aboutParts, pc.Paths[0].NetworkName+" · "+pc.Paths[0].Addr)
+						}
+						r.Row("comp-peer-"+pc.ID, iconMonitor, peerTitles[i], joinDot(aboutParts), func() {
+							ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+								for _, svc := range badges {
+									pill(svc, style.Palette.Accent)
+								}
+								if nodeID != "" {
+									ui.Button(L.ActionCopyNodeID()).Key("comp-peer-" + pc.ID + "-copy").OnClick(func() {
+										a.copyNodeID(c, nodeID)
+									})
+								}
+							})
+						})
+					}
 				})
 			}
 		})
