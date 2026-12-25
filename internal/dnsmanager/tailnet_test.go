@@ -229,6 +229,46 @@ func TestExitNodeDNS(t *testing.T) {
 	}
 }
 
+// TestManagerNamesExcludesTailnetAndLegacy ensures Manager.Names returns only
+// MyGo DNS (<host>.<label>.mygo.internal) records and never overwrites them
+// with Tailscale MagicDNS (*.ts.net) or EasyTier legacy (*.et.net) records.
+func TestManagerNamesExcludesTailnetAndLegacy(t *testing.T) {
+	m := New(Options{})
+	// Choose label "home" so "nas.tail12345.ts.net" sorts alphabetically after
+	// "nas.home.mygo.internal" in Table.Records.
+	m.Registry().Set(Source{
+		Network: "ts-1",
+		Title:   "Home",
+		Label:   "home",
+		Hosts: []Host{
+			{Name: "nas", IPv4: a("100.64.0.2"), Self: true},
+			{Name: "laptop", IPv4: a("100.64.0.3")},
+		},
+		Tailnet: &Tailnet{
+			Names: map[string][]netip.Addr{
+				"nas.tail12345.ts.net":    {a("100.64.0.2")},
+				"laptop.tail12345.ts.net": {a("100.64.0.3")},
+			},
+			Routes: []SplitRoute{{Suffix: "tail12345.ts.net"}},
+		},
+	})
+	m.Registry().Set(Source{
+		Network:    "et-1",
+		Title:      "Lab",
+		Label:      "lab",
+		LegacyZone: "et.net",
+		Hosts:      []Host{{Name: "box", IPv4: a("10.126.126.1"), Self: true}},
+	})
+	tsNames := m.Names("ts-1")
+	if tsNames["nas"] != "nas.home.mygo.internal" || tsNames["laptop"] != "laptop.home.mygo.internal" {
+		t.Fatalf("Tailscale Manager.Names = %v, want *.home.mygo.internal only", tsNames)
+	}
+	etNames := m.Names("et-1")
+	if etNames["box"] != "box.lab.mygo.internal" {
+		t.Fatalf("EasyTier Manager.Names = %v, want box.lab.mygo.internal", etNames)
+	}
+}
+
 // dohHandler answers every DNS-over-HTTPS query with 10.5.5.5.
 func dohHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -40,6 +40,10 @@ const (
 )
 
 // NetworkSnapshot is a strictly secret-free summary of one hub overlay network.
+// MagicDNSDomain and ScopedDomain carry this node's complete connectable host
+// FQDNs (for example "workstation.tail12345.ts.net", "workstation.et.net", or
+// "workstation.home.mygo.internal"), or "" when unavailable — never bare zone
+// suffixes.
 type NetworkSnapshot struct {
 	ID             string
 	Kind           string

@@ -136,18 +136,32 @@ func TestStatusPeersResolveAndZeroSecretLeak(t *testing.T) {
 	pubID := nk.PublicID()
 	peerNID := "aabbccdd11223344"
 
+	tsPubID := netkey.TailscaleKey("example.ts.net").PublicID()
 	fp := newFakeProvider()
-	fp.nets = []NetworkSnapshot{{
-		ID:             "n1",
-		Kind:           "easytier",
-		Name:           "Home",
-		PublicNetID:    pubID,
-		Connected:      true,
-		SelfIPv4:       "10.126.126.1",
-		ScopedDomain:   "home.mygo.internal",
-		MagicDNSDomain: "et.net",
-		PeerCount:      1,
-	}}
+	fp.nets = []NetworkSnapshot{
+		{
+			ID:             "n1",
+			Kind:           "easytier",
+			Name:           "Home",
+			PublicNetID:    pubID,
+			Connected:      true,
+			SelfIPv4:       "10.126.126.1",
+			ScopedDomain:   "laptop.home.mygo.internal",
+			MagicDNSDomain: "laptop.et.net",
+			PeerCount:      1,
+		},
+		{
+			ID:             "n2",
+			Kind:           "tailscale",
+			Name:           "Office",
+			PublicNetID:    tsPubID,
+			Connected:      true,
+			SelfIPv4:       "100.64.0.10",
+			ScopedDomain:   "laptop.office.mygo.internal",
+			MagicDNSDomain: "laptop.tail12345.ts.net",
+			PeerCount:      1,
+		},
+	}
 	fp.peers = []PeerSnapshot{{
 		NodeID:           peerNID,
 		ComputerID:       "1111222233334444",
@@ -180,7 +194,13 @@ func TestStatusPeersResolveAndZeroSecretLeak(t *testing.T) {
 	if st.NodeID.Hex() != "e4a91c087b3d2f10" || st.NodeIDFormatted != "e4a9 1c08 7b3d 2f10" {
 		t.Fatalf("unexpected NodeID: %+v", st)
 	}
-	if len(st.Networks) != 1 || st.Networks[0].PublicNetID != pubID {
+	if len(st.Networks) != 2 ||
+		st.Networks[0].PublicNetID != pubID ||
+		st.Networks[0].MagicDNSDomain != "laptop.et.net" ||
+		st.Networks[0].ScopedDomain != "laptop.home.mygo.internal" ||
+		st.Networks[1].PublicNetID != tsPubID ||
+		st.Networks[1].MagicDNSDomain != "laptop.tail12345.ts.net" ||
+		st.Networks[1].ScopedDomain != "laptop.office.mygo.internal" {
 		t.Fatalf("unexpected Networks: %+v", st.Networks)
 	}
 	rawJSON, _ := json.Marshal(st)

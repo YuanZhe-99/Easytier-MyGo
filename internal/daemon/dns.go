@@ -330,6 +330,9 @@ func (d *Daemon) runningDoc(id, rev string) dnsDoc {
 		doc.legacyZone, doc.noTUN = sum.MagicDNSZone, sum.NoTun
 	}
 	d.dnsDocs.mu.Lock()
+	if d.dnsDocs.docs == nil {
+		d.dnsDocs.docs = map[string]dnsDoc{}
+	}
 	d.dnsDocs.docs[id] = doc
 	d.dnsDocs.mu.Unlock()
 	return doc

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/appbridge"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
@@ -224,11 +226,17 @@ func (p *daemonBridgeProvider) Networks() []appbridge.NetworkSnapshot {
 		}
 		st := e.w.Status()
 		detail := e.w.Detail()
+		d.decorateDNS(&detail, prof.ID)
 		connected := st.State == localapi.StateConnected || st.State == localapi.StateDegraded
 		var selfV4, selfV6 string
+		var localPeer *localapi.PeerInfo
 		remotePeers := 0
-		for _, peer := range detail.Peers {
+		for i := range detail.Peers {
+			peer := &detail.Peers[i]
 			if peer.Local {
+				if localPeer == nil {
+					localPeer = peer
+				}
 				if a, ok := parsePeerAddr(peer.IPv4); ok {
 					selfV4 = a.String()
 				}
@@ -241,25 +249,41 @@ func (p *daemonBridgeProvider) Networks() []appbridge.NetworkSnapshot {
 				remotePeers++
 			}
 		}
-		var pubID, magicDNS string
+		var pubID, magicDNS, scoped, tsSuffix string
 		if prof.EngineKind() == profiles.EngineTailscale {
 			if st.Tailscale != nil && st.Tailscale.Tailnet != "" {
 				pubID = samehost.TailscaleKey(st.Tailscale.Tailnet).PublicID()
 			}
-			if detail.Tailnet != nil && detail.Tailnet.Suffix != "" {
-				magicDNS = detail.Tailnet.Suffix
+			if detail.Tailnet != nil {
+				tsSuffix = trimDNSName(detail.Tailnet.Suffix)
+			}
+			if connected {
+				magicDNS = tailscaleLocalMagicDNS(localPeer, st, tsSuffix)
 			}
 		} else {
 			if key, ok := d.easyTierKey(prof, st.Applied); ok {
 				pubID = key.PublicID()
 			}
-			if sum, ok := d.cachedDoc(prof); ok {
-				magicDNS = sum.magicDNSZone
+			if connected {
+				zone := ""
+				if sum, ok := d.cachedDoc(prof); ok {
+					zone = sum.magicDNSZone
+				}
+				if zone == "" && st.Applied != "" {
+					zone = d.runningDoc(prof.ID, st.Applied).legacyZone
+				}
+				// Even when the local EasyTier profile leaves accept_dns off
+				// because MyGo DNS handles local resolution, remote standalone
+				// EasyTier peers still resolve this node under the default
+				// EasyTier MagicDNS zone ("et.net").
+				if zone == "" && (d.dns == nil || d.dns.Enabled()) {
+					zone = configdoc.DefaultMagicDNSZone
+				}
+				magicDNS = easyTierLocalMagicDNS(localPeer, st, zone)
 			}
 		}
-		scoped := ""
-		if lbl := labels[prof.ID]; lbl != "" {
-			scoped = lbl + ".mygo.internal"
+		if connected {
+			scoped = d.localScopedDomain(prof.ID, labels[prof.ID], localPeer, st, tsSuffix)
 		}
 		out = append(out, appbridge.NetworkSnapshot{
 			ID:             prof.ID,
@@ -275,6 +299,137 @@ func (p *daemonBridgeProvider) Networks() []appbridge.NetworkSnapshot {
 		})
 	}
 	return out
+}
+
+// trimDNSName canonicalizes a DNS name or zone suffix by trimming whitespace,
+// leading/trailing dots, and lowercasing.
+func trimDNSName(s string) string {
+	return strings.Trim(strings.ToLower(strings.TrimSpace(s)), ".")
+}
+
+// validHostFQDN returns the canonical host FQDN when fqdn is a complete,
+// connectable host domain name and never a bare zone suffix (such as "et.net",
+// "<tailnet>.ts.net", "mygo.internal", or "<network>.mygo.internal").
+func validHostFQDN(fqdn, zone string) string {
+	name := trimDNSName(fqdn)
+	if name == "" || !strings.Contains(name, ".") || !dnsmanager.ValidZone(name) {
+		return ""
+	}
+	if z := trimDNSName(zone); z != "" && name == z {
+		return ""
+	}
+	if name == "et.net" || name == dnsmanager.Zone {
+		return ""
+	}
+	if strings.HasSuffix(name, ".ts.net") && strings.Count(name, ".") < 3 {
+		return ""
+	}
+	if strings.HasSuffix(name, "."+dnsmanager.Zone) && strings.Count(name, ".") < 3 {
+		return ""
+	}
+	return name
+}
+
+// localHostKey returns this node's hostname label for DNS lookup, avoiding
+// extracting a zone prefix from a malformed bare-zone NodeName.
+func localHostKey(localPeer *localapi.PeerInfo, st localapi.NetworkStatus, tsSuffix string) string {
+	if localPeer != nil {
+		if nn := strings.TrimSpace(localPeer.NodeName); nn != "" {
+			if validHostFQDN(nn, tsSuffix) != "" || !strings.Contains(trimDNSName(nn), ".") {
+				label, _, _ := strings.Cut(strings.Trim(nn, "."), ".")
+				if label != "" {
+					return label
+				}
+			}
+		}
+		if h := strings.TrimSpace(localPeer.Hostname); h != "" {
+			return h
+		}
+	}
+	if st.Tailscale != nil {
+		if fqdn := validHostFQDN(st.Tailscale.NodeName, tsSuffix); fqdn != "" {
+			label, _, _ := strings.Cut(fqdn, ".")
+			return label
+		}
+	}
+	return strings.TrimSpace(st.Hostname)
+}
+
+// tailscaleLocalMagicDNS returns this node's full Tailscale MagicDNS host FQDN
+// (for example "workstation.tail12345.ts.net"), or "" when unavailable.
+func tailscaleLocalMagicDNS(localPeer *localapi.PeerInfo, st localapi.NetworkStatus, suffix string) string {
+	if localPeer != nil {
+		if fqdn := validHostFQDN(localPeer.NodeName, suffix); fqdn != "" {
+			return fqdn
+		}
+	}
+	if st.Tailscale != nil {
+		if fqdn := validHostFQDN(st.Tailscale.NodeName, suffix); fqdn != "" {
+			return fqdn
+		}
+	}
+	if suffix == "" || !dnsmanager.ValidZone(suffix) {
+		return ""
+	}
+	if lbl := dnsmanager.Label(localHostKey(localPeer, st, suffix)); lbl != "" {
+		return validHostFQDN(lbl+"."+suffix, suffix)
+	}
+	return ""
+}
+
+// easyTierLocalMagicDNS returns this node's full EasyTier MagicDNS host FQDN
+// (for example "workstation.et.net") when MagicDNS is enabled for the network,
+// or "" when off or when no valid single-label hostname exists.
+func easyTierLocalMagicDNS(localPeer *localapi.PeerInfo, st localapi.NetworkStatus, zone string) string {
+	z := trimDNSName(zone)
+	if z == "" || !dnsmanager.ValidZone(z) {
+		return ""
+	}
+	var host string
+	if localPeer != nil {
+		host = strings.TrimSpace(localPeer.Hostname)
+	}
+	if host == "" {
+		host = strings.TrimSpace(st.Hostname)
+	}
+	if lbl := dnsmanager.LegacyLabel(host); lbl != "" {
+		return validHostFQDN(lbl+"."+z, z)
+	}
+	return ""
+}
+
+// localScopedDomain returns this node's full MyGo DNS host FQDN
+// (for example "workstation.home.mygo.internal"), or "" when MyGo DNS is
+// disabled or no valid host and network labels are available.
+func (d *Daemon) localScopedDomain(netID, netLabel string, localPeer *localapi.PeerInfo, st localapi.NetworkStatus, tsSuffix string) string {
+	if d.dns != nil && !d.dns.Enabled() {
+		return ""
+	}
+	netLabel = trimDNSName(netLabel)
+	var zone string
+	if netLabel != "" {
+		zone = dnsmanager.NetworkZone(netLabel)
+	}
+	if localPeer != nil {
+		if fqdn := validHostFQDN(localPeer.DNSName, zone); fqdn != "" {
+			return fqdn
+		}
+	}
+	host := localHostKey(localPeer, st, tsSuffix)
+	if d.dns != nil && host != "" {
+		if name := d.dns.Names(netID)[host]; name != "" {
+			if fqdn := validHostFQDN(name, zone); fqdn != "" {
+				return fqdn
+			}
+		}
+	}
+	if netLabel == "" {
+		return ""
+	}
+	if hl := dnsmanager.Label(host); hl != "" {
+		return validHostFQDN(hl+"."+zone, zone)
+	}
+	return ""
 }
 
 // Peers implements appbridge.Provider, merging live network peers with verified samehost metadata.
@@ -313,6 +468,10 @@ func (p *daemonBridgeProvider) Peers() []appbridge.PeerSnapshot {
 		}
 		detail := e.w.Detail()
 		d.decorateDNS(&detail, prof.ID)
+		var dnsNames map[string]string
+		if d.dns != nil && d.dns.Enabled() {
+			dnsNames = d.dns.Names(prof.ID)
+		}
 		for _, peer := range detail.Peers {
 			if peer.Local || peer.PublicServer || peer.Offline {
 				continue
@@ -360,8 +519,14 @@ func (p *daemonBridgeProvider) Peers() []appbridge.PeerSnapshot {
 			if hasV6 && !slices.Contains(rec.IPv6s, v6.String()) {
 				rec.IPv6s = append(rec.IPv6s, v6.String())
 			}
-			if rec.ScopedDomain == "" && peer.DNSName != "" {
-				rec.ScopedDomain = peer.DNSName
+			if rec.ScopedDomain == "" {
+				scoped := peer.DNSName
+				if scoped == "" && dnsNames != nil {
+					scoped = dnsNames[hostKey(peer)]
+				}
+				if fqdn := validHostFQDN(scoped, ""); fqdn != "" {
+					rec.ScopedDomain = fqdn
+				}
 			}
 			if !slices.Contains(rec.NetworkIDs, prof.ID) {
 				rec.NetworkIDs = append(rec.NetworkIDs, prof.ID)

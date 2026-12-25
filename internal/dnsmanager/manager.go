@@ -1074,7 +1074,7 @@ func (m *Manager) Status() Status {
 func (m *Manager) Names(network string) map[string]string {
 	out := map[string]string{}
 	for _, r := range m.reg.Table().Records {
-		if r.Network == network && !r.Legacy {
+		if r.Network == network && !r.Legacy && !r.Tailnet {
 			out[r.Host] = r.Name
 		}
 	}

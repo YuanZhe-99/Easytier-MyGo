@@ -2,6 +2,12 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.8.2（2026-12-25）
+
+- **修复 App 组网助手本机完整主机 FQDN 与 MyGo DNS `Names` 过滤**（[app-assistant.md](app-assistant.md#功能概述)）：修复 `daemonBridgeProvider.Networks()`（`internal/daemon/appbridge.go`）未调用 `decorateDNS` 且仅填充裸域后缀的问题，改为随 `SelfIPv4`/`SelfIPv6` 同步发布本机节点（`peer.Local`）的完整可连主机 FQDN——Tailscale 下填充 `<主机>.<tailnet>.ts.net`（优先 `peer.NodeName`，为空时回退 `<label(host)>.<suffix>`），EasyTier 在启用 `accept_dns` 或 MyGo DNS 服务该网络时填充 `<主机>.<zone>`（自定义 `tld_dns_zone` 或默认 `<主机>.et.net`）以保证未安装 EasyTier MyGo 的独立 Tailscale/EasyTier 对端仍可直接连通，MyGo DNS 下填充 `<主机>.<网络>.mygo.internal`；未连接或无有效主机标签时返回空字符串，绝不发布裸域后缀（`et.net`、`<tailnet>.ts.net`、`<网络>.mygo.internal`）；同步修复 `dnsmanager.Manager.Names()`（`internal/dnsmanager/manager.go`）排除 Tailscale `Tailnet` 记录，避免 `peer.DNSName` 与 `ScopedDomain` 被 `.ts.net` 域名覆盖。
+- 升级 `github.com/YuanZhe-99/MyGo-Network` 至 `v0.1.4`。
+- 2026-12-25 检查：MyGo v1.0.0-beta.16（已检查，未变）/ EasyTier v2.7.2（已检查，未变）/ Tailscale 1.106.6（已检查，未变）。
+
 ## 0.8.1（2026-12-25）
 
 - **Android 官方 APK 签名证书白名单与双向实时 `Node ID` 热更新共识**（[android.md](android.md#组件结构)、[app-assistant.md](app-assistant.md#统一-4x4-节点-id)）：在 `MyGoCertAllowlist.kt`（`DEFAULT_OFFICIAL_SHA256`）中预置经核验的官方正式版 APK X.509 活跃签名证书（`apkContentsSigners`）SHA-256 指纹；将 `MyGoIdentityProvider.kt` 升级为双通道发现（`queryIntentContentProviders` + `getInstalledPackages(GET_PROVIDERS)` 扫描 `*.mygo.netid`）与双向**最早时间戳胜出**同步（携带 `caller_node_id` / `caller_created_at_ms` 及 `+5 min` 时钟偏移保护，持久化 `self_android_id` 始终绑定本应用本地 `ANDROID_ID`）；在 `BridgeService.onTransact` 鉴权通过后异步触发非阻塞 `MyGoIdentityConsensus.resolve` 对齐；打通 `Event("nodeid")`、`RequestNodeIDChanged` 与 `Push.NodeID` 实时热更新链路，收敛至更早节点 ID 时立即同步刷新 `phonehost`、守护进程、`samehost`、`appbridge`（`Status.NodeID` / `watch`）与 Android 界面，无需重启应用。

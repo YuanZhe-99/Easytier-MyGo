@@ -6,7 +6,7 @@
 
 当设备上未安装 EasyTier MyGo 时，各同系列 MyGo 应用均可独立完整工作；而当桌面或手机上运行了开启 **App 组网助手**（默认开启，`Settings.AppBridge`）的 EasyTier MyGo 时：
 
-- **自动去重免重复建网**：对等（P2P）MyGo 应用通过 `MyGo-Network/arbitrator` 将自身配置的 EasyTier 网络与 `bridge.NetworkStatus.PublicNetID` 比对，命中后自动挂起应用内置的 `no_tun` EasyTier 引擎以节省内存、电量与 NAT 端口，同时立即获得所有已连接 Tailscale tailnet 与 `<主机>.<网络>.mygo.internal` 域名的访问能力。
+- **自动去重免重复建网**：对等（P2P）MyGo 应用通过 `MyGo-Network/arbitrator` 将自身配置的 EasyTier 网络与 `bridge.NetworkStatus.PublicNetID` 比对，命中后自动挂起应用内置的 `no_tun` EasyTier 引擎以节省内存、电量与 NAT 端口，同时立即获得所有已连接 Tailscale tailnet 与 `<主机>.<网络>.mygo.internal` 域名的访问能力。每个已连接的 `bridge.NetworkStatus` 均同步通告本机真实虚拟 IP（`SelfIPv4`/`SelfIPv6`）与完整可连主机 FQDN（`MagicDNSDomain` 如 `<主机>.<tailnet>.ts.net` 或 `<主机>.et.net` 以兼容独立 Tailscale/EasyTier 对端，`ScopedDomain` 为 `<主机>.<网络>.mygo.internal` 供 MyGo DNS 对端解析，绝不输出裸域后缀）。
 - **纯客户端应用零引擎直通**：纯客户端型 MyGo 应用平时通过 IP / HTTPS URL 直连，检测到 EasyTier MyGo 在线后即可直接经虚拟网卡或用户态通道访问内网 EasyTier 与 Tailscale 服务，自身无需内置任何 P2P 组网引擎。
 - **跨网认证服务发现**：接入应用通过 `service.register` 登记本机业务监听端口，由 EasyTier MyGo 通过双向鉴权的 TCP `25880` 端口（`samehost`）仅向同一网络的合法成员通告服务信息（[same-computer.md](same-computer.md)）。
 
@@ -66,7 +66,7 @@ easytier-mygo-ctl assistant android-userspace on    # Enable Android no-system-V
 
 1. **统一节点身份与输入解析（`nodeid`、`androidbridge`）**：调用 `nodeid.LocalNodeID()` 获取本机 `4x4` `NodeID`，使用 `nodeid.ParseTarget(input)` 自动区分 `4x4` `NodeID`、旧版 9 位主机兼容 ID（`KindLegacyKyokaiID`）与直连 IP/域名/URL。
 2. **连接组网助手与防重复建网（`bridge`、`arbitrator`、`etcores`）**：通过 `bridge.NewDefaultClient()` 查询 `Status`、`Resolve` 与订阅 `Watch`，按需注册本地服务（`RegisterServiceSession`）或保活租约（`AcquireLease`）；对等应用使用 `arbitrator.Arbitrator` 在返回 `DelegatedToHub` 时自动停用自带 `no_tun` EasyTier（仅在 `RunStandalone` 时才通过 `etcores` 按需下载校验共享的官方 `v2.7.2` 内核），纯客户端应用则无需引入独立 EasyTier。
-3. **代理网卡净化与三层智能拨号（`netaddr`、`endpoints`、`dialer`）**：自动剔除代理 TUN、`198.18.0.0/15` Fake-IP 与融合哨兵地址（`100.100.100.2`、`100.100.100.53`、`fd4d:7947:6f00::1`、`169.254.53.53`、`127.0.0.153`），按 Tier 1 > Tier 2 > Tier 3 并行竞速，并跨系统 TUN 或 `client.OpenSOCKS5` 透明拨号 TCP 与 UDP：
+3. **代理网卡净化与三层智能拨号（`netaddr`、`endpoints`、`dialer`）**：自动剔除代理 TUN、虚拟交换机、`198.18.0.0/15` Fake-IP、裸 DNS 域后缀与融合哨兵地址（`100.100.100.1`、`100.100.100.2`、`100.100.100.53`、`fd4d:7947:6f00::/48`、`169.254.53.53`、`127.0.0.153`），按 Tier 1 > Tier 2 > Tier 3 并行竞速，并跨系统 TUN 或 `client.OpenSOCKS5` 透明拨号 TCP 与 UDP：
 
 ```go
 package appnet
