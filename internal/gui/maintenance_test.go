@@ -3,7 +3,6 @@ package gui
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -26,7 +25,7 @@ func (h diagStubHandler) Handle(_ context.Context, req localapi.Request, _ local
 // include redacted core_logs per network (retaining Wintun fatal errors while
 // scrubbing secrets even defensively on the GUI side).
 func TestBuildDiagnosticsIncludesRedactedCoreLogs(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "ctl.sock")
+	sock := testUserSocket(t)
 	ln, err := localapi.Listen(sock)
 	if err != nil {
 		t.Fatal(err)
