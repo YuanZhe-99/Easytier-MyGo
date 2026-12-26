@@ -123,6 +123,7 @@ func (d *Daemon) appAssistantStatus() *localapi.AppAssistantStatus {
 		Dataplane:           rt.Dataplane,
 		AndroidUserspaceHub: rt.AndroidUserspaceHub,
 		VPNRevokedFallback:  rt.VPNRevokedFallback,
+		PowerTier:           rt.PowerTier,
 	}
 	return &st
 }
@@ -160,6 +161,9 @@ func (p *daemonBridgeProvider) RuntimeState() appbridge.RuntimeState {
 			rt.Dataplane = localapi.DataplaneAndroidUserspace
 		} else {
 			rt.Dataplane = localapi.DataplaneAndroidVPN
+		}
+		if d.opts.AndroidPowerTier != nil {
+			rt.PowerTier = d.opts.AndroidPowerTier()
 		}
 		if d.dnsActive() {
 			rt.DNSAddr = netmux.DNSAddr.String()

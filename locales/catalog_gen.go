@@ -14052,3 +14052,327 @@ func PhoneAssistantBatteryBadge() string {
 func (msgs Messages) PhoneAssistantBatteryBadge() string {
 	return Catalog.Format(msgs.locale, "PhoneAssistantBatteryBadge", nil)
 }
+
+// PhonePowerTierSection says "Power saving status"
+// in the language the app shows.
+func PhonePowerTierSection() string {
+	return Catalog.Say("PhonePowerTierSection", nil)
+}
+
+// PhonePowerTierSection says "Power saving status"
+// in the language of msgs.
+func (msgs Messages) PhonePowerTierSection() string {
+	return Catalog.Format(msgs.locale, "PhonePowerTierSection", nil)
+}
+
+// PhonePowerTier1Label says "Tier 1 · Active"
+// in the language the app shows.
+func PhonePowerTier1Label() string {
+	return Catalog.Say("PhonePowerTier1Label", nil)
+}
+
+// PhonePowerTier1Label says "Tier 1 · Active"
+// in the language of msgs.
+func (msgs Messages) PhonePowerTier1Label() string {
+	return Catalog.Format(msgs.locale, "PhonePowerTier1Label", nil)
+}
+
+// PhonePowerTier2Label says "Tier 2 · Passive Inbound"
+// in the language the app shows.
+func PhonePowerTier2Label() string {
+	return Catalog.Say("PhonePowerTier2Label", nil)
+}
+
+// PhonePowerTier2Label says "Tier 2 · Passive Inbound"
+// in the language of msgs.
+func (msgs Messages) PhonePowerTier2Label() string {
+	return Catalog.Format(msgs.locale, "PhonePowerTier2Label", nil)
+}
+
+// PhonePowerTier3Label says "Tier 3 · Deep Standby"
+// in the language the app shows.
+func PhonePowerTier3Label() string {
+	return Catalog.Say("PhonePowerTier3Label", nil)
+}
+
+// PhonePowerTier3Label says "Tier 3 · Deep Standby"
+// in the language of msgs.
+func (msgs Messages) PhonePowerTier3Label() string {
+	return Catalog.Format(msgs.locale, "PhonePowerTier3Label", nil)
+}
+
+// PhonePowerTier1Short says "1 Active"
+// in the language the app shows.
+func PhonePowerTier1Short() string {
+	return Catalog.Say("PhonePowerTier1Short", nil)
+}
+
+// PhonePowerTier1Short says "1 Active"
+// in the language of msgs.
+func (msgs Messages) PhonePowerTier1Short() string {
+	return Catalog.Format(msgs.locale, "PhonePowerTier1Short", nil)
+}
+
+// PhonePowerTier2Short says "2 Passive"
+// in the language the app shows.
+func PhonePowerTier2Short() string {
+	return Catalog.Say("PhonePowerTier2Short", nil)
+}
+
+// PhonePowerTier2Short says "2 Passive"
+// in the language of msgs.
+func (msgs Messages) PhonePowerTier2Short() string {
+	return Catalog.Format(msgs.locale, "PhonePowerTier2Short", nil)
+}
+
+// PhonePowerTier3Short says "3 Standby"
+// in the language the app shows.
+func PhonePowerTier3Short() string {
+	return Catalog.Say("PhonePowerTier3Short", nil)
+}
+
+// PhonePowerTier3Short says "3 Standby"
+// in the language of msgs.
+func (msgs Messages) PhonePowerTier3Short() string {
+	return Catalog.Format(msgs.locale, "PhonePowerTier3Short", nil)
+}
+
+// PhonePowerReasonNone says "No networks are currently enabled."
+// in the language the app shows.
+func PhonePowerReasonNone() string {
+	return Catalog.Say("PhonePowerReasonNone", nil)
+}
+
+// PhonePowerReasonNone says "No networks are currently enabled."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonNone() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonNone", nil)
+}
+
+// PhonePowerReasonActiveLease says "An attached app session is actively keeping networks awake."
+// in the language the app shows.
+func PhonePowerReasonActiveLease() string {
+	return Catalog.Say("PhonePowerReasonActiveLease", nil)
+}
+
+// PhonePowerReasonActiveLease says "An attached app session is actively keeping networks awake."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonActiveLease() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonActiveLease", nil)
+}
+
+// PhonePowerReasonKeepAwake says "Keep always awake is enabled in VPN power saving settings."
+// in the language the app shows.
+func PhonePowerReasonKeepAwake() string {
+	return Catalog.Say("PhonePowerReasonKeepAwake", nil)
+}
+
+// PhonePowerReasonKeepAwake says "Keep always awake is enabled in VPN power saving settings."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonKeepAwake() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonKeepAwake", nil)
+}
+
+// PhonePowerReasonExitNode says "An active exit node keeps the network awake."
+// in the language the app shows.
+func PhonePowerReasonExitNode() string {
+	return Catalog.Say("PhonePowerReasonExitNode", nil)
+}
+
+// PhonePowerReasonExitNode says "An active exit node keeps the network awake."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonExitNode() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonExitNode", nil)
+}
+
+// PhonePowerReasonActiveIdlePending says "Active now — enters deep standby automatically after {minutes} min idle."
+// in the language the app shows.
+func PhonePowerReasonActiveIdlePending(minutes int) string {
+	return Catalog.Say("PhonePowerReasonActiveIdlePending", map[string]any{"minutes": minutes})
+}
+
+// PhonePowerReasonActiveIdlePending says "Active now — enters deep standby automatically after {minutes} min idle."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonActiveIdlePending(minutes int) string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonActiveIdlePending", map[string]any{"minutes": minutes})
+}
+
+// PhonePowerReasonActiveCellularWait says "On mobile data (unplugged) — enters deep standby once idle and resumes passive inbound on Wi-Fi or charging."
+// in the language the app shows.
+func PhonePowerReasonActiveCellularWait() string {
+	return Catalog.Say("PhonePowerReasonActiveCellularWait", nil)
+}
+
+// PhonePowerReasonActiveCellularWait says "On mobile data (unplugged) — enters deep standby once idle and resumes passive inbound on Wi-Fi or charging."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonActiveCellularWait() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonActiveCellularWait", nil)
+}
+
+// PhonePowerReasonPassiveWiFi says "Connected to Wi-Fi — registered inbound services stay reachable for incoming PC connections with zero background po…"
+// in the language the app shows.
+func PhonePowerReasonPassiveWiFi() string {
+	return Catalog.Say("PhonePowerReasonPassiveWiFi", nil)
+}
+
+// PhonePowerReasonPassiveWiFi says "Connected to Wi-Fi — registered inbound services stay reachable for incoming PC connections with zero background po…"
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonPassiveWiFi() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonPassiveWiFi", nil)
+}
+
+// PhonePowerReasonPassiveCharging says "Charging — registered inbound services stay reachable for incoming PC connections with zero background polling."
+// in the language the app shows.
+func PhonePowerReasonPassiveCharging() string {
+	return Catalog.Say("PhonePowerReasonPassiveCharging", nil)
+}
+
+// PhonePowerReasonPassiveCharging says "Charging — registered inbound services stay reachable for incoming PC connections with zero background polling."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonPassiveCharging() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonPassiveCharging", nil)
+}
+
+// PhonePowerReasonPassiveAlways says "Registered inbound services stay reachable in the background with zero polling timers."
+// in the language the app shows.
+func PhonePowerReasonPassiveAlways() string {
+	return Catalog.Say("PhonePowerReasonPassiveAlways", nil)
+}
+
+// PhonePowerReasonPassiveAlways says "Registered inbound services stay reachable in the background with zero polling timers."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonPassiveAlways() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonPassiveAlways", nil)
+}
+
+// PhonePowerReasonStandbyIdle says "Overlay sleeping at zero idle power — wakes automatically on matching traffic or DNS."
+// in the language the app shows.
+func PhonePowerReasonStandbyIdle() string {
+	return Catalog.Say("PhonePowerReasonStandbyIdle", nil)
+}
+
+// PhonePowerReasonStandbyIdle says "Overlay sleeping at zero idle power — wakes automatically on matching traffic or DNS."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonStandbyIdle() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonStandbyIdle", nil)
+}
+
+// PhonePowerReasonStandbyCellular says "Sleeping on mobile data (unplugged) — wakes automatically when returning to Wi-Fi, plugging in a charger, or starti…"
+// in the language the app shows.
+func PhonePowerReasonStandbyCellular() string {
+	return Catalog.Say("PhonePowerReasonStandbyCellular", nil)
+}
+
+// PhonePowerReasonStandbyCellular says "Sleeping on mobile data (unplugged) — wakes automatically when returning to Wi-Fi, plugging in a charger, or starti…"
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonStandbyCellular() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonStandbyCellular", nil)
+}
+
+// PhonePowerReasonStandbyPolicySleep says "Sleeping per background inbound policy — wakes automatically when needed."
+// in the language the app shows.
+func PhonePowerReasonStandbyPolicySleep() string {
+	return Catalog.Say("PhonePowerReasonStandbyPolicySleep", nil)
+}
+
+// PhonePowerReasonStandbyPolicySleep says "Sleeping per background inbound policy — wakes automatically when needed."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonStandbyPolicySleep() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonStandbyPolicySleep", nil)
+}
+
+// PhoneInboundPowerTitle says "Background inbound power"
+// in the language the app shows.
+func PhoneInboundPowerTitle() string {
+	return Catalog.Say("PhoneInboundPowerTitle", nil)
+}
+
+// PhoneInboundPowerTitle says "Background inbound power"
+// in the language of msgs.
+func (msgs Messages) PhoneInboundPowerTitle() string {
+	return Catalog.Format(msgs.locale, "PhoneInboundPowerTitle", nil)
+}
+
+// PhoneInboundPowerAbout says "Controls when registered sibling app services stay reachable in the background (Tier 2 · Passive Inbound) instead of…"
+// in the language the app shows.
+func PhoneInboundPowerAbout() string {
+	return Catalog.Say("PhoneInboundPowerAbout", nil)
+}
+
+// PhoneInboundPowerAbout says "Controls when registered sibling app services stay reachable in the background (Tier 2 · Passive Inbound) instead of…"
+// in the language of msgs.
+func (msgs Messages) PhoneInboundPowerAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneInboundPowerAbout", nil)
+}
+
+// PhoneInboundPowerWiFiOrCharging says "Wi-Fi or charging only (recommended)"
+// in the language the app shows.
+func PhoneInboundPowerWiFiOrCharging() string {
+	return Catalog.Say("PhoneInboundPowerWiFiOrCharging", nil)
+}
+
+// PhoneInboundPowerWiFiOrCharging says "Wi-Fi or charging only (recommended)"
+// in the language of msgs.
+func (msgs Messages) PhoneInboundPowerWiFiOrCharging() string {
+	return Catalog.Format(msgs.locale, "PhoneInboundPowerWiFiOrCharging", nil)
+}
+
+// PhoneInboundPowerWiFiOrChargingAbout says "Stay reachable in background on Wi-Fi or while charging; sleep deeply on mobile data when unplugged and auto-wake bac…"
+// in the language the app shows.
+func PhoneInboundPowerWiFiOrChargingAbout() string {
+	return Catalog.Say("PhoneInboundPowerWiFiOrChargingAbout", nil)
+}
+
+// PhoneInboundPowerWiFiOrChargingAbout says "Stay reachable in background on Wi-Fi or while charging; sleep deeply on mobile data when unplugged and auto-wake bac…"
+// in the language of msgs.
+func (msgs Messages) PhoneInboundPowerWiFiOrChargingAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneInboundPowerWiFiOrChargingAbout", nil)
+}
+
+// PhoneInboundPowerAlways says "Always allow in background"
+// in the language the app shows.
+func PhoneInboundPowerAlways() string {
+	return Catalog.Say("PhoneInboundPowerAlways", nil)
+}
+
+// PhoneInboundPowerAlways says "Always allow in background"
+// in the language of msgs.
+func (msgs Messages) PhoneInboundPowerAlways() string {
+	return Catalog.Format(msgs.locale, "PhoneInboundPowerAlways", nil)
+}
+
+// PhoneInboundPowerAlwaysAbout says "Keep overlay sockets alive for incoming PC connections whenever an app registers a service, including on mobile data."
+// in the language the app shows.
+func PhoneInboundPowerAlwaysAbout() string {
+	return Catalog.Say("PhoneInboundPowerAlwaysAbout", nil)
+}
+
+// PhoneInboundPowerAlwaysAbout says "Keep overlay sockets alive for incoming PC connections whenever an app registers a service, including on mobile data."
+// in the language of msgs.
+func (msgs Messages) PhoneInboundPowerAlwaysAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneInboundPowerAlwaysAbout", nil)
+}
+
+// PhoneInboundPowerSleep says "Always sleep when idle (best battery)"
+// in the language the app shows.
+func PhoneInboundPowerSleep() string {
+	return Catalog.Say("PhoneInboundPowerSleep", nil)
+}
+
+// PhoneInboundPowerSleep says "Always sleep when idle (best battery)"
+// in the language of msgs.
+func (msgs Messages) PhoneInboundPowerSleep() string {
+	return Catalog.Format(msgs.locale, "PhoneInboundPowerSleep", nil)
+}
+
+// PhoneInboundPowerSleepAbout says "Ignore registered inbound services for standby; only active foreground use or an active app session keeps networks aw…"
+// in the language the app shows.
+func PhoneInboundPowerSleepAbout() string {
+	return Catalog.Say("PhoneInboundPowerSleepAbout", nil)
+}
+
+// PhoneInboundPowerSleepAbout says "Ignore registered inbound services for standby; only active foreground use or an active app session keeps networks aw…"
+// in the language of msgs.
+func (msgs Messages) PhoneInboundPowerSleepAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneInboundPowerSleepAbout", nil)
+}

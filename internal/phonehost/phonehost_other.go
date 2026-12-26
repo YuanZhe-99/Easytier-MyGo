@@ -42,6 +42,12 @@ func OpenSettings() {}
 // AlwaysOn is off outside Android.
 func AlwaysOn() (on, lockdown bool) { return false, false }
 
+// CurrentLink is empty outside Android.
+func CurrentLink() Link { return Link{} }
+
+// SetLinkListener does nothing outside Android.
+func SetLinkListener(func(Link)) {}
+
 // CurrentWiFi is unknown outside Android.
 func CurrentWiFi() string { return "" }
 

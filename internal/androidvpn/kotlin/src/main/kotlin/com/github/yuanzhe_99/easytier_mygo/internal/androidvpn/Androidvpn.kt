@@ -22,6 +22,7 @@ import android.net.Uri
 import android.net.VpnService
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.UserManager
@@ -338,10 +339,22 @@ private object AndroidVPN : VPN {
         VpnHub.subscribe(onEvent)
         ensureNetworkCallback()
         ensureSystemWatchers()
+        VpnHub.emit(Event("power", if (isCharging(Native.context)) "charging" else "battery"))
         return NativeCloser {
             VpnHub.listeners.remove(onEvent)
             if (VpnHub.listeners.isEmpty()) stopWatchers()
         }
+    }
+
+    /** Reports whether the device is currently charging or connected to external power. */
+    private fun isCharging(ctx: Context): Boolean {
+        val bm = ctx.getSystemService(BatteryManager::class.java)
+        if (bm?.isCharging == true) return true
+        val sticky = runCatching {
+            ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        val plugged = sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        return plugged != 0
     }
 
     /** Reports changes of the phone's own connection (this app is outside its VPN, so its default network is the real one). */
@@ -404,6 +417,8 @@ private object AndroidVPN : VPN {
                 when (intent?.action) {
                     Intent.ACTION_SCREEN_ON -> VpnHub.emit(Event("screen", "on"))
                     Intent.ACTION_SCREEN_OFF -> VpnHub.emit(Event("screen", "off"))
+                    Intent.ACTION_POWER_CONNECTED -> VpnHub.emit(Event("power", "charging"))
+                    Intent.ACTION_POWER_DISCONNECTED -> VpnHub.emit(Event("power", "battery"))
                     PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
                         val pm = ctx.getSystemService(PowerManager::class.java)
                         val idle = pm?.isDeviceIdleMode == true
@@ -415,6 +430,8 @@ private object AndroidVPN : VPN {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
         }
         if (Build.VERSION.SDK_INT >= 33) {

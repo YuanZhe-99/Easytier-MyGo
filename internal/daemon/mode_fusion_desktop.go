@@ -15,6 +15,7 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 )
 
 // fusionTUN holds Desktop Privileged Fusion Mode's single TUN bridge,
@@ -29,9 +30,25 @@ type fusionTUN struct {
 
 // startFusionTUNLocked creates EasyTier-MyGo's single Desktop Fusion TUN
 // interface (etmygo0 / utun / EasyTier MyGo) and binds route and exit-route
-// reconciliation to d.fusion.mux (caller holds d.fusion.mu).
+// reconciliation to d.fusion.mux (caller holds d.fusion.mu). On Windows it runs
+// the broken-Wintun self-healer before opening the adapter and retries once
+// with DriverStore recovery if Wintun setup fails.
 func (d *Daemon) startFusionTUNLocked() {
-	br, err := netmux.StartTUNBridge(d.fusion.mux, d.opts.Logf)
+	startTUN := d.startFusionTUNFn
+	if startTUN == nil {
+		startTUN = netmux.StartTUNBridge
+	}
+	healWintun := d.healWintunFn
+	if healWintun == nil {
+		healWintun = supervisor.HealBrokenWintun
+	}
+	healWintun(d.opts.Privileged, false, d.opts.Logf)
+	br, err := startTUN(d.fusion.mux, d.opts.Logf)
+	if err != nil && supervisor.IsWintunSetupError(err.Error()) {
+		d.opts.Logf("fusion TUN: Wintun setup failed (%v); running Wintun self-heal and retrying once", err)
+		healWintun(d.opts.Privileged, true, d.opts.Logf)
+		br, err = startTUN(d.fusion.mux, d.opts.Logf)
+	}
 	if err != nil {
 		d.fusion.device = ""
 		d.fusion.err = err.Error()

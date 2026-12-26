@@ -2192,5 +2192,39 @@
   "PhoneAssistantBatteryAction": "Ignore battery optimizations",
   "PhoneAssistantBatteryOkTitle": "Battery optimization: Unrestricted",
   "PhoneAssistantBatteryOkBody": "EasyTier MyGo is exempt from Android battery optimization. On customized ROMs (HyperOS/MIUI, ColorOS, OriginOS, MagicOS, etc.), keep Auto-start and Associated launch enabled if another MyGo app cannot wake the assistant from the background.",
-  "PhoneAssistantBatteryBadge": "Battery restricted"
+  "PhoneAssistantBatteryBadge": "Battery restricted",
+  "PhonePowerTierSection": "Power saving status",
+  "PhonePowerTier1Label": "Tier 1 · Active",
+  "PhonePowerTier2Label": "Tier 2 · Passive Inbound",
+  "PhonePowerTier3Label": "Tier 3 · Deep Standby",
+  "PhonePowerTier1Short": "1 Active",
+  "PhonePowerTier2Short": "2 Passive",
+  "PhonePowerTier3Short": "3 Standby",
+  "PhonePowerReasonNone": "No networks are currently enabled.",
+  "PhonePowerReasonActiveLease": "An attached app session is actively keeping networks awake.",
+  "PhonePowerReasonKeepAwake": "Keep always awake is enabled in VPN power saving settings.",
+  "PhonePowerReasonExitNode": "An active exit node keeps the network awake.",
+  "PhonePowerReasonActiveIdlePending": "Active now — enters deep standby automatically after {minutes} min idle.",
+  "@PhonePowerReasonActiveIdlePending": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "PhonePowerReasonActiveCellularWait": "On mobile data (unplugged) — enters deep standby once idle and resumes passive inbound on Wi-Fi or charging.",
+  "PhonePowerReasonPassiveWiFi": "Connected to Wi-Fi — registered inbound services stay reachable for incoming PC connections with zero background polling.",
+  "PhonePowerReasonPassiveCharging": "Charging — registered inbound services stay reachable for incoming PC connections with zero background polling.",
+  "PhonePowerReasonPassiveAlways": "Registered inbound services stay reachable in the background with zero polling timers.",
+  "PhonePowerReasonStandbyIdle": "Overlay sleeping at zero idle power — wakes automatically on matching traffic or DNS.",
+  "PhonePowerReasonStandbyCellular": "Sleeping on mobile data (unplugged) — wakes automatically when returning to Wi-Fi, plugging in a charger, or starting a session.",
+  "PhonePowerReasonStandbyPolicySleep": "Sleeping per background inbound policy — wakes automatically when needed.",
+  "PhoneInboundPowerTitle": "Background inbound power",
+  "PhoneInboundPowerAbout": "Controls when registered sibling app services stay reachable in the background (Tier 2 · Passive Inbound) instead of entering deep standby (Tier 3).",
+  "PhoneInboundPowerWiFiOrCharging": "Wi-Fi or charging only (recommended)",
+  "PhoneInboundPowerWiFiOrChargingAbout": "Stay reachable in background on Wi-Fi or while charging; sleep deeply on mobile data when unplugged and auto-wake back on Wi-Fi or power.",
+  "PhoneInboundPowerAlways": "Always allow in background",
+  "PhoneInboundPowerAlwaysAbout": "Keep overlay sockets alive for incoming PC connections whenever an app registers a service, including on mobile data.",
+  "PhoneInboundPowerSleep": "Always sleep when idle (best battery)",
+  "PhoneInboundPowerSleepAbout": "Ignore registered inbound services for standby; only active foreground use or an active app session keeps networks awake."
 }

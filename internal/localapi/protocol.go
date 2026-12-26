@@ -115,6 +115,9 @@ const (
 	// RequestAppAssistant returns the live status of the App Network Assistant
 	// bridge (Response.AppAssistant).
 	RequestAppAssistant RequestType = "app.assistant"
+	// RequestCoreLogs returns redacted core.log tails per network for
+	// diagnostics export (Response.CoreLogs).
+	RequestCoreLogs RequestType = "core.logs"
 )
 
 // ErrorCode classifies a failed request for clients that react to it.
@@ -234,6 +237,8 @@ type Response struct {
 	Computers *Computers `json:"computers,omitempty"`
 	// AppAssistant answers app.assistant.
 	AppAssistant *AppAssistantStatus `json:"app_assistant,omitempty"`
+	// CoreLogs answers core.logs: network ID -> scrubbed core.log tail lines.
+	CoreLogs map[string][]string `json:"core_logs,omitempty"`
 }
 
 // TailscaleAccount is the account and node of a Tailscale network.
@@ -402,6 +407,20 @@ type ConnectedApp struct {
 	ConnectedAt time.Time     `json:"connected_at,omitzero"`
 }
 
+// PowerTier names the active tier in Android's 3-tier power saving model.
+type PowerTier string
+
+const (
+	// PowerTierActive (Tier 1): active UI/session lease, exit route, or KeepAwake.
+	PowerTierActive PowerTier = "active"
+	// PowerTierPassiveInbound (Tier 2): background zero-polling mode keeping
+	// overlay sockets open for unsolicited inbound connections to registered
+	// sibling app services.
+	PowerTierPassiveInbound PowerTier = "passive_inbound"
+	// PowerTierStandby (Tier 3): deep standby (overlay sleeping at zero idle power).
+	PowerTierStandby PowerTier = "standby"
+)
+
 // AppAssistantStatus summarizes the live state of the App Network Assistant
 // (mygo-netbridge/v1) server for Desktop, Tray, Android UI, and CLI.
 type AppAssistantStatus struct {
@@ -410,6 +429,7 @@ type AppAssistantStatus struct {
 	Dataplane           AppDataplane   `json:"dataplane"`
 	AndroidUserspaceHub bool           `json:"android_userspace_hub,omitempty"`
 	VPNRevokedFallback  bool           `json:"vpn_revoked_fallback,omitempty"`
+	PowerTier           PowerTier      `json:"power_tier,omitempty"`
 	SocketPath          string         `json:"socket_path,omitempty"`
 	Error               string         `json:"error,omitempty"`
 	ConnectedCount      int            `json:"connected_count"`

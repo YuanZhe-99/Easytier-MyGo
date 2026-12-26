@@ -84,6 +84,7 @@ type RuntimeState struct {
 	Dataplane              localapi.AppDataplane
 	AndroidUserspaceHub    bool
 	VPNRevokedFallback     bool
+	PowerTier              localapi.PowerTier
 	SupportsInboundForward bool
 	Socks5Addr             string
 	DNSAddr                string
@@ -497,6 +498,7 @@ func (h *Hub) AssistantStatus() localapi.AppAssistantStatus {
 		Dataplane:           rt.Dataplane,
 		AndroidUserspaceHub: rt.AndroidUserspaceHub,
 		VPNRevokedFallback:  rt.VPNRevokedFallback,
+		PowerTier:           rt.PowerTier,
 		SocketPath:          sockPath,
 		Error:               listenErr,
 		ConnectedCount:      len(localApps),

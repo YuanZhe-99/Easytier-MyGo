@@ -6,7 +6,7 @@
 //	easytier-mygo-ctl detail ID
 //	easytier-mygo-ctl config ID              print the document
 //	easytier-mygo-ctl save ID FILE.toml      save (conflict-checked)
-//	easytier-mygo-ctl events | info
+//	easytier-mygo-ctl events | info | diagnostics
 //	easytier-mygo-ctl watch [ID...]          attach a session and print frames
 //	easytier-mygo-ctl background on|off      helper only
 //	easytier-mygo-ctl cores | releases [--pre] | install-core TAG | remove-core TAG | use-core TAG
@@ -36,18 +36,21 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime"
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 )
 
 func main() {
 	socket := flag.String("socket", "", "daemon socket")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|create|connect|disconnect|sleep|wake|apply|retry|delete|detail|config|save|watch|background|cert|dns|tailscale|exit|computers|fusion|assistant ...")
+		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl [-socket PATH] list|info|events|diagnostics|create|connect|disconnect|sleep|wake|apply|retry|delete|detail|config|save|watch|background|cert|dns|tailscale|exit|computers|fusion|assistant ...")
 	}
 	flag.Parse()
 	args := flag.Args()
@@ -99,6 +102,47 @@ func runCmd(ctx context.Context, c *localapi.Client, args []string) error {
 			return err
 		}
 		return printJSON(r.Events)
+	case "diagnostics":
+		infoResp, err := do(localapi.Request{Type: localapi.RequestInfo})
+		if err != nil {
+			return err
+		}
+		setResp, err := do(localapi.Request{Type: localapi.RequestSettingsGet})
+		if err != nil {
+			return err
+		}
+		netResp, err := do(localapi.Request{Type: localapi.RequestNetworks})
+		if err != nil {
+			return err
+		}
+		evResp, err := do(localapi.Request{Type: localapi.RequestEvents})
+		if err != nil {
+			return err
+		}
+		var coreLogs map[string][]string
+		if logResp, lerr := do(localapi.Request{Type: localapi.RequestCoreLogs}); lerr == nil && logResp != nil {
+			coreLogs = logResp.CoreLogs
+		}
+		bundle := struct {
+			Created  time.Time                `json:"created"`
+			App      string                   `json:"app"`
+			Platform string                   `json:"platform"`
+			Daemon   *localapi.Info           `json:"daemon"`
+			Settings *localapi.Settings       `json:"settings"`
+			Networks []localapi.NetworkStatus `json:"networks"`
+			Events   any                      `json:"events"`
+			CoreLogs map[string][]string      `json:"core_logs,omitempty"`
+		}{
+			Created:  time.Now().UTC(),
+			App:      version.Version,
+			Platform: runtime.GOOS + "/" + runtime.GOARCH,
+			Daemon:   infoResp.Info,
+			Settings: setResp.Settings,
+			Networks: netResp.Networks,
+			Events:   evResp.Events,
+			CoreLogs: coreLogs,
+		}
+		return printJSON(bundle)
 	case "create":
 		need(args, 3)
 		text, err := os.ReadFile(args[2])

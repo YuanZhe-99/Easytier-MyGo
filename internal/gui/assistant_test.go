@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 )
 
@@ -586,6 +587,119 @@ func TestPhoneAssistantBatteryOptimizationAndLiveNodeID(t *testing.T) {
 			settle()
 			if !tt.HasText("0011 2233 4455 6677") {
 				t.Errorf("phone assistant (%s) did not hot-update NodeID to 0011 2233 4455 6677; texts=%v", tc.name, tt.Texts())
+			}
+			assertCleanUI(t, tt)
+		})
+	}
+}
+
+// TestPhonePowerTierAndInboundPolicyUI verifies that Android Settings › App
+// Network Assistant renders the live 3-tier power status card (Active /
+// Passive Inbound / Deep Standby) and the Background inbound power policy
+// selector sheet cleanly across English and Simplified Chinese on narrow
+// 360dp and 412dp phone viewports.
+func TestPhonePowerTierAndInboundPolicyUI(t *testing.T) {
+	defer i18n.SetLocaleFunc(nil)
+
+	for _, tc := range []struct {
+		name string
+		lang string
+		w    float32
+	}{
+		{"narrow-360-zh", "zh-Hans", 360},
+		{"phone-412-en", "en", 412},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			i18n.SetLocaleFunc(func() string { return tc.lang })
+			a := demoApp(t)
+			a.phone.force, a.phone.vpn.loaded = true, true
+			a.phone.vpn.batteryIgnored = true
+			a.phone.vpn.link = phonehost.Link{Connected: true, WiFi: true, SSID: "Home"}
+			demoAssistant(a)
+			a.info.Host = localapi.HostAndroid
+			a.phone.page = phonePageAssistant
+
+			stored := phonehost.Policy{}
+			a.policyIO.read = func() phonehost.Policy { return stored }
+			a.policyIO.write = func(p phonehost.Policy) bool { stored = p; return true }
+
+			tt := ui.NewTester(a.view, tc.w, 1200)
+			defer tt.Close()
+			settle := func() { tt.Frame(); tt.Advance(time.Second); tt.Frame() }
+			settle()
+
+			// 1. Active lease -> Tier 1 · Active.
+			for _, want := range []string{
+				L.PhonePowerTierSection(),
+				L.PhonePowerTier1Label(),
+				L.PhonePowerReasonActiveLease(),
+				L.PhoneInboundPowerTitle(),
+				L.PhoneInboundPowerWiFiOrCharging(),
+			} {
+				if !tt.HasText(want) {
+					t.Errorf("Tier 1 (%s) missing %q", tc.name, want)
+				}
+			}
+
+			// 2. Release lease while on Wi-Fi with registered service -> Tier 2 · Passive Inbound.
+			a.update(func() {
+				a.info.AppAssistant.ActiveLeases = 0
+				for i := range a.info.AppAssistant.Apps {
+					a.info.AppAssistant.Apps[i].ActiveLease = false
+				}
+			})
+			settle()
+			for _, want := range []string{L.PhonePowerTier2Label(), L.PhonePowerReasonPassiveWiFi()} {
+				if !tt.HasText(want) {
+					t.Errorf("Tier 2 (%s) missing %q", tc.name, want)
+				}
+			}
+
+			// 3. Cellular + unplugged with networks in StateStandby -> Tier 3 · Deep Standby.
+			a.update(func() {
+				a.phone.vpn.link = phonehost.Link{Connected: true, WiFi: false, Charging: false}
+				for i := range a.networks {
+					if a.networks[i].Run {
+						a.networks[i].State = localapi.StateStandby
+					}
+				}
+				a.phoneVPNVer++
+			})
+			settle()
+			for _, want := range []string{L.PhonePowerTier3Label(), L.PhonePowerReasonStandbyCellular()} {
+				if !tt.HasText(want) {
+					t.Errorf("Tier 3 (%s) missing %q", tc.name, want)
+				}
+			}
+
+			// 4. Tap Background inbound power row -> sheet shows all 3 options with subtitles.
+			if err := tt.Click(L.PhoneInboundPowerTitle()); err != nil {
+				t.Fatalf("tap inbound power row (%s): %v", tc.name, err)
+			}
+			settle()
+			for _, want := range []string{
+				L.PhoneInboundPowerWiFiOrCharging(),
+				L.PhoneInboundPowerWiFiOrChargingAbout(),
+				L.PhoneInboundPowerAlways(),
+				L.PhoneInboundPowerAlwaysAbout(),
+				L.PhoneInboundPowerSleep(),
+				L.PhoneInboundPowerSleepAbout(),
+			} {
+				if !tt.HasText(want) {
+					t.Errorf("inbound power sheet (%s) missing %q", tc.name, want)
+				}
+			}
+
+			// 5. Select "Always sleep when idle" -> policy persists and sheet closes.
+			if err := tt.Click(L.PhoneInboundPowerSleep()); err != nil {
+				t.Fatalf("tap sleep option (%s): %v", tc.name, err)
+			}
+			settle()
+			if a.phone.vpn.pol.EffectiveInboundPower() != phonehost.InboundPowerSleep {
+				t.Fatalf("policy after selecting sleep = %q, want %q", a.phone.vpn.pol.InboundPower, phonehost.InboundPowerSleep)
+			}
+			if !tt.HasText(L.PhonePowerReasonStandbyPolicySleep()) {
+				t.Errorf("expected sleep policy standby reason after selecting sleep (%s)", tc.name)
 			}
 			assertCleanUI(t, tt)
 		})

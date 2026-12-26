@@ -24,6 +24,7 @@ type phoneVPN struct {
 	loaded         bool
 	loading        bool
 	pol            phonehost.Policy
+	link           phonehost.Link
 	alwaysOn       bool
 	lockdown       bool
 	locAccess      string
@@ -44,12 +45,13 @@ type phonePolicyIO struct {
 	stopAll        func()
 	batteryIgnored func() bool
 	requestBattery func()
+	link           func() phonehost.Link
 	// The view lock orders user actions. One writer drains the queue off the UI thread.
 	edits      []func(*phonehost.Policy)
 	generation uint64
 }
 
-// loadPhoneVPN reads the VPN and battery optimization settings off the UI thread.
+// loadPhoneVPN reads the VPN, link/charging, and battery optimization settings off the UI thread.
 // Side effects: fills a.phone.vpn through a.update.
 func (a *App) loadPhoneVPN() {
 	a.mu.Lock()
@@ -58,6 +60,7 @@ func (a *App) loadPhoneVPN() {
 	reading := len(a.policyIO.edits) == 0
 	readFn := a.policyIO.read
 	battFn := a.policyIO.batteryIgnored
+	linkFn := a.policyIO.link
 	a.phone.vpn.loading = true
 	a.mu.Unlock()
 	if busy {
@@ -67,6 +70,10 @@ func (a *App) loadPhoneVPN() {
 		var pol phonehost.Policy
 		if readFn != nil {
 			pol = readFn()
+		}
+		var link phonehost.Link
+		if linkFn != nil {
+			link = linkFn()
 		}
 		on, lock := phonehost.AlwaysOn()
 		loc := phonehost.LocationAccess()
@@ -78,6 +85,7 @@ func (a *App) loadPhoneVPN() {
 			if reading && version == a.policyIO.generation {
 				a.phone.vpn.pol = pol
 			}
+			a.phone.vpn.link = link
 			a.phone.vpn.alwaysOn, a.phone.vpn.lockdown, a.phone.vpn.locAccess, a.phone.vpn.batteryIgnored, a.phone.vpn.loaded, a.phone.vpn.loading = on, lock, loc, batt, true, false
 			a.phoneVPNVer++
 		})
@@ -187,6 +195,115 @@ func (v phoneVPN) powerText() string {
 		mins = 5
 	}
 	return L.PhonePowerSavingStandbyAfter(mins)
+}
+
+// inboundPowerText returns the localized label for the active InboundPowerMode.
+func (v phoneVPN) inboundPowerText() string {
+	return inboundPowerLabel(v.pol.EffectiveInboundPower())
+}
+
+// inboundPowerLabel maps an InboundPowerMode to its localized option title.
+func inboundPowerLabel(mode phonehost.InboundPowerMode) string {
+	switch mode {
+	case phonehost.InboundPowerAlways:
+		return L.PhoneInboundPowerAlways()
+	case phonehost.InboundPowerSleep:
+		return L.PhoneInboundPowerSleep()
+	default:
+		return L.PhoneInboundPowerWiFiOrCharging()
+	}
+}
+
+// inboundPowerAbout maps an InboundPowerMode to its localized option subtitle.
+func inboundPowerAbout(mode phonehost.InboundPowerMode) string {
+	switch mode {
+	case phonehost.InboundPowerAlways:
+		return L.PhoneInboundPowerAlwaysAbout()
+	case phonehost.InboundPowerSleep:
+		return L.PhoneInboundPowerSleepAbout()
+	default:
+		return L.PhoneInboundPowerWiFiOrChargingAbout()
+	}
+}
+
+// evalPhonePowerTier computes the live 3-tier power state from current
+// networks, App Network Assistant state, and phone VPN policy/link state.
+func evalPhonePowerTier(nets []localapi.NetworkStatus, as assistantSummary, v phoneVPN) phonehost.PowerTierState {
+	var hasRunning, hasStandby, hasExit bool
+	for _, n := range nets {
+		if !n.Run || n.State == localapi.StateStopped {
+			continue
+		}
+		if n.State == localapi.StateStandby {
+			hasStandby = true
+			continue
+		}
+		hasRunning = true
+		if n.ExitNode != nil && (n.ExitNode.State == localapi.ExitNodeActive || n.ExitNode.ActingAsExit) {
+			hasExit = true
+		}
+	}
+	hasRegServices := false
+	for _, app := range as.apps {
+		if len(app.Services) > 0 {
+			hasRegServices = true
+			break
+		}
+	}
+	return phonehost.EvaluatePowerTier(phonehost.PowerTierInput{
+		Policy:                v.pol,
+		Link:                  v.link,
+		HasRunning:            hasRunning,
+		HasStandby:            hasStandby,
+		HasExitRoute:          hasExit,
+		HasActiveLeases:       as.leases > 0,
+		HasRegisteredServices: hasRegServices,
+	})
+}
+
+// powerTierTitle returns the localized heading for one Android power tier.
+func powerTierTitle(tier localapi.PowerTier) string {
+	switch tier {
+	case localapi.PowerTierPassiveInbound:
+		return L.PhonePowerTier2Label()
+	case localapi.PowerTierStandby:
+		return L.PhonePowerTier3Label()
+	default:
+		return L.PhonePowerTier1Label()
+	}
+}
+
+// powerTierReasonText translates a PowerTierReason into plain localized prose.
+func powerTierReasonText(reason phonehost.PowerTierReason, idleMins int) string {
+	if idleMins <= 0 {
+		idleMins = 5
+	}
+	switch reason {
+	case phonehost.PowerReasonActiveLease:
+		return L.PhonePowerReasonActiveLease()
+	case phonehost.PowerReasonKeepAwake:
+		return L.PhonePowerReasonKeepAwake()
+	case phonehost.PowerReasonExitNode:
+		return L.PhonePowerReasonExitNode()
+	case phonehost.PowerReasonActiveCellularWait:
+		return L.PhonePowerReasonActiveCellularWait()
+	case phonehost.PowerReasonActiveIdlePending:
+		return L.PhonePowerReasonActiveIdlePending(idleMins)
+	case phonehost.PowerReasonPassiveWiFi:
+		return L.PhonePowerReasonPassiveWiFi()
+	case phonehost.PowerReasonPassiveCharging:
+		return L.PhonePowerReasonPassiveCharging()
+	case phonehost.PowerReasonPassiveAlways:
+		return L.PhonePowerReasonPassiveAlways()
+	case phonehost.PowerReasonStandbyCellular:
+		return L.PhonePowerReasonStandbyCellular()
+	case phonehost.PowerReasonStandbyPolicySleep:
+		return L.PhonePowerReasonStandbyPolicySleep()
+	case phonehost.PowerReasonStandbyIdle:
+		return L.PhonePowerReasonStandbyIdle()
+	default:
+		return L.PhonePowerReasonNone()
+	}
 }
 
 // phoneVPNRows are the VPN section's rows of the phone's Settings.
@@ -373,7 +490,7 @@ func (a *App) phoneVPNSheets(mc m3Colors) {
 			})
 		})
 	})
-	phoneSheetOverlay(sig.phoneSheets.power, func() { a.update(func() { a.phone.sheets.power = false }) }, mobile.SheetOptions{Detents: []float32{0.55}, Label: L.PhonePowerSaving()}, func() {
+	phoneSheetOverlay(sig.phoneSheets.power, func() { a.update(func() { a.phone.sheets.power = false }) }, mobile.SheetOptions{Detents: []float32{0.68}, Label: L.PhonePowerSaving()}, func() {
 		ui.ScrollView().Key("power-scroll").Style(style.Width(style.Fill), style.Grow(1), style.Basis(0), style.MinHeight(0)).Children(func() {
 			ui.Column().Key("power-col").Style(style.Width(style.Fill), style.Gap(m3Pad), style.Padding(m3Pad, m3Pad, m3Pad, m3Pad)).Children(func() {
 				ui.Text(L.PhonePowerSaving()).Style(style.FontSize(22), style.TextColor(mc.OnSurface))
@@ -407,6 +524,62 @@ func (a *App) phoneVPNSheets(mc m3Colors) {
 						}
 					})
 				})
+				m3ListCard(mc, "power-inbound-card", func() {
+					m3ListRow(mc, "power-inbound-row", iconBlocks, L.PhoneInboundPowerTitle(), func() string { return vpnFn().inboundPowerText() }, true, func() {
+						a.update(func() {
+							a.phone.sheets.power = false
+							a.phone.sheets.inboundPower = true
+						})
+					})
+				})
+			})
+		})
+	})
+	phoneSheetOverlay(sig.phoneSheets.inboundPower, func() { a.update(func() { a.phone.sheets.inboundPower = false }) }, mobile.SheetOptions{Detents: []float32{0.66, 0.88}, Label: L.PhoneInboundPowerTitle()}, func() {
+		ui.ScrollView().Key("inbound-power-scroll").Style(style.Width(style.Fill), style.Grow(1), style.Basis(0), style.MinHeight(0)).Children(func() {
+			ui.Column().Key("inbound-power-col").Style(style.Width(style.Fill), style.Gap(m3Pad), style.Padding(m3Pad, m3Pad, m3Pad, m3Pad)).Children(func() {
+				ui.Text(L.PhoneInboundPowerTitle()).Style(style.FontSize(22), style.TextColor(mc.OnSurface))
+				ui.Text(L.PhoneInboundPowerAbout()).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+				modes := []phonehost.InboundPowerMode{
+					phonehost.InboundPowerWiFiOrCharging,
+					phonehost.InboundPowerAlways,
+					phonehost.InboundPowerSleep,
+				}
+				rows := make([]func(), 0, len(modes))
+				for _, m := range modes {
+					mode := m
+					rows = append(rows, func() {
+						selectedFn := func() bool { return vpnFn().pol.EffectiveInboundPower() == mode }
+						row := ui.Row().Key("inbound-opt-"+string(mode)).Style(
+							style.Width(style.Fill), style.MinHeight(72), style.Padding(12, m3Pad),
+							style.Gap(12), style.Align(style.Center), style.Overflow(style.Clip),
+							style.When(selectedFn, style.Background(mc.SecondaryContainer.Alpha(0.45))),
+						).Label(inboundPowerLabel(mode)).OnClick(func() {
+							a.setPolicy(func(p *phonehost.Policy) { p.InboundPower = mode })
+							a.update(func() { a.phone.sheets.inboundPower = false })
+						})
+						mobile.Ink(row)
+						row.Children(func() {
+							ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+								ui.Text(inboundPowerLabel(mode)).Style(
+									style.FontSize(15),
+									style.FontWeight(func() style.Weight {
+										if selectedFn() {
+											return 600
+										}
+										return 500
+									}),
+									style.TextColor(mc.OnSurface),
+								)
+								ui.Text(inboundPowerAbout(mode)).Style(style.FontSize(13), style.TextColor(mc.OnSurfaceVariant))
+							})
+							ui.Show(selectedFn, func() {
+								ui.Icon(iconCheck).Style(style.Width(20), style.Height(20), style.NoShrink(true), style.TextColor(mc.PrimaryText))
+							})
+						})
+					})
+				}
+				m3ListCard(mc, "inbound-power-list", rows...)
 			})
 		})
 	})

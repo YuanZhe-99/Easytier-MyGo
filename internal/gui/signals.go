@@ -96,8 +96,8 @@ type appUpdSnap struct {
 
 // phoneSheetsSignals holds the per-sheet signals backing mobile.Sheet.
 type phoneSheetsSignals struct {
-	nav, rail, theme, badge, lang, wifi, apps, power *ui.Signal[bool]
-	wifiName                                         *ui.Signal[string]
+	nav, rail, theme, badge, lang, wifi, apps, power, inboundPower *ui.Signal[bool]
+	wifiName                                                       *ui.Signal[string]
 }
 
 // trayPanelSignals holds the reactive signal subset for one open desktop tray
@@ -597,15 +597,16 @@ func (a *App) initSignals() *appSignals {
 		phonePage:   ui.NewSignal(pPage),
 		phoneVPNVer: ui.NewSignal(pVPNV),
 		phoneSheets: phoneSheetsSignals{
-			nav:      ui.NewSignal(pSheets.nav),
-			rail:     ui.NewSignal(pSheets.rail),
-			theme:    ui.NewSignal(pSheets.theme),
-			badge:    ui.NewSignal(pSheets.badge),
-			lang:     ui.NewSignal(pSheets.lang),
-			wifi:     ui.NewSignal(pSheets.wifi),
-			apps:     ui.NewSignal(pSheets.apps),
-			power:    ui.NewSignal(pSheets.power),
-			wifiName: ui.NewSignal(pSheets.wifiName),
+			nav:          ui.NewSignal(pSheets.nav),
+			rail:         ui.NewSignal(pSheets.rail),
+			theme:        ui.NewSignal(pSheets.theme),
+			badge:        ui.NewSignal(pSheets.badge),
+			lang:         ui.NewSignal(pSheets.lang),
+			wifi:         ui.NewSignal(pSheets.wifi),
+			apps:         ui.NewSignal(pSheets.apps),
+			power:        ui.NewSignal(pSheets.power),
+			inboundPower: ui.NewSignal(pSheets.inboundPower),
+			wifiName:     ui.NewSignal(pSheets.wifiName),
 		},
 
 		lastTraffic:    lastTraffic,
@@ -1069,6 +1070,7 @@ func (a *App) syncSignals() {
 	s.phoneSheets.wifi.Set(pSheets.wifi)
 	s.phoneSheets.apps.Set(pSheets.apps)
 	s.phoneSheets.power.Set(pSheets.power)
+	s.phoneSheets.inboundPower.Set(pSheets.inboundPower)
 	s.phoneSheets.wifiName.Set(pSheets.wifiName)
 
 	if trafficChanged {

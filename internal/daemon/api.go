@@ -64,6 +64,8 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		return localapi.Response{OK: true, Computers: d.computers()}
 	case localapi.RequestAppAssistant:
 		return localapi.Response{OK: true, AppAssistant: d.appAssistantStatus()}
+	case localapi.RequestCoreLogs:
+		return localapi.Response{OK: true, CoreLogs: d.coreLogs(req.Network)}
 	case localapi.RequestTraffic:
 		e, _, fail := d.lookup(req.Network)
 		if fail != nil {
@@ -453,6 +455,10 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 			if err := d.stopWorkers(); err != nil {
 				return errors.Join(err, d.reconcileLocked())
 			}
+			// Close Desktop Fusion TUN ("EasyTier MyGo" Wintun adapter) and
+			// proxy cleanly before SelfUpdate's os.Exit(3) so the kernel PnP
+			// adapter is never orphaned during a Windows helper update.
+			d.stopFusion()
 			d.mu.Lock()
 			d.restarting = true
 			d.mu.Unlock()
@@ -464,6 +470,7 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 				d.mu.Lock()
 				d.restarting = false
 				d.mu.Unlock()
+				d.initFusion()
 				err = errors.Join(err, d.reconcile())
 			}
 			return localapi.Fail(localapi.CodeNeedsAdmin, "%s", supervisor.ScrubDetail(err.Error()))
@@ -902,6 +909,38 @@ func (d *Daemon) handleCores(ctx context.Context, req localapi.Request) localapi
 		return localapi.Response{OK: true, Cores: d.coreList()}
 	}
 	return localapi.Fail("", "unknown request %q", req.Type)
+}
+
+// coreLogs returns secret-scrubbed core.log tails (up to 30 lines / 4 KiB per
+// network) for all stored networks, or for networkID when non-empty.
+func (d *Daemon) coreLogs(networkID string) map[string][]string {
+	if d.store == nil || d.opts.StateDir == "" {
+		return nil
+	}
+	var ids []string
+	if networkID != "" {
+		if _, err := d.store.Get(networkID); err != nil {
+			return nil
+		}
+		ids = []string{networkID}
+	} else {
+		for _, p := range d.store.List() {
+			ids = append(ids, p.ID)
+		}
+	}
+	var out map[string][]string
+	for _, id := range ids {
+		logPath := filepath.Join(d.opts.StateDir, "run", id, "core.log")
+		lines := supervisor.ReadCoreLogTail(logPath, supervisor.DefaultCoreLogTailLines, supervisor.DefaultCoreLogTailBytes)
+		if len(lines) == 0 {
+			continue
+		}
+		if out == nil {
+			out = make(map[string][]string, len(ids))
+		}
+		out[id] = lines
+	}
+	return out
 }
 
 // canBuildTailscale reports whether Build here works where the daemon

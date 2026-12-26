@@ -5,7 +5,9 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
@@ -21,6 +23,7 @@ import (
 // easytier-cli, with OS exit routes for exit_nodes.
 type easyTier struct {
 	id        string
+	dir       string
 	core      string
 	cli       coreadapter.CLI
 	mini      bool
@@ -40,6 +43,10 @@ type easyTier struct {
 
 	// applied is the running revision's summary (zero when stopped).
 	applied configdoc.Summary
+	// lastHealSize and lastHealMod prevent stale core.log Wintun errors from
+	// repeatedly triggering DriverStore cleanup across unrelated restarts.
+	lastHealSize int64
+	lastHealMod  time.Time
 }
 
 // etRound is one EasyTier round's raw data, kept for Finish.
@@ -52,6 +59,7 @@ type etRound struct {
 func newEasyTier(cfg Config) *easyTier {
 	return &easyTier{
 		id:           cfg.ID,
+		dir:          cfg.Dir,
 		core:         cfg.CoreBin,
 		cli:          coreadapter.CLI{Bin: cfg.CLIBin, RPC: cfg.RPC},
 		mini:         cfg.Mini,
@@ -93,8 +101,39 @@ func (e *easyTier) Preflight(ctx context.Context, path string) error {
 	return Preflight(ctx, e.core, path, e.mini)
 }
 
-// Prepare has nothing to do for EasyTier.
-func (e *easyTier) Prepare(string) error { return nil }
+// Prepare cleans up broken Windows Wintun PnP device nodes (and stale
+// DriverStore wintun.inf packages when a fresh core.log shows a Wintun
+// adapter setup failure) right before starting a privileged non-Fusion TUN core.
+func (e *easyTier) Prepare(path string) error {
+	if !e.privileged || e.fusion {
+		return nil
+	}
+	noTUN := false
+	if text, err := os.ReadFile(path); err == nil {
+		if sum, err := configdoc.Parse(string(text)); err == nil {
+			noTUN = sum.NoTun
+		}
+	}
+	if noTUN {
+		return nil
+	}
+	forceDriverStore := false
+	if e.dir != "" {
+		logPath := filepath.Join(e.dir, "core.log")
+		if fi, err := os.Stat(logPath); err == nil && fi.Size() > 0 && time.Since(fi.ModTime()) < 5*time.Minute {
+			if fi.Size() != e.lastHealSize || !fi.ModTime().Equal(e.lastHealMod) {
+				lines := ReadCoreLogTail(logPath, DefaultCoreLogTailLines, DefaultCoreLogTailBytes)
+				if IsWintunSetupError(strings.Join(lines, "\n")) {
+					forceDriverStore = true
+					e.lastHealSize = fi.Size()
+					e.lastHealMod = fi.ModTime()
+				}
+			}
+		}
+	}
+	HealBrokenWintun(e.privileged, forceDriverStore, e.logf)
+	return nil
+}
 
 // Args are the core's arguments for a run file: EasyTier mini takes the
 // file alone; the full core gets its explicit portal, error-only console

@@ -181,6 +181,7 @@ func New() *App {
 			stopAll:        phonehost.StopAll,
 			batteryIgnored: phonehost.BatteryOptimizationIgnored,
 			requestBattery: phonehost.RequestIgnoreBatteryOptimizations,
+			link:           phonehost.CurrentLink,
 		},
 		prefs: loadPrefs(), traffic: map[string][]localapi.TrafficPoint{}, details: map[string]*localapi.NetworkDetail{},
 		settings:      localapi.Settings{NoBalance: true},
@@ -208,12 +209,23 @@ func (a *App) Start() {
 	a.mu.Lock()
 	a.openAtLogin = login
 	a.mu.Unlock()
+	if runtime.GOOS == "android" {
+		phonehost.SetLinkListener(func(l phonehost.Link) {
+			a.update(func() {
+				a.phone.vpn.link = l
+				a.phoneVPNVer++
+			})
+		})
+	}
 	go a.connectLoop()
 	go a.appUpdateLoop()
 }
 
 // Stop ends the session (Follow GUI networks stop) and the user daemon.
 func (a *App) Stop() {
+	if runtime.GOOS == "android" {
+		phonehost.SetLinkListener(nil)
+	}
 	a.cancel()
 	a.user.stop()
 }

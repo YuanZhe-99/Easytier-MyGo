@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
@@ -138,8 +140,8 @@ func userStateDir() string {
 	return filepath.Join(base, "easytier-mygo")
 }
 
-// diagnostics is the exported support bundle. It holds states, versions
-// and events; never configuration text or secrets.
+// diagnostics is the exported support bundle. It holds states, versions,
+// redacted core.log error tails and events; never configuration text or secrets.
 type diagnostics struct {
 	Created  time.Time                `json:"created"`
 	App      string                   `json:"app"`
@@ -149,17 +151,56 @@ type diagnostics struct {
 	Settings localapi.Settings        `json:"settings"`
 	Networks []localapi.NetworkStatus `json:"networks"`
 	Events   any                      `json:"events"`
+	CoreLogs map[string][]string      `json:"core_logs,omitempty"`
+}
+
+// buildDiagnostics assembles the redacted support bundle, fetching bounded
+// scrubbed core.log tails from the connected daemon when available.
+func (a *App) buildDiagnostics(ctx context.Context) diagnostics {
+	a.mu.Lock()
+	d := diagnostics{
+		Created:  time.Now().UTC(),
+		App:      version.Version,
+		Platform: runtime.GOOS + "/" + runtime.GOARCH,
+		Mode:     a.prefs.Mode,
+		Daemon:   a.info,
+		Settings: a.settings,
+		Networks: append([]localapi.NetworkStatus(nil), a.networks...),
+		Events:   append(a.events[:0:0], a.events...),
+	}
+	a.mu.Unlock()
+	if c := a.client(); c != nil {
+		qctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		resp, err := c.Do(qctx, localapi.Request{Type: localapi.RequestCoreLogs})
+		cancel()
+		if err == nil && resp != nil && len(resp.CoreLogs) > 0 {
+			clean := make(map[string][]string, len(resp.CoreLogs))
+			for id, lines := range resp.CoreLogs {
+				scrubbed := make([]string, 0, len(lines))
+				for _, line := range lines {
+					if s := supervisor.ScrubDetail(line); s != "" {
+						scrubbed = append(scrubbed, s)
+					}
+				}
+				if len(scrubbed) > 0 {
+					clean[id] = scrubbed
+				}
+			}
+			if len(clean) > 0 {
+				d.CoreLogs = clean
+			}
+		}
+	}
+	return d
 }
 
 // exportDiagnostics writes the bundle where the user chooses.
 func (a *App) exportDiagnostics() {
 	a.mu.Lock()
-	d := diagnostics{Created: time.Now().UTC(), App: version.Version, Platform: runtime.GOOS + "/" + runtime.GOARCH,
-		Mode: a.prefs.Mode, Daemon: a.info, Settings: a.settings,
-		Networks: append([]localapi.NetworkStatus(nil), a.networks...), Events: append(a.events[:0:0], a.events...)}
 	w := a.window
 	a.mu.Unlock()
 	go func() {
+		d := a.buildDiagnostics(a.ctx)
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: w, Title: L.ActionExportDiagnostics(),
 			DefaultPath: "easytier-mygo-diagnostics-" + time.Now().Format("20060102-150405") + ".json"})
 		if err != nil || path == "" {

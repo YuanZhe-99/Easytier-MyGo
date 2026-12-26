@@ -128,6 +128,7 @@ func start(logf func(string, ...any)) (string, error) {
 		AndroidDataplane:    h.dataplane,
 		AndroidCallerRouted: h.callerRouted,
 		AndroidNodeID:       h.currentNodeID,
+		AndroidPowerTier:    h.powerTier,
 		OnBridgeReady: func(hub *appbridge.Hub) {
 			h.setBridgeHub(hub)
 			bridgeOnce.Do(func() { close(bridgeReady) })
@@ -340,6 +341,22 @@ func AlwaysOn() (on, lockdown bool) {
 		theHost.event(androidvpn.Event{Kind: "policy"})
 	}
 	return a.On, a.Lockdown
+}
+
+// CurrentLink returns the phone's current underlying link and charging state.
+func CurrentLink() Link {
+	if theHost == nil {
+		return Link{}
+	}
+	return theHost.currentLink()
+}
+
+// SetLinkListener registers a callback invoked whenever the phone's link or
+// charging state changes (nil clears it).
+func SetLinkListener(fn func(Link)) {
+	if theHost != nil {
+		theHost.setLinkListener(fn)
+	}
 }
 
 // CurrentWiFi is the Wi-Fi the phone uses ("" when none or its name is

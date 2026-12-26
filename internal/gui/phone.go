@@ -70,14 +70,14 @@ type phoneState struct {
 // (*ui.Signal[bool]), and phoneSheetOverlay / phoneActionSheetOverlay sync
 // user dismissals back so sheet animations and state persist across updates.
 type phoneSheets struct {
-	nav, rail, theme, badge, lang, wifi, apps, power bool
+	nav, rail, theme, badge, lang, wifi, apps, power, inboundPower bool
 	// wifiName is the trusted Wi-Fi sheet's typed name.
 	wifiName string
 }
 
 // anyOpen reports whether a sheet is open.
 func (s phoneSheets) anyOpen() bool {
-	return s.nav || s.rail || s.theme || s.badge || s.lang || s.wifi || s.apps || s.power
+	return s.nav || s.rail || s.theme || s.badge || s.lang || s.wifi || s.apps || s.power || s.inboundPower
 }
 
 // phoneImportDocHeight is the height of Import a configuration's text.
@@ -133,7 +133,7 @@ func (a *App) phoneView() {
 	}}
 	prevent := func() bool {
 		s := sig.phoneSheets
-		return sig.dnsDlgOpen.Get() || s.nav.Get() || s.rail.Get() || s.theme.Get() || s.badge.Get() || s.lang.Get() || s.wifi.Get() || s.apps.Get() || s.power.Get()
+		return sig.dnsDlgOpen.Get() || s.nav.Get() || s.rail.Get() || s.theme.Get() || s.badge.Get() || s.lang.Get() || s.wifi.Get() || s.apps.Get() || s.power.Get() || s.inboundPower.Get()
 	}
 	ui.Box().Key("phone").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		sig.phoneRouter = back.FollowStack(func() []string { return a.phonePaths(wideFn()) }, prevent, func(route *ui.Route) {

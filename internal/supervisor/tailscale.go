@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -356,6 +355,9 @@ func (e *tailscale) Prepare(path string) error {
 		}
 	}
 	e.next = s
+	if e.helper && !e.fusion && s.Mode == tsdoc.ModeTUN && e.host == nil {
+		HealBrokenWintun(true, false, e.logf)
+	}
 	return nil
 }
 
@@ -1184,11 +1186,6 @@ func tsPeer(p *ts.PeerStatus) localapi.PeerInfo {
 	}
 	return pi
 }
-
-// signInURL matches sign-in URLs tailscaled prints (Tailscale's /a/…,
-// Headscale's /register/…): whoever opens one can add the node to their
-// tailnet.
-var signInURL = regexp.MustCompile(`https?://\S+/(a|register)/\S+`)
 
 // logFilter keeps tailscaled's output but removes sign-in URLs and
 // anything shaped like a key.

@@ -46,7 +46,7 @@ EasyTier MyGo 与所有集成 `github.com/YuanZhe-99/MyGo-Network` 的应用统�
 ## 按需待机唤醒租约与跨网服务发现
 
 - **无界面后台拉起、防冻结豁免与电池优化引导**：当同系列 Android 应用对 `BridgeService` 调用 `bindService(..., BIND_AUTO_CREATE)` 时，系统会在后台无界面静默启动 EasyTier MyGo Go 核心（`HostImpl.startHeadless`），仅在服务创建时于 10 分钟冷却缓存下触发一次 `MyGoIdentityConsensus.resolve` 节点 ID 对齐（不再于每次 Binder 事务重复执行），且在绑定存续期间自动豁免 Android 12+ 后台应用冻结器（Cached-App Freezer）。Android 端 **App 组网助手** 页面内置电池优化状态卡片，自动检测 `isIgnoringBatteryOptimizations` 并提供带定制 ROM 回退的一键设为无限制按钮，同时提示 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等定制系统开启**允许自启动**与**允许关联启动**，确保其他 MyGo 应用可稳定从后台唤醒组网助手。
-- **三级省电生命周期（`Active`、`PassiveInbound`、`StateStandby`）**：单纯绑定 `BridgeService` 或监听 `watch` **不会**阻止 Android 按需待机（`StateStandby`）。需要被动等待电脑端入站连接的服务端型应用在空闲时仅保留 `service.register` 而无需持有 `lease.acquire`，从而进入零定时器的**二级 `PassiveInbound` 模式**（保持底层组网套接字在线以接收 TCP SYN，同时彻底解除外出 `samehost` 与 supervisor `Collect()` 轮询定时器）；仅在发生实际传输或交互会话期间才申请 `lease.acquire` 并在结束后立即释放，所有登记与租约均会在套接字 `EOF` 或 Binder `linkToDeath` 时自动清理。
+- **三级省电生命周期（`Active`、`PassiveInbound`、`StateStandby`）**：单纯绑定 `BridgeService` 或监听 `watch` **不会**阻止 Android 按需待机（`StateStandby`）。需要被动等待电脑端入站连接的服务端型应用在空闲时仅保留 `service.register` 而无需持有 `lease.acquire`，在满足**设置 › App 组网助手 › 后台被连电源策略**（`Policy.InboundPower`：默认**仅 Wi-Fi 或充电时允许后台被连**、**始终允许后台被连**或**空闲一律深度休眠**）时进入零定时器的**二级 `PassiveInbound` 模式**（保持底层组网套接字在线以接收 TCP SYN，同时彻底解除外出 `samehost` 与 supervisor `Collect()` 轮询定时器）。默认策略下处于移动数据且未充电时，空闲网络自动进入**三级 `StateStandby` 深度休眠**，回到 Wi-Fi 或插电时自动恢复二级 `PassiveInbound`；**设置 › App 组网助手**实时展示当前所处层级与原因说明。仅在发生实际传输或交互会话期间才申请 `lease.acquire` 并在结束后立即释放，所有登记与租约均会在套接字 `EOF` 或 Binder `linkToDeath` 时自动清理。
 - **鉴权跨网服务通告**：通过 `service.register` 登记的本机服务仅在 TCP `25880`（`samehost`）询问方提交了合法的同网 `NetKey` HMAC 证明时才予签名返回，并在对端节点行徽标及 `bridge.Resolve` 查询结果中展示。
 
 ## 界面与命令行控制

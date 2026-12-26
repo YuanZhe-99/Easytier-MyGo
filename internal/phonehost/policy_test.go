@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 )
 
 // The phone turns networks off on a trusted Wi-Fi and on mobile data for
@@ -178,4 +180,105 @@ func TestDecideForAlwaysOnTrustedWiFi(t *testing.T) {
 			t.Fatalf("after Unpause: paused=%v slept=%v", p.Paused, p.Slept)
 		}
 	})
+}
+
+// TestInboundPowerModesAndEvaluatePowerTier verifies InboundPowerWiFiOrCharging
+// (default), InboundPowerAlways, and InboundPowerSleep across Wi-Fi,
+// cellular+charging, and cellular+unplugged states as well as EvaluatePowerTier.
+func TestInboundPowerModesAndEvaluatePowerTier(t *testing.T) {
+	wifiUnplugged := Link{Connected: true, WiFi: true, Charging: false}
+	cellCharging := Link{Connected: true, WiFi: false, Charging: true}
+	cellUnplugged := Link{Connected: true, WiFi: false, Charging: false}
+
+	// Default (empty) normalizes to wifi_or_charging.
+	if got := (Policy{}).EffectiveInboundPower(); got != InboundPowerWiFiOrCharging {
+		t.Fatalf("default EffectiveInboundPower = %q, want %q", got, InboundPowerWiFiOrCharging)
+	}
+
+	sleepCases := []struct {
+		name      string
+		mode      InboundPowerMode
+		link      Link
+		lease     bool
+		services  bool
+		wantSleep bool
+	}{
+		{"default wifi_or_charging on Wi-Fi stays Tier-2", "", wifiUnplugged, false, true, false},
+		{"default wifi_or_charging on cellular+charging stays Tier-2", "", cellCharging, false, true, false},
+		{"default wifi_or_charging on cellular+unplugged sleeps Tier-3", "", cellUnplugged, false, true, true},
+		{"default wifi_or_charging active lease never sleeps on cellular", "", cellUnplugged, true, true, false},
+		{"always stays Tier-2 on cellular+unplugged", InboundPowerAlways, cellUnplugged, false, true, false},
+		{"always without services sleeps Tier-3", InboundPowerAlways, wifiUnplugged, false, false, true},
+		{"sleep ignores registered services on Wi-Fi", InboundPowerSleep, wifiUnplugged, false, true, true},
+		{"sleep ignores registered services while charging", InboundPowerSleep, cellCharging, false, true, true},
+		{"sleep still respects active session lease", InboundPowerSleep, cellUnplugged, true, true, false},
+	}
+	for _, tc := range sleepCases {
+		p := Policy{InboundPower: tc.mode}
+		if got := p.ShouldSleepForLink(false, tc.lease, tc.services, tc.link); got != tc.wantSleep {
+			t.Errorf("%s: ShouldSleepForLink = %v, want %v", tc.name, got, tc.wantSleep)
+		}
+	}
+
+	tierCases := []struct {
+		name       string
+		in         PowerTierInput
+		wantTier   localapi.PowerTier
+		wantReason PowerTierReason
+	}{
+		{
+			name:       "Tier 1 active lease",
+			in:         PowerTierInput{Policy: Policy{}, Link: cellUnplugged, HasRunning: true, HasActiveLeases: true, HasRegisteredServices: true},
+			wantTier:   localapi.PowerTierActive,
+			wantReason: PowerReasonActiveLease,
+		},
+		{
+			name:       "Tier 2 passive on Wi-Fi",
+			in:         PowerTierInput{Policy: Policy{}, Link: wifiUnplugged, HasRunning: true, HasRegisteredServices: true},
+			wantTier:   localapi.PowerTierPassiveInbound,
+			wantReason: PowerReasonPassiveWiFi,
+		},
+		{
+			name:       "Tier 2 passive while charging on cellular",
+			in:         PowerTierInput{Policy: Policy{}, Link: cellCharging, HasRunning: true, HasRegisteredServices: true},
+			wantTier:   localapi.PowerTierPassiveInbound,
+			wantReason: PowerReasonPassiveCharging,
+		},
+		{
+			name:       "Tier 2 passive always on cellular unplugged",
+			in:         PowerTierInput{Policy: Policy{InboundPower: InboundPowerAlways}, Link: cellUnplugged, HasRunning: true, HasRegisteredServices: true},
+			wantTier:   localapi.PowerTierPassiveInbound,
+			wantReason: PowerReasonPassiveAlways,
+		},
+		{
+			name:       "Tier 1 awaiting standby on cellular unplugged",
+			in:         PowerTierInput{Policy: Policy{}, Link: cellUnplugged, HasRunning: true, HasRegisteredServices: true},
+			wantTier:   localapi.PowerTierActive,
+			wantReason: PowerReasonActiveCellularWait,
+		},
+		{
+			name:       "Tier 3 standby on cellular unplugged",
+			in:         PowerTierInput{Policy: Policy{}, Link: cellUnplugged, HasStandby: true, HasRegisteredServices: true},
+			wantTier:   localapi.PowerTierStandby,
+			wantReason: PowerReasonStandbyCellular,
+		},
+		{
+			name:       "Tier 3 standby under sleep policy",
+			in:         PowerTierInput{Policy: Policy{InboundPower: InboundPowerSleep}, Link: wifiUnplugged, HasStandby: true, HasRegisteredServices: true},
+			wantTier:   localapi.PowerTierStandby,
+			wantReason: PowerReasonStandbyPolicySleep,
+		},
+		{
+			name:       "Tier 3 standby with no enabled networks",
+			in:         PowerTierInput{Policy: Policy{}, Link: wifiUnplugged},
+			wantTier:   localapi.PowerTierStandby,
+			wantReason: PowerReasonNone,
+		},
+	}
+	for _, tc := range tierCases {
+		got := EvaluatePowerTier(tc.in)
+		if got.Tier != tc.wantTier || got.Reason != tc.wantReason {
+			t.Errorf("%s: EvaluatePowerTier = (%q, %q), want (%q, %q)", tc.name, got.Tier, got.Reason, tc.wantTier, tc.wantReason)
+		}
+	}
 }

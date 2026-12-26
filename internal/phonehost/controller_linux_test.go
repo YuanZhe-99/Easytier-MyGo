@@ -665,3 +665,133 @@ func TestNodeIDConvergenceEventHotUpdatesHost(t *testing.T) {
 		t.Fatalf("duplicate nodeid fired redundant update: %v", updated)
 	}
 }
+
+// TestInboundPowerTransitionsWiFiChargingCellular exercises the Android host's
+// 3-tier power transitions under InboundPowerWiFiOrCharging, InboundPowerAlways,
+// and InboundPowerSleep across Wi-Fi, cellular+unplugged, and charger plug-in.
+func TestInboundPowerTransitionsWiFiChargingCellular(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	h.idleKick = make(chan struct{}, 1)
+	now := time.Now()
+	f.profiles = []localapi.NetworkStatus{
+		{ID: "net1", Run: true, State: localapi.StateConnected, StartedAt: now.Add(-10 * time.Minute)},
+	}
+	h.mux.UpsertBackend(netmux.BackendSpec{
+		ID:     "net1",
+		SelfV4: netip.MustParseAddr("10.126.126.1"),
+		Addrs:  []netip.Prefix{netip.MustParsePrefix("10.126.126.1/24")},
+	})
+
+	hub := appbridge.New(noopBridgeProvider{}, localipc.Permissions{}, t.Logf)
+	h.setBridgeHub(hub)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cli := bridge.NewClient(func(context.Context) (net.Conn, error) {
+		c1, c2 := net.Pipe()
+		go hub.ServeConn(ctx, c2, bridge.Caller{UID: 10200, AppID: "com.yuanzhe.androfuse", TrustedAndroid: true})
+		return c1, nil
+	})
+	regSess, err := cli.RegisterServiceSession(ctx, bridge.ServiceRegistration{
+		AppID:   "com.yuanzhe.androfuse",
+		AppName: "AndroFuse",
+		Service: "androfuse",
+		Port:    2222,
+		Protos:  []string{"tcp"},
+	})
+	if err != nil {
+		t.Fatalf("RegisterServiceSession: %v", err)
+	}
+	defer regSess.Close()
+
+	// 1. Default policy (wifi_or_charging) on Wi-Fi, unplugged -> stays Tier-2 PassiveInbound (does NOT sleep).
+	f.link = androidvpn.Underlying{Connected: true, WiFi: true, SSID: "Home"}
+	h.handleEvent(androidvpn.Event{Kind: "power", Detail: "battery"})
+	h.reconcileIdle(now)
+	f.mu.Lock()
+	if f.profiles[0].State != localapi.StateConnected {
+		t.Fatalf("default policy on Wi-Fi slept unexpectedly: %+v", f.profiles[0])
+	}
+	f.mu.Unlock()
+	if got := h.powerTier(); got != localapi.PowerTierPassiveInbound {
+		t.Fatalf("powerTier on Wi-Fi = %q, want %q", got, localapi.PowerTierPassiveInbound)
+	}
+
+	// 2. Move to cellular mobile data while unplugged -> sleeps into Tier-3 StateStandby once idle.
+	f.link = androidvpn.Underlying{Connected: true, WiFi: false}
+	h.reconcileIdle(now.Add(10 * time.Minute))
+	f.mu.Lock()
+	if f.profiles[0].State != localapi.StateStandby {
+		t.Fatalf("cellular unplugged did not sleep into Tier-3 standby: %+v", f.profiles[0])
+	}
+	f.mu.Unlock()
+	if got := h.powerTier(); got != localapi.PowerTierStandby {
+		t.Fatalf("powerTier on cellular unplugged = %q, want %q", got, localapi.PowerTierStandby)
+	}
+
+	// 3. Plug in charger while still on cellular -> wakes automatically back to Tier-2 PassiveInbound!
+	h.handleEvent(androidvpn.Event{Kind: "power", Detail: "charging"})
+	h.reconcileIdle(now.Add(11 * time.Minute))
+	f.mu.Lock()
+	if f.profiles[0].State != localapi.StateConnected {
+		t.Fatalf("plugging in charger did not wake standby network back to Tier-2: %+v", f.profiles[0])
+	}
+	f.mu.Unlock()
+	if got := h.powerTier(); got != localapi.PowerTierPassiveInbound {
+		t.Fatalf("powerTier while charging = %q, want %q", got, localapi.PowerTierPassiveInbound)
+	}
+
+	// 4. Unplug charger -> sleeps again -> reconnect Wi-Fi -> wakes automatically back to Tier-2!
+	h.handleEvent(androidvpn.Event{Kind: "power", Detail: "battery"})
+	h.reconcileIdle(now.Add(20 * time.Minute))
+	f.mu.Lock()
+	if f.profiles[0].State != localapi.StateStandby {
+		t.Fatalf("unplugging charger on cellular did not re-enter standby: %+v", f.profiles[0])
+	}
+	f.mu.Unlock()
+
+	f.link = androidvpn.Underlying{Connected: true, WiFi: true, SSID: "Office"}
+	h.reconcileIdle(now.Add(21 * time.Minute))
+	f.mu.Lock()
+	if f.profiles[0].State != localapi.StateConnected {
+		t.Fatalf("returning to Wi-Fi did not wake standby network back to Tier-2: %+v", f.profiles[0])
+	}
+	f.mu.Unlock()
+
+	// 5. Switch to InboundPowerSleep -> sleeps even on Wi-Fi!
+	if !h.savePolicy(Policy{InboundPower: InboundPowerSleep}) {
+		t.Fatal("save sleep policy")
+	}
+	h.reconcileIdle(now.Add(30 * time.Minute))
+	f.mu.Lock()
+	if f.profiles[0].State != localapi.StateStandby {
+		t.Fatalf("InboundPowerSleep did not sleep on Wi-Fi: %+v", f.profiles[0])
+	}
+	f.mu.Unlock()
+
+	// 6. Switch to InboundPowerAlways on cellular unplugged -> wakes and stays awake!
+	f.link = androidvpn.Underlying{Connected: true, WiFi: false}
+	if !h.savePolicy(Policy{InboundPower: InboundPowerAlways}) {
+		t.Fatal("save always policy")
+	}
+	h.reconcileIdle(now.Add(31 * time.Minute))
+	f.mu.Lock()
+	if f.profiles[0].State != localapi.StateConnected {
+		t.Fatalf("InboundPowerAlways did not wake on cellular: %+v", f.profiles[0])
+	}
+	f.mu.Unlock()
+
+	// 7. Trusted Wi-Fi dormant Slept network must NEVER be woken by PassiveInbound.
+	f.mu.Lock()
+	f.profiles[0].State = localapi.StateStandby
+	f.mu.Unlock()
+	f.link = androidvpn.Underlying{Connected: true, WiFi: true, SSID: "TrustedHome"}
+	if !h.savePolicy(Policy{TrustedWiFi: []string{"TrustedHome"}, Slept: []string{"net1"}, InboundPower: InboundPowerAlways}) {
+		t.Fatal("save trusted policy")
+	}
+	h.reconcileIdle(now.Add(32 * time.Minute))
+	f.mu.Lock()
+	if f.profiles[0].State != localapi.StateStandby {
+		t.Fatalf("reconcileIdle erroneously woke Trusted Wi-Fi Slept network: %+v", f.profiles[0])
+	}
+	f.mu.Unlock()
+}

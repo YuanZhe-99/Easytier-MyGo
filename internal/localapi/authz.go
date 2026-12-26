@@ -146,6 +146,7 @@ var requestScopes = localipc.ScopeTable[RequestType]{
 	RequestDNSQuery:       scopeWrite,
 	RequestDNSBind:        scopeWrite,
 	RequestDNSLabel:       scopeWrite,
+	RequestCoreLogs:       scopeWrite, // redacted core.log tails stay with operator
 }
 
 // IsKnownRequest reports whether req is registered in the default-deny

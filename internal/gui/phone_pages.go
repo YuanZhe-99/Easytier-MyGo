@@ -254,7 +254,61 @@ func (a *App) phoneAssistantPage(mc m3Colors) {
 			})
 		})
 
-		// Master enable and Android non-VPN coexistence mode controls.
+		// Live 3-tier power saving status card (Active / Passive Inbound / Deep Standby).
+		ui.Dynamic(func() {
+			v := vpnFn()
+			pt := evalPhonePowerTier(sig.networks.Get(), eval(), v)
+			var avIcon *ui.SVG
+			var avFg, avBg s.Color
+			switch pt.Tier {
+			case localapi.PowerTierPassiveInbound:
+				avIcon, avFg, avBg = iconShieldCheck, mc.ChipSuccess, mc.Success.Alpha(0.16)
+			case localapi.PowerTierStandby:
+				avIcon, avFg, avBg = iconClock, mc.OnSecondaryContainer, mc.SecondaryContainer
+			default:
+				avIcon, avFg, avBg = iconActivity, mc.OnPrimaryContainer, mc.PrimaryContainer
+			}
+			m3Card(mc, "phone-assist-power-tier").Style(s.Gap(10)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
+					m3Avatar(avIcon, 40, avFg, avBg)
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Text(L.PhonePowerTierSection()).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(mc.OnSurfaceVariant), s.SingleLine(true))
+						ui.Text(powerTierTitle(pt.Tier)).Style(s.FontSize(15), s.FontWeight(600), s.TextColor(mc.OnSurface))
+					})
+				})
+				// Compact 3-tier indicator strip showing all 3 tiers side by side.
+				ui.Row().Key("phone-power-tier-strip").Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					tiers := []struct {
+						tier  localapi.PowerTier
+						label string
+						bg    s.Color
+						fg    s.Color
+					}{
+						{localapi.PowerTierActive, L.PhonePowerTier1Short(), mc.PrimaryContainer, mc.OnPrimaryContainer},
+						{localapi.PowerTierPassiveInbound, L.PhonePowerTier2Short(), mc.Success.Alpha(0.18), mc.ChipSuccess},
+						{localapi.PowerTierStandby, L.PhonePowerTier3Short(), mc.SecondaryContainer, mc.OnSecondaryContainer},
+					}
+					for _, item := range tiers {
+						active := pt.Tier == item.tier
+						bg, fg := mc.SurfaceContainer, mc.OnSurfaceVariant
+						weight := s.Weight(500)
+						if active {
+							bg, fg = item.bg, item.fg
+							weight = 600
+						}
+						ui.Box().Key("phone-tier-"+string(item.tier)).Style(
+							s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(30), s.Padding(0, 6),
+							s.Radius(15), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Overflow(s.Clip),
+						).Children(func() {
+							ui.Text(item.label).Style(s.FontSize(12), s.FontWeight(weight), s.TextColor(fg), s.SingleLine(true), s.Ellipsis("…"))
+						})
+					}
+				})
+				ui.Text(powerTierReasonText(pt.Reason, v.pol.IdleMinutes)).Style(s.FontSize(13), s.TextColor(mc.OnSurfaceVariant))
+			})
+		})
+
+		// Master enable, non-VPN coexistence mode, and background inbound power policy.
 		m3ListCard(mc, "phone-assist-controls",
 			func() {
 				m3SwitchRow(mc, "phone-assist-enable", iconBlocks, L.AssistantEnableTitle(), L.AssistantEnableAbout(), func() bool {
@@ -268,6 +322,13 @@ func (a *App) phoneAssistantPage(mc m3Colors) {
 					return sig.settings.Get().AndroidUserspaceHub
 				}, busyFn, func(on bool) {
 					a.setAppAssistant(func(st *localapi.Settings) { st.AndroidUserspaceHub = on })
+				})
+			},
+			func() {
+				m3ListRow(mc, "phone-assist-inbound-power", iconClock, L.PhoneInboundPowerTitle(), func() string {
+					return vpnFn().inboundPowerText()
+				}, true, func() {
+					a.update(func() { a.phone.sheets.inboundPower = true })
 				})
 			},
 		)

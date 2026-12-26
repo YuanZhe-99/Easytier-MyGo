@@ -4,6 +4,29 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+)
+
+// InboundPowerMode controls when Android keeps overlay sockets alive in
+// background Tier-2 PassiveInbound mode for sibling apps with registered
+// inbound services versus entering Tier-3 StateStandby when idle.
+type InboundPowerMode string
+
+const (
+	// InboundPowerWiFiOrCharging (default, also "") allows Tier-2
+	// PassiveInbound only while on Wi-Fi or while charging. On cellular mobile
+	// data while unplugged, idle networks without active leases enter Tier-3
+	// StateStandby (0% battery drain) and wake back to Tier-2 automatically
+	// when Wi-Fi connects or a charger is plugged in.
+	InboundPowerWiFiOrCharging InboundPowerMode = "wifi_or_charging"
+	// InboundPowerAlways keeps Tier-2 PassiveInbound active whenever a sibling
+	// app has a registered inbound service, even on cellular mobile data.
+	InboundPowerAlways InboundPowerMode = "always"
+	// InboundPowerSleep ignores registered inbound services for standby
+	// decisions: only foreground UI or an active session lease prevents Tier-3
+	// StateStandby sleep (maximum battery saving).
+	InboundPowerSleep InboundPowerMode = "sleep"
 )
 
 // Policy is the phone's own settings, kept in <state>/phone.json
@@ -40,6 +63,10 @@ type Policy struct {
 	// IdleMinutes is how long an active network remains idle before sleeping
 	// into on-demand standby (0 uses the default of 5 minutes).
 	IdleMinutes int `json:"idle_minutes,omitempty"`
+	// InboundPower controls when registered sibling app inbound services keep
+	// Android in Tier-2 PassiveInbound versus sleeping into Tier-3 StateStandby
+	// (empty defaults to InboundPowerWiFiOrCharging).
+	InboundPower InboundPowerMode `json:"inbound_power,omitempty"`
 	// HideStatusNotification hides names while keeping the foreground notification.
 	HideStatusNotification bool `json:"hide_status_notification,omitempty"`
 }
@@ -80,20 +107,131 @@ func (p Policy) ShouldSleepWith(hasExitRoute, hasActiveLease bool) bool {
 	return p.ShouldSleepFor(hasExitRoute, hasActiveLease, false)
 }
 
+// EffectiveInboundPower returns the normalized InboundPowerMode, defaulting
+// empty or unknown values to InboundPowerWiFiOrCharging.
+func (p Policy) EffectiveInboundPower() InboundPowerMode {
+	switch p.InboundPower {
+	case InboundPowerAlways:
+		return InboundPowerAlways
+	case InboundPowerSleep:
+		return InboundPowerSleep
+	default:
+		return InboundPowerWiFiOrCharging
+	}
+}
+
+// AllowsPassiveInbound reports whether background Tier-2 PassiveInbound
+// (keeping overlay sockets open for unsolicited incoming connections while
+// periodic polling timers stay disarmed) is permitted for link/power state l.
+func (p Policy) AllowsPassiveInbound(l Link) bool {
+	switch p.EffectiveInboundPower() {
+	case InboundPowerAlways:
+		return true
+	case InboundPowerSleep:
+		return false
+	default:
+		return l.WiFi || l.Charging
+	}
+}
+
 // ShouldSleepFor reports whether an active network may enter on-demand
-// standby under the Android 3-tier power model:
-//   - Tier 1 (Active): UI open or hasActiveLease=true -> never sleeps.
-//   - Tier 2 (PassiveInbound): hasActiveLease=false and hasRegisteredServices=true
-//     -> keeps the underlying overlay socket alive without sleeping while
-//     background polling timers disarm to zero so PC->Phone inbound TCP SYNs
-//     still arrive at ultra-low battery cost.
-//   - Tier 3 (Standby): hasActiveLease=false and hasRegisteredServices=false
-//     -> sleeps into zero-keepalive StateStandby after IdleTimeout.
+// standby under the Android 3-tier power model assuming a Wi-Fi link (for
+// callers without live link/power context; prefer ShouldSleepForLink).
 func (p Policy) ShouldSleepFor(hasExitRoute, hasActiveLease, hasRegisteredServices bool) bool {
-	if hasActiveLease || hasRegisteredServices {
+	return p.ShouldSleepForLink(hasExitRoute, hasActiveLease, hasRegisteredServices, Link{Connected: true, WiFi: true})
+}
+
+// ShouldSleepForLink reports whether an active network may enter Tier-3
+// StateStandby under the Android 3-tier power model given current link and
+// charging state l:
+//   - Tier 1 (Active): hasActiveLease=true -> never sleeps.
+//   - Tier 2 (PassiveInbound): hasActiveLease=false,
+//     hasRegisteredServices=true, and AllowsPassiveInbound(l)=true -> keeps
+//     overlay sockets alive with zero background polling timers.
+//   - Tier 3 (Standby): otherwise falls through to ShouldSleep(hasExitRoute).
+func (p Policy) ShouldSleepForLink(hasExitRoute, hasActiveLease, hasRegisteredServices bool, l Link) bool {
+	if hasActiveLease {
+		return false
+	}
+	if hasRegisteredServices && p.AllowsPassiveInbound(l) {
 		return false
 	}
 	return p.ShouldSleep(hasExitRoute)
+}
+
+// PowerTierReason classifies why the active Android 3-tier power state applies.
+type PowerTierReason string
+
+const (
+	PowerReasonNone               PowerTierReason = "none"
+	PowerReasonActiveLease        PowerTierReason = "active_lease"
+	PowerReasonKeepAwake          PowerTierReason = "keep_awake"
+	PowerReasonExitNode           PowerTierReason = "exit_node"
+	PowerReasonActiveIdlePending  PowerTierReason = "active_idle_pending"
+	PowerReasonActiveCellularWait PowerTierReason = "active_cellular_wait"
+	PowerReasonPassiveWiFi        PowerTierReason = "passive_wifi"
+	PowerReasonPassiveCharging    PowerTierReason = "passive_charging"
+	PowerReasonPassiveAlways      PowerTierReason = "passive_always"
+	PowerReasonStandbyIdle        PowerTierReason = "standby_idle"
+	PowerReasonStandbyCellular    PowerTierReason = "standby_cellular"
+	PowerReasonStandbyPolicySleep PowerTierReason = "standby_policy_sleep"
+)
+
+// PowerTierInput holds the live signals needed to evaluate Android's 3-tier
+// power state consistently across phonehost, daemon, and UI.
+type PowerTierInput struct {
+	Policy                Policy
+	Link                  Link
+	HasRunning            bool
+	HasStandby            bool
+	HasExitRoute          bool
+	HasActiveLeases       bool
+	HasRegisteredServices bool
+}
+
+// PowerTierState is the evaluated live Android 3-tier power state and reason.
+type PowerTierState struct {
+	Tier   localapi.PowerTier
+	Reason PowerTierReason
+}
+
+// EvaluatePowerTier determines which of Android's 3 power tiers is currently
+// active and why.
+func EvaluatePowerTier(in PowerTierInput) PowerTierState {
+	if !in.HasRunning && in.HasStandby {
+		switch {
+		case in.HasRegisteredServices && in.Policy.EffectiveInboundPower() == InboundPowerSleep:
+			return PowerTierState{Tier: localapi.PowerTierStandby, Reason: PowerReasonStandbyPolicySleep}
+		case in.HasRegisteredServices && !in.Policy.AllowsPassiveInbound(in.Link):
+			return PowerTierState{Tier: localapi.PowerTierStandby, Reason: PowerReasonStandbyCellular}
+		default:
+			return PowerTierState{Tier: localapi.PowerTierStandby, Reason: PowerReasonStandbyIdle}
+		}
+	}
+	if !in.HasRunning {
+		return PowerTierState{Tier: localapi.PowerTierStandby, Reason: PowerReasonNone}
+	}
+	switch {
+	case in.HasActiveLeases:
+		return PowerTierState{Tier: localapi.PowerTierActive, Reason: PowerReasonActiveLease}
+	case in.Policy.KeepAwake:
+		return PowerTierState{Tier: localapi.PowerTierActive, Reason: PowerReasonKeepAwake}
+	case in.HasExitRoute:
+		return PowerTierState{Tier: localapi.PowerTierActive, Reason: PowerReasonExitNode}
+	case in.HasRegisteredServices && in.Policy.AllowsPassiveInbound(in.Link):
+		switch {
+		case in.Policy.EffectiveInboundPower() == InboundPowerAlways:
+			return PowerTierState{Tier: localapi.PowerTierPassiveInbound, Reason: PowerReasonPassiveAlways}
+		case in.Link.WiFi:
+			return PowerTierState{Tier: localapi.PowerTierPassiveInbound, Reason: PowerReasonPassiveWiFi}
+		default:
+			return PowerTierState{Tier: localapi.PowerTierPassiveInbound, Reason: PowerReasonPassiveCharging}
+		}
+	case in.HasRegisteredServices && in.Policy.EffectiveInboundPower() == InboundPowerWiFiOrCharging && !in.Policy.AllowsPassiveInbound(in.Link):
+		return PowerTierState{Tier: localapi.PowerTierActive, Reason: PowerReasonActiveCellularWait}
+	default:
+		return PowerTierState{Tier: localapi.PowerTierActive, Reason: PowerReasonActiveIdlePending}
+	}
 }
 
 // CallerRouted reports whether Android package pkg is routed through VpnService
@@ -111,10 +249,11 @@ func (p Policy) CallerRouted(pkg string) bool {
 	return !slices.Contains(p.Outside, pkg)
 }
 
-// Link is the phone's connection as the policy sees it.
+// Link is the phone's connection and power state as the policy sees it.
 type Link struct {
 	Connected bool
 	WiFi      bool
+	Charging  bool
 	SSID      string
 }
 

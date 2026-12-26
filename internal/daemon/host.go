@@ -112,6 +112,8 @@ type Options struct {
 	// AndroidNodeID supplies the live converged Android 16-hex NodeID when
 	// MyGoIdentityConsensus updates without restarting the process.
 	AndroidNodeID func() string
+	// AndroidPowerTier reports the phone host's live Android 3-tier power state.
+	AndroidPowerTier func() localapi.PowerTier
 	// OnBridgeReady hands Android phonehost the live appbridge.Hub once created.
 	OnBridgeReady func(*appbridge.Hub)
 	// OnAssistantSettings notifies Android phonehost when AppBridge or
@@ -221,6 +223,10 @@ type Daemon struct {
 
 	// targetOS overrides runtime.GOOS in tests ("" uses runtime.GOOS).
 	targetOS string
+	// startFusionTUNFn and healWintunFn override Desktop Fusion TUN creation
+	// and Windows Wintun self-healing in unit tests (nil uses defaults).
+	startFusionTUNFn func(*netmux.Mux, func(string, ...any)) (*netmux.TUNBridge, error)
+	healWintunFn     func(privileged, forceDriverStore bool, logf func(string, ...any))
 }
 
 type docSummary struct {
@@ -268,6 +274,7 @@ func Run(ctx context.Context, opts Options) error {
 	if opts.Host != localapi.HostAndroid {
 		fsutil.RaiseFileLimit(opts.Logf)
 		supervisor.CleanupOrphans(opts.StateDir, opts.Logf)
+		supervisor.HealBrokenWintun(opts.Privileged, false, opts.Logf)
 	}
 	store, err := profiles.Open(opts.StateDir)
 	if err != nil {
