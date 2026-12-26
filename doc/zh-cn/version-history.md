@@ -2,6 +2,15 @@
 
 项目于 2026-10-16 从 0.1.0 重新开始。此前继承的历史（直到 0.10.80）保存在 git tag `archive/v0.10.80` 下，不再延续。
 
+## 0.8.5（2026-12-26）
+
+- **DNS 隐私与缓存**。[MyGo DNS](dns.md) 不会把未匹配的 `.local` 查询和本地地址反向查询发往公共上游。仍可为特定子域和反向解析区域指定服务器。同一网络和策略下的相同查询会合并处理。网络连接、DNS 设置、名称记录或路由变化时，UDP 代理会清除旧缓存。
+- **桌面网络状态**。对于能识别的官方 EasyTier v2.7.2 完整版和 mini 版，桌面端复用本地只读 RPC 连接检查状态，减少启动命令行工具的次数。其他版本继续使用配套的命令行工具。若节点有响应，但对等节点或路由信息采集失败，该网络的健康状态会显示为未知，内核不会仅因此重启。
+- **后台功耗**。关闭图表后会取消对应的流量订阅。桌面窗口隐藏后，健康网络的检查频率降低。[Android](android.md) 上的空闲网络可暂停轮询，同时继续接收策略允许的入站连接。仅监视网络能力时，无需持续轮询。
+- **应用按网络连接**。[App 组网助手](app-assistant.md) 分别记录每条路径上已验证的服务、网络和地址。应用为代理连接指定网络后，如果该路径失效，即使其他网络有相同地址，也不会自动切换过去。
+- **访问规则与 Windows 驱动**。注册服务和识别设备时，不再自动向用户明确设置的 EasyTier `tcp_whitelist` 添加端口。若网络限制入站访问，请检查所需的服务端口和设备识别端口 TCP `25880`。即使连接来自本机回环地址，也请保留应用身份验证。Windows 会报告 Wintun 网卡配置故障，重试时保留现有网卡和共享驱动。
+- **依赖版本**。MyGo-UI 升至 v0.2.0，MyGo-Helper 升至 v0.1.2，MyGo-Network 升至 v0.3.0。2026-12-26 核对发布清单，MyGo v1.0.0-beta.16、EasyTier v2.7.2 和 Tailscale 1.106.6 均未变更。
+
 ## 0.8.4（2026-12-26）
 
 - **修复 Windows 15 秒 `WinTun: Failed to setup adapter (problem code: 0x1F, ntstatus: 0xC00002F0)` 崩溃循环并覆盖融合模式**（[platform-notes.md](platform-notes.md#windows)）：Windows 内核子进程现以 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` 启动并在停止时先发送优雅的 `CTRL_BREAK_EVENT`（含 Session 0 Windows 服务 `AttachConsole` 兜底）以便 `easytier-core` 与 `tailscaled` 正常关闭卸载 Wintun 网卡，仅在超时后才回退 `TerminateProcess`；`RequestHelperUpdate` 的 `drain()` 回调在 `SelfUpdate` 退出前同步关闭桌面融合模式进程内 `"EasyTier MyGo"` Wintun 网卡（`stopFusion`），更新失败回滚时自动重新拉起融合层；新增 `supervisor.HealBrokenWintun`，通过 Win32 `setupapi.dll` + `cfgmgr32.dll` 按硬件 ID `Wintun` 与 `SWD\WINTUN\` 扫描 `GUID_DEVCLASS_NET` 清除故障/残留 Wintun PnP 节点（绝不触碰健康运行中的网卡），并在 `wintun` 服务 `ImagePath` 缺失或出现新鲜 Wintun 安装故障（`0x1F` / `0xC00002F0` / `0x00000002`）且无健康活跃 Wintun 网卡时，通过跨语言 System32 `pnputil.exe` 精准清理损坏的 `WireGuard LLC` `wintun.inf` DriverStore 驱动包——覆盖特权启动、EasyTier/Tailscale TUN 启动前与桌面融合 TUN 创建/单次自动重试全路径。
