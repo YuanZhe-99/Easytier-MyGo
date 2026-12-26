@@ -255,6 +255,7 @@ type DialFunc func(ctx context.Context, addr netip.AddrPort) (net.Conn, error)
 // Found is a verified answer: the computer's Ed25519 key ID, signed unified
 // NodeID (when supported), display name, and signed sibling app services.
 type Found struct {
+	Extended bool // A verified extension includes a complete, possibly empty service list.
 	ID       string
 	NodeID   string
 	Name     string

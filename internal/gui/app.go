@@ -31,8 +31,7 @@ import (
 // (15 minutes at one per second).
 const trafficKeep = 900
 
-// staleAfter marks pushed data as old when no frame arrived for this long
-// (sessions push at least every few seconds).
+// staleAfter bounds how long visible data can go without session evidence.
 const staleAfter = 6 * time.Second
 
 // App is the GUI's state.
@@ -121,6 +120,8 @@ type App struct {
 	modeErr    string
 	quitting   bool
 	visible    bool
+	suspended  bool
+	suspends   uint64
 	fullScreen bool // the window is in full screen: no title-bar strip
 	tray       *Tray
 	trayPanel  *mygo.Window // open desktop tray quick panel (nil while closed)
@@ -150,8 +151,8 @@ type App struct {
 	cancel     context.CancelFunc
 	sessCancel context.CancelFunc
 	wake       chan struct{}
-	detailWake chan struct{}
-	lastWatch  []string
+	split      bool
+	sub        *subscription
 }
 
 // page is the pane's content.
@@ -187,7 +188,7 @@ func New() *App {
 		settings:      localapi.Settings{NoBalance: true},
 		customTrayPNG: customPNG, customTrayBmp: customBmp,
 		summaries: map[string]netSummary{},
-		busy:      map[string]bool{}, expanded: map[string]bool{}, exitTests: map[string]*localapi.ExitTestResult{}, chartSel: -1, window5m: 1, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), detailWake: make(chan struct{}, 1),
+		busy:      map[string]bool{}, expanded: map[string]bool{}, exitTests: map[string]*localapi.ExitTestResult{}, chartSel: -1, window5m: 1, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1),
 		visible: true,
 	}
 	if a.prefs.Mode == ModeUnset {
@@ -233,8 +234,17 @@ func (a *App) Stop() {
 // update runs fn under the lock, redraws the window and refreshes the
 // tray on the main thread when visible (or when the tray panel is open).
 func (a *App) update(fn func()) {
+	a.updateIf(func() bool { fn(); return true })
+}
+
+// updateIf skips UI work for obsolete or unchanged background results.
+func (a *App) updateIf(fn func() bool) {
 	a.mu.Lock()
-	fn()
+	if !fn() {
+		a.mu.Unlock()
+		return
+	}
+	a.syncWatchLocked()
 	w, tr, vis, panel, uiCtx := a.window, a.tray, a.visible, a.trayPanel, a.uiCtx
 	var trayCtxs []*ui.Context
 	if w == nil {
@@ -295,15 +305,11 @@ func (a *App) setTrayPanel(panel *mygo.Window) {
 	a.mu.Lock()
 	wasOpen := a.trayPanel != nil
 	a.trayPanel = panel
+	a.syncWatchLocked()
 	w, tr := a.window, a.tray
 	a.mu.Unlock()
 	if (panel != nil) == wasOpen {
 		return
-	}
-	a.syncWatch()
-	select {
-	case a.detailWake <- struct{}{}:
-	default:
 	}
 	if panel != nil && w != nil {
 		w.Update(func() {
@@ -434,6 +440,8 @@ func (a *App) runSession(socket string) error {
 	defer func() {
 		a.mu.Lock()
 		a.sessCancel = nil
+		a.sub = nil
+		a.session = ""
 		a.mu.Unlock()
 		cancel()
 	}()
@@ -448,6 +456,7 @@ func (a *App) runSession(socket string) error {
 	settings, _ := c.Do(ctx, localapi.Request{Type: localapi.RequestSettingsGet})
 	a.update(func() {
 		a.socket, a.info, a.connected, a.connErr = socket, *info.Info, true, ""
+		a.lastPush = time.Time{}
 		if settings != nil && settings.Settings != nil {
 			a.settings = *settings.Settings
 		}
@@ -456,21 +465,39 @@ func (a *App) runSession(socket string) error {
 		go a.updateHelper(c)
 	}
 	a.mu.Lock()
-	vis := a.visible || a.trayPanel != nil
+	initial := a.demandLocked()
+	suspends := a.suspends
 	a.mu.Unlock()
-	go a.detailLoop(ctx, c)
 	a.maybeCheckCores(c)
-	err = c.AttachWith(ctx, a.watchList(), !vis, func(p *localapi.Push) error {
-		a.update(func() { a.applyPush(p) })
-		watch := a.watchList()
-		a.mu.Lock()
-		changed := !slices.Equal(a.lastWatch, watch)
-		a.mu.Unlock()
-		if p.Session != "" || changed {
-			a.syncWatch()
+	sub := newSubscription()
+	sub.suspends = suspends
+	stream, stop := context.WithCancel(ctx)
+	defer stop()
+	started := false
+	err = c.AttachWith(stream, initial.traffic, initial.hidden, func(p *localapi.Push) error {
+		if p.Session != "" && started {
+			return errors.New("unexpected session restart")
 		}
-		return nil
+		a.updateIf(func() bool {
+			if stream.Err() != nil {
+				return false
+			}
+			if p.Session != "" {
+				a.sub = sub
+			}
+			a.applyPush(p)
+			return true
+		})
+		if p.Session != "" && stream.Err() == nil {
+			started = true
+			go a.watchLoop(stream, stop, c.Do, sub)
+			go a.detailLoop(stream, c.Do, sub)
+		}
+		return stream.Err()
 	})
+	if stream.Err() != nil && ctx.Err() == nil {
+		return errors.New("session watch disconnected")
+	}
 	if ctx.Err() != nil && a.ctx.Err() == nil {
 		return errReconnecting
 	}
@@ -485,6 +512,7 @@ func (a *App) applyPush(p *localapi.Push) {
 		// A new session starts with the daemon's current ring and recent
 		// events; replace prior history instead of duplicating across reconnects.
 		a.traffic = map[string][]localapi.TrafficPoint{}
+		a.details = map[string]*localapi.NetworkDetail{}
 		a.events = slices.Clone(p.Events)
 	} else {
 		a.events = append(a.events, p.Events...)
@@ -514,6 +542,10 @@ func (a *App) applyPush(p *localapi.Push) {
 	for id := range a.traffic {
 		if !slices.ContainsFunc(a.networks, func(n localapi.NetworkStatus) bool { return n.ID == id }) {
 			delete(a.traffic, id)
+		}
+	}
+	for id := range a.details {
+		if n, ok := a.networkByID(id); !ok || !n.Run || n.State == localapi.StateStopped || n.State == localapi.StateStandby {
 			delete(a.details, id)
 		}
 	}
@@ -536,78 +568,15 @@ func (a *App) applyPush(p *localapi.Push) {
 	}
 }
 
-// detailLoop refreshes the peers of the selected network while visible, and
-// stops its ticker while hidden or unselected so no background polls fire.
-func (a *App) detailLoop(ctx context.Context, c *localapi.Client) {
-	t := time.NewTimer(time.Hour)
-	t.Stop()
-	defer t.Stop()
-	for {
-		a.mu.Lock()
-		id, visible := a.selected, a.visible
-		a.mu.Unlock()
-		if id != "" && visible {
-			if r, err := c.Do(ctx, localapi.Request{Type: localapi.RequestDetail, Network: id}); err == nil {
-				a.update(func() { a.details[id] = r.Detail })
-			}
-			t.Reset(2 * time.Second)
-		} else if !t.Stop() {
-			select {
-			case <-t.C:
-			default:
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-a.detailWake:
-		case <-t.C:
-		}
-	}
-}
-
-// watchList is what the window displays now (the fast check cadence).
-// On phones when visible, every active running network is watched so both
-// EasyTier and Tailscale refresh promptly while displayed together.
-func (a *App) watchList() []string {
-	phone := a.phoneLayout()
+// SetSuspended pauses all desktop surfaces, including an open tray panel.
+func (a *App) SetSuspended(v bool) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if !a.visible && a.trayPanel == nil {
-		return nil
+	if v && !a.suspended {
+		a.suspends++
 	}
-	if phone {
-		var out []string
-		for _, n := range a.networks {
-			if n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby {
-				out = append(out, n.ID)
-			}
-		}
-		if a.selected != "" && !slices.Contains(out, a.selected) {
-			out = append(out, a.selected)
-		}
-		slices.Sort(out)
-		return out
-	}
-	if a.selected == "" {
-		return nil
-	}
-	return []string{a.selected}
-}
-
-// syncWatch tells the daemon what is on screen and whether the GUI is hidden.
-func (a *App) syncWatch() {
-	watch := a.watchList()
-	a.mu.Lock()
-	sock, sess, active := a.socket, a.session, a.visible || a.trayPanel != nil
-	a.lastWatch = slices.Clone(watch)
+	a.suspended = v
+	a.syncWatchLocked()
 	a.mu.Unlock()
-	if sock == "" || sess == "" {
-		return
-	}
-	go func() {
-		_, _ = localapi.NewClient(sock).Do(a.ctx, localapi.Request{Type: localapi.RequestSessionWatch, Session: sess, Watch: watch, Hidden: !active})
-	}()
 }
 
 // SetVisible records whether the window is on screen and updates daemon push
@@ -616,6 +585,9 @@ func (a *App) SetVisible(v bool) {
 	a.mu.Lock()
 	changed := a.visible != v
 	a.visible = v
+	if changed {
+		a.syncWatchLocked()
+	}
 	w, tr, uiCtx := a.window, a.tray, a.uiCtx
 	a.mu.Unlock()
 	if v && runtime.GOOS == "android" {
@@ -626,11 +598,6 @@ func (a *App) SetVisible(v bool) {
 	}
 	if !changed {
 		return
-	}
-	a.syncWatch()
-	select {
-	case a.detailWake <- struct{}{}:
-	default:
 	}
 	if v {
 		if w != nil {

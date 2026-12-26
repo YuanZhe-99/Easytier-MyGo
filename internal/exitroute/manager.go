@@ -22,9 +22,11 @@ import (
 const DefaultOfflineGrace = 8 * time.Second
 
 const (
-	stateFileName    = "exitroute.json"
-	resolveCacheTTL  = 5 * time.Minute
-	resolveCallLimit = 2 * time.Second
+	stateFileName      = "exitroute.json"
+	resolveCacheTTL    = 5 * time.Minute
+	resolveNegativeTTL = 30 * time.Second
+	resolveStaleGrace  = time.Minute
+	resolveCallLimit   = 2 * time.Second
 )
 
 // Lease coordinates single-network ownership of host exit routes across the
@@ -59,22 +61,26 @@ type SyncOutput struct {
 }
 
 type cachedResolve struct {
-	addrs []netip.Addr
-	at    time.Time
+	addrs          []netip.Addr
+	retry, expires time.Time
 }
 
 // Manager inspects and reconciles split default routes and underlay bypasses
 // for one network. Safe for concurrent use across worker and API goroutines.
 type Manager struct {
-	mu        sync.Mutex
-	backend   Backend
-	lease     Lease
-	networkID string
-	statePath string
-	stateErr  error
-	grace     time.Duration
-	now       func() time.Time
-	resolve   func(string) ([]netip.Addr, error)
+	mu              sync.Mutex
+	backend         Backend
+	lease           Lease
+	networkID       string
+	statePath       string
+	stateErr        error
+	journal, leased bool
+	generation      uint64
+	lookup          *lookupBatch
+	lookupSlot      chan struct{}
+	grace           time.Duration
+	now             func() time.Time
+	resolve         func(string) ([]netip.Addr, error)
 
 	installedSplit    bool
 	splitJournalDirty bool // The old split was removed. Retry only the journal update.
@@ -105,22 +111,20 @@ func NewManager(cfg ManagerConfig) *Manager {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	if cfg.Resolve == nil {
-		cfg.Resolve = defaultResolve
-	}
 	statePath := ""
 	if cfg.Dir != "" {
 		statePath = filepath.Join(cfg.Dir, stateFileName)
 	}
 	m := &Manager{
-		backend:   cfg.Backend,
-		lease:     cfg.Lease,
-		networkID: cfg.NetworkID,
-		statePath: statePath,
-		grace:     cfg.OfflineGrace,
-		now:       cfg.Now,
-		resolve:   cfg.Resolve,
-		resolved:  map[string]cachedResolve{},
+		backend:    cfg.Backend,
+		lease:      cfg.Lease,
+		networkID:  cfg.NetworkID,
+		statePath:  statePath,
+		grace:      cfg.OfflineGrace,
+		now:        cfg.Now,
+		resolve:    cfg.Resolve,
+		lookupSlot: make(chan struct{}, 1),
+		resolved:   map[string]cachedResolve{},
 	}
 	// A previous manager or startup cleanup may have been denied by the OS.
 	if err := m.loadStateLocked(); err != nil {
@@ -173,12 +177,13 @@ func (m *Manager) loadStateLocked() error {
 	}
 	m.installedSplit, m.tunIfIndex, m.tunIfName = st.SplitInstalled, st.TUNIfIndex, st.TUNIfName
 	m.bypasses = slices.Clone(st.Bypasses)
+	m.journal = true
+	m.leased = m.lease != nil && m.lease.Owner() == m.networkID
 	return nil
 }
 
-func defaultResolve(host string) ([]netip.Addr, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), resolveCallLimit)
-	defer cancel()
+// defaultResolve shares the batch deadline across all configured hosts.
+func defaultResolve(ctx context.Context, host string) ([]netip.Addr, error) {
 	ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", host)
 	if err != nil {
 		return nil, err
@@ -210,6 +215,49 @@ func (m *Manager) Sync(in SyncInput) SyncOutput {
 		m.stateErr = nil
 	}
 
+	m.generation++
+	inspect := in.Active && !in.Mini && !in.NoTUN && len(in.ConfiguredExits) > 0
+	manage := inspect && in.AutoRoute && in.Privileged
+	if !manage || !in.ExitPeerOnline {
+		m.cancelLookup()
+		keep := false
+		if manage && m.installedSplit {
+			now := m.now()
+			if m.offlineSince.IsZero() {
+				m.offlineSince = now
+			}
+			keep = now.Sub(m.offlineSince) < m.grace
+		}
+		if !keep {
+			if err := m.clearLocked(); err != nil {
+				return SyncOutput{Error: err.Error()}
+			}
+		}
+		if !inspect {
+			return SyncOutput{}
+		}
+	} else {
+		m.offlineSince = time.Time{}
+		// Avoid resolving for an already occupied lease. Acquire after DNS so
+		// authorization is current even when the selection changed mid-lookup.
+		if m.lease != nil {
+			if owner := m.lease.Owner(); owner != "" && owner != m.networkID {
+				return m.conflictLocked()
+			}
+		}
+		if !in.TUNPrefix.IsValid() {
+			m.cancelLookup()
+		} else if !m.refreshHosts(in.PeerURIs) {
+			return SyncOutput{}
+		}
+		if m.lease != nil {
+			if !m.lease.Acquire(m.networkID) {
+				return m.conflictLocked()
+			}
+			m.leased = true
+		}
+	}
+
 	var tunIdx int
 	var tunName string
 	var tunOK bool
@@ -224,53 +272,11 @@ func (m *Manager) Sync(in SyncInput) SyncOutput {
 	}
 	ipv6Bypassed := ev.SystemRouted && tunIdx > 0 && m.backend.HasNonTUNIPv6Default(tunIdx)
 
-	shouldManage := in.Active && !in.Mini && !in.NoTUN && len(in.ConfiguredExits) > 0 && in.AutoRoute && in.Privileged
-	if !shouldManage {
-		if err := m.clearLocked(); err != nil {
-			return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Error: err.Error()}
-		}
-		if listErr != nil {
-			return SyncOutput{Error: listErr.Error()}
-		}
-		if routes2, err := m.backend.ListIPv4Routes(); err == nil {
-			ev = Evaluate(routes2, tunIdx)
-			ipv6Bypassed = ev.SystemRouted && tunIdx > 0 && m.backend.HasNonTUNIPv6Default(tunIdx)
-		}
-		return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed}
-	}
-
-	now := m.now()
-	if !in.ExitPeerOnline {
-		if m.installedSplit {
-			if m.offlineSince.IsZero() {
-				m.offlineSince = now
-			}
-			if now.Sub(m.offlineSince) < m.grace {
-				return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed}
-			}
-		}
-		if err := m.clearLocked(); err != nil {
-			return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Error: err.Error()}
-		}
-		if routes2, err := m.backend.ListIPv4Routes(); err == nil {
-			ev = Evaluate(routes2, tunIdx)
-			ipv6Bypassed = ev.SystemRouted && tunIdx > 0 && m.backend.HasNonTUNIPv6Default(tunIdx)
-		}
-		return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed}
-	}
-
-	m.offlineSince = time.Time{}
-
-	if m.lease != nil && !m.lease.Acquire(m.networkID) {
-		out := SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Conflict: true}
-		if err := m.clearLocked(); err != nil {
-			out.Error = err.Error()
-		}
-		return out
-	}
-
 	if listErr != nil {
 		return SyncOutput{Error: listErr.Error()}
+	}
+	if !manage || !in.ExitPeerOnline {
+		return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed}
 	}
 	if !tunOK || tunIdx <= 0 || !ev.HasPhysDefault {
 		if err := m.clearLocked(); err != nil {
@@ -311,7 +317,7 @@ func (m *Manager) Sync(in SyncInput) SyncOutput {
 	}
 
 	// Compute desired underlay /32 bypass routes.
-	wantBypasses := m.planBypasses(routes, tunIdx, in.TUNPrefix, ev, in.PeerURIs, in.RemoteAddrs, now)
+	wantBypasses := m.planBypasses(routes, tunIdx, in.TUNPrefix, ev, in.PeerURIs, in.RemoteAddrs, m.now())
 	if err := m.reconcileBypasses(routes, wantBypasses); err != nil {
 		return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed, Error: err.Error()}
 	}
@@ -339,6 +345,7 @@ func (m *Manager) Sync(in SyncInput) SyncOutput {
 	return SyncOutput{SystemRouted: ev.SystemRouted, IPv6Bypassed: ipv6Bypassed}
 }
 
+// planBypasses projects literals and unexpired cached answers onto the live table.
 func (m *Manager) planBypasses(routes []OSRoute, tunIdx int, tunPrefix netip.Prefix, ev Evaluation, peerURIs, remoteAddrs []string, now time.Time) []BypassRoute {
 	seen := map[netip.Addr]struct{}{}
 	addHost := func(raw string, allowDNS bool) {
@@ -356,14 +363,9 @@ func (m *Manager) planBypasses(routes []OSRoute, tunIdx int, tunPrefix netip.Pre
 		if !allowDNS {
 			return
 		}
-		c, ok := m.resolved[host]
-		if !ok || now.Sub(c.at) >= resolveCacheTTL {
-			if addrs, err := m.resolve(host); err == nil && len(addrs) > 0 {
-				c = cachedResolve{addrs: addrs, at: now}
-				m.resolved[host] = c
-			} else if !ok {
-				return
-			}
+		c := m.resolved[strings.ToLower(host)]
+		if !now.Before(c.expires) {
+			return
 		}
 		for _, a := range c.addrs {
 			if NeedsBypass(routes, a, tunIdx, tunPrefix) {
@@ -376,8 +378,6 @@ func (m *Manager) planBypasses(routes []OSRoute, tunIdx int, tunPrefix netip.Pre
 		addHost(r, false)
 	}
 	for _, u := range peerURIs {
-		// Resolve configured peer hostnames while not yet routed through TUN,
-		// or refresh cached entries when TTL expires.
 		addHost(u, true)
 	}
 
@@ -470,6 +470,8 @@ func (m *Manager) reconcileBypasses(routes []OSRoute, want []BypassRoute) error 
 func (m *Manager) Clear() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.generation++
+	m.cancelLookup()
 	if m.stateErr != nil {
 		if err := m.loadStateLocked(); err != nil {
 			return err
@@ -479,8 +481,21 @@ func (m *Manager) Clear() error {
 	return m.clearLocked()
 }
 
+// conflictLocked withdraws this manager's routes when another exit takes priority.
+func (m *Manager) conflictLocked() SyncOutput {
+	m.cancelLookup()
+	out := SyncOutput{Conflict: true}
+	if err := m.clearLocked(); err != nil {
+		out.Error = err.Error()
+	}
+	return out
+}
+
 // clearLocked retains the journal and lease if any change could not be undone.
 func (m *Manager) clearLocked() error {
+	if !m.installedSplit && len(m.bypasses) == 0 && !m.journal && !m.leased && !m.splitJournalDirty {
+		return nil
+	}
 	if m.backend != nil {
 		if m.installedSplit {
 			if err := m.backend.DelSplitDefault(m.tunIfIndex, m.tunIfName, m.tunIP); err != nil {
@@ -509,8 +524,9 @@ func (m *Manager) clearLocked() error {
 		return err
 	}
 	m.splitJournalDirty = false
-	if m.lease != nil {
+	if m.leased {
 		m.lease.Release(m.networkID)
+		m.leased = false
 	}
 	return nil
 }
@@ -521,16 +537,20 @@ func (m *Manager) persist() error {
 		return nil
 	}
 	if !m.installedSplit && len(m.bypasses) == 0 {
+		if !m.journal {
+			return nil
+		}
 		if err := os.Remove(m.statePath); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+		m.journal = false
 		return nil
 	}
 	tunIP := ""
 	if m.tunIP.IsValid() {
 		tunIP = m.tunIP.String()
 	}
-	return fsutil.WriteJSON(m.statePath, PersistedState{
+	err := fsutil.WriteJSON(m.statePath, PersistedState{
 		NetworkID:      m.networkID,
 		TUNIfIndex:     m.tunIfIndex,
 		TUNIfName:      m.tunIfName,
@@ -538,6 +558,10 @@ func (m *Manager) persist() error {
 		SplitInstalled: m.installedSplit,
 		Bypasses:       m.bypasses,
 	})
+	if err == nil {
+		m.journal = true
+	}
+	return err
 }
 
 // LoadAll reads all persisted <runDir>/*/exitroute.json records without

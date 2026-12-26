@@ -16,6 +16,20 @@ const DefaultRPC = "127.0.0.1:15888"
 // query finishing or failing within it.
 const DefaultTimeout = 3 * time.Second
 
+// PollDelay returns the remaining wait before another CLI observation pair.
+// Healthy rounds start at least two seconds apart. Failures get a
+// short confirmation burst, then back off to the normal background interval.
+func PollDelay(now, last time.Time, failures int) time.Duration {
+	if last.IsZero() {
+		return 0
+	}
+	interval := 2 * time.Second
+	if failures > 0 {
+		interval = min(10*time.Second, time.Second<<min(4, max(0, failures-3)))
+	}
+	return max(0, interval-now.Sub(last))
+}
+
 const maxCLIOutput = 8 << 20
 
 var errCLIOutputLimit = errors.New("CLI output exceeds eight MiB limit")

@@ -5,6 +5,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,19 +17,15 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 )
 
-// TestFusionTUNSelfHealRetry verifies that Desktop Privileged Fusion Mode runs
-// the Windows Wintun self-healer before opening the TUN adapter and retries
-// once with forceDriverStore=true when TUN creation fails with a Wintun setup
-// error (problem code 0x1F / ntstatus 0xC00002F0 / ERROR_FILE_NOT_FOUND).
-func TestFusionTUNSelfHealRetry(t *testing.T) {
-	var healCalls []bool
-	var startAttempts int
+// TestFusionTUNDiagnosticRetry checks diagnostic ordering and the one-retry limit.
+func TestFusionTUNDiagnosticRetry(t *testing.T) {
+	var calls, logs []string
 
 	d := &Daemon{
 		opts: Options{
 			Host:       localapi.HostHelper,
 			Privileged: true,
-			Logf:       t.Logf,
+			Logf:       func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) },
 		},
 		settings: localapi.Settings{NetworkMode: localapi.ModeFusion},
 		workers:  map[string]*workerEntry{},
@@ -36,27 +33,30 @@ func TestFusionTUNSelfHealRetry(t *testing.T) {
 		changed:  make(chan struct{}, 1),
 		ctx:      context.Background(),
 	}
-	d.fusion.hooks.healWintun = func(privileged, forceDriverStore bool, _ func(string, ...any)) {
+	d.fusion.hooks.diagnoseWintun = func(privileged, failed bool, _ func(string, ...any)) {
 		if !privileged {
-			t.Error("expected privileged=true for Fusion TUN heal")
+			t.Error("expected privileged Fusion TUN diagnostics")
 		}
-		healCalls = append(healCalls, forceDriverStore)
+		calls = append(calls, fmt.Sprintf("diagnose(%t)", failed))
 	}
 	d.fusion.hooks.startTUN = func(mux *netmux.Mux, logf func(string, ...any)) (*netmux.TUNBridge, error) {
-		startAttempts++
-		if startAttempts == 1 {
-			return nil, errors.New("create Fusion TUN: WinTun: Failed to setup adapter (problem code: 0x1F, ntstatus: 0xC00002F0): The system cannot find the file specified. (Code 0x00000002)")
+		calls = append(calls, "open")
+		if len(calls) > 4 {
+			t.Fatal("repeated Wintun setup failure exceeded the retry limit")
 		}
-		return nil, errors.New("simulated second-attempt stop")
+		return nil, errors.New("WinTun: Failed to setup adapter")
 	}
 
-	d.ensureFusionMux(nil)
+	d.fusion.mu.Lock()
+	defer d.fusion.mu.Unlock()
+	d.startFusionTUNLocked()
 
-	if startAttempts != 2 {
-		t.Fatalf("startFusionTUN attempts = %d, want 2 (initial + 1 retry after Wintun heal)", startAttempts)
+	if strings.Join(calls, " ") != "diagnose(false) open diagnose(true) open" {
+		t.Fatalf("unexpected diagnostic and retry sequence: %v", calls)
 	}
-	if len(healCalls) != 2 || healCalls[0] != false || healCalls[1] != true {
-		t.Fatalf("healCalls = %v, want [false true]", healCalls)
+	log := strings.ToLower(strings.Join(logs, "\n"))
+	if strings.Count(log, "retry") != 1 || strings.Contains(log, "self-heal") || strings.Contains(log, "repair") || strings.Contains(log, "driverstore") {
+		t.Fatalf("retry log misrepresents diagnostic-only behavior: %s", log)
 	}
 }
 

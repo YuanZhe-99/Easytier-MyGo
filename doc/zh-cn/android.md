@@ -20,7 +20,7 @@ Android 客户端（当前为 **Beta**，支持 ARM64 架构、Android 10 及以
 
 两个引擎同样实现 `supervisor.Engine` 接口并由工作线程的进程内 `runner` 驱动，健康检查、30 秒配置应用确认、自动回滚及有限恢复逻辑与桌面端完全一致。由于双引擎直接随 APK 内置发布，桌面端的内核下载列表在此不适用；**设置 › 关于**页面会清晰展示内置的 EasyTier 版本、内嵌 `tsnet` 版本及其遵循的 [LocalAPI v0](tailscale-upstream.md#localapi-契约) 参考实现（`1.106.6`）。
 
-- **EasyTier（`libeasytier_ffi.so`）**：连接或应用配置前同时执行 MyGo 校验与 EasyTier 原生 `parse_config` 预检（`supervisor.LibPreflight`），随后调用 `run_network_instance` 启动实例（在启动副本中自动投影 `flags.no_tun = false` 与 `flags.use_smoltcp = false`，除非原文显式设置 `disable_relay_data = false` 否则默认投影 `flags.disable_relay_data = true` 与 `flags.relay_network_whitelist = ""`，并在显式配置非空 `tcp_whitelist` 时自动合并 `25880` 与已注册动态 TCP 服务端口）。节点与流量快照由 `collect_network_infos` 采集。待实例上报 `my_node_info` 后，通过 `set_tun_fd` 挂载非阻塞 `AF_UNIX` 数据报套接字对（[easytier-upstream.md](easytier-upstream.md)），注入该网络虚拟网段、跨网段对端 `/32` 主机路由与 `proxy_cidrs`。断开单个网络时调用 `retain_network_instance`，不影响其他并行运行的 EasyTier 实例。
+- **EasyTier（`libeasytier_ffi.so`）**：连接或应用配置前同时执行 MyGo 校验与 EasyTier 原生 `parse_config` 预检（`supervisor.LibPreflight`），随后调用 `run_network_instance` 启动实例（在启动副本中自动投影 `flags.no_tun = false` 与 `flags.use_smoltcp = false`，除非原文显式设置 `disable_relay_data = false` 否则默认投影 `flags.disable_relay_data = true` 与 `flags.relay_network_whitelist = ""`，并保留原有的 `tcp_whitelist` 设置）。节点与流量快照由 `collect_network_infos` 采集。待实例上报 `my_node_info` 后，通过 `set_tun_fd` 挂载非阻塞 `AF_UNIX` 数据报套接字对（[easytier-upstream.md](easytier-upstream.md)），注入该网络虚拟网段、跨网段对端 `/32` 主机路由与 `proxy_cidrs`。断开单个网络时调用 `retain_network_instance`，不影响其他并行运行的 EasyTier 实例。
 - **Tailscale（`tsnet` + `MemTun`）**：每个运行中的 Tailscale 网络启动独立的 `tsnet.Server`，设备身份同样保存在 `<state>/identities/<id>/tailscaled.state`；守护进程在进程内直接通过 `LocalClient()` 调用 LocalAPI，浏览器登录、Auth Key 登录、MyGo DNS、身份滚动备份与出口节点均与桌面端一致。数据包通过零系统调用内存桥 `tsengine.MemTun` 直接收发。由于绝大多数 Android 真机禁止普通应用访问 `NETLINK_ROUTE` 套接字（会报错 `netlinkrib: permission denied`），Android 构建专门链接了 `tailscale.com/feature/androidbin` 以无 netlink 方式安全枚举物理网卡。日志上传默认彻底关闭（`TS_NO_LOGS_NO_SUPPORT=true`），默认节点名取自系统“关于本机”中的手机名称。
 
 ## VPN 接口构建
@@ -46,16 +46,17 @@ Android 每个系统用户同一时间仅允许一个应用持有 `VpnService`�
 MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` 将发往 `100.100.100.53` 的 UDP 查询转发给它。当所有已连接网络均进入按需待机且本地 MyGo DNS 监听暂停时：
 - `netmux.Mux` 在 `tun0` 上继续保留所有休眠网络的域名后缀；
 - 命中 `mygo.internal` 或休眠网络后缀的标准查询会自动按需唤醒目标网络，并在短暂网格收敛窗口内等待节点路由就绪后返回结果；
-- 普通公网域名查询直接转发至手机当前物理网络的 DNS 服务器，不会唤醒休眠中的引擎；
+- 监听未就绪时，`netmux` 也会阻止 `.local` 和[受保护的反向区域](dns.md)查询进入物理网络 DNS。显式委托的私有区域由本地解析器恢复后继续处理。
 - 若唤醒或切换期间本地解析器仍无法就绪，`netmux` 对 `mygo.internal` 及任何匹配内网后缀的查询直接在本地返回 `SERVFAIL`，绝不向运营商 DNS 泄露私有内网主机名。
 
 ## 生命周期
 
-- **后台零空闲开销**：当应用退入后台或熄屏时（`Activity.onStop` → `App.SetVisible(false)` 及 `Request.Hidden`），界面重绘、详情轮询与守护进程每 500 ms 的会话推送全部暂停；已停止、待机以及后台二级 `PassiveInbound` 模式下已稳定健康且无可见界面或 `bridge.watch` 订阅的 supervisor 工作线程彻底解除周期定时器（`nextWake == 0`）；`BridgeService` 仅在创建时在 10 分钟冷却缓存下触发一次 `MyGoIdentityConsensus.resolve()`（绝不在每次 Binder 事务上重复触发），系统网络回调自动去重，`tsnet.log` 限制在 256 KB 以内。
+- **后台订阅**随界面隐藏而撤销流量和详情需求。Android 没有可见会话、完整 `watch` 或活动租约时，稳定健康的工作线程可暂停周期轮询。`watch.capabilities` 只接收状态变化。停止与待机的工作线程暂停周期检查。
 - **三级流量感知省电机制（`Active`、`PassiveInbound`、`StateStandby`）**：手机通常作为主动发起访问的客户端而非全天候中继节点，因此 Android 上 EasyTier 默认关闭数据中继（`disable_relay_data = true`，可在网络详情页随时开关）。`host.idleLoop` 通过流追踪器（`flowTracker`）仅统计手机主动发起的真实业务流量（外出 TCP SYN、非广播杂音的 UDP 载荷、ICMP Echo 请求及对应回包——自动忽略底层打洞、TCP 挥手纯 ACK、未请求入站探测及内部 TCP `25880` `samehost` 探测流量），并结合实时 Wi-Fi 与充电状态（`BatteryManager.isCharging` + `ACTION_POWER_CONNECTED` / `ACTION_POWER_DISCONNECTED`，零轮询）。**设置 › App 组网助手**实时展示当前生效层级，并提供**后台被连电源策略**（`Policy.InboundPower`，亦在**设置 › VPN › 省电策略**中提供快捷入口）：
   - **一级活跃模式（`Active`）**：界面在前台打开、兄弟应用在活动会话期间持有 `bridge.lease.acquire` 活动租约、存在活跃出口节点或开启**始终保持唤醒**时，网络全速运行并按 `5 s → 15 s → 45 s → 停止` 渐进识别对端。
-  - **二级被动入站模式（`PassiveInbound`）**：退入后台且无活动租约（`ActiveLeaseCount() == 0`），同时存在已注册本地入站服务的兄弟应用（`RegisteredServices() > 0`）且满足 `Policy.InboundPower` 条件时——默认**仅 Wi-Fi 或充电时允许后台被连**（`"wifi_or_charging"`）或**始终允许后台被连**（`"always"`）——保持底层组网套接字在线以便电脑端入站 TCP SYN 直达手机，同时彻底解除所有外出 `samehost` 定时器与 supervisor 周期 `Collect()` / 状态轮询（`nextWake == 0`），仅由 `samehost.Server` 被动应答 25880 查询。
-  - **三级零唤醒待机（`StateStandby`）**：退入后台且无活动租约，并满足无已注册服务、选择**空闲一律深度休眠**（`"sleep"`）或在 `"wifi_or_charging"` 策略下处于移动数据且未充电状态时，静默超时后（`Policy.IdleMinutes` 默认 5 分钟；熄屏时缩短至 30 秒，系统进入 Doze 深度休眠时立即触发；正在使用或提供出口节点或开启**始终保持唤醒**时不休眠），原生 EasyTier 实例与 `tsnet` 服务完全停止，蜂窝/Wi-Fi 保活包降至零，而 `tun0` 继续保留全部路由与 DNS 后缀。在 `"wifi_or_charging"` 策略下，重新连上 Wi-Fi 或接通充电器时会自动将休眠网络唤醒回二级 `PassiveInbound`（绝不会误唤醒受信任 Wi-Fi 上暂停的网络）。同系列应用通过 `BridgeService`（`BIND_AUTO_CREATE`）接入时会在后台无界面拉起 `HostImpl.startHeadless` 并自动豁免 Android 12+ 后台冻结器；套接字 EOF / Binder 死亡通知会立即释放租约与服务登记。一旦出现真实外出数据包或匹配的私有域名查询，数据包平滑入队并在数百毫秒内仅唤醒对应的那张网络，全程零 `tun0` 重建、零首包丢失。
+  - **二级被动入站（`PassiveInbound`）**在后台无活动租约、有服务登记且策略允许时保留组网套接字，暂停主动同机识别，继续响应入站询问。默认仅限 Wi-Fi 或充电时，也可选择始终允许或空闲即休眠。
+  - **三级待机（`StateStandby`）**在策略允许休眠、无活动租约且不再需要被动入站时停止引擎，保留可唤醒的路由。默认空闲 5 分钟，关屏可缩至 30 秒，Doze 下可立即休眠。活跃出口、始终保持唤醒、无路由或正在唤醒的网络不会在此轮休眠。租约或重新获准的入站服务可唤醒待机网络，可信 Wi-Fi 主动暂停的网络除外。
+- **空闲检查**读取网络列表、请求休眠或唤醒失败后，从 1 秒开始指数退避，最多 1 分钟，较早的策略期限优先。成功后重置。尚未连接或正在唤醒的网络可能在 15 秒后重新评估。
 - **VPN 授权**：首次连接（或被其他 VPN 应用抢占授权后）会请求系统 VPN 授权；无界面启动场景（快捷设置磁贴、开机自启、始终开启的 VPN）复用既有授权，若授权已失效则记录 `await_consent` 并提示打开应用重新授权。
 - **前台通知管理**：以 `systemExempted` 前台服务运行并提供**断开**快捷操作。可在**设置 › 应用 › VPN 状态通知**中隐藏常驻状态通知（`hide_status_notification`）；保持开启时若在 Android 14+ 上滑掉通知会自动通过 `ACTION_RESTORE_NOTIFICATION` 恢复；关闭**显示网络名称**可在通知与快捷磁贴中隐藏具体网络名。
 - **快捷设置磁贴与始终开启的 VPN**：点击下拉快捷磁贴可一键断开所有活动网络，再次点击即可恢复上次磁贴断开的那组网络。当系统开启了**始终开启的 VPN** 时，手动断开会将 `tun0` 保持为零路由空壳（仅保留 `100.100.100.53/32`），避免系统违背用户意愿强行重启连接。

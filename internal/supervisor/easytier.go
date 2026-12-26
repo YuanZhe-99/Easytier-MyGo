@@ -2,16 +2,19 @@ package supervisor
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
 	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/coreadapter"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/cores"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -19,13 +22,13 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/telemetry"
 )
 
-// easyTier is the EasyTier engine: easytier-core checked through
-// easytier-cli, with OS exit routes for exit_nodes.
+// easyTier observes one process over pinned RPC or its companion CLI.
 type easyTier struct {
 	id        string
-	dir       string
 	core      string
 	cli       coreadapter.CLI
+	runDir    string
+	observer  *coreadapter.Observer
 	mini      bool
 	extraArgs []string
 	// privileged reports whether OS exit routes may be managed;
@@ -43,24 +46,21 @@ type easyTier struct {
 
 	// applied is the running revision's summary (zero when stopped).
 	applied configdoc.Summary
-	// lastHealSize and lastHealMod prevent stale core.log Wintun errors from
-	// repeatedly triggering DriverStore cleanup across unrelated restarts.
-	lastHealSize int64
-	lastHealMod  time.Time
 }
 
 // etRound is one EasyTier round's raw data, kept for Finish.
 type etRound struct {
-	node  *coreadapter.NodeInfo
-	pairs []coreadapter.PeerRoutePair
+	node    *coreadapter.NodeInfo
+	pairs   []coreadapter.PeerRoutePair
+	partial bool
 }
 
 // newEasyTier builds the EasyTier engine from a worker's configuration.
 func newEasyTier(cfg Config) *easyTier {
 	return &easyTier{
 		id:           cfg.ID,
-		dir:          cfg.Dir,
 		core:         cfg.CoreBin,
+		runDir:       cfg.Dir,
 		cli:          coreadapter.CLI{Bin: cfg.CLIBin, RPC: cfg.RPC},
 		mini:         cfg.Mini,
 		extraArgs:    cfg.ExtraArgs,
@@ -92,6 +92,8 @@ func (e *easyTier) usesBinaries(core, cli string) bool { return core == e.core &
 
 // SetBinaries switches easytier-core and easytier-cli (another release).
 func (e *easyTier) SetBinaries(core, cli string) error {
+	e.observer.Close()
+	e.observer = nil
 	e.core, e.cli.Bin = core, cli
 	return nil
 }
@@ -101,39 +103,8 @@ func (e *easyTier) Preflight(ctx context.Context, path string) error {
 	return Preflight(ctx, e.core, path, e.mini)
 }
 
-// Prepare cleans up broken Windows Wintun PnP device nodes (and stale
-// DriverStore wintun.inf packages when a fresh core.log shows a Wintun
-// adapter setup failure) right before starting a privileged non-Fusion TUN core.
-func (e *easyTier) Prepare(path string) error {
-	if !e.privileged || e.fusion {
-		return nil
-	}
-	noTUN := false
-	if text, err := os.ReadFile(path); err == nil {
-		if sum, err := configdoc.Parse(string(text)); err == nil {
-			noTUN = sum.NoTun
-		}
-	}
-	if noTUN {
-		return nil
-	}
-	forceDriverStore := false
-	if e.dir != "" {
-		logPath := filepath.Join(e.dir, "core.log")
-		if fi, err := os.Stat(logPath); err == nil && fi.Size() > 0 && time.Since(fi.ModTime()) < 5*time.Minute {
-			if fi.Size() != e.lastHealSize || !fi.ModTime().Equal(e.lastHealMod) {
-				lines := ReadCoreLogTail(logPath, DefaultCoreLogTailLines, DefaultCoreLogTailBytes)
-				if IsWintunSetupError(strings.Join(lines, "\n")) {
-					forceDriverStore = true
-					e.lastHealSize = fi.Size()
-					e.lastHealMod = fi.ModTime()
-				}
-			}
-		}
-	}
-	HealBrokenWintun(e.privileged, forceDriverStore, e.logf)
-	return nil
-}
+// Prepare leaves system adapters and shared driver packages untouched.
+func (e *easyTier) Prepare(string) error { return nil }
 
 // Args are the core's arguments for a run file: EasyTier mini takes the
 // file alone; the full core gets its explicit portal, error-only console
@@ -145,9 +116,69 @@ func (e *easyTier) Args(path string) []string {
 	return append([]string{"-c", path, "--rpc-portal", e.cli.RPC, "--console-log-level", "error"}, e.extraArgs...)
 }
 
+// observerRelease recognizes the daemon's bundled pair or a matching official installation.
+// PATH lookups, custom overrides and ambiguous metadata keep the CLI collector.
+func (e *easyTier) observerRelease() string {
+	if !filepath.IsAbs(e.core) || !filepath.IsAbs(e.cli.Bin) {
+		return ""
+	}
+	dir := filepath.Dir(e.core)
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+		return ""
+	}
+	c := cores.Core{Dir: dir, Source: cores.SourceBundled}
+	if exe, err := os.Executable(); err != nil || filepath.Dir(exe) != dir {
+		run := filepath.Dir(e.runDir)
+		if !filepath.IsAbs(run) || filepath.Base(run) != "run" || filepath.Dir(dir) != filepath.Join(filepath.Dir(run), "cores") {
+			return ""
+		}
+		path := filepath.Join(dir, "core.json")
+		const limit = 16 << 10
+		if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() || fi.Size() > limit {
+			return ""
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return ""
+		}
+		defer f.Close()
+		data, err := io.ReadAll(io.LimitReader(f, limit+1))
+		if err != nil || len(data) > limit {
+			return ""
+		}
+		c = cores.Core{}
+		if json.Unmarshal(data, &c) != nil || c.Source != cores.SourceOfficial || c.Pre || c.Tag != filepath.Base(dir) {
+			return ""
+		}
+		c.Dir = dir
+		tag := c.Release()
+		if c.Kind == cores.KindMini {
+			tag = cores.MiniPrefix + tag
+		}
+		if tag != c.Tag {
+			return ""
+		}
+	}
+	if c.Kind != cores.KindFull && c.Kind != cores.KindMini || e.mini != (c.Kind == cores.KindMini) {
+		return ""
+	}
+	core, cli := c.Binaries()
+	if !e.usesBinaries(core, cli) {
+		return ""
+	}
+	for _, path := range []string{core, cli} {
+		if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+			return ""
+		}
+	}
+	return c.Release()
+}
+
 // Started records the summary of what the core runs (exit nodes as the
 // computer's choice projected them, no_tun).
 func (e *easyTier) Started(path string) {
+	e.observer.Close()
+	e.observer = coreadapter.NewObserver(e.cli.RPC, e.observerRelease(), e.mini)
 	e.applied = configdoc.Summary{}
 	if text, err := os.ReadFile(path); err == nil {
 		if sum, err := configdoc.Parse(string(text)); err == nil {
@@ -158,52 +189,104 @@ func (e *easyTier) Started(path string) {
 
 // Stopped withdraws exit routes and forgets the revision.
 func (e *easyTier) Stopped() {
+	e.observer.Close()
+	e.observer = nil
 	_ = e.exitMgr.Clear()
 	e.applied = configdoc.Summary{}
 }
 
-// Withdraw removes managed exit routes.
-func (e *easyTier) Withdraw() { _ = e.exitMgr.Clear() }
+// Withdraw drops the process connection and removes managed exit routes.
+func (e *easyTier) Withdraw() {
+	e.observer.Close()
+	_ = e.exitMgr.Clear()
+}
 
 // SetExitAutoRoute updates whether OS exit routes are managed when
 // exit_nodes are configured.
 func (e *easyTier) SetExitAutoRoute(on bool) { e.autoRoute = on }
 
-// Observe runs one `node` and one `-v peer` query.
+// Observe collects the node and verbose peer projection for one round.
 // Notes: the node's raw TOML (with the network secret) is dropped at once.
 func (e *easyTier) Observe(ctx context.Context, starting bool) Round {
+	return e.observe(ctx, starting, true)
+}
+
+// collect falls back only on a confirmed version mismatch, once per process lifetime.
+// Transport and decoding errors never spawn additional CLI probes.
+func (e *easyTier) collect(ctx context.Context) (*coreadapter.NodeInfo, []coreadapter.PeerRoutePair, error, error) {
+	if e.observer != nil {
+		node, pairs, err, perr := e.observer.Observe(ctx)
+		if !errors.Is(err, coreadapter.ErrRPCVersion) {
+			return node, pairs, err, perr
+		}
+		e.observer.Close()
+		e.observer = nil
+	}
+	node, err := e.cli.Node(ctx)
+	if err != nil {
+		return nil, nil, err, nil
+	}
+	node.Config = ""
+	pairs, perr := e.cli.PeersVerbose(ctx)
+	return node, pairs, nil, perr
+}
+
+// observe keeps health and routes current without building unused chart samples.
+func (e *easyTier) observe(ctx context.Context, starting, traffic bool) Round {
+	qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	node, pairs, err, perr := e.collect(qctx)
+	cancel()
+	return e.observation(node, pairs, err, perr, starting, traffic)
+}
+
+// observation separates an answered node query from a complete network sample.
+func (e *easyTier) observation(node *coreadapter.NodeInfo, pairs []coreadapter.PeerRoutePair, err, perr error, starting, traffic bool) Round {
 	r := Round{
 		Core:     health.Observation{Lifecycle: health.LifecycleRunning},
 		Instance: health.Observation{Lifecycle: health.LifecycleRunning},
 	}
-	qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	node, err := e.cli.Node(qctx)
-	var pairs []coreadapter.PeerRoutePair
-	if err == nil {
-		node.Config = "" // raw TOML with the network secret: never kept
-		var perr error
-		if pairs, perr = e.cli.PeersVerbose(qctx); perr != nil {
-			// The core answered; only the peer list is unreadable, which
-			// is a collector problem and never a core fault.
-			pairs = nil
-			e.logf("network %s: peer query: %v", e.id, perr)
-		}
+	// The CLI can also report that the original instance is no longer unique or present.
+	switch coreadapter.KindOf(perr) {
+	case coreadapter.ErrNoInstances, coreadapter.ErrMultiInstance:
+		node, pairs, err, perr = nil, nil, perr, nil
 	}
-	cancel()
+	if node != nil && (perr != nil || pairs == nil) {
+		if perr != nil && e.logf != nil {
+			e.logf("network %s: peer query: %s", e.id, coreadapter.KindOf(perr).String())
+		}
+		// A follow-up timeout does not establish that the answering core is unresponsive.
+		r.Core.Level, r.Core.Cause, r.Core.Reason = health.LevelUnknown, health.CauseCollector, "collector-peers"
+		r.Instance = r.Core
+		r.Answered = true
+		r.data = etRound{node: node, partial: true}
+		return r
+	}
 	observeCore(&r.Core, &r.Instance, node, pairs, err, starting)
 	r.Answered = node != nil
-	r.Counted = node != nil && pairs != nil
-	r.Conns = connSamples(pairs)
+	r.Counted = traffic && node != nil && pairs != nil
+	if r.Counted {
+		r.Conns = connSamples(pairs)
+	}
 	r.data = etRound{node: node, pairs: pairs}
 	return r
 }
 
-// Finish syncs exit routes for an answered round and fills its facts and
-// peer list; a network that stopped or whose core is gone loses its routes.
+// Finish publishes current facts and syncs exit routes only with a complete peer sample.
 func (e *easyTier) Finish(r *Round, run, alive bool) {
+	if !run || !alive {
+		_ = e.exitMgr.Clear()
+		return
+	}
 	d, _ := r.data.(etRound)
-	if run && d.node != nil {
-		exitSt, activeIP := e.evaluateExitNode(d.node, d.pairs, run)
+	if d.node != nil {
+		var exitSt *localapi.ExitNodeStatus
+		var activeIP string
+		if !d.partial {
+			exitSt, activeIP = e.evaluateExitNode(d.node, d.pairs, run)
+		} else if !e.autoRoute || e.isGlobalExit != nil && !e.isGlobalExit() {
+			// Explicit policy changes still withdraw routes without peer evidence.
+			_ = e.exitMgr.Clear()
+		}
 		r.Facts = Facts{
 			Hostname:    d.node.Hostname,
 			VirtualIPv4: d.node.IPv4Addr,
@@ -213,8 +296,6 @@ func (e *easyTier) Finish(r *Round, run, alive bool) {
 			Exit:        exitSt,
 		}
 		r.Detail = detailOf(d.node, d.pairs, activeIP)
-	} else if !run || !alive {
-		_ = e.exitMgr.Clear()
 	}
 }
 
@@ -314,6 +395,15 @@ func (e *easyTier) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadap
 		cfgExits = nil
 	}
 	acting := e.applied.EnableExitNode && !e.mini
+	if len(cfgExits) == 0 {
+		if err := e.exitMgr.Clear(); err != nil {
+			return &localapi.ExitNodeStatus{ActingAsExit: acting, State: localapi.ExitNodeRouteFailed, Error: ScrubDetail(err.Error())}, ""
+		}
+		if acting {
+			return &localapi.ExitNodeStatus{ActingAsExit: true, AutoRoute: e.fusion && e.privileged || !e.fusion && e.autoRoute}, ""
+		}
+		return nil, ""
+	}
 	noTUN := e.applied.NoTun
 
 	var activePeer *coreadapter.PeerRoutePair
@@ -340,8 +430,9 @@ func (e *easyTier) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadap
 	if e.fusion {
 		// In Desktop Fusion Mode, EasyTier runs in userspace (no_tun) behind
 		// EasyTier-MyGo's Fusion TUN / proxy; the daemon manages split defaults.
-		_ = e.exitMgr.Clear()
-		if e.privileged && e.fusionExit != nil {
+		if err := e.exitMgr.Clear(); err != nil {
+			syncOut.Error = err.Error()
+		} else if e.privileged && e.fusionExit != nil {
 			syncOut.SystemRouted, syncOut.IPv6Bypassed, syncOut.Error = e.fusionExit()
 		}
 	} else {
@@ -381,9 +472,6 @@ func (e *easyTier) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadap
 		})
 	}
 
-	if len(cfgExits) == 0 && !acting {
-		return nil, ""
-	}
 	autoRoute := e.autoRoute
 	if e.fusion {
 		autoRoute = e.privileged
@@ -410,8 +498,6 @@ func (e *easyTier) evaluateExitNode(node *coreadapter.NodeInfo, pairs []coreadap
 		}
 	}
 	switch {
-	case len(cfgExits) == 0:
-		st.State = localapi.ExitNodeNone
 	case e.mini:
 		st.State = localapi.ExitNodeMini
 	case !e.fusion && noTUN:

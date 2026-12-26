@@ -143,7 +143,9 @@ func TestEasyTierLib(t *testing.T) {
 	if len(tun.routes) != 2 || tun.routes[0] != want[0] || tun.routes[1] != want[1] || tun.addrs[0].String() != "10.144.9.10/24" {
 		t.Fatalf("ranges: %v %v", tun.addrs, tun.routes)
 	}
-	eng.Observe(t.Context(), false)
+	if idle := eng.observe(t.Context(), false, false); !idle.Answered || idle.Instance.Level != health.LevelHealthy || idle.Counted || len(idle.Conns) != 0 {
+		t.Fatal("idle check lost health or collected traffic")
+	}
 	if len(lib.tuned) != 1 {
 		t.Fatalf("socket attached twice")
 	}

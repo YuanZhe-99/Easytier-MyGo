@@ -101,7 +101,7 @@ var errNoUpstream = errors.New("no DNS server to forward to")
 // answered here only and never forwarded; a legacy-zone name is answered
 // when a running network publishes it, kept private when it is bound to a
 // network that does not answer now, and forwarded otherwise; forwarding
-// rules take their suffixes; any other name is forwarded upstream. Forwarded
+// rules take their suffixes within local-use boundaries. Forwarded
 // answers that point a public name into a running network's addresses are
 // dropped (DNS rebinding).
 func (r *Resolver) Resolve(ctx context.Context, q dnsmessage.Message) Result {
@@ -124,6 +124,12 @@ func (r *Resolver) Resolve(ctx context.Context, q dnsmessage.Message) Result {
 	}
 	if z := t.ReverseZoneOf(name); z != "" {
 		return r.reverse(q, t, name, z)
+	}
+	if ad, ok := ptrAddr(name); ok && t.ptr[ad] != "" {
+		return r.reverse(q, t, name, name)
+	}
+	if z := protectedZone(name); z != "" {
+		return r.resolveProtected(ctx, q, t, name, z)
 	}
 	if rule, ok := r.ruleFor(name); ok {
 		return r.forward(ctx, q, t, rule.Suffix, RuleForward, parseServers(rule.Servers), false)
@@ -157,6 +163,7 @@ func (r *Resolver) Resolve(ctx context.Context, q dnsmessage.Message) Result {
 // else through UpstreamGroups (or plain Upstreams); answers pointing into a
 // running network are dropped.
 func (r *Resolver) upstream(ctx context.Context, q dnsmessage.Message, t *Table, zone string) Result {
+	ctx = context.WithValue(ctx, viewKey{}, resolutionView{rule: RuleUpstream, suffix: zone, policy: t.policy})
 	if r.SkipUpstream {
 		return Result{Msg: reply(q, dnsmessage.RCodeServerFailure), Rule: RuleUpstream, Suffix: zone}
 	}
@@ -165,6 +172,7 @@ func (r *Resolver) upstream(ctx context.Context, q dnsmessage.Message, t *Table,
 		return r.forwardTailnet(ctx, q, t, g, true)
 	}
 	if len(t.exitDNS) > 0 && !r.HasCustomUpstreams {
+		ctx = context.WithValue(ctx, viewKey{}, resolutionView{rule: RuleExit, network: t.exitNet, suffix: zone, policy: t.policy})
 		if t.exitVia && r.Instance != nil {
 			res := Result{Rule: RuleExit, Suffix: zone, Network: t.exitNet, Upstream: "tailscaled"}
 			ex := r.Instance(t.exitNet)
@@ -234,6 +242,7 @@ func (r *Resolver) forwardGroups(ctx context.Context, q dnsmessage.Message, t *T
 // Tailscale's 100.100.100.100 and exit-node proxies (http://) are never
 // used: this computer never depends on them.
 func (r *Resolver) forwardTailnet(ctx context.Context, q dnsmessage.Message, t *Table, rt tsRoute, filter bool) Result {
+	ctx = context.WithValue(ctx, viewKey{}, resolutionView{rule: RuleSplit, network: rt.network, suffix: rt.Suffix, policy: t.policy})
 	if rt.via {
 		res := Result{Rule: RuleSplit, Suffix: rt.Suffix, Network: rt.network, Upstream: "tailscaled"}
 		if r.Instance == nil {
@@ -449,8 +458,22 @@ func (r *Resolver) reverse(q dnsmessage.Message, t *Table, name, zone string) Re
 	return res
 }
 
-// ptrAddr decodes a d.c.b.a.in-addr.arpa name.
+// ptrAddr decodes a full IPv4 octet or IPv6 nibble reverse name.
 func ptrAddr(name string) (netip.Addr, bool) {
+	if rest, ok := strings.CutSuffix(name, ".ip6.arpa"); ok {
+		if len(rest) != 63 {
+			return netip.Addr{}, false
+		}
+		var b [16]byte
+		for i := range 32 {
+			n := strings.IndexByte("0123456789abcdef", rest[2*i])
+			if n < 0 || (i > 0 && rest[2*i-1] != '.') {
+				return netip.Addr{}, false
+			}
+			b[15-i/2] |= byte(n) << (4 * (i % 2))
+		}
+		return netip.AddrFrom16(b), true
+	}
 	rest, ok := strings.CutSuffix(name, ".in-addr.arpa")
 	if !ok {
 		return netip.Addr{}, false
@@ -466,6 +489,9 @@ func ptrAddr(name string) (netip.Addr, bool) {
 // forward sends a query to servers; filter drops answers that point into
 // a running network (rebinding).
 func (r *Resolver) forward(ctx context.Context, q dnsmessage.Message, t *Table, suffix string, rule Rule, servers []netip.AddrPort, filter bool) Result {
+	if rule == RuleForward {
+		ctx = context.WithValue(ctx, viewKey{}, resolutionView{rule: rule, suffix: suffix, policy: t.policy})
+	}
 	res := Result{Rule: rule, Suffix: suffix}
 	if len(servers) == 0 || r.Exchange == nil {
 		res.Msg = reply(q, dnsmessage.RCodeServerFailure)

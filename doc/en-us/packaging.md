@@ -30,6 +30,8 @@ Files staged under `resources/<goos>-<goarch>/` are packaged inside the applicat
 
 ## Licenses
 
+- **Protocol Buffers for Go** (`google.golang.org/protobuf` v1.36.12) supplies the wire decoder under BSD-3-Clause. See `resources/NOTICE`.
+
 - **EasyTier MyGo**: Licensed under **GPL-3.0** (`LICENSE`).
 - **Shared MyGo modules**: Links `MyGo-UI`, `MyGo-Helper`, and `MyGo-Network` under **MIT**; Android packages also include AndroidX Window 1.4.0 under **Apache-2.0** for foldable hinge detection.
 - **EasyTier**: Bundled desktop executables and Android `libeasytier_ffi.so` are **LGPL-3.0**; distributions ship their license text and upstream source URLs from `third_party/easytier.json`.

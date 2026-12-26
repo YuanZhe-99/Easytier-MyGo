@@ -38,6 +38,16 @@ type System interface {
 	Upstreams() []netip.AddrPort
 }
 
+// normalizedZones returns a stable, unique namespace set without changing the registry snapshot.
+func normalizedZones(zones []string) []string {
+	out := make([]string, 0, len(zones))
+	for _, z := range zones {
+		out = append(out, Canonical(z))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // Prober is a System that can ask this computer's resolver for a name the
 // way programs do (the DNS Client on Windows), so the manager can tell
 // whether routed names actually reach MyGo's resolver.

@@ -85,6 +85,9 @@ type Forwarder struct {
 
 	mu         sync.Mutex
 	cache      map[cacheKey]cacheEntry
+	flights    map[cacheKey]*flight
+	generation uint64
+	counts     dnsCounters
 	bootCache  map[bootKey]bootEntry
 	dohClients map[string]*dohPoolEntry
 	tlsCache   tls.ClientSessionCache
@@ -95,19 +98,16 @@ type Forwarder struct {
 }
 
 type cacheKey struct {
-	name string
-	typ  dnsmessage.Type
-	srv  string
+	wire       string
+	view       resolutionView
+	generation uint64
+	srv        string
 }
 
 type cacheEntry struct {
-	msg            dnsmessage.Message
-	from           netip.AddrPort
-	upstream       string
-	network        string
-	directFallback bool
-	stored         time.Time
-	expires        time.Time
+	ExchangeResult
+	stored  time.Time
+	expires time.Time
 }
 
 // maxCacheTTL and maxNegativeTTL bound how long answers are kept.
@@ -143,16 +143,12 @@ func (f *Forwarder) Exchange(ctx context.Context, servers []netip.AddrPort, q dn
 	if len(q.Questions) != 1 {
 		return dnsmessage.Message{}, netip.AddrPort{}, errors.New("one question per query")
 	}
-	key := cacheKey{name: strings.ToLower(q.Questions[0].Name.String()), typ: q.Questions[0].Type, srv: fmt.Sprint(servers)}
-	if m, from, ok := f.cached(key); ok {
-		return m, from, nil
-	}
-	m, s, err := f.race(ctx, servers, q)
-	if err != nil {
-		return dnsmessage.Message{}, netip.AddrPort{}, err
-	}
-	f.store(key, m, s)
-	return m, s, nil
+	res, err := f.shared(ctx, q, fmt.Sprint(servers), func(ctx context.Context) (ExchangeResult, error) {
+		m, s, err := f.race(ctx, servers, q)
+		return ExchangeResult{Msg: m, Upstream: s.String()}, err
+	})
+	from, _ := netip.ParseAddrPort(res.Upstream)
+	return res.Msg, from, err
 }
 
 // ExchangeGroups asks groups according to strategy, caching definitive answers.
@@ -161,22 +157,13 @@ func (f *Forwarder) ExchangeGroups(ctx context.Context, groups []ResolvedGroup, 
 		return ExchangeResult{}, errors.New("one question per query")
 	}
 	strategy = EffectiveStrategy(strategy)
-	key := cacheKey{
-		name: strings.ToLower(q.Questions[0].Name.String()),
-		typ:  q.Questions[0].Type,
-		srv:  groupsCacheKey(strategy, groups),
-	}
-	if res, ok := f.cachedGroup(key); ok {
-		return res, nil
-	}
-	res, err := f.exchangeGroupsUncached(ctx, groups, strategy, q)
-	if err != nil {
-		return ExchangeResult{}, err
-	}
-	f.storeGroup(key, res)
-	return res, nil
+	groups = f.pinGlobalExit(groups)
+	return f.shared(ctx, q, groupsCacheKey(strategy, groups), func(ctx context.Context) (ExchangeResult, error) {
+		return f.exchangeGroupsUncached(ctx, groups, strategy, q)
+	})
 }
 
+// groupsCacheKey preserves ordering, endpoint, transport and effective path.
 func groupsCacheKey(strategy UpstreamStrategy, groups []ResolvedGroup) string {
 	var b strings.Builder
 	b.WriteString(string(strategy))
@@ -186,7 +173,7 @@ func groupsCacheKey(strategy UpstreamStrategy, groups []ResolvedGroup) string {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			b.WriteString(t.Key)
+			fmt.Fprintf(&b, "%q:%q:%q:%q:%q:%q:%q:%q", t.Key, t.Parsed.Raw, t.Parsed.Proto, t.Parsed.AddrPort.String(), t.Bootstrap.String(), t.Route, t.ExitNetwork, t.ExitNode)
 		}
 	}
 	return b.String()
@@ -777,6 +764,7 @@ func (f *Forwarder) race(ctx context.Context, servers []netip.AddrPort, q dnsmes
 func (f *Forwarder) Flush() {
 	f.mu.Lock()
 	f.cache = nil
+	f.generation++
 	f.bootCache = nil
 	oldClients := f.dohClients
 	f.dohClients = nil
@@ -789,41 +777,7 @@ func (f *Forwarder) Flush() {
 	f.rttMu.Unlock()
 }
 
-func (f *Forwarder) cached(k cacheKey) (dnsmessage.Message, netip.AddrPort, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	e, ok := f.cache[k]
-	if !ok {
-		return dnsmessage.Message{}, netip.AddrPort{}, false
-	}
-	now := timeNow()
-	if !now.Before(e.expires) {
-		delete(f.cache, k)
-		return dnsmessage.Message{}, netip.AddrPort{}, false
-	}
-	return ageMessage(e.msg, now.Sub(e.stored)), e.from, true
-}
-
-func (f *Forwarder) cachedGroup(k cacheKey) (ExchangeResult, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	e, ok := f.cache[k]
-	if !ok {
-		return ExchangeResult{}, false
-	}
-	now := timeNow()
-	if !now.Before(e.expires) {
-		delete(f.cache, k)
-		return ExchangeResult{}, false
-	}
-	return ExchangeResult{
-		Msg:            ageMessage(e.msg, now.Sub(e.stored)),
-		Upstream:       e.upstream,
-		Network:        e.network,
-		DirectFallback: e.directFallback,
-	}, true
-}
-
+// ageMessage copies resource headers so filtering and TTL aging are caller-local.
 func ageMessage(m dnsmessage.Message, elapsed time.Duration) dnsmessage.Message {
 	age := uint32(elapsed / time.Second)
 	m.Answers = ageRRs(m.Answers, age)
@@ -870,40 +824,14 @@ func cacheTTL(m dnsmessage.Message) time.Duration {
 	}
 }
 
-// store caches an answer for its lowest TTL (successes, up to 5 minutes)
-// or its SOA minimum (no such name / no data, up to a minute). Failures
-// and truncated answers are not cached.
-func (f *Forwarder) store(k cacheKey, m dnsmessage.Message, from netip.AddrPort) {
-	ttl := cacheTTL(m)
-	if ttl <= 0 {
-		return
-	}
-	f.putCache(k, cacheEntry{msg: m, from: from, upstream: from.String()}, ttl)
-}
-
-func (f *Forwarder) storeGroup(k cacheKey, res ExchangeResult) {
-	ttl := cacheTTL(res.Msg)
-	if ttl <= 0 {
-		return
-	}
-	f.putCache(k, cacheEntry{
-		msg:            res.Msg,
-		upstream:       res.Upstream,
-		network:        res.Network,
-		directFallback: res.DirectFallback,
-	}, ttl)
-}
-
-func (f *Forwarder) putCache(k cacheKey, entry cacheEntry, ttl time.Duration) {
+// putCacheLocked publishes an answer before releasing its waiters.
+func (f *Forwarder) putCacheLocked(k cacheKey, entry cacheEntry, ttl time.Duration) {
 	maxEntries := f.MaxEntries
 	if maxEntries <= 0 {
 		maxEntries = 2048
 	}
-	now := timeNow()
-	entry.stored = now
+	now := entry.stored
 	entry.expires = now.Add(ttl)
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	if f.cache == nil {
 		f.cache = map[cacheKey]cacheEntry{}
 	}
@@ -990,6 +918,8 @@ func (f *Forwarder) roundTripWith(ctx context.Context, dial DialFunc, network st
 		return dnsmessage.Message{}, err
 	}
 	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 	if dl, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(dl)
 	}
@@ -1000,6 +930,7 @@ func (f *Forwarder) roundTripWith(ctx context.Context, dial DialFunc, network st
 		if _, err := conn.Write(buf); err != nil {
 			return dnsmessage.Message{}, err
 		}
+		f.sent(ctx)
 		var lenBuf [2]byte
 		if _, err := io.ReadFull(conn, lenBuf[:]); err != nil {
 			return dnsmessage.Message{}, err
@@ -1013,6 +944,7 @@ func (f *Forwarder) roundTripWith(ctx context.Context, dial DialFunc, network st
 	if _, err := conn.Write(packed); err != nil {
 		return dnsmessage.Message{}, err
 	}
+	f.sent(ctx)
 	buf := make([]byte, 65535)
 	for {
 		n, err := conn.Read(buf)
@@ -1033,7 +965,7 @@ func matchReply(b []byte, q dnsmessage.Message) (dnsmessage.Message, error) {
 		return m, err
 	}
 	if !m.Header.Response || m.Header.ID != q.Header.ID || len(m.Questions) != 1 ||
-		!strings.EqualFold(m.Questions[0].Name.String(), q.Questions[0].Name.String()) || m.Questions[0].Type != q.Questions[0].Type {
+		!strings.EqualFold(m.Questions[0].Name.String(), q.Questions[0].Name.String()) || m.Questions[0].Type != q.Questions[0].Type || m.Questions[0].Class != q.Questions[0].Class {
 		return m, errors.New("mismatched reply")
 	}
 	return m, nil

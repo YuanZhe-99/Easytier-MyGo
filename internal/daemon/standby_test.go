@@ -316,6 +316,13 @@ func TestDNSFeedStartingZoneRetentionAndReadyGate(t *testing.T) {
 		t.Fatalf("connected dnsFeed: state=%s zones=%v ready=%d", w.Status().State, tun.zones[p.ID], tun.ready[p.ID])
 	}
 
+	for range 5 {
+		d.dnsFeed(p.ID)
+	}
+	if tun.ready[p.ID] != 1 {
+		t.Fatalf("unchanged DNS repeated readiness %d times", tun.ready[p.ID])
+	}
+
 	// 3b. Additional OSPF peer discovered: subsequent dnsFeed notifies DNS again.
 	lib.set(map[string]string{"mygo-" + p.ID: `{"running":true,"my_node_info":{"peer_id":1,"hostname":"phone","version":"2.6.4","virtual_ipv4":{"address":{"addr":177211668},"network_length":24},"stun_info":{}},"peer_route_pairs":[{"peer":{"peer_id":2},"route":{"peer_id":2,"ipv4_addr":{"address":{"addr":177211658},"network_length":24},"hostname":"peer"}},{"peer":{"peer_id":3},"route":{"peer_id":3,"ipv4_addr":{"address":{"addr":177211659},"network_length":24},"hostname":"nas"}}]}`})
 	deadline = time.Now().Add(2 * time.Second)

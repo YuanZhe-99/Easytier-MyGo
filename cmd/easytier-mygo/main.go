@@ -81,8 +81,18 @@ func main() {
 			mygo.Power.OnResume(func() { a.SetVisible(true) })
 			mygo.Power.OnSuspend(func() { a.SetVisible(false) })
 		} else {
-			w.OnHide(func() { a.SetVisible(false) })
-			w.OnShow(func() { a.SetVisible(true) })
+			refresh := func() { a.SetVisible(w.IsVisible() && !w.IsMinimized()) }
+			inactive := func() { a.SetVisible(false) }
+			w.OnHide(inactive)
+			w.OnMinimize(inactive)
+			w.OnClosed(inactive)
+			w.OnShow(refresh)
+			w.OnRestore(refresh)
+			mygo.Power.OnSuspend(func() { a.SetSuspended(true); inactive() })
+			mygo.Power.OnResume(func() { refresh(); a.SetSuspended(false) })
+			if initialVisible && w.IsMinimized() {
+				inactive()
+			}
 		}
 		mygo.App.OnLocaleChanged(func(string) { tray.Refresh() })
 		a.Start()

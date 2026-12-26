@@ -711,6 +711,9 @@ func (a *App) syncSignals() {
 		return // A frame queued before onStop must also wait for onResume.
 	}
 	s := a.sig
+	if !a.visible {
+		s = nil
+	} // Only the flyout consumes updates while the main window is hidden.
 	trays := a.traySigs.Snapshot()
 	if s == nil && len(trays) == 0 {
 		a.mu.Unlock()

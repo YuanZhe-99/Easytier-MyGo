@@ -20,8 +20,8 @@ import (
 
 // fusionHooks holds optional Desktop Fusion test overrides (nil uses defaults).
 type fusionHooks struct {
-	startTUN   func(*netmux.Mux, func(string, ...any)) (*netmux.TUNBridge, error)
-	healWintun func(privileged, forceDriverStore bool, logf func(string, ...any))
+	startTUN       func(*netmux.Mux, func(string, ...any)) (*netmux.TUNBridge, error)
+	diagnoseWintun func(privileged, failed bool, logf func(string, ...any))
 }
 
 // fusionTUN holds Desktop Privileged Fusion Mode's single TUN bridge,
@@ -36,23 +36,22 @@ type fusionTUN struct {
 
 // startFusionTUNLocked creates EasyTier-MyGo's single Desktop Fusion TUN
 // interface (etmygo0 / utun / EasyTier MyGo) and binds route and exit-route
-// reconciliation to d.fusion.mux (caller holds d.fusion.mu). On Windows it runs
-// the broken-Wintun self-healer before opening the adapter and retries once
-// with DriverStore recovery if Wintun setup fails.
+// reconciliation to d.fusion.mux (caller holds d.fusion.mu). Wintun setup
+// failures trigger diagnostics and one retry without removing drivers or adapters.
 func (d *Daemon) startFusionTUNLocked() {
 	startTUN := d.fusion.hooks.startTUN
 	if startTUN == nil {
 		startTUN = netmux.StartTUNBridge
 	}
-	healWintun := d.fusion.hooks.healWintun
-	if healWintun == nil {
-		healWintun = supervisor.HealBrokenWintun
+	diagnoseWintun := d.fusion.hooks.diagnoseWintun
+	if diagnoseWintun == nil {
+		diagnoseWintun = supervisor.HealBrokenWintun
 	}
-	healWintun(d.opts.Privileged, false, d.opts.Logf)
+	diagnoseWintun(d.opts.Privileged, false, d.opts.Logf)
 	br, err := startTUN(d.fusion.mux, d.opts.Logf)
 	if err != nil && supervisor.IsWintunSetupError(err.Error()) {
-		d.opts.Logf("fusion TUN: Wintun setup failed (%v); running Wintun self-heal and retrying once", err)
-		healWintun(d.opts.Privileged, true, d.opts.Logf)
+		d.opts.Logf("fusion TUN: Wintun setup failed (%v). Retrying once after diagnostics.", err)
+		diagnoseWintun(d.opts.Privileged, true, d.opts.Logf)
 		br, err = startTUN(d.fusion.mux, d.opts.Logf)
 	}
 	if err != nil {
@@ -162,34 +161,38 @@ func (d *Daemon) syncFusionExit() {
 	}
 	d.fusion.mu.Lock()
 	ft := d.fusion.tun
-	prevNet := d.fusion.exitNet
-	prevNode := d.fusion.exitNode
-	prevRouted := d.fusion.exitRouted
+	mux := d.fusion.mux
 	d.fusion.mu.Unlock()
 	if ft == nil || ft.exitMgr == nil {
 		d.recordFusionExit("", "", false, false, "")
 		return
 	}
 
-	ch := d.exitChoice()
-	if ch.Network == "" {
-		ft.exitMgr.Sync(exitroute.SyncInput{Active: false})
-		d.recordFusionExit("", "", false, false, "")
+	in, _ := d.scheduleFusionExit(mux, d.fusionExitObservation())
+	d.reconcileFusionExit(ft, in)
+}
+
+// reconcileFusionExit keeps an unchanged selection intact while peer evidence is missing.
+func (d *Daemon) reconcileFusionExit(ft *fusionTUN, in fusionExitInput) {
+	d.fusion.mu.Lock()
+	current := d.fusion.tun == ft && in.matchesChoice(d.exitChoice())
+	sameChoice := d.fusion.exitNet == in.network && d.fusion.exitNode == in.node
+	prevRouted := d.fusion.exitRouted
+	d.fusion.mu.Unlock()
+	if !current || in.running && in.unknown && sameChoice {
 		return
 	}
-	running, online := d.fusionExitPeerState(ch)
-	if !running || (!online && prevRouted && (prevNet != ch.Network || prevNode != ch.Node)) {
+	if !in.running || in.unknown || (!in.online && prevRouted && !sameChoice) {
 		// Immediately withdraw split defaults when the chosen network stopped
 		// or the user switched to a different exit peer that is not ready yet
 		// (avoiding an 8-second blackhole while the new exit engine restarts).
 		ft.exitMgr.Sync(exitroute.SyncInput{Active: false})
-		d.recordFusionExit(ch.Network, ch.Node, false, false, "")
+		d.recordFusionExit(in.network, in.node, false, false, "")
 		return
 	}
-	uris, remotes := d.fusionUnderlay()
-	configured := []string{ch.Node}
-	if ch.Node == "" {
-		configured = []string{ch.Network}
+	configured := []string{in.node}
+	if in.node == "" {
+		configured = []string{in.network}
 	}
 	out := ft.exitMgr.Sync(exitroute.SyncInput{
 		Active:          true,
@@ -197,20 +200,28 @@ func (d *Daemon) syncFusionExit() {
 		AutoRoute:       true,
 		TUNPrefix:       netip.PrefixFrom(netmux.FusionIPv4, 32),
 		ConfiguredExits: configured,
-		ExitPeerOnline:  online,
-		PeerURIs:        uris,
-		RemoteAddrs:     remotes,
+		ExitPeerOnline:  in.online,
+		PeerURIs:        in.uris,
+		RemoteAddrs:     in.remotes,
 	})
 	if out.Error != "" {
 		d.opts.Logf("fusion exit route: %s", out.Error)
 	}
-	d.recordFusionExit(ch.Network, ch.Node, out.SystemRouted, out.IPv6Bypassed, out.Error)
+	d.recordFusionExit(in.network, in.node, out.SystemRouted, out.IPv6Bypassed, out.Error)
 }
 
 // recordFusionExit stores the latest Fusion split-default route status and
 // wakes the affected worker so its ExitNodeStatus updates immediately.
 func (d *Daemon) recordFusionExit(netID, nodeID string, routed, ipv6Bypassed bool, errMsg string) {
 	d.fusion.mu.Lock()
+	// DNS and route operations can finish after a direct switch or deselection.
+	if ft := d.fusion.tun; ft != nil && ft.exitMgr != nil {
+		ch := d.exitChoice()
+		if ch.Network != netID || ch.Node != nodeID {
+			d.fusion.mu.Unlock()
+			return
+		}
+	}
 	prevNet := d.fusion.exitNet
 	changed := d.fusion.exitNet != netID ||
 		d.fusion.exitNode != nodeID ||
@@ -238,34 +249,51 @@ func (d *Daemon) recordFusionExit(netID, nodeID string, routed, ipv6Bypassed boo
 	d.notify()
 }
 
-// fusionExitPeerState reports whether the chosen Fusion exit network is
-// running and whether its selected exit peer is currently online.
-func (d *Daemon) fusionExitPeerState(ch localapi.ExitChoice) (running, online bool) {
+// fusionExitObservation reads status and peers from one committed worker snapshot.
+func (d *Daemon) fusionExitObservation() fusionExitInput {
+	ch := d.exitChoice()
+	in := fusionExitInput{network: ch.Network, node: ch.Node}
 	if ch.Network == "" {
-		return false, false
+		return in
 	}
 	d.mu.Lock()
 	e := d.workers[ch.Network]
 	d.mu.Unlock()
 	if e == nil {
-		return false, false
+		return in
 	}
-	st := e.w.Status()
+	in = d.fusionExitPeerState(ch, e.engine, e.w.Detail())
+	if in.running && !in.unknown {
+		in.uris, in.remotes = d.fusionUnderlay()
+	}
+	return in
+}
+
+// fusionExitPeerState gives explicit stops and failures precedence over collector uncertainty.
+func (d *Daemon) fusionExitPeerState(ch localapi.ExitChoice, engine profiles.Engine, detail localapi.NetworkDetail) fusionExitInput {
+	in := fusionExitInput{network: ch.Network, node: ch.Node}
+	st := detail.Status
 	if !st.Run || st.State == localapi.StateStopped || st.State == localapi.StateStandby {
-		return false, false
+		return in
 	}
+	in.running = true
 	if st.Lifecycle == health.LifecycleStopped || st.State == localapi.StateFailed {
 		// Core exited or confirmed failed: treat exit peer as offline so
 		// exitroute fails open instead of blackholing traffic over stale peers.
-		return true, false
+		return in
 	}
-	if e.engine == profiles.EngineTailscale {
+	if engine == profiles.EngineTailscale {
 		// Any non-offline, non-none ExitNode state means tailscaled reports the
 		// chosen exit peer online (do not wait on ExitNodeActive to avoid a
 		// circular dependency with fusion.exitRouted).
-		return true, st.ExitNode != nil &&
+		in.online = st.ExitNode != nil &&
 			st.ExitNode.State != localapi.ExitNodePeerOffline &&
 			st.ExitNode.State != localapi.ExitNodeNone
+		return in
+	}
+	if st.State == localapi.StateUnknown || st.Cause == health.CauseCollector {
+		in.unknown = true
+		return in
 	}
 	// EasyTier: verify the chosen peer IP (or an entry of the document's exit_nodes list) is online.
 	var wantList []string
@@ -274,10 +302,10 @@ func (d *Daemon) fusionExitPeerState(ch localapi.ExitChoice) (running, online bo
 			wantList = sum.ExitNodes
 		}
 		if len(wantList) == 0 {
-			return true, false
+			return in
 		}
 	}
-	for _, peer := range e.w.Detail().Peers {
+	for _, peer := range detail.Peers {
 		if peer.Local || peer.PublicServer || peer.Offline {
 			continue
 		}
@@ -286,17 +314,12 @@ func (d *Daemon) fusionExitPeerState(ch localapi.ExitChoice) (running, online bo
 			continue
 		}
 		ip := a.String()
-		if ch.Node != "" {
-			if ip == ch.Node {
-				return true, true
-			}
-			continue
-		}
-		if slices.Contains(wantList, ip) {
-			return true, true
+		if ip == ch.Node || slices.Contains(wantList, ip) {
+			in.online = true
+			break
 		}
 	}
-	return true, false
+	return in
 }
 
 // fusionUnderlay collects peer URIs and remote connection addresses across all

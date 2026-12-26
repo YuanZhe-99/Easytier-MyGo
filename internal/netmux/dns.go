@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -31,6 +32,10 @@ func (m *Mux) SetDNSOff(off bool) {
 func (m *Mux) SetZones(id string, zones []string) {
 	norm := normalizeStrings(zones)
 	m.mu.Lock()
+	if slices.Equal(m.zones[id], norm) {
+		m.mu.Unlock()
+		return
+	}
 	if len(norm) == 0 {
 		delete(m.zones, id)
 	} else {
@@ -48,6 +53,10 @@ func (m *Mux) SetZones(id string, zones []string) {
 func (m *Mux) SetDNS(addr string, search []string) {
 	search = normalizeStrings(search)
 	m.mu.Lock()
+	if m.dnsTo == addr && slices.Equal(m.search, search) {
+		m.mu.Unlock()
+		return
+	}
 	m.dnsTo = addr
 	m.search = search
 	m.broadcastDNSUpdateLocked()
@@ -245,7 +254,7 @@ func (m *Mux) answerDNS(q udp4) {
 		return
 	}
 	// Keep the original zone match even if the network detached during wake.
-	if private || len(matchedIDs) != 0 {
+	if len(matchedIDs) != 0 || dnsmanager.BlocksFallback(query.Questions[0].Name.String()) {
 		failure := dnsmessage.Message{
 			Header: dnsmessage.Header{
 				ID: query.ID, Response: true, RecursionDesired: query.RecursionDesired,

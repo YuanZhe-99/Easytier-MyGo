@@ -35,6 +35,7 @@ EasyTier MyGo is a cross-platform native client for [EasyTier](https://github.co
 |---|---|---|
 | Go | 1.27.5 | `go.mod` |
 | MyGo | v1.0.0-beta.16 | `go.mod` |
+| MyGo-UI / MyGo-Helper / MyGo-Network | v0.2.0 / v0.1.2 / v0.3.0 | `go.mod` |
 | EasyTier (bundled) | v2.7.2 | `third_party/easytier.json` |
 | Tailscale (desktop default pin / Android `tsnet`) | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |
 | Tailscale LocalAPI / reference implementation | v0 / 1.106.6 | `internal/tailscaleadapter/client.go` |

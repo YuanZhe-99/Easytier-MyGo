@@ -14,14 +14,18 @@
 
 ## 检查观察项
 
+确认阈值按实际观测次数计算。图表采样暂停或多个刷新请求合并时，不会把旧样本当成新的健康证据。进程退出、应用确认期限和恢复时限独立于图表刷新。详见[采样与会话](architecture.md)。
+
 对于 **EasyTier** 网络，每轮健康检查依次核验三个层次：
 
 1. **内核进程**：受管子进程意外退出，立即判定为 `failed` / `local-fault`。
-2. **管理 RPC 响应**（带超时限制的 `easytier-cli node`，Android 上为 FFI `collect_network_infos`）：
-   - 查询超时 → `failed` / `unresponsive`；
+2. **管理 RPC 响应**通过限时回环 RPC、配套 CLI 或 Android FFI `collect_network_infos` 采集。
+   - 节点信息查询超时 → `failed` / `unresponsive`；
    - 连接被拒绝或返回 `"no running instances found"` → `failed` / `local-fault`；
    - CLI 二进制缺失或返回内容无法解析 → `unknown` / `collector`（归因为采集器异常，绝不误杀正常工作的内核）。
 3. **网络实例状态**：正常运行且已获得虚拟 IPv4（或静态无 IP 配置且已有连接节点）→ `healthy`；尚在等待 DHCP 分配地址或当前在线对端数为零 → `degraded` / `awaiting`（安静的单节点网络绝不会触发重启）。
+
+节点已应答但对端或路由采集失败时，本轮判为 `unknown` / `collector`。融合模式保留当前选择已安装的出口路由，不新增路由，也不延长已确认离线的宽限期。停止或切换出口时仍会撤销旧路由。若采集期间实例消失，整轮观测作废。
 
 连续失败计数器仅在确认属于本机故障（`local-fault` 与 `unresponsive`）时才会递增。
 

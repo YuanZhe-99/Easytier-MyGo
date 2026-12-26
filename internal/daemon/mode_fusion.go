@@ -8,8 +8,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
@@ -35,6 +37,9 @@ type fusionState struct {
 	exitRouted       bool
 	exitIPv6Bypassed bool
 	exitErr          string
+	exitInput        fusionExitInput
+	exitDeadline     time.Time
+	exitTimer        *time.Timer
 	bridgePorts      map[string]int
 	hooks            fusionHooks
 }
@@ -83,14 +88,19 @@ func (d *Daemon) ensureFusionMux(prio []string) *netmux.Mux {
 			})
 			d.fusion.externalMux = false
 		}
+		traffic := d.same.trafficSignal()
+		d.fusion.mux.OnComputerActivity(func() {
+			select {
+			case traffic <- struct{}{}:
+			default:
+			}
+		})
 	}
 	if d.fusion.bridgePorts == nil {
 		d.fusion.bridgePorts = map[string]int{}
 	}
 	d.fusion.mux.SetPriority(prio)
-	if ch := d.exitChoice(); ch.Network != "" {
-		d.fusion.mux.SetExit(ch.Network)
-	}
+	d.fusion.mux.SetExit(d.exitChoice().Network)
 	if d.opts.Host == localapi.HostAndroid {
 		d.fusion.ingress = "tun"
 		d.fusion.device = "tun0"
@@ -115,9 +125,10 @@ func (d *Daemon) startFusionProxyLocked() {
 	}
 	want := d.effectiveFusionProxy()
 	p := &netmux.Proxy{
-		Mux:     d.fusion.mux,
-		Resolve: d.dnsResolveHost,
-		Logf:    d.opts.Logf,
+		Mux:           d.fusion.mux,
+		Resolve:       d.dnsResolveHost,
+		DNSGeneration: d.dns.ResolutionGeneration,
+		Logf:          d.opts.Logf,
 	}
 	bound, err := p.Start(want)
 	if err != nil {
@@ -294,6 +305,15 @@ func (d *Daemon) stopFusion() {
 	proxy := d.fusion.proxy
 	ext := d.fusion.externalMux
 	ft := d.detachFusionTUNLocked()
+	if mux != nil {
+		mux.OnComputerActivity(nil)
+	}
+	if d.fusion.exitTimer != nil {
+		d.fusion.exitTimer.Stop()
+		d.fusion.exitTimer = nil
+	}
+	d.fusion.exitInput = fusionExitInput{}
+	d.fusion.exitDeadline = time.Time{}
 	d.fusion.mux = nil
 	d.fusion.proxy = nil
 	d.fusion.externalMux = false
@@ -446,10 +466,10 @@ func (d *Daemon) syncFusionBackend(id string) {
 	if mux == nil || ext {
 		return
 	}
+	defer d.checkFusionExit(mux)
 	p, err := d.store.Get(id)
 	if err != nil {
 		mux.RemoveBackend(id)
-		d.wakeFusionExit()
 		return
 	}
 	d.mu.Lock()
@@ -457,27 +477,24 @@ func (d *Daemon) syncFusionBackend(id string) {
 	d.mu.Unlock()
 	if e == nil {
 		mux.RemoveBackend(id)
-		d.wakeFusionExit()
 		return
 	}
-	st := e.w.Status()
+	detail := e.w.Detail()
+	st := detail.Status
 	switch st.State {
 	case localapi.StateConnected, localapi.StateConnecting, localapi.StateDegraded:
 	default:
 		if st.State == localapi.StateStopped || st.State == localapi.StateFailed {
 			mux.RemoveBackend(id)
 		}
-		d.wakeFusionExit()
 		return
 	}
-	detail := e.w.Detail()
 	acceptRoutes := true
 	if p.EngineKind() == profiles.EngineTailscale {
 		acceptRoutes = d.routeDocOf(p, st.Applied).acceptRoutes
 	}
 	spec := backendSpecFromDetail(p, st, detail, port, acceptRoutes)
 	mux.UpsertBackend(spec)
-	d.wakeFusionExit()
 }
 
 // removeFusionBackend removes a deleted or stopped network from netmux.
@@ -488,8 +505,86 @@ func (d *Daemon) removeFusionBackend(id string) {
 	d.fusion.mu.Unlock()
 	if mux != nil {
 		mux.RemoveBackend(id)
+		d.checkFusionExit(mux)
 	}
-	d.wakeFusionExit()
+}
+
+// fusionExitInput mirrors the desktop reconciler's normalized routing inputs.
+type fusionExitInput struct {
+	network, node   string
+	running, online bool
+	unknown         bool // no EasyTier peer evidence for this selection
+	uris, remotes   []string
+}
+
+// matchesChoice rejects work collected before a user changed the network or exit peer.
+func (in fusionExitInput) matchesChoice(ch localapi.ExitChoice) bool {
+	return in.network == ch.Network && in.node == ch.Node
+}
+
+// exitDue compares reachability independently of the backend prefix table.
+// Caller holds fusion.mu. Unrelated changes cannot extend offline grace.
+func (f *fusionState) exitDue(in fusionExitInput, now time.Time) bool {
+	prev := f.exitInput
+	sameChoice := prev.network == in.network && prev.node == in.node
+	// A confirmed loss still owns its original grace deadline, even if the
+	// next publication or the timer callback finds no usable peer sample.
+	if sameChoice && in.running && in.unknown && prev.running && !prev.online && !prev.unknown && !f.exitDeadline.IsZero() {
+		in = prev
+	}
+	same := sameChoice && prev.running == in.running && prev.online == in.online && prev.unknown == in.unknown
+	expired := !f.exitDeadline.IsZero() && !now.Before(f.exitDeadline)
+	if same && !expired && slices.Equal(prev.uris, in.uris) && slices.Equal(prev.remotes, in.remotes) {
+		return false
+	}
+	f.exitInput = in
+	if !same || expired {
+		f.exitDeadline = time.Time{}
+		if in.running && !in.unknown {
+			if in.online {
+				f.exitDeadline = now.Add(5 * time.Minute)
+			} else if !same || f.exitRouted {
+				f.exitDeadline = now.Add(exitroute.DefaultOfflineGrace + time.Second)
+			}
+		}
+	}
+	return true
+}
+
+// checkFusionExit schedules desktop reconciliation only on changed inputs,
+// offline grace expiry or underlay DNS refresh. Android owns its own exit state.
+func (d *Daemon) checkFusionExit(mux *netmux.Mux) {
+	if !d.opts.Privileged || d.opts.Host == localapi.HostAndroid {
+		return
+	}
+	desktop, ok := any(d).(interface{ fusionExitObservation() fusionExitInput })
+	if !ok {
+		return
+	}
+	if _, due := d.scheduleFusionExit(mux, desktop.fusionExitObservation()); due {
+		d.wakeFusionExit()
+	}
+}
+
+// scheduleFusionExit shares deadlines between route publications, timer wakes and direct exit changes.
+func (d *Daemon) scheduleFusionExit(mux *netmux.Mux, in fusionExitInput) (fusionExitInput, bool) {
+	f := &d.fusion
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.mux != mux || f.tun == nil || !in.matchesChoice(d.exitChoice()) {
+		return in, false
+	}
+	if !f.exitDue(in, time.Now()) {
+		return f.exitInput, false
+	}
+	if f.exitTimer != nil {
+		f.exitTimer.Stop()
+		f.exitTimer = nil
+	}
+	if mux != nil && !f.exitDeadline.IsZero() {
+		f.exitTimer = time.AfterFunc(time.Until(f.exitDeadline), func() { d.checkFusionExit(mux) })
+	}
+	return f.exitInput, true
 }
 
 // backendSpecFromDetail constructs a Desktop Fusion netmux.BackendSpec from a

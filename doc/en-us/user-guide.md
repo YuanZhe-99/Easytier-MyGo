@@ -74,6 +74,7 @@ When **MyGo DNS** is enabled (default in Follow GUI, Background service, and And
 - Custom aliases (such as `nas.mygo.internal` → `synology.home.mygo.internal`) and domain forwarding rules.
 
 Right-click any peer row in the network view (or tap it on Android) to copy its IP address or DNS name.
+Local multicast discovery normally handles `.local`. If MyGo DNS returns `REFUSED`, try the peer's full `mygo.internal` name. If your organization uses a child of `.local`, specify a split DNS server for that child only. Even with **Handle all DNS**, the resolver keeps unknown local reverse lookups away from public upstreams.
 
 ### Custom & Secure Upstream DNS (`Handle all DNS`)
 Turning on **Handle all DNS** in **Settings › DNS** routes non-network DNS queries through MyGo DNS as well (with automatic pre-route and loop detection that safely pauses catch-all routing if another VPN or proxy conflicts):
@@ -148,6 +149,9 @@ When running in the privileged helper (Follow GUI or Background service), custom
 
 ## 7. Troubleshooting & Diagnostics
 
+- **Paused chart** — Open the network and wait for fresh samples. Hiding the window or leaving a chart releases its subscription. An open tray panel still requests connected-network rates. Desktop EasyTier normally samples at least two seconds apart.
+- **Service visible but unreachable** — Check that the peer is listening, the inbound port is reachable and the selected network is correct. Desktop No privileges mode may provide outbound access only. On Android, open the app and check background inbound policy and charging state.
+- **Windows adapter setup failure** — Export diagnostics and note when it failed. Automatic retries leave adapters and shared Wintun drivers installed. Other VPNs may depend on the same driver, so avoid deleting devices based on the error alone.
 - **Exporting diagnostics**: Open **Activity › Export diagnostics…** or **Settings › About & updates › Export diagnostics…** to save a sanitized bundle of network statuses, recent health events, and daemon logs (all network secrets, auth keys, and sign-in URLs are automatically redacted).
 - **Helper updates or permissions**: If a yellow notice bar appears at the top of the window saying the privileged helper is stopped or outdated, click **Update helper** or **Start helper** in the banner (or visit **Settings › Run mode**).
 - **Complete helper removal**: Switching back to **No privileges** and clicking **Remove helper** in **Settings › Run mode** migrates your networks and Tailscale identities back to your user account before removing the system service. To remove the helper and permanently purge its stored state from a terminal, run `easytier-mygo-svc helper uninstall --purge` as an administrator.

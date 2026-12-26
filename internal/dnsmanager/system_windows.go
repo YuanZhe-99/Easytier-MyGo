@@ -1,10 +1,10 @@
 package dnsmanager
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -26,18 +26,18 @@ const (
 )
 
 type nrpt struct {
-	run  runner
+	nrptPolicy
 	root registry.Key
 }
 
 var winUpstreamsCache cachedUpstreams
 
 // DefaultSystem is the platform's adapter (NRPT on Windows).
-func DefaultSystem() System { return &nrpt{run: execRun, root: registry.LOCAL_MACHINE} }
+func DefaultSystem() System { return &nrpt{root: registry.LOCAL_MACHINE} }
 
 // DefaultUpstreams reads this computer's DNS servers without requiring
 // administrator rights (used in No privileges mode and for system DNS display).
-func DefaultUpstreams() []netip.AddrPort { return (&nrpt{run: execRun}).Upstreams() }
+func DefaultUpstreams() []netip.AddrPort { return (&nrpt{}).Upstreams() }
 
 // InvalidateUpstreams drops the cached Windows adapter DNS scan so the next
 // lookup reads live interface and routing state immediately.
@@ -80,6 +80,9 @@ func (n *nrpt) Supported() error {
 
 func (n *nrpt) Prepare() (string, error) { return winAddr + ":53", nil }
 
+// reconcilesStartup marks Route as able to prune stale owned keys on its first pass.
+func (*nrpt) reconcilesStartup() {}
+
 // Route writes the rules and makes the DNS Client reread them.
 func (n *nrpt) Route(addr string, zones []string, all bool) error {
 	ap, err := netip.ParseAddrPort(addr)
@@ -89,81 +92,139 @@ func (n *nrpt) Route(addr string, zones []string, all bool) error {
 	if ap.Port() != 53 {
 		return fmt.Errorf("the Windows DNS client only uses port 53")
 	}
-	rules := nrptRuleSets(zones, all)
-	want := map[string]bool{}
-	for i, chunk := range rules {
-		id := fmt.Sprintf("%s%08x}", nrptPrefix, i)
-		want[id] = true
-		k, _, err := registry.CreateKey(n.root, nrptLocal+`\`+id, registry.SET_VALUE)
-		if err != nil {
-			return fmt.Errorf("NRPT rule: %w", err)
-		}
-		err = firstErr(
-			k.SetDWordValue("Version", 2),
-			k.SetStringsValue("Name", chunk),
-			k.SetStringValue("GenericDNSServers", ap.Addr().String()),
-			k.SetDWordValue("ConfigOptions", 8),
-			k.SetStringValue("IPSECCARestriction", ""),
-			k.SetStringValue("Comment", "EasyTier MyGo"),
-		)
-		k.Close()
-		if err != nil {
-			return fmt.Errorf("NRPT rule: %w", err)
+	for _, z := range zones {
+		if !ValidZone(z) {
+			return fmt.Errorf("invalid DNS zone %q", z)
 		}
 	}
-	if err := n.deleteRules(func(id string) bool { return !want[id] }); err != nil {
-		return err
-	}
-	n.refresh()
-	winUpstreamsCache.invalidate()
-	return nil
+	return n.apply(ap.Addr().String(), zones, all, func(string) bool { return true })
 }
 
 // Clear deletes every rule this app wrote.
 func (n *nrpt) Clear() error {
-	if err := n.deleteRules(func(string) bool { return true }); err != nil {
-		return err
-	}
-	n.refresh()
-	winUpstreamsCache.invalidate()
-	return nil
+	return n.deleteRules(func(string) bool { return true })
 }
 
+// deleteRules removes matching owned rules as one policy change.
 func (n *nrpt) deleteRules(match func(id string) bool) error {
+	return n.apply("", nil, false, match)
+}
+
+// apply snapshots owned values before touching the registry.
+func (n *nrpt) apply(server string, zones []string, all bool, match func(string) bool) error {
+	return n.applyWithRefresh(server, zones, all, match, n.refresh)
+}
+
+// applyWithRefresh keeps the registry transaction separate from the machine policy reload.
+func (n *nrpt) applyWithRefresh(server string, zones []string, all bool, match func(string) bool, refresh func() error) error {
 	ids, err := n.rules(nrptLocal)
 	if err != nil {
 		return err
 	}
+	current := map[string]nrptRule{}
 	for _, id := range ids {
 		l := strings.ToLower(id)
 		if isOwnedNRPTKey(l) && match(l) {
-			if err := registry.DeleteKey(n.root, nrptLocal+`\`+id); err != nil {
-				return fmt.Errorf("remove NRPT rule: %w", err)
+			r, err := n.readRule(id)
+			if err != nil {
+				return err
 			}
+			current[l] = r
+		}
+	}
+	return n.applyRules(current, server, zones, all, n.writeRule, refresh)
+}
+
+var nrptValues = []string{"Version", "Name", "GenericDNSServers", "ConfigOptions", "IPSECCARestriction", "Comment"}
+
+// readRule distinguishes incomplete keys after a crash from access failures.
+func (n *nrpt) readRule(id string) (nrptRule, error) {
+	var r nrptRule
+	k, err := registry.OpenKey(n.root, nrptLocal+`\`+id, registry.QUERY_VALUE)
+	if err != nil {
+		return r, err
+	}
+	defer k.Close()
+	for _, field := range nrptValues {
+		switch field {
+		case "Name":
+			r.Names, _, err = k.GetStringsValue(field)
+		case "Version":
+			r.Version, _, err = k.GetIntegerValue(field)
+		case "ConfigOptions":
+			r.Options, _, err = k.GetIntegerValue(field)
+		case "GenericDNSServers":
+			r.Server, _, err = k.GetStringValue(field)
+		case "IPSECCARestriction":
+			r.Restriction, _, err = k.GetStringValue(field)
+		case "Comment":
+			r.Comment, _, err = k.GetStringValue(field)
+		}
+		if errors.Is(err, registry.ErrNotExist) {
+			r.Missing = append(r.Missing, field)
+		} else if err != nil {
+			return r, err
+		}
+	}
+	return r, nil
+}
+
+// writeRule applies or restores a single owned key. Nil removes the key.
+func (n *nrpt) writeRule(id string, r *nrptRule) error {
+	path := nrptLocal + `\` + id
+	if r == nil {
+		err := registry.DeleteKey(n.root, path)
+		if errors.Is(err, registry.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	k, _, err := registry.CreateKey(n.root, path, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	for _, field := range nrptValues {
+		if slices.Contains(r.Missing, field) {
+			if err := k.DeleteValue(field); err != nil && !errors.Is(err, registry.ErrNotExist) {
+				return err
+			}
+			continue
+		}
+		switch field {
+		case "Name":
+			err = k.SetStringsValue(field, r.Names)
+		case "Version":
+			err = k.SetDWordValue(field, uint32(r.Version))
+		case "ConfigOptions":
+			err = k.SetDWordValue(field, uint32(r.Options))
+		case "GenericDNSServers":
+			err = k.SetStringValue(field, r.Server)
+		case "IPSECCARestriction":
+			err = k.SetStringValue(field, r.Restriction)
+		case "Comment":
+			err = k.SetStringValue(field, r.Comment)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// refresh makes the DNS Client reread its policy and drop cached answers.
-// Notes: the DNS Client rereads NRPT rules on a machine policy refresh;
-// without one, rules written to the registry may never take effect
-// (seen on a Surface Laptop: the rule was written, the effective policy
-// lacked it). ipconfig alone does not reload them.
-func (n *nrpt) refresh() {
-	if procRefreshPolicyEx.Find() == nil {
-		_, _, _ = procRefreshPolicyEx.Call(1, rpForce)
+// refresh requests a normal machine policy reload only after a real change.
+func (n *nrpt) refresh() error {
+	if err := procRefreshPolicyEx.Find(); err != nil {
+		return err
 	}
-	ctx := context.Background()
-	_, _ = n.run(ctx, "ipconfig", "/registerdns")
-	_, _ = n.run(ctx, "ipconfig", "/flushdns")
+	if ok, _, err := procRefreshPolicyEx.Call(1, 0); ok == 0 {
+		return fmt.Errorf("reload DNS policy: %w", err)
+	}
+	winUpstreamsCache.invalidate()
+	return nil
 }
 
-// RefreshPolicyEx (userenv.dll) refreshes machine policy; RP_FORCE
-// reapplies it even when nothing changed.
 var procRefreshPolicyEx = windows.NewLazySystemDLL("userenv.dll").NewProc("RefreshPolicyEx")
-
-const rpForce = 1
 
 const gaaFlagIncludeGateways = 0x0080
 
@@ -289,25 +350,3 @@ const (
 	dnsFreeRecordList    = 1
 	dnsProbeQueryOptions = dnsQueryBypassCache | dnsQueryNoHostsFile | dnsQueryNoNetBT | dnsQueryNoMulticast
 )
-
-// Probe asks the DNS Client, as programs do, for name: with the NRPT rules
-// in effect the query goes to the resolver, which is how the manager
-// knows they work. DnsQuery blocks until an answer or the client's own
-// timeout, so the ctx only bounds how long the caller waits.
-func (n *nrpt) Probe(_ context.Context, name string) {
-	var rec *windows.DNSRecord
-	_ = windows.DnsQuery(name, windows.DNS_TYPE_A, dnsProbeQueryOptions, nil, &rec, nil)
-	if rec != nil {
-		// A "no such name" answer can carry the zone's SOA record.
-		windows.DnsRecordListFree(rec, dnsFreeRecordList)
-	}
-}
-
-func firstErr(errs ...error) error {
-	for _, e := range errs {
-		if e != nil {
-			return e
-		}
-	}
-	return nil
-}

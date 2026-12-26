@@ -2,6 +2,8 @@ package netmux
 
 import (
 	"context"
+	"math"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -51,6 +53,7 @@ type Mux struct {
 	// port 25880 (samehost) and local helper dials work even when the app UID is
 	// excluded from Android's VpnService.
 	localStack atomic.Pointer[UserspaceStack]
+	scoped     scopedStacks
 
 	mu             sync.Mutex
 	nextAttachment uint64 // monotonic even when a backend ID is removed and reused
@@ -58,6 +61,8 @@ type Mux struct {
 	priority       []string
 	exitID         string
 	computers      []ComputerTarget
+	activity       atomic.Pointer[computerIndex]
+	activityWake   atomic.Pointer[func()]
 	cursors        map[string]*atomic.Uint64
 	zones          map[string][]string
 	dnsUpdates     chan struct{}
@@ -178,16 +183,256 @@ func (m *Mux) SetExit(networkID string) {
 	}
 }
 
-// SetComputers updates the Same Computer multi-path spreading overlay.
-// Side effects: rebuilds and atomically publishes RouteTable, and notifies
-// OnChange when failover host routes are added or removed.
+// computerIndex limits activity storage to verified, eligible destinations.
+type computerIndex struct {
+	byID  map[string]*computerClock
+	paths map[computerPath]*computerClock
+}
+
+// computerPath disambiguates overlapping addresses on different networks.
+type computerPath struct {
+	network string
+	addr    netip.Addr
+}
+
+// computerClock records only observed application traffic for one identity.
+type computerClock struct {
+	last    atomic.Int64
+	pending atomic.Bool
+}
+
+// indexComputersLocked retains clocks across path transitions for the same device.
+func (m *Mux) indexComputersLocked() {
+	old := m.activity.Load()
+	if len(m.computers) == 0 {
+		m.activity.Store(nil)
+		return
+	}
+	next := &computerIndex{byID: map[string]*computerClock{}, paths: map[computerPath]*computerClock{}}
+	for _, t := range m.computers {
+		var clock *computerClock
+		if old != nil {
+			clock = old.byID[t.ID]
+		}
+		if clock == nil {
+			clock = &computerClock{}
+		}
+		next.byID[t.ID] = clock
+		for _, p := range t.Paths {
+			if p.Weight <= 0 || !p.Dst.IsValid() {
+				continue
+			}
+			key := computerPath{p.Network, p.Dst.Unmap()}
+			if prev, exists := next.paths[key]; exists && prev != clock {
+				next.paths[key] = nil
+			} else {
+				next.paths[key] = clock
+			}
+		}
+	}
+	m.activity.Store(next)
+}
+
+// OnComputerActivity installs a coalesced demand signal for the recognition loop.
+func (m *Mux) OnComputerActivity(fn func()) {
+	if fn == nil {
+		m.activityWake.Store(nil)
+		return
+	}
+	m.activityWake.Store(&fn)
+}
+
+// ComputerActivity returns zero until actual traffic reaches a verified device.
+func (m *Mux) ComputerActivity(id string) time.Time {
+	if idx := m.activity.Load(); idx != nil {
+		if c := idx.byID[id]; c != nil {
+			if ns := c.last.Load(); ns != 0 {
+				return time.Unix(0, ns)
+			}
+		}
+	}
+	return time.Time{}
+}
+
+// AcknowledgeComputer rearms the edge signal on probe admission. Traffic
+// racing with admission remains visible to the next scheduling decision.
+func (m *Mux) AcknowledgeComputer(id string, through time.Time) {
+	if idx := m.activity.Load(); idx != nil {
+		if c := idx.byID[id]; c != nil && c.last.Load() <= through.UnixNano() {
+			c.pending.Store(false)
+		}
+	}
+}
+
+// recordComputer coalesces notifications while preserving the latest timestamp.
+func (m *Mux) recordComputer(id string, remote netip.Addr) {
+	idx := m.activity.Load()
+	if idx == nil {
+		return
+	}
+	c := idx.paths[computerPath{id, remote.Unmap()}]
+	if c == nil {
+		return
+	}
+	m.touchComputer(c)
+}
+
+// touchComputer updates the captured identity even if a path changes concurrently.
+func (m *Mux) touchComputer(c *computerClock) {
+	now := time.Now().UnixNano()
+	for old := c.last.Load(); old < now; old = c.last.Load() {
+		if c.last.CompareAndSwap(old, now) {
+			break
+		}
+	}
+	if fn := m.activityWake.Load(); fn != nil && !c.pending.Load() && !c.pending.Swap(true) {
+		(*fn)()
+	}
+}
+
+// computerAt accepts only the active transport that owns this path. Rebuilding
+// a route snapshot preserves live connections but replacing a backend does not.
+func (b *BackendRef) computerAt(ip netip.Addr) *computerClock {
+	if b == nil || b.mux == nil || !ip.IsValid() {
+		return nil
+	}
+	idx := b.mux.activity.Load()
+	if idx == nil {
+		return nil
+	}
+	cur := b.mux.Table().Backend(b.ID)
+	if cur == nil || cur.State != stateActive || cur.Spec.ReceiveOnly || cur.nat != b.nat || cur.attachment != b.attachment || cur.Spec.SOCKS5 != b.Spec.SOCKS5 || cur.SelfV4 != b.SelfV4 || cur.SelfV6 != b.SelfV6 {
+		return nil
+	}
+	return idx.paths[computerPath{b.ID, ip.Unmap()}]
+}
+
+// computerConn observes payloads after the SOCKS handshake or an injected dial.
+type computerConn struct {
+	net.Conn
+	backend *BackendRef
+	remote  netip.Addr
+	clock   *computerClock
+	udp     bool
+	sent    atomic.Bool
+}
+
+// transferred prevents a long-lived stream from funding a replacement identity.
+func (c *computerConn) transferred(n int, outbound bool) {
+	if n <= 0 || c.backend.computerAt(c.remote) != c.clock {
+		return
+	}
+	if c.udp {
+		if outbound {
+			c.sent.Store(true)
+		} else if !c.sent.Load() {
+			return
+		}
+	}
+	c.backend.mux.touchComputer(c.clock)
+}
+
+// Read counts delivered application bytes.
+func (c *computerConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.transferred(n, false)
+	return n, err
+}
+
+// Write counts accepted application bytes.
+func (c *computerConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	c.transferred(n, true)
+	return n, err
+}
+
+// CloseWrite preserves the relay's TCP half-close behavior.
+func (c *computerConn) CloseWrite() error {
+	if h, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return h.CloseWrite()
+	}
+	return nil
+}
+
+// stableWeight quantizes positive weights to about five significant bits and
+// retains the last published bucket inside a five percent hysteresis band.
+func stableWeight(old, w float64) float64 {
+	if w <= 0 || math.IsNaN(w) || math.IsInf(w, 0) {
+		return 0
+	}
+	if old > 0 && math.Abs(w-old) <= old*0.05 {
+		return old
+	}
+	f, e := math.Frexp(w)
+	q := math.Ldexp(math.Round(f*64), e-6)
+	if math.IsInf(q, 0) {
+		return w
+	}
+	return q
+}
+
+// SetComputers republishes only selectors for weight changes. Membership
+// and reachability changes also recompute host coverage and OS routes.
 func (m *Mux) SetComputers(targets []ComputerTarget) {
+	m.mu.Lock()
+	samePaths, changed := len(targets) == len(m.computers), false
+	for i, t := range targets {
+		if !samePaths || t.ID != m.computers[i].ID || len(t.Paths) != len(m.computers[i].Paths) {
+			samePaths = false
+			break
+		}
+		for j, p := range t.Paths {
+			old := m.computers[i].Paths[j]
+			w := stableWeight(old.Weight, p.Weight)
+			if old.Network != p.Network || old.Dst != p.Dst || (old.Weight > 0) != (w > 0) {
+				samePaths = false
+				break
+			}
+			changed = changed || old.Weight != w
+		}
+	}
+	if samePaths && !changed {
+		m.mu.Unlock()
+		return
+	}
 	cp := make([]ComputerTarget, len(targets))
 	for i, t := range targets {
 		cp[i] = ComputerTarget{ID: t.ID, Paths: slices.Clone(t.Paths)}
+		for j, p := range cp[i].Paths {
+			var prev float64
+			if samePaths {
+				prev = m.computers[i].Paths[j].Weight
+			}
+			cp[i].Paths[j].Weight = stableWeight(prev, p.Weight)
+		}
 	}
-	m.mu.Lock()
 	m.computers = cp
+	if samePaths {
+		next := *m.table.Load()
+		next.sameHost = make(map[netip.Addr]*ComputerPaths, len(next.sameHost))
+		for _, t := range cp {
+			selector := &ComputerPaths{ID: t.ID, cursor: m.cursors[t.ID]}
+			for _, p := range t.Paths {
+				b := next.byID[p.Network]
+				if p.Weight > 0 && p.Dst.IsValid() && b != nil && !b.Spec.ReceiveOnly {
+					selector.Paths = append(selector.Paths, p)
+					selector.Total += p.Weight
+					selector.Cumul = append(selector.Cumul, selector.Total)
+				}
+			}
+			if len(selector.Paths) > 0 {
+				for _, p := range t.Paths {
+					if p.Dst.IsValid() {
+						next.sameHost[p.Dst.Unmap()] = selector
+					}
+				}
+			}
+		}
+		m.table.Store(&next)
+		m.mu.Unlock()
+		return
+	}
+	m.indexComputersLocked()
 	m.rebuildLocked()
 	fn, cfg := m.changedLocked()
 	m.mu.Unlock()
@@ -200,9 +445,7 @@ func (m *Mux) SetComputers(targets []ComputerTarget) {
 // peers, routes, SOCKS5/Dial endpoint) without disturbing an attached PacketLink.
 // Side effects: rebuilds RouteTable and notifies OnChange if Config changed.
 func (m *Mux) UpsertBackend(spec BackendSpec) {
-	spec.Addrs = slices.Clone(spec.Addrs)
-	spec.Peers = slices.Clone(spec.Peers)
-	spec.Routes = normalizePrefixes(spec.Routes)
+	// Primary address choice follows the caller's preference before sorting.
 	if !spec.SelfV4.IsValid() || !spec.SelfV6.IsValid() {
 		v4, v6 := selfAddrs(spec.Addrs)
 		if !spec.SelfV4.IsValid() {
@@ -212,6 +455,9 @@ func (m *Mux) UpsertBackend(spec BackendSpec) {
 			spec.SelfV6 = v6
 		}
 	}
+	spec.Addrs = normalizePrefixesPreserveHost(spec.Addrs)
+	spec.Peers = normalizeAddrs(spec.Peers)
+	spec.Routes = normalizePrefixes(spec.Routes)
 	m.mu.Lock()
 	b := m.backends[spec.ID]
 	if b == nil {
@@ -224,6 +470,10 @@ func (m *Mux) UpsertBackend(spec BackendSpec) {
 		b.lastAct.Store(time.Now().UnixNano())
 		m.backends[spec.ID] = b
 	}
+	if sameBackendSpec(b.spec, spec) {
+		m.mu.Unlock()
+		return
+	}
 	if b.spec.SelfV4 != spec.SelfV4 || b.spec.SelfV6 != spec.SelfV6 {
 		b.nat.Clear()
 		b.natLogged.Store(false)
@@ -235,6 +485,11 @@ func (m *Mux) UpsertBackend(spec BackendSpec) {
 	if fn != nil {
 		fn(cfg)
 	}
+}
+
+// sameBackendSpec treats injected dial functions as mutable dependencies.
+func sameBackendSpec(a, b BackendSpec) bool {
+	return a.Dial == nil && b.Dial == nil && a.ID == b.ID && a.Name == b.Name && a.Engine == b.Engine && a.SelfV4 == b.SelfV4 && a.SelfV6 == b.SelfV6 && a.SOCKS5 == b.SOCKS5 && a.UDPAssoc == b.UDPAssoc && a.ReceiveOnly == b.ReceiveOnly && slices.Equal(a.Addrs, b.Addrs) && slices.Equal(a.Peers, b.Peers) && slices.Equal(a.Routes, b.Routes)
 }
 
 // AttachLink binds an L3 PacketLink to backend id and starts copying inbound
@@ -432,8 +687,9 @@ func (m *Mux) Ready(id string) {
 			m.dropped.Add(1)
 			continue
 		}
+		fk, active, teardown := classifyOutbound(pkt, addrs, routes)
 		if m.trackActivity {
-			if fk, active, teardown := classifyOutbound(pkt, addrs, routes); active {
+			if active {
 				b.flows.RecordOutbound(fk, nowNS)
 			} else if teardown {
 				b.flows.Delete(fk)
@@ -445,6 +701,9 @@ func (m *Mux) Ready(id string) {
 		if err := link.WritePacket(pkt); err != nil {
 			m.dropped.Add(1)
 		} else {
+			if active && fk.remPort != 53 {
+				m.recordComputer(id, fk.remote)
+			}
 			m.out.Add(1)
 		}
 	}
@@ -455,6 +714,12 @@ func (m *Mux) Ready(id string) {
 func (m *Mux) RemoveBackend(id string) {
 	m.mu.Lock()
 	b := m.backends[id]
+	_, zone := m.zones[id]
+	_, ready := m.dnsReady[id]
+	if b == nil && !zone && !ready {
+		m.mu.Unlock()
+		return
+	}
 	delete(m.backends, id)
 	delete(m.zones, id)
 	delete(m.dnsReady, id)
@@ -546,9 +811,16 @@ func (m *Mux) SetLocalStack(us *UserspaceStack) {
 	}
 }
 
-// LocalStack returns the currently attached local UserspaceStack, or nil.
+// LocalStack returns the tapped userspace stack or the primary stack in VPN-free mode.
 func (m *Mux) LocalStack() *UserspaceStack {
-	return m.localStack.Load()
+	if us := m.localStack.Load(); us != nil {
+		return us
+	}
+	if ptr := m.ingress.Load(); ptr != nil {
+		us, _ := (*ptr).(*UserspaceStack)
+		return us
+	}
+	return nil
 }
 
 // fromLocalStack reads outbound L3 packets produced by a tapped UserspaceStack
@@ -630,9 +902,15 @@ func (m *Mux) fromBackend(b *backend, link PacketLink, attachment uint64) {
 			now = time.Now()
 			if fk, data := classifyInbound(pkt); data && b.flows.MatchInbound(fk, now.UnixNano()) {
 				b.lastAct.Store(now.UnixNano())
+				if fk.remPort != 53 {
+					m.recordComputer(b.id, fk.remote)
+				}
 			}
 		}
 		b.nat.Inbound(pkt, ref.SelfV4, ref.SelfV6, true, now)
+		if m.scoped.deliver(ref, pkt) {
+			continue
+		}
 		m.toIngress(pkt)
 	}
 }
@@ -665,15 +943,25 @@ func (m *Mux) Dispatch(p []byte) {
 		m.dispatchWake(ref.ID, dst, p)
 		return
 	}
+	m.writeBackend(ref, p)
+}
+
+// writeBackend sends to the selected attachment without a second route lookup.
+func (m *Mux) writeBackend(ref *BackendRef, p []byte) {
 	if ref.Link == nil {
 		m.dropped.Add(1)
 		return
 	}
 	var now time.Time
+	var fk flowKey
+	var active, teardown bool
+	if ref.TrackActivity || m.activity.Load() != nil {
+		fk, active, teardown = classifyOutbound(p, ref.Addrs, ref.Routes)
+	}
 	if ref.TrackActivity {
 		now = time.Now()
 		nowNS := now.UnixNano()
-		if fk, active, teardown := classifyOutbound(p, ref.Addrs, ref.Routes); active {
+		if active {
 			ref.flows.RecordOutbound(fk, nowNS)
 			ref.lastAct.Store(nowNS)
 		} else if teardown {
@@ -686,6 +974,9 @@ func (m *Mux) Dispatch(p []byte) {
 	if err := ref.Link.WritePacket(p); err != nil {
 		m.dropped.Add(1)
 		return
+	}
+	if active && fk.remPort != 53 {
+		m.recordComputer(ref.ID, fk.remote)
 	}
 	m.out.Add(1)
 }
@@ -810,7 +1101,8 @@ func (m *Mux) changedLocked() (func(Config), Config) {
 func (m *Mux) rebuildLocked() {
 	refs := make([]*BackendRef, 0, len(m.backends))
 	for _, b := range m.backends {
-		refs = append(refs, &BackendRef{
+		ref := &BackendRef{
+			mux:           m,
 			ID:            b.id,
 			Spec:          b.spec,
 			SelfV4:        b.spec.SelfV4,
@@ -825,7 +1117,8 @@ func (m *Mux) rebuildLocked() {
 			flows:         b.flows,
 			lastAct:       &b.lastAct,
 			natLogged:     &b.natLogged,
-		})
+		}
+		refs = append(refs, ref)
 	}
 	tbl := buildRouteTable(refs, m.priority, m.exitID, m.computers, m.cursors)
 	m.table.Store(tbl)

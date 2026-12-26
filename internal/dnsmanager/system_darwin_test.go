@@ -6,8 +6,91 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// TestDarwinNetworkChange repairs missing files and store entries independently.
+func TestDarwinNetworkChange(t *testing.T) {
+	store := "No such key"
+	writes := 0
+	r := &resolverFiles{dir: t.TempDir(), runStdin: func(_ context.Context, script, _ string, _ ...string) (string, error) {
+		if strings.HasPrefix(script, "show ") {
+			return store, nil
+		}
+		writes++
+		store = "<dictionary> {\n SearchOrder : 100000\n ServerAddresses : <array> {\n 0 : " + macAddr + "\n }\n SupplementalMatchDomains : <array> {\n 0 : \n }\n}"
+		return "", nil
+	}}
+	m := New(Options{System: r})
+	zone := "zone.example"
+	file := filepath.Join(r.dir, zone)
+	route := func() os.FileInfo {
+		if err := m.route(macAddr+":53", []string{zone}, true); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+	first := route()
+	m.NotifyNetworkChange()
+	if !os.SameFile(first, route()) || writes != 1 {
+		t.Fatal("unchanged state rewritten")
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	m.NotifyNetworkChange()
+	restored := route()
+	if writes != 1 {
+		t.Fatal("file repair rewrote store")
+	}
+	store = "No such key"
+	m.NotifyNetworkChange()
+	if !os.SameFile(restored, route()) || writes != 2 {
+		t.Fatal("store repair failed")
+	}
+	store = strings.Replace(store, "100000", "1", 1)
+	m.NotifyNetworkChange()
+	if !os.SameFile(restored, route()) || writes != 3 {
+		t.Fatal("changed store ignored")
+	}
+	m.NotifyNetworkChange()
+	if !os.SameFile(restored, route()) || writes != 3 {
+		t.Fatal("repeated store repair")
+	}
+}
+
+// TestDarwinUnchangedRoute checks file identity and dynamic store writes.
+func TestDarwinUnchangedRoute(t *testing.T) {
+	calls := 0
+	m := &resolverFiles{dir: t.TempDir(), runStdin: func(context.Context, string, string, ...string) (string, error) { calls++; return "", nil }}
+	var old os.FileInfo
+	for range 2 {
+		if err := m.Route("127.0.0.1:53", []string{"corp.example"}, true); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(filepath.Join(m.dir, "corp.example"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if old != nil && !os.SameFile(old, info) {
+			t.Fatal("unchanged file replaced")
+		}
+		old = info
+	}
+	for range 2 {
+		if err := m.Clear(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 2 {
+		t.Fatal(calls)
+	}
+}
 
 // TestDarwinResolverOwnership protects existing files and rejects ambiguous cleanup results.
 func TestDarwinResolverOwnership(t *testing.T) {

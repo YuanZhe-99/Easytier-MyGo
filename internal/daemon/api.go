@@ -574,19 +574,30 @@ func (d *Daemon) miniRunning() bool {
 // the networks that should run but whose process the failed core left
 // exited (Worker.RollBackBinaries).
 func (d *Daemon) switchWorkers(ctx context.Context, mini bool, core, cli string, rollBack bool) error {
+	// A rollback can restore an executable pair before the selected setting changes.
+	official := false
+	if !mini && d.opts.Cores != nil {
+		for _, c := range d.opts.Cores.List() {
+			if bin, tool := c.Binaries(); bin == core && tool == cli {
+				official = loopbackRelease(c)
+				break
+			}
+		}
+	}
 	d.mu.Lock()
-	var ws []*supervisor.Worker
+	var ws []*workerEntry
 	for _, e := range d.workers {
 		if e.mini == mini && e.engine != profiles.EngineTailscale {
-			ws = append(ws, e.w)
+			ws = append(ws, e)
 		}
 	}
 	d.mu.Unlock()
 	var failures error
-	for _, w := range ws {
-		move := w.SetBinaries
+	for _, e := range ws {
+		e.loopbackOfficial.Store(false)
+		move := e.w.SetBinaries
 		if rollBack {
-			move = w.RollBackBinaries
+			move = e.w.RollBackBinaries
 		}
 		if err := move(ctx, core, cli); err != nil {
 			d.opts.Logf("switch core: %v", err)
@@ -594,6 +605,8 @@ func (d *Daemon) switchWorkers(ctx context.Context, mini bool, core, cli string,
 			if !rollBack {
 				break
 			}
+		} else {
+			e.loopbackOfficial.Store(official)
 		}
 	}
 	d.notify()

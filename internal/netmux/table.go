@@ -29,6 +29,7 @@ type BackendRef struct {
 	attachment    uint64
 	State         backendState
 	TrackActivity bool
+	mux           *Mux // owner of the verified-device activity index
 	nat           *natTable
 	flows         *flowTracker
 	lastAct       *atomic.Int64
@@ -168,6 +169,7 @@ func (t *RouteTable) ResolveCandidates(dst netip.Addr, hintNetID string, udp boo
 		if b := t.byID[hintNetID]; b != nil && !b.Spec.ReceiveOnly {
 			return []RouteTarget{{Backend: b, DialIP: dst}}
 		}
+		return nil
 	}
 
 	orig := t.LookupPacket(dst)

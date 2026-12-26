@@ -145,6 +145,10 @@ Write clear, natural sentences aimed at users and developers rather than word-fo
 | MemTun | MemTun |
 | foreground service | 前台服务 |
 | on-demand standby | 按需待机 |
+| in-flight request | 在途请求 |
+| full snapshot | 完整快照 |
+| capability watch | 能力监视 |
+| traffic sample | 流量采样点 |
 | power saving | 省电策略 |
 | keep always awake | 始终保持唤醒 |
 | background location | 后台定位 |

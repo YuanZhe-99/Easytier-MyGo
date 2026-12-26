@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/coreadapter"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/exitroute"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
@@ -46,10 +47,11 @@ type Config struct {
 	ExtraArgs []string
 	Policy    health.Policy
 
-	// FastInterval is the check cadence while a client displays the
+	// FastInterval is the requested check cadence while a client displays the
 	// network; SlowInterval otherwise; StartPollInterval (when > 0) speeds
 	// up initial startup checks during StartupWindow; IdleInterval is used
 	// when no GUI session is visible (tray/headless, defaults to max(30s, SlowInterval)).
+	// Desktop CLI checks also observe the process launch budget.
 	FastInterval, SlowInterval, StartPollInterval, IdleInterval time.Duration
 	// StartupWindow treats an unreachable portal as "starting" after a
 	// start; ConfirmWindow is how long a new revision must survive.
@@ -62,9 +64,12 @@ type Config struct {
 	// OnApplied reports a revision confirmed running, so the store can
 	// record it as applied.
 	OnApplied func(revision string)
-	// OnChange is called after each check round (status may have changed).
+	// OnChange reports health, topology, DNS and route changes after publication.
+	// Chart samples, counters, link measurements and poll times do not wake it.
 	OnChange func()
-	Logf     func(string, ...any)
+	// OnPublished scopes work for consumers of the same committed snapshot.
+	OnPublished func(Changes)
+	Logf        func(string, ...any)
 	// Now is the clock (tests).
 	Now func() time.Time
 
@@ -181,19 +186,22 @@ type Worker struct {
 	poke chan struct{}
 
 	// Owned by the Run goroutine.
-	generation  uint64 // advances even when two launches have the same StartedAt
-	priorSeq    uint64 // last traffic point from a previous process
-	run         bool
-	standby     bool
-	waking      bool
-	current     revision
-	target      revision // requested revision even when initial start fails
-	pending     *candidate
-	recoveryAt  time.Time
-	recoveryOf  health.Component
-	isFast      bool
-	isIdle      bool
-	isPausePoll bool
+	generation         uint64 // advances even when two launches have the same StartedAt
+	priorSeq           uint64 // last traffic point from a previous process
+	run                bool
+	standby            bool
+	waking             bool
+	current            revision
+	target             revision // requested revision even when initial start fails
+	pending            *candidate
+	recoveryAt         time.Time
+	recoveryOf         health.Component
+	isFast             bool
+	isIdle             bool
+	isPausePoll        bool
+	lastCLI            time.Time
+	cliFailures        int
+	lastPublishedError string
 	// rawCore/rawInst are the latest round's observations; the displayed
 	// state follows them, while recovery follows the settled verdict.
 	rawCore, rawInst health.Observation
@@ -210,7 +218,8 @@ type snapshot struct {
 	detail     localapi.NetworkDetail
 }
 
-// New creates a worker; Run starts it.
+// New creates a headless worker. SetIdle(false) enables visible polling and
+// SetFast(true) selects the network for chart samples. Run starts the worker.
 func New(cfg Config) *Worker {
 	cfg.defaults()
 	eng := cfg.Engine
@@ -218,11 +227,11 @@ func New(cfg Config) *Worker {
 		eng = newEasyTier(cfg)
 	}
 	w := &Worker{
+		isIdle:    true,
 		cfg:       cfg,
 		eng:       eng,
 		proc:      newEngineProcess(eng, cfg.Dir),
 		ring:      telemetry.NewRing(cfg.TrafficPoints),
-		track:     telemetry.NewTracker(cfg.FastInterval, 2),
 		core:      health.Component{Kind: health.KindCore, ID: cfg.ID},
 		inst:      health.Component{Kind: health.KindInstance, ID: cfg.ID},
 		cmds:      make(chan command),
@@ -258,6 +267,7 @@ func (w *Worker) Run(ctx context.Context) {
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	for {
+		refresh := false
 		select {
 		case <-ctx.Done():
 			w.eng.Withdraw()
@@ -271,6 +281,16 @@ func (w *Worker) Run(ctx context.Context) {
 				continue
 			}
 			w.isFast = f
+			if !f || w.isIdle {
+				w.stopTraffic()
+				if d := w.nextWake(); d > 0 {
+					timer.Reset(d)
+				} else {
+					timer.Stop()
+				}
+				continue
+			}
+			refresh = true
 		case idle := <-w.idle:
 			if idle == w.isIdle {
 				continue
@@ -279,6 +299,7 @@ func (w *Worker) Run(ctx context.Context) {
 			// Entering idle stretches the timer without forcing an extra check;
 			// leaving idle wakes immediately to refresh stale UI.
 			if idle {
+				w.stopTraffic()
 				if d := w.nextWake(); d > 0 {
 					timer.Reset(d)
 				} else if !timer.Stop() {
@@ -289,6 +310,7 @@ func (w *Worker) Run(ctx context.Context) {
 				}
 				continue
 			}
+			refresh = true
 		case paused := <-w.pausePoll:
 			if paused == w.isPausePoll {
 				continue
@@ -297,6 +319,7 @@ func (w *Worker) Run(ctx context.Context) {
 			// Entering passive background pause disarms periodic FFI/status polling
 			// once healthy; leaving pause wakes immediately for a fresh snapshot.
 			if paused {
+				w.stopTraffic()
 				if d := w.nextWake(); d > 0 {
 					timer.Reset(d)
 				} else if !timer.Stop() {
@@ -307,9 +330,17 @@ func (w *Worker) Run(ctx context.Context) {
 				}
 				continue
 			}
+			refresh = true
 		case <-w.proc.Exited():
 		case <-w.poke:
+			refresh = true
 		case <-timer.C:
+		}
+		if refresh {
+			if d := w.refreshDelay(); d > 0 {
+				timer.Reset(d)
+				continue
+			}
 		}
 		w.check(ctx)
 		if d := w.nextWake(); d > 0 {
@@ -323,6 +354,22 @@ func (w *Worker) Run(ctx context.Context) {
 	}
 }
 
+// refreshDelay coalesces CLI wakeups without postponing a scheduled action.
+// Process exits and commands bypass the gate and never replay cached evidence.
+func (w *Worker) refreshDelay() time.Duration {
+	if !w.run || w.lastCLI.IsZero() {
+		return 0
+	}
+	now := w.cfg.Now()
+	d := coreadapter.PollDelay(now, w.lastCLI, w.cliFailures)
+	for _, at := range []time.Time{w.deadline(), w.recoveryAt} {
+		if !at.IsZero() {
+			d = min(d, at.Sub(now))
+		}
+	}
+	return max(0, d)
+}
+
 // nextWake is the delay until the next check, recovery or confirmation.
 // Returns 0 when stopped or in standby with no timers pending so idle
 // workers never wake the CPU.
@@ -333,7 +380,7 @@ func (w *Worker) nextWake() time.Duration {
 	now := w.cfg.Now()
 	d := w.cfg.SlowInterval
 	elapsed := now.Sub(w.proc.StartedAt())
-	// Displayed networks stay at FastInterval; starting/waking networks use
+	// Displayed networks request FastInterval. Starting/waking networks use
 	// StartPollInterval while the core settles and a brief mesh-settling cadence
 	// within StartupWindow, then slow to SlowInterval in the background.
 	switch {
@@ -348,7 +395,7 @@ func (w *Worker) nextWake() time.Duration {
 		} else {
 			d = w.cfg.FastInterval
 		}
-	case w.isFast:
+	case w.isFast && !w.isIdle && !w.isPausePoll:
 		d = w.cfg.FastInterval
 	case w.isPausePoll && w.run && w.pending == nil && w.recoveryAt.IsZero() &&
 		w.rawCore.Level == health.LevelHealthy && w.rawInst.Level == health.LevelHealthy && !w.waking:
@@ -359,6 +406,9 @@ func (w *Worker) nextWake() time.Duration {
 		return 0
 	case w.isIdle:
 		d = w.cfg.IdleInterval
+	}
+	if w.run {
+		d = max(d, coreadapter.PollDelay(now, w.lastCLI, w.cliFailures))
 	}
 	for _, t := range []time.Time{w.recoveryAt, w.deadline()} {
 		if !t.IsZero() {
@@ -521,8 +571,8 @@ func (w *Worker) SetPausePoll(paused bool) {
 	}
 }
 
-// Refresh asks for a check now, without waiting for the cadence (after a
-// sign-in or sign-out, so names and status follow at once). Never blocks.
+// Refresh requests an early check without blocking. Desktop CLI wakeups share
+// the next permitted observation, while sign-in changes can refresh immediately.
 func (w *Worker) Refresh() {
 	select {
 	case w.poke <- struct{}{}:
@@ -540,17 +590,18 @@ func (w *Worker) Binary() string {
 // Status returns the latest summary.
 func (w *Worker) Status() localapi.NetworkStatus {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.snapshot.status
+	s := w.snapshot.status
+	w.mu.Unlock()
+	return cloneStatus(s)
 }
 
 // Detail returns the latest peers and node facts.
 func (w *Worker) Detail() localapi.NetworkDetail {
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	d := w.snapshot.detail
 	d.Status = w.snapshot.status
-	return d
+	w.mu.Unlock()
+	return cloneDetail(d)
 }
 
 // Underlay returns underlay URIs and literal remote addresses reported by the
@@ -770,7 +821,8 @@ func (w *Worker) started(path string) {
 	if last, ok := w.ring.Last(); ok {
 		w.priorSeq = last.Seq
 	}
-	w.track = telemetry.NewTracker(w.cfg.FastInterval, 2)
+	w.track = nil
+	w.lastCLI, w.cliFailures = time.Time{}, 0
 	w.rawCore, w.rawInst = health.Observation{}, health.Observation{}
 	w.eng.Started(path)
 }
@@ -822,6 +874,7 @@ func (w *Worker) check(ctx context.Context) {
 		return
 	}
 	observed := w.generation
+	traffic := w.isFast && !w.isIdle && !w.isPausePoll
 	alive, why := w.proc.Alive()
 	var r Round
 	switch {
@@ -836,10 +889,29 @@ func (w *Worker) check(ctx context.Context) {
 			return
 		}
 	default:
-		r = w.eng.Observe(ctx, now.Sub(w.proc.StartedAt()) < w.cfg.StartupWindow)
+		starting := now.Sub(w.proc.StartedAt()) < w.cfg.StartupWindow
+		if e, ok := w.eng.(interface {
+			observe(context.Context, bool, bool) Round
+		}); ok {
+			r = e.observe(ctx, starting, traffic)
+		} else {
+			r = w.eng.Observe(ctx, starting)
+		}
+		if _, cli := w.eng.(*easyTier); cli {
+			w.lastCLI = now
+			if r.Core.Level == health.LevelHealthy {
+				w.cliFailures = 0
+			} else {
+				w.cliFailures = min(7, w.cliFailures+1)
+			}
+		}
 	}
 	r.Core.Component, r.Instance.Component = w.core, w.inst
-	w.sampleTraffic(now, r)
+	if traffic {
+		w.sampleTraffic(now, r)
+	} else {
+		w.stopTraffic()
+	}
 	w.rawCore, w.rawInst = r.Core, r.Instance
 
 	actions := append(w.engine.Observe(r.Core), w.engine.Observe(r.Instance)...)
@@ -956,8 +1028,25 @@ func (w *Worker) recover() {
 	w.engine.Grace(w.inst)
 }
 
+// stopTraffic drops the baseline so a later subscription cannot average over idle time.
+func (w *Worker) stopTraffic() {
+	if w.track == nil {
+		return
+	}
+	w.track = nil
+	if last, ok := w.ring.Last(); ok {
+		w.priorSeq = last.Seq
+	}
+	w.mu.Lock()
+	w.snapshot.status.RxRate, w.snapshot.status.TxRate = 0, 0
+	w.mu.Unlock()
+}
+
 // sampleTraffic feeds a round's counters (or a gap) into the curve.
 func (w *Worker) sampleTraffic(now time.Time, r Round) {
+	if w.track == nil {
+		w.track = telemetry.NewTracker(w.cfg.FastInterval, 2)
+	}
 	sample := telemetry.Sample{Time: now, Generation: w.current.Rev + w.proc.StartedAt().String(), Conns: r.Conns}
 	if !r.Answered || !r.Counted {
 		sample.Missing = true
@@ -981,15 +1070,18 @@ func (w *Worker) publish() { w.publishWith(nil, w.cfg.Now()) }
 // no reason), so a green state never outlives its evidence.
 func (w *Worker) publishWith(r *Round, now time.Time) {
 	coreSt, _ := w.engine.State(w.core)
-	instSt, _ := w.engine.State(w.inst)
 	w.mu.Lock()
-	s := &w.snapshot.status
+	before := w.snapshot
+	w.mu.Unlock()
+	after := before
+	before.status.Error = w.lastPublishedError
+	s := &after.status
 	s.Run = w.run
 	s.Applied = w.current.Rev
 	s.Lifecycle = coreSt.Lifecycle
 	s.Recovery = coreSt.Recovery
-	changed := w.snapshot.generation != w.generation
-	w.snapshot.generation = w.generation
+	changed := before.generation != w.generation
+	after.generation = w.generation
 	s.StartedAt = w.proc.StartedAt()
 	if w.run {
 		s.CheckedAt = now
@@ -1002,7 +1094,6 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 		pick = health.Observation{Level: coreSt.Level, Cause: coreSt.Cause, Reason: coreSt.Reason}
 	}
 	s.Level, s.Cause, s.Reason = pick.Level, pick.Cause, pick.Reason
-	_ = instSt
 	if w.standby {
 		s.State = localapi.StateStandby
 	} else {
@@ -1012,7 +1103,7 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 	if changed || !w.run || (r != nil && !r.Answered) {
 		s.Hostname, s.VirtualIPv4, s.CoreVersion, s.NATType, s.PeerCount = "", "", "", "", 0
 		s.RxRate, s.TxRate, s.Tailscale = 0, 0, nil
-		w.snapshot.detail = localapi.NetworkDetail{}
+		after.detail = localapi.NetworkDetail{}
 	}
 	if r != nil {
 		s.ExitNode = r.Facts.Exit
@@ -1021,8 +1112,8 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 		f := r.Facts
 		s.Hostname, s.VirtualIPv4, s.CoreVersion, s.NATType, s.PeerCount = f.Hostname, f.VirtualIPv4, f.CoreVersion, f.NATType, f.PeerCount
 		s.Tailscale = f.Tailscale
-		w.snapshot.detail = r.Detail
-		w.snapshot.detail.SampledAt = now
+		after.detail = cloneDetail(r.Detail)
+		after.detail.SampledAt = now
 	}
 	if !w.run {
 		// A stopped network has no verdict; the engine keeps the last one
@@ -1034,7 +1125,7 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 		s.Level, s.Cause, s.Reason = health.LevelUnknown, health.CauseNone, ""
 		s.VirtualIPv4, s.PeerCount, s.RxRate, s.TxRate = "", 0, 0, 0
 		s.ExitNode, s.Tailscale = nil, nil
-		w.snapshot.detail = localapi.NetworkDetail{}
+		after.detail = localapi.NetworkDetail{}
 	}
 	if last, ok := w.ring.Last(); ok {
 		s.LastSeq = last.Seq
@@ -1043,8 +1134,19 @@ func (w *Worker) publishWith(r *Round, now time.Time) {
 			s.RxRate, s.TxRate = last.RxBytesPS, last.TxBytesPS
 		}
 	}
+	if r != nil {
+		*s = cloneStatus(*s)
+	}
+	w.lastPublishedError = s.Error
+	w.mu.Lock()
+	w.snapshot = after
 	w.mu.Unlock()
-	w.cfg.OnChange()
+	if !sameNetwork(before, after) {
+		if w.cfg.OnPublished != nil {
+			w.cfg.OnPublished(publicationChanges(before, after))
+		}
+		w.cfg.OnChange()
+	}
 }
 
 // stateOf maps the latest round to the plain-language state. Failed

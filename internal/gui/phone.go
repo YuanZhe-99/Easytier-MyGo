@@ -123,6 +123,13 @@ func (a *App) phoneView() {
 	c.Root().Style(style.Background(mc.Surface))
 
 	wideFn := func() bool { return phoneWide(c.Size().Get(), sig.posture.Get()) }
+	ui.Effect(func() {
+		wide := wideFn()
+		a.mu.Lock()
+		a.split = wide
+		a.syncWatchLocked()
+		a.mu.Unlock()
+	})
 	back := handset.BackRouter{func() bool {
 		wide := phoneWide(c.Size().Peek(), sig.posture.Peek())
 		if !a.phoneCanBack(wide) {

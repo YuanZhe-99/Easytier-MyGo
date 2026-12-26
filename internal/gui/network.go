@@ -851,6 +851,7 @@ func (a *App) networkTabs(id string) {
 		ui.Segmented(sig.netTab, L.TabPeers(), L.TabEvents()).Key("net-tab").OnChange(func() {
 			a.mu.Lock()
 			a.netTab = sig.netTab.Peek()
+			a.syncWatchLocked()
 			a.mu.Unlock()
 		})
 		ui.Box().Style(style.Grow(1))

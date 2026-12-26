@@ -167,7 +167,7 @@ func start(logf func(string, ...any)) (string, error) {
 	v.SetStatusNotification(!initPol.HideStatusNotification)
 	go h.applyLoop()
 	go h.wakeLoop()
-	go h.idleLoop()
+	go h.idleLoop(context.Background(), h.reconcileIdle)
 	h.watch = v.Watch(h.event)
 	h.bridgeWatch = v.WatchBridge(func(ch androidvpn.BridgeChannel) {
 		go func(ch androidvpn.BridgeChannel) {
@@ -243,30 +243,6 @@ func (h *host) wakeLoop() {
 			h.poke()
 			h.pokeIdle()
 		}(req)
-	}
-}
-
-// idleLoop sleeps idle connected networks into on-demand standby on a single
-// event-driven deadline timer so zero background polling runs at rest, and
-// immediately wakes standby networks whenever a sibling app acquires a lease.
-func (h *host) idleLoop() {
-	timer := time.NewTimer(time.Hour)
-	timer.Stop()
-	defer timer.Stop()
-	for {
-		select {
-		case <-h.idleKick:
-		case <-timer.C:
-		}
-		nextDue := h.reconcileIdle(time.Now())
-		if !nextDue.IsZero() {
-			timer.Reset(max(nextDue.Sub(time.Now()), time.Second))
-		} else if !timer.Stop() {
-			select {
-			case <-timer.C:
-			default:
-			}
-		}
 	}
 }
 

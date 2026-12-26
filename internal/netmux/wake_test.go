@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -167,6 +168,10 @@ func TestStandbyDNSPrivacy(t *testing.T) {
 	}{
 		{"Absent.MyGo.Internal.", "SERVFAIL"}, {"mygo.internal.", "SERVFAIL"},
 		{"node.mesh.test.", "SERVFAIL"}, {"mesh.test.", "SERVFAIL"},
+		{"Printer.LoCaL.", "SERVFAIL"}, {"local.", "SERVFAIL"}, {"notlocal.", "fallback"},
+		{"4.3.2.10.in-addr.arpa.", "SERVFAIL"}, {"4.3.64.100.in-addr.arpa.", "SERVFAIL"},
+		{"4.3.128.100.in-addr.arpa.", "fallback"}, {"d.f.ip6.arpa.", "SERVFAIL"},
+		{"c.f.ip6.arpa.", "SERVFAIL"}, {"8.e.f.ip6.arpa.", "SERVFAIL"},
 		{"notmesh.test.", "fallback"}, {"outside.example.", "fallback"}, {".", "fallback"},
 		{"ready.mesh.test.", "local"},
 	} {
@@ -195,6 +200,9 @@ func TestStandbyDNSPrivacy(t *testing.T) {
 			q := dnsmessage.Message{
 				Header:    dnsmessage.Header{ID: uint16(i + 1), RecursionDesired: true},
 				Questions: []dnsmessage.Question{{Name: dnsmessage.MustNewName(tc.name), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}},
+			}
+			if strings.HasSuffix(tc.name, ".arpa.") {
+				q.Questions[0].Type = dnsmessage.TypePTR
 			}
 			wire, err := q.Pack()
 			if err != nil {

@@ -14,6 +14,8 @@ EasyTier MyGo builds and runs natively on **Windows**, **macOS**, and **Linux** 
 
 ## Verification commands
 
+Linux CI runs the race detector for the supervisor, bridge, multiplexer, daemon and DNS manager. Windows tests cancel cache-only DNS requests and simulate delayed callbacks. Registry tests use a disposable subtree under the current user and substitute a counter for the system policy reload. They leave machine DNS settings unchanged.
+
 Run the full local verification gate from the repository root before submitting changes:
 
 ```bash
@@ -67,6 +69,8 @@ Unit tests run offline in under a minute without external binaries or root acces
 | Environment Variable(s) | Package / Test | Exercises |
 |---|---|---|
 | `EASYTIER_CLI` + `EASYTIER_RPC` | `internal/coreadapter` (`TestLiveCore`) | Real `easytier-cli` queries (`node`, `peer`, `-v peer`, `route`) against a live isolated core |
+| `EASYTIER_REQUIRE_RPC=1` + the two settings above | `internal/coreadapter` (`TestLiveCore`) | Require the pinned RPC protocol, compare CLI responses and reuse one connection for 22 rounds |
+| `EASYTIER_TEST_MANAGED_DIR` + `EASYTIER_RPC` | `internal/supervisor` (`TestLiveObserverWithoutCLI`) | Use an isolated `cores/v2.7.2` installation with a connected peer. The test selects the managed observer and disables the CLI path in memory for two sets of ten observations. |
 | `TAILSCALE_LOCALAPI` | `internal/tailscaleadapter` (`TestLiveLocalAPI`) | Real `/localapi/v0/` status, preference enforcement, and DNS queries against a disposable `tailscaled` socket |
 | `MYGO_TEST_TAILSCALED` | `internal/supervisor` (`TestLiveTailscaleEngine`) | Full Tailscale worker startup on a private userspace socket, signed-out health verdict, duplicate-instance rejection, and teardown |
 | `TAILSCALE_PKGS_LIVE=1` | `internal/cores` (`TestLiveTailscaleInstall`) | Official `pkgs.tailscale.com` download, SHA-256 + distribution signature verification, and archive/MSI extraction |

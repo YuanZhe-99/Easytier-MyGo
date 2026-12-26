@@ -28,7 +28,47 @@ func TestLiveCore(t *testing.T) {
 		t.Fatalf("Node: %v", err)
 	}
 	if node.Hostname == "" || node.Version == "" {
-		t.Fatalf("node missing fields: %+v", node)
+		t.Fatal("node missing fields")
+	}
+	if os.Getenv("EASYTIER_REQUIRE_RPC") == "1" && !rpcVersion.MatchString(node.Version) {
+		t.Fatal("required pinned RPC unavailable")
+	}
+	if rpcVersion.MatchString(node.Version) {
+		observer := NewObserver(rpc, "v2.7.2", false)
+		if observer == nil {
+			t.Fatal("expected a numeric loopback portal")
+		}
+		defer observer.Close()
+		rounds := 0
+		for range 2 {
+			previous := observer.conn
+			got, pairs, nodeErr, peerErr := observer.Observe(ctx)
+			if nodeErr != nil || peerErr != nil || got == nil || got.PeerID != node.PeerID || got.InstID != node.InstID || got.Version != node.Version || got.Config != "" {
+				t.Fatal("live node observation differed from CLI", KindOf(nodeErr), KindOf(peerErr))
+			}
+			if previous != nil && previous != observer.conn {
+				t.Fatal("live connection was not reused")
+			}
+			want, err := c.PeersVerbose(ctx)
+			if err != nil || len(want) != len(pairs) {
+				t.Fatal("live route count differed from CLI")
+			}
+			for i, pair := range pairs {
+				if pair.Route.PeerID != want[i].Route.PeerID || pair.Peer.PeerID != want[i].Peer.PeerID || pair.Route.Hostname != want[i].Route.Hostname {
+					t.Fatal("live peer projection differed from CLI")
+				}
+			}
+			rounds++
+		}
+		for range 20 {
+			previous := observer.conn
+			got, _, nodeErr, peerErr := observer.Observe(ctx)
+			if nodeErr != nil || peerErr != nil || got == nil || got.PeerID != node.PeerID || got.Config != "" || previous == nil || previous != observer.conn {
+				t.Fatal("pinned observer lost its connection or node")
+			}
+			rounds++
+		}
+		t.Logf("pinned RPC observed %d rounds on one connection", rounds)
 	}
 	for name, query := range map[string]func() error{
 		"Peers":        func() error { _, err := c.Peers(ctx); return err },

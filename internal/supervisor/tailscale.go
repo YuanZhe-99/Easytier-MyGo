@@ -355,9 +355,6 @@ func (e *tailscale) Prepare(path string) error {
 		}
 	}
 	e.next = s
-	if e.helper && !e.fusion && s.Mode == tsdoc.ModeTUN && e.host == nil {
-		HealBrokenWintun(true, false, e.logf)
-	}
 	return nil
 }
 
@@ -469,44 +466,84 @@ func (e *tailscale) stopWatch() {
 	}
 }
 
+// watchIPNLoop reconnects the bus after transport failures.
 func (e *tailscale) watchIPNLoop(ctx context.Context, notify func()) {
-	backoff := 500 * time.Millisecond
-	var lastPush time.Time
-	for ctx.Err() == nil {
+	runIPNWatch(ctx, func(push func()) error {
 		w, err := e.client.WatchIPNBus(ctx, ts.WatchInitialState)
 		if err != nil {
-			// If endpoint is unsupported (e.g. test stub 404), exit quietly;
-			// normal worker polling stays active as fallback.
-			if ts.KindOf(err) == ts.ErrRejected {
-				return
-			}
-			t := time.NewTimer(backoff)
-			select {
-			case <-ctx.Done():
-				t.Stop()
-				return
-			case <-t.C:
-			}
-			backoff = min(backoff*2, 15*time.Second)
-			continue
+			return err
 		}
-		backoff = 500 * time.Millisecond
-		for {
+		defer w.Close()
+		for ctx.Err() == nil {
 			n, err := w.Next()
 			if err != nil {
-				_ = w.Close()
-				break
+				return err
 			}
 			if n == nil {
 				continue
 			}
 			if n.State != nil || n.Prefs != nil || n.Health != nil || (n.BrowseToURL != nil && *n.BrowseToURL != "") {
-				if time.Since(lastPush) >= 250*time.Millisecond {
-					lastPush = time.Now()
-					notify()
-				}
+				push()
 			}
 		}
+		return ctx.Err()
+	}, notify)
+}
+
+// runIPNWatch backs off across dial and read failures. The timer flushes a
+// pending change even while the reader is blocked waiting for the next event.
+func runIPNWatch(ctx context.Context, stream func(func()) error, notify func()) {
+	var mu sync.Mutex
+	var timer *time.Timer
+	var last time.Time
+	flush := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if timer != nil && ctx.Err() == nil {
+			timer = nil
+			last = time.Now()
+			notify()
+		}
+	}
+	defer func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if timer != nil {
+			timer.Stop()
+			timer = nil
+		}
+	}()
+	backoff := 500 * time.Millisecond
+	for ctx.Err() == nil {
+		var connected time.Time
+		err := stream(func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if connected.IsZero() {
+				connected = time.Now()
+			}
+			if timer != nil || ctx.Err() != nil {
+				return
+			}
+			if wait := 250*time.Millisecond - time.Since(last); wait > 0 {
+				timer = time.AfterFunc(wait, flush)
+				return
+			}
+			last = time.Now()
+			notify()
+		})
+		if ctx.Err() != nil || ts.KindOf(err) == ts.ErrRejected {
+			return
+		}
+		if !connected.IsZero() && time.Since(connected) >= 30*time.Second {
+			backoff = 500 * time.Millisecond
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		backoff = min(backoff*2, 15*time.Second)
 	}
 }
 
@@ -550,6 +587,11 @@ func (e *tailscale) Withdraw() {}
 // Observe reads the instance's status once, enforces the preferences when
 // due and backs the identity up when its node key is new.
 func (e *tailscale) Observe(ctx context.Context, starting bool) Round {
+	return e.observe(ctx, starting, true)
+}
+
+// observe maintains preferences and topology independently of chart demand.
+func (e *tailscale) observe(ctx context.Context, starting, traffic bool) Round {
 	r := Round{
 		Core:     health.Observation{Lifecycle: health.LifecycleRunning},
 		Instance: health.Observation{Lifecycle: health.LifecycleRunning},
@@ -576,7 +618,11 @@ func (e *tailscale) Observe(ctx context.Context, starting bool) Round {
 			e.tun.SetRanges(e.id, addrs, routes)
 		}
 	}
-	r.Answered, r.Counted = true, true
+	r.Answered, r.Counted = true, traffic
+	r.data = tsRound{st: st}
+	if !traffic {
+		return r
+	}
 	for key, p := range st.Peer {
 		if p == nil {
 			continue
@@ -584,7 +630,6 @@ func (e *tailscale) Observe(ctx context.Context, starting bool) Round {
 		r.Conns = append(r.Conns, telemetry.ConnSample{ConnID: key, PeerID: uint32(p.NodeID),
 			RxBytes: uint64(max(p.RxBytes, 0)), TxBytes: uint64(max(p.TxBytes, 0))})
 	}
-	r.data = tsRound{st: st}
 	return r
 }
 

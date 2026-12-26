@@ -35,6 +35,8 @@ jobs:
 
       - run: go vet ./...
       - run: go test ./...
+      - name: Check snapshot and connection ownership under the race detector
+        run: go test -race -count=1 -timeout=15m ./internal/supervisor ./internal/appbridge ./internal/netmux ./internal/daemon ./internal/dnsmanager
       - run: CGO_ENABLED=0 go test ./...
       - name: Android pure-Go packages build check
         run: GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build ./internal/daemon ./internal/supervisor ./internal/localapi ./internal/appbridge ./internal/netmux
@@ -43,6 +45,9 @@ jobs:
         run: go tool mygo i18n check
       - name: Documentation mirror
         run: go run ./tools/checkdocs
+      - name: Verify Android bridge templates
+        shell: pwsh
+        run: ./tools/check-androidbridge.ps1 -NetworkRoot (go list -m -f '{{.Dir}}' github.com/YuanZhe-99/MyGo-Network)
 
       # Informational here; the weekly upstream workflow opens an issue.
       - name: Upstream pins

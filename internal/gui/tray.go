@@ -203,16 +203,36 @@ func (t *Tray) openPanel() {
 		Content:    ui.View(t.app.trayPanelView),
 	})
 	t.panel = p
-	t.app.setTrayPanel(p)
-	p.OnClosed(func() {
+	hide := func() {
 		if t.panel == p {
-			t.panel = nil
+			t.app.setTrayPanel(nil)
 		}
+	}
+	refresh := func() {
+		if t.panel != p {
+			return
+		}
+		if p.IsVisible() && !p.IsMinimized() {
+			t.app.setTrayPanel(p)
+		} else {
+			hide()
+		}
+	}
+	p.OnHide(hide)
+	p.OnMinimize(hide)
+	p.OnShow(refresh)
+	p.OnRestore(refresh)
+	p.OnClosed(func() {
+		if t.panel != p {
+			return
+		}
+		t.panel = nil
 		t.app.setTrayPanel(nil)
 		if t.router != nil {
 			t.router.PanelClosed()
 		}
 	})
+	refresh()
 }
 
 // closePanel closes the quick panel if open (main thread or any goroutine).

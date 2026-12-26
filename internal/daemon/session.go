@@ -19,6 +19,7 @@ type session struct {
 	watch  []string
 	hidden bool
 	wake   chan struct{}
+	dirty  chan struct{}
 	mu     sync.Mutex
 }
 
@@ -30,10 +31,33 @@ func callerIdentity(ctx context.Context) (key string, isAdmin bool) {
 	return "", false
 }
 
+// isHidden reads visibility independently of the host registry.
 func (s *session) isHidden() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.hidden
+}
+
+// samples reports whether a foreground consumer requested traffic.
+func (s *session) samples() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.hidden && len(s.watch) > 0
+}
+
+// broadcastSessionChange fans out one shared edge to every visible stream.
+// The receiver takes the host lock here, so notify can run under that lock.
+func (d *Daemon) broadcastSessionChange() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, s := range d.sessions {
+		if !s.isHidden() {
+			select {
+			case s.dirty <- struct{}{}:
+			default:
+			}
+		}
+	}
 }
 
 // pushInterval caps how often a session receives frames.
@@ -45,7 +69,7 @@ func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access locala
 	var raw [16]byte
 	_, _ = rand.Read(raw[:])
 	owner, _ := callerIdentity(ctx)
-	s := &session{id: hex.EncodeToString(raw[:]), owner: owner, watch: req.Watch, hidden: req.Hidden, wake: make(chan struct{}, 1)}
+	s := &session{id: hex.EncodeToString(raw[:]), owner: owner, watch: slices.Clone(req.Watch), hidden: req.Hidden, wake: make(chan struct{}, 1), dirty: make(chan struct{}, 1)}
 	d.mu.Lock()
 	d.sessions[s.id] = s
 	d.mu.Unlock()
@@ -62,66 +86,150 @@ func (d *Daemon) Stream(ctx context.Context, req localapi.Request, access locala
 		d.touch()
 	}()
 
-	seqs := map[string]uint64{}
-	_, eventSeq := d.events.since(^uint64(0))
-	first := true
-	ticker := time.NewTicker(pushInterval)
-	defer ticker.Stop()
-	for {
-		hidden := s.isHidden()
-		if hidden {
-			ticker.Stop()
-		} else {
-			ticker.Reset(pushInterval)
+	view := sessionView{seqs: map[string]trafficCursor{}}
+	timer := time.NewTimer(pushInterval)
+	timer.Stop()
+	defer timer.Stop()
+	var last time.Time
+	for refresh, ok := true, true; ok; refresh, ok = d.waitSession(ctx, s, timer, last) {
+		if !last.IsZero() && s.isHidden() {
+			continue
 		}
-		if first || !hidden {
-			push := &localapi.Push{
-				NodeID:       d.localNodeID(),
-				Networks:     d.statuses(),
-				Traffic:      map[string][]localapi.TrafficPoint{},
-				Fusion:       d.fusionStatus(),
-				AppAssistant: d.appAssistantStatus(),
-			}
-			if first {
-				push.Session = s.id
-				push.Events = d.events.recent(50)
-			} else {
-				push.Events, eventSeq = d.events.since(eventSeq)
-			}
-			d.mu.Lock()
-			for id, e := range d.workers {
-				if pts := e.w.Traffic(seqs[id]); len(pts) > 0 {
-					push.Traffic[id] = pts
-					seqs[id] = pts[len(pts)-1].Seq
-				}
-			}
-			d.mu.Unlock()
-			if err := send(localapi.Response{OK: true, Push: push}); err != nil {
-				return
-			}
-			first = false
+		push := view.project(d, s, refresh, last.IsZero())
+		if push == nil {
+			continue
 		}
-		select {
-		case <-ctx.Done():
+		if err := send(localapi.Response{OK: true, Push: push}); err != nil {
 			return
-		case <-d.ctx.Done():
-			return
-		case <-s.wake:
-			// Visibility changed; send a fresh snapshot right away if visible.
-		case <-d.changed:
-			if s.isHidden() {
+		}
+		last = time.Now()
+	}
+}
+
+// sessionView owns the projection and cursors of exactly one stream goroutine.
+type sessionView struct {
+	summary  localapi.Push
+	eventSeq uint64
+	seqs     map[string]trafficCursor
+}
+
+// project builds a full compatible frame only for a state edge or a new point.
+// Event history and its cursor share a snapshot so reconnect cannot repeat events.
+func (v *sessionView) project(d *Daemon, s *session, refresh, first bool) *localapi.Push {
+	traffic := d.sessionTraffic(s, v.seqs)
+	if refresh {
+		v.summary = localapi.Push{NodeID: d.localNodeID(), Networks: d.statuses(), Fusion: d.fusionStatus(), AppAssistant: d.appAssistantStatus()}
+		d.mu.Lock()
+		for id, cursor := range v.seqs {
+			if d.workers[id] != cursor.worker {
+				delete(v.seqs, id)
+			}
+		}
+		d.mu.Unlock()
+	} else if len(traffic) == 0 {
+		return nil
+	} else {
+		// Keep previously delivered slices immutable and avoid host projections on samples.
+		v.summary.Networks = slices.Clone(v.summary.Networks)
+		for i := range v.summary.Networks {
+			n := &v.summary.Networks[i]
+			if len(traffic[n.ID]) == 0 {
 				continue
 			}
-			// Coalesce bursts of changes into at most one frame per interval.
-			select {
-			case <-ticker.C:
-			case <-s.wake:
-			case <-ctx.Done():
-				return
-			}
-		case <-ticker.C:
+			current := v.seqs[n.ID].worker.w.Status()
+			n.RxRate, n.TxRate, n.LastSeq, n.CheckedAt = current.RxRate, current.TxRate, current.LastSeq, current.CheckedAt
 		}
 	}
+	push := v.summary
+	push.Traffic = traffic
+	if first {
+		push.Session = s.id
+		d.events.mu.Lock()
+		push.Events = slices.Clone(d.events.ring[max(0, len(d.events.ring)-50):])
+		v.eventSeq = d.events.seq
+		d.events.mu.Unlock()
+	} else {
+		push.Events, v.eventSeq = d.events.since(v.eventSeq)
+	}
+	return &push
+}
+
+// waitSession waits for a demand change, coalesced state update or traffic tick.
+// Only traffic has a recurring deadline. It returns refresh=false for a sample
+// and ok=false when the session or daemon has ended.
+func (d *Daemon) waitSession(ctx context.Context, s *session, timer *time.Timer, last time.Time) (refresh, ok bool) {
+	var tick <-chan time.Time
+	timer.Stop()
+	if s.samples() {
+		timer.Reset(time.Second)
+		tick = timer.C
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return false, false
+		case <-d.ctx.Done():
+			return false, false
+		case <-s.wake:
+			return true, true
+		case <-d.changed:
+			d.broadcastSessionChange()
+		case <-s.dirty:
+			if !refresh && !s.isHidden() {
+				refresh = true
+				remaining := pushInterval - time.Since(last)
+				if remaining <= 0 {
+					return true, true
+				}
+				timer.Reset(remaining)
+				tick = timer.C
+			}
+		case <-tick:
+			return refresh, true
+		}
+	}
+}
+
+// trafficCursor scopes ring sequence numbers to one worker generation.
+type trafficCursor struct {
+	worker *workerEntry
+	seq    uint64
+}
+
+// since resets delivery when a replacement worker starts a fresh ring.
+func (c trafficCursor) since(e *workerEntry) uint64 {
+	if c.worker != e {
+		return 0
+	}
+	return c.seq
+}
+
+// sessionTraffic reads only requested rings, outside the host lock.
+func (d *Daemon) sessionTraffic(s *session, seqs map[string]trafficCursor) map[string][]localapi.TrafficPoint {
+	s.mu.Lock()
+	watch, hidden := s.watch, s.hidden // watch is replaced atomically and never mutated
+	s.mu.Unlock()
+	if hidden || len(watch) == 0 {
+		return nil
+	}
+	var out map[string][]localapi.TrafficPoint
+	for _, id := range watch {
+		d.mu.Lock()
+		e := d.workers[id]
+		d.mu.Unlock()
+		if e == nil {
+			delete(seqs, id)
+			continue
+		}
+		if pts := e.w.Traffic(seqs[id].since(e)); len(pts) > 0 {
+			if out == nil {
+				out = make(map[string][]localapi.TrafficPoint)
+			}
+			out[id] = pts
+			seqs[id] = trafficCursor{e, pts[len(pts)-1].Seq}
+		}
+	}
+	return out
 }
 
 // setWatch replaces a session's watch list and visibility hint (internal/tests).
@@ -135,27 +243,33 @@ func (d *Daemon) setWatch(id string, watch []string, hidden bool) {
 func (d *Daemon) setWatchFor(id string, watch []string, hidden bool, caller string, isAdmin bool) bool {
 	d.mu.Lock()
 	s := d.sessions[id]
-	var wake bool
+	var wake, changed bool
 	if s != nil {
 		if s.owner != "" && caller != "" && s.owner != caller && !isAdmin {
 			d.mu.Unlock()
 			return false
 		}
-		s.watch = slices.Clone(watch)
 		s.mu.Lock()
 		wasHidden := s.hidden
+		changed = wasHidden != hidden || !slices.Equal(watch, s.watch)
+		if changed {
+			s.watch = slices.Clone(watch)
+		}
 		s.hidden = hidden
 		s.mu.Unlock()
 		wake = wasHidden != hidden
 	}
 	d.mu.Unlock()
+	if !changed {
+		return true
+	}
 	d.applyWatch()
-	if wake && s != nil {
+	if wake {
 		d.wakeSame()
-		select {
-		case s.wake <- struct{}{}:
-		default:
-		}
+	}
+	select {
+	case s.wake <- struct{}{}:
+	default:
 	}
 	return true
 }

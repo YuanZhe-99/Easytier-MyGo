@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// ErrorKind classifies why a CLI query failed. Health decisions depend on
+// ErrorKind classifies why a CLI or management query failed. Health decisions depend on
 // this classification: a timeout or refused RPC is evidence about the
 // core, a missing binary or parse error is evidence about the adapter.
 type ErrorKind uint8
@@ -92,6 +92,13 @@ func (e *CommandError) Unwrap() error { return e.Err }
 
 // KindOf extracts the classification of err, or ErrUnknown.
 func KindOf(err error) ErrorKind {
+	var failure rpcFailure
+	if errors.As(err, &failure) {
+		return ErrorKind(failure)
+	}
+	if errors.Is(err, ErrRPCVersion) {
+		return ErrParse
+	}
 	var ce *CommandError
 	if errors.As(err, &ce) {
 		return ce.Kind

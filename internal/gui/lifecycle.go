@@ -35,8 +35,11 @@ func (a *App) Focus() {
 		sharedtray.SetDockVisible(true)
 	}
 	w.Show()
+	if w.IsMinimized() {
+		w.Restore()
+	}
 	w.Focus()
-	a.SetVisible(true)
+	a.SetVisible(w.IsVisible() && !w.IsMinimized())
 }
 
 // Quit ends the GUI. In Follow GUI and No privileges modes the networks

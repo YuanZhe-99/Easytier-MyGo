@@ -30,6 +30,8 @@ codesign -dvv "build/darwin-arm64/EasyTier MyGo.app"   # TeamIdentifier=982C6JDN
 
 ## 开源许可证合规
 
+- **Protocol Buffers for Go**（`google.golang.org/protobuf` v1.36.12）提供协议解码功能，遵循 BSD-3-Clause 许可证，详见 `resources/NOTICE`。
+
 - **EasyTier MyGo 本体**：采用 **GPL-3.0** 许可证（`LICENSE`）。
 - **共用 MyGo 基础模块**：链接 **MIT** 许可的 `MyGo-UI`、`MyGo-Helper` 与 `MyGo-Network`；Android 安装包另包含用于折叠屏姿态检测的 AndroidX Window 1.4.0（**Apache-2.0**）。
 - **EasyTier**：随桌面端附带的可执行文件与 Android APK 内置的 `libeasytier_ffi.so` 均遵循 **LGPL-3.0**，所有发行包均附带其许可证全文及 `third_party/easytier.json` 记录的源码地址。

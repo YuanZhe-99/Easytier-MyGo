@@ -25,14 +25,16 @@ The daemon runs a unified local DNS resolver across all running EasyTier and Tai
 While the resolver is active, queries are matched in strict precedence order:
 
 1. **`mygo.internal` names**: Answered from the live registry, or `NXDOMAIN`. Never forwarded upstream.
-2. **Active reverse zones (`in-addr.arpa`)**: Answered from the live registry, or `NXDOMAIN`. Never forwarded upstream.
+2. **Local protection** covers active reverse zones and exact registered PTRs first, then `.local` and local-use reverse queries as described below.
 3. **User forwarding rules** (longest suffix match first): Forwarded to that rule's configured DNS servers. User rules take precedence over tailnet split DNS.
 4. **Tailnet suffixes** (longest suffix match first): Answered from the tailnet's own records, or forwarded to its split-DNS servers; queries under a tailnet's MagicDNS suffix that match no node return `NXDOMAIN` locally.
 5. **Tailnet extra records** outside its suffixes: Answered from the live registry.
 6. **Legacy EasyTier zones**: Answered from the registry when published by a running network, `NXDOMAIN` when bound to a stopped network, or forwarded to system DNS otherwise (so public domains such as `www.et.net` continue resolving normally).
 7. **All other names**: Forwarded according to the ordered upstream list (`upstream_list`, defaulting to dynamic **System default DNS**), a selected `tailnet_upstream`, or — when no custom upstreams override it — the active Tailscale global exit node's DNS proxy.
 
-During [Android on-demand standby](android.md#dns), if a query arrives while the local DNS listener is stopped and cannot resume, `netmux` returns `SERVFAIL` locally for `mygo.internal` and any sleeping network zone rather than leaking private names to the cellular or Wi-Fi carrier DNS.
+Protection includes the `local` apex and descendants, reverse zones for IPv4 private, shared, link-local, loopback and `0.0.0.0/8` space, and IPv6 unique-local, link-local, unspecified and loopback addresses. Exact private records and bindings take precedence. User rules and tailnet split DNS may delegate a specific child of `local` or a reverse partition wholly inside a protected range. Broad `arpa` rules, global exits and default upstreams cannot claim the rest. Unmatched `.local` queries get non-authoritative `REFUSED`, leaving multicast discovery to the system. Unknown local reverse names get `NXDOMAIN`. Tailnet extra records cannot claim public PTRs.
+
+This policy covers queries reaching MyGo DNS and `ResolveHost` while enabled. OS routing has a narrower scope and leaves the whole `.local` zone to multicast discovery. During [Android standby](android.md#dns), if the listener cannot resume, `netmux` returns `SERVFAIL` for `mygo.internal` and matched network zones. Other names may go directly to physical network DNS.
 
 Forwarded queries never target MyGo DNS's own listener addresses (`127.0.0.153`, `169.254.53.53`), loopback port 53, Tailscale's `100.100.100.100`, or EasyTier's `100.100.100.101`.
 
@@ -53,6 +55,9 @@ Public and unmatched domain queries ("Other names") use an ordered list of upstr
   - `fastest` (**Fastest**): Tracks exponentially weighted moving-average latency per server with failure cooldowns and periodic re-probing, automatically preferring the lowest-latency healthy upstream.
 
 Responses are cached for their DNS TTL (capped at 5 minutes for positive answers and 1 minute for `NXDOMAIN`), isolated by strategy and route. Upstream responses that map public domain names to virtual IP ranges of running networks are dropped to prevent DNS rebinding attacks.
+Equivalent questions share in-flight work within a policy generation, rule, network, suffix, ordered upstream selection and route. Matching ignores transaction ID and question-name case while retaining class, flags and EDNS options. Each caller has its own deadline. The last departure cancels the exchange. Replies restore the original question and ID and age the TTLs. Negative caching for empty answers and `NXDOMAIN` uses the smaller of SOA TTL and minimum TTL, capped at 60 seconds. Cancellations, timeouts, instance replies and direct fallback results bypass response storage.
+
+Internal `Manager.Metrics()` returns lifetime counters without names or endpoints. `UpstreamRequests` counts submissions including retries, bootstrap requests and instance handoffs. Checks bypass response caching and in-flight sharing and count separately under `ProbeRequests`. `SystemProbes` counts system probes, `CacheHits` counts cache reuse and `Coalesced` counts callers joining ongoing work. These totals measure different stages of resolution and cannot be summed to obtain user query volume.
 
 ## Tailscale networks
 
@@ -66,17 +71,22 @@ A signed-in, running Tailscale network (`Running` state with a non-expired key) 
 
 ## System DNS
 
+An active UDP proxy association discards cached answers and misses when the host link, DNS settings, name registry or routing table changes. An answer arriving from an obsolete view is discarded. A host network change also requests a check of the system settings. The adapter repairs drift in owned rules and preserves unrelated entries. If a Windows policy reload fails, the adapter restores its previous rules and retries the reload after a complete rollback.
+
 Only the privileged helper (on desktop) or the Android `VpnService` modifies OS DNS routing. In **No privileges** mode, OS DNS settings remain untouched (`StateUnavailable`), while read-only system DNS discovery (`DefaultUpstreams`), `dns query`, **Look up**, and the No-privileges Fusion proxy (`Manager.ResolveHost` when Handle all DNS is enabled) all remain available.
 
 | Platform | OS Mechanism | Local Listener | Teardown & Ownership |
 |---|---|---|---|
-| **Windows** | NRPT registry rules under `HKLM\...\Dnscache\Parameters\DnsPolicyConfig` with `{00000000-5b7f-4e2a-9c1d-e7a5…}` key prefixes, followed by `RefreshPolicyEx` and DNS cache flush | `127.0.0.153:53` | Removes only keys matching MyGo's prefix; distinguishes absent NRPT branches from registry errors so failed cleanups stay queued for retry |
+| **Windows** | NRPT registry rules under `HKLM\...\Dnscache\Parameters\DnsPolicyConfig` with `{00000000-5b7f-4e2a-9c1d-e7a5…}` key prefixes, with normal `RefreshPolicyEx` on change | `127.0.0.153:53` | Removes only keys matching MyGo's prefix; distinguishes absent NRPT branches from registry errors so failed cleanups stay queued for retry |
 | **macOS** | Zone files in `/etc/resolver/<zone>` (written via `os.OpenRoot` with `ValidZone` checks and an explicit MyGo header) plus a `scutil` dynamic store supplemental entry for catch-all DNS | `127.0.0.1:53` | Deletes only header-marked files (leaving third-party resolver files intact even on zone collision), rejects symlinked `/etc/resolver`, and withdraws the dynamic store entry |
 | **Linux** | `systemd-resolved` per-link routing domains (`~zone`, or `~.` for catch-all) attached to a dedicated dummy interface `etmdns` | `169.254.53.53:53` on `etmdns` | Verifies dummy interface type and owner alias before modifying or deleting `etmdns`, leaving unrelated interfaces untouched |
 | **Android** | Android `VpnService` DNS server (`100.100.100.53`) with network search domains relayed by `netmux` | App-internal loopback port | Released automatically when the VPN interface closes |
 
+Adapters normalize zone sets. Windows compares namespaces, servers and options in owned NRPT entries, writes before deleting and attempts rollback on failure. macOS skips identical owned files and reconciles its dedicated dynamic store entry initially and on server changes. Linux tracks applied steps by link index and skips unchanged commands. Routine reconciliation avoids global DNS cache flushes.
+
 - **Loop-safe "Handle all DNS"**: Catch-all routing (`.` / `~.`) is enabled only after pre-route and post-route health probes pass (`checkAllPre`, `checkAllPost`): on Windows the OS DNS Client must reach the local resolver (`Prober`), configured upstream servers must answer a root NS probe within 4 seconds, and an immediate post-route nonce query (`_loop-<random>.invalid`) must confirm that catch-all routing did not create a forwarding loop with another VPN or TUN proxy. If any check fails, catch-all routing is immediately withdrawn while private network zones (`mygo.internal`, `et.net`, `ts.net`) keep working, and **Settings › DNS** displays the pause reason (`unreachable`, `no-answer`, or `loop`).
-- **Crash-safe cleanup and idle efficiency**: System DNS rules are removed when the last network stops, retried until the OS confirms removal if a cleanup attempt fails, swept at daemon startup after an unexpected crash (and via `ExecStopPost` `dns-cleanup` on Linux `systemd`), and purged on helper uninstallation. When system DNS is healthy, off, or idle, the 60-second retry timer disarms completely so background CPU usage stays zero.
+- Windows uses `DnsQueryEx` with cancellation when available and falls back to synchronous `DnsQuery` on older systems. The manager waits up to 1.5 seconds. The sole probe slot remains occupied until native completion even after cancellation. Success is reused for one retry interval and failure for at most 10 seconds.
+- Owned rules are reconciled on startup after a crash and removed on last-network stop or helper uninstall. Failed cleanup is retried. Linux also runs `dns-cleanup` through `ExecStopPost`.
 - **Direct-DNS applications**: Applications that bypass the OS resolver (such as browsers with built-in DoH enabled, `nslookup` on Windows, or `dig` on macOS) query their target servers directly and do not use OS split-DNS rules unless pointed at the local MyGo DNS listener.
 
 ## EasyTier's own MagicDNS

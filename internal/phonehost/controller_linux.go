@@ -37,6 +37,8 @@ type host struct {
 	logf        func(string, ...any)
 	kick        chan struct{}
 	idleKick    chan struct{}
+	idleList    idleRetry
+	idlePending map[string]idleWait
 	wakeCh      chan wakeReq
 	watch       io.Closer
 	bridgeWatch io.Closer
@@ -306,6 +308,44 @@ func (h *host) powerTier() localapi.PowerTier {
 	return st.Tier
 }
 
+// idleLoop owns the idle state and arms one timer for the earliest pending deadline.
+// Events can recheck eligibility immediately without postponing an armed deadline.
+func (h *host) idleLoop(ctx context.Context, reconcile func(time.Time) time.Time) {
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-h.idleKick:
+		case <-timer.C:
+		}
+		if due := reconcile(time.Now()); due.IsZero() {
+			timer.Stop()
+		} else {
+			timer.Reset(time.Until(due))
+		}
+	}
+}
+
+// idleWait belongs to one network and only survives while the same condition holds.
+type idleWait struct {
+	kind idleWaitKind
+	idleRetry
+}
+
+// idleWaitKind separates failed mutations from readiness observations.
+type idleWaitKind uint8
+
+const (
+	waitSleep idleWaitKind = iota + 1
+	waitWake
+	waitRoutes
+	waitConnected
+	waitSettled
+)
+
 // reconcileIdle runs one pass of on-demand standby evaluation:
 //   - If any sibling MyGo app holds an active standby lease, or has a
 //     registered inbound service permitted under Policy.InboundPower on the
@@ -318,6 +358,25 @@ func (h *host) powerTier() localapi.PowerTier {
 // Returns: the next earliest wake/sleep deadline, or the zero time when no
 // background timer is needed.
 func (h *host) reconcileIdle(now time.Time) time.Time {
+	return h.reconcileIdleWith(now, localapi.NewClient(h.sock).Do)
+}
+
+// reconcileIdleWith uses the pass clock for policy and elapsed IPC time for cooldowns.
+// Client.Do reports both transport failures and negative daemon replies as errors.
+func (h *host) reconcileIdleWith(now time.Time, do func(context.Context, localapi.Request) (*localapi.Response, error)) time.Time {
+	if now.Before(h.idleList.due) {
+		return h.idleList.due
+	}
+	started := time.Now()
+	completed := func() time.Time { return now.Add(time.Since(started)) }
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	resp, err := do(ctx, localapi.Request{Type: localapi.RequestNetworks})
+	listDue := h.idleList.next(completed(), time.Time{}, err != nil)
+	if err != nil {
+		return listDue
+	}
+	h.recordNetworkStates(resp.Networks)
 	h.pmu.Lock()
 	p := h.loadPolicy()
 	h.pmu.Unlock()
@@ -326,21 +385,54 @@ func (h *host) reconcileIdle(now time.Time) time.Time {
 	h.screenMu.Unlock()
 	link := h.currentLink()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	c := localapi.NewClient(h.sock)
-	resp, err := c.Do(ctx, localapi.Request{Type: localapi.RequestNetworks})
-	if err != nil {
-		return time.Time{}
-	}
-	h.recordNetworkStates(resp.Networks)
 	timeout := p.IdleTimeout()
 	activeLease := h.hasActiveLeases()
 	passiveInbound := h.hasRegisteredServices()
 	allowPassive := passiveInbound && p.AllowsPassiveInbound(link)
 	keepOnline := activeLease || allowPassive
 	var nextDue time.Time
+	// Rebuild from current intent so removal, success and changed policy cancel stale work.
+	pending := make(map[string]idleWait)
+	waitFor := func(id string, kind idleWaitKind) idleWait {
+		if old := h.idlePending[id]; old.kind == kind {
+			return old
+		}
+		return idleWait{kind: kind}
+	}
+	observe := func(id string, kind idleWaitKind, initial, limit time.Duration) {
+		w := waitFor(id, kind)
+		nextDue = earlierIdle(nextDue, w.deferUntilReady(now, initial, limit))
+		pending[id] = w
+	}
 	mutated := false
+	transition := func(n *localapi.NetworkStatus, kind idleWaitKind) {
+		w := waitFor(n.ID, kind)
+		if now.Before(w.due) {
+			nextDue = earlierIdle(nextDue, w.due)
+			pending[n.ID] = w
+			return
+		}
+		op, state := localapi.RequestSleep, localapi.StateStandby
+		if kind == waitWake {
+			op, state = localapi.RequestWake, localapi.StateConnected
+		}
+		// A previous timeout can exhaust the pass budget. Retry unattempted
+		// operations on a fresh snapshot without escalating their failure count.
+		if ctx.Err() != nil {
+			nextDue = earlierIdle(nextDue, completed())
+			pending[n.ID] = w
+			return
+		}
+		if _, err := do(ctx, localapi.Request{Type: op, Network: n.ID}); err != nil {
+			nextDue = w.next(completed(), nextDue, true)
+			pending[n.ID] = w
+			h.logf("phone: idle %s failed", op)
+			return
+		}
+		n.State = state
+		mutated = true
+		h.poke()
+	}
 	for i := range resp.Networks {
 		n := &resp.Networks[i]
 		if !n.Run || n.State == localapi.StateStopped {
@@ -353,76 +445,40 @@ func (h *host) reconcileIdle(now time.Time) time.Time {
 				continue
 			}
 			if keepOnline {
-				reason := "active app lease"
-				if !activeLease {
-					reason = "registered inbound service"
-				}
-				h.logf("phone: waking standby network %s for %s", n.ID, reason)
-				if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestWake, Network: n.ID}); err != nil {
-					h.logf("phone: wake %s for %s: %v", n.ID, reason, err)
-				} else {
-					n.State = localapi.StateConnected
-					mutated = true
-					h.poke()
-				}
+				transition(n, waitWake)
 			}
 			continue
 		}
 		hasExit := n.ExitNode != nil && (n.ExitNode.State == localapi.ExitNodeActive || n.ExitNode.ActingAsExit)
-		if n.State != localapi.StateConnected {
-			if p.ShouldSleepForLink(hasExit, activeLease, passiveInbound, link) {
-				due := now.Add(15 * time.Second)
-				if nextDue.IsZero() || due.Before(nextDue) {
-					nextDue = due
-				}
-			}
+		if !p.ShouldSleepForLink(hasExit, activeLease, passiveInbound, link) {
 			continue
 		}
-		if !p.ShouldSleepForLink(hasExit, activeLease, passiveInbound, link) || !h.mux.HasRoutes(n.ID) {
+		// A route is needed for packet wake. Mux changes normally poke us, but
+		// overlapping networks can change routes without changing aggregate VPN config.
+		if !h.mux.HasRoutes(n.ID) {
+			observe(n.ID, waitRoutes, time.Minute, 5*time.Minute)
 			continue
 		}
 		if h.mux.Waking(n.ID) {
-			due := now.Add(15 * time.Second)
-			if nextDue.IsZero() || due.Before(nextDue) {
-				nextDue = due
-			}
+			observe(n.ID, waitSettled, 5*time.Second, time.Minute)
 			continue
 		}
-		lastAct := h.mux.LastActivity(n.ID)
-		if n.StartedAt.After(lastAct) {
-			lastAct = n.StartedAt
+		if n.State != localapi.StateConnected {
+			observe(n.ID, waitConnected, 15*time.Second, time.Minute)
+			continue
 		}
-		if lastAct.IsZero() {
-			lastAct = now
-		}
-		effTimeout := timeout
-		sinceBase := lastAct
-		if doze {
-			effTimeout = 0
-		} else if screenOff && effTimeout > 30*time.Second {
-			effTimeout = 30 * time.Second
-			if screenOffAt.After(sinceBase) {
-				sinceBase = screenOffAt
-			}
-		}
-		due := sinceBase.Add(effTimeout)
+		due := idleSleepDeadline(now, h.mux.LastActivity(n.ID), n.StartedAt, timeout, screenOff, screenOffAt, doze)
 		if !now.Before(due) {
-			h.logf("phone: putting idle network %s into standby", n.ID)
-			if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestSleep, Network: n.ID}); err != nil {
-				h.logf("phone: sleep %s: %v", n.ID, err)
-			} else {
-				n.State = localapi.StateStandby
-				mutated = true
-				h.poke()
-			}
-		} else if nextDue.IsZero() || due.Before(nextDue) {
-			nextDue = due
+			transition(n, waitSleep)
+		} else {
+			nextDue = earlierIdle(nextDue, due)
 		}
 	}
 	if mutated {
 		h.recordNetworkStates(resp.Networks)
 		h.notifyBridge()
 	}
+	h.idlePending = pending
 	return nextDue
 }
 

@@ -14,14 +14,18 @@ A virtual network process can remain alive in the OS process table while its RPC
 
 ## What a check observes
 
-For **EasyTier** networks, each check evaluates three layers:
+Confirmation thresholds count actual observations. Pausing charts or coalescing refresh requests does not turn an earlier sample into new health evidence. Process exits, apply confirmation deadlines and recovery deadlines are independent of chart refreshes. See [sampling and sessions](architecture.md).
+
+Each **EasyTier** check evaluates three layers.
 
 1. **Engine process**: An unexpected process exit classifies immediately as `failed` / `local-fault`.
-2. **Management RPC response** (`easytier-cli node` or Android FFI `collect_network_infos`, bounded by timeout):
-   - Query timeout → `failed` / `unresponsive`.
+2. **Management RPC response** uses a bounded loopback RPC, the paired CLI or Android FFI `collect_network_infos`.
+   - Node query timeout → `failed` / `unresponsive`.
    - Connection refused or `"no running instances found"` → `failed` / `local-fault`.
    - Missing CLI binary or unparsable output → `unknown` / `collector` (blames the observer rather than restarting a working tunnel).
 3. **Network instance**: Running with an assigned virtual IPv4 (or static/no-IP setup with peers) → `healthy`. Still waiting for DHCP address assignment or zero online peers → `degraded` / `awaiting` (a quiet single-node network never triggers restarts).
+
+If the node responds but peer or route collection fails, the observation is `unknown` / `collector`. Fusion keeps existing exit routes for the same selection without installing new ones or extending a confirmed offline deadline. A stop or a change of exit still withdraws the previous routes. An instance that disappears during collection invalidates the entire observation.
 
 Consecutive failure counters increment solely on attributably local faults (`local-fault` and `unresponsive`).
 

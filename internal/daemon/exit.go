@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -17,7 +16,6 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/samehost"
 	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
 )
 
@@ -96,8 +94,8 @@ func (d *Daemon) exitChoice() localapi.ExitChoice {
 // project is the copy a core starts with: MyGo DNS's change, the
 // computer's exit node, Android's default relay-data & TUN socket projection,
 // Desktop Independent no_tun smoltcp projection, Desktop Fusion Mode's
-// userspace SOCKS5 bridge projection, and dynamic TCP whitelist merging for
-// samehost (25880) and registered sibling app services.
+// userspace SOCKS5 bridge projection. Discovery and registration never grant
+// permission to change the configured TCP whitelist.
 func (d *Daemon) project(id, text string) (string, bool, error) {
 	out, dnsChanged, err := d.projectDNS(text)
 	if err != nil {
@@ -123,10 +121,6 @@ func (d *Daemon) project(id, text string) (string, bool, error) {
 	if err != nil {
 		return text, false, err
 	}
-	out, wlChanged, err := d.projectTCPWhitelist(id, out)
-	if err != nil {
-		return text, false, err
-	}
 	if d.opts.Host == localapi.HostHelper {
 		if p, perr := d.store.Get(id); perr == nil && p.EngineKind() != profiles.EngineTailscale {
 			if serr := checkHelperSafety(out); serr != nil {
@@ -134,7 +128,7 @@ func (d *Daemon) project(id, text string) (string, bool, error) {
 			}
 		}
 	}
-	return out, dnsChanged || exitChanged || relayChanged || androidChanged || desktopNoTUNChanged || fusionChanged || wlChanged, nil
+	return out, dnsChanged || exitChanged || relayChanged || androidChanged || desktopNoTUNChanged || fusionChanged, nil
 }
 
 // projectAndroidEasyTier ensures Android in-process EasyTier instances always
@@ -211,80 +205,6 @@ func (d *Daemon) projectDesktopNoTUN(id, text string) (string, bool, error) {
 		return text, false, err
 	}
 	return out, out != text, nil
-}
-
-// projectTCPWhitelist merges samehost (TCP 25880) and currently registered
-// dynamic TCP sibling app ports into an explicitly configured non-empty
-// tcp_whitelist on the started copy. When tcp_whitelist is unset or empty,
-// EasyTier already allows all TCP ports so the document is left untouched.
-func (d *Daemon) projectTCPWhitelist(id, text string) (string, bool, error) {
-	p, err := d.store.Get(id)
-	if err != nil || p.Mini || p.EngineKind() != profiles.EngineEasyTier {
-		return text, false, nil
-	}
-	var raw struct {
-		TCPWhitelist []string `toml:"tcp_whitelist"`
-	}
-	if toml.Unmarshal([]byte(text), &raw) != nil || len(raw.TCPWhitelist) == 0 {
-		return text, false, nil
-	}
-	needed := []uint16{samehost.Port}
-	for _, svc := range d.localServices() {
-		if svc.Port == 0 || svc.Port == samehost.Port {
-			continue
-		}
-		tcpOK := len(svc.Protos) == 0
-		for _, pr := range svc.Protos {
-			if strings.EqualFold(strings.TrimSpace(pr), "tcp") {
-				tcpOK = true
-				break
-			}
-		}
-		if tcpOK && !slices.Contains(needed, svc.Port) {
-			needed = append(needed, svc.Port)
-		}
-	}
-	merged := slices.Clone(raw.TCPWhitelist)
-	changed := false
-	for _, port := range needed {
-		if tcpWhitelistCovers(merged, port) {
-			continue
-		}
-		merged = append(merged, strconv.Itoa(int(port)))
-		changed = true
-	}
-	if !changed {
-		return text, false, nil
-	}
-	out, err := configdoc.SetStringArray(text, "tcp_whitelist", merged)
-	if err != nil {
-		return text, false, err
-	}
-	return out, out != text, nil
-}
-
-// tcpWhitelistCovers reports whether an EasyTier tcp_whitelist entry slice
-// already covers port (exact port string or "start-end" inclusive range).
-func tcpWhitelistCovers(entries []string, port uint16) bool {
-	p := int(port)
-	for _, raw := range entries {
-		s := strings.TrimSpace(raw)
-		if s == "" {
-			continue
-		}
-		if a, b, ok := strings.Cut(s, "-"); ok {
-			lo, err1 := strconv.Atoi(strings.TrimSpace(a))
-			hi, err2 := strconv.Atoi(strings.TrimSpace(b))
-			if err1 == nil && err2 == nil && p >= lo && p <= hi {
-				return true
-			}
-			continue
-		}
-		if v, err := strconv.Atoi(s); err == nil && v == p {
-			return true
-		}
-	}
-	return false
 }
 
 // projectRelay disables data relaying in an Android EasyTier network's started

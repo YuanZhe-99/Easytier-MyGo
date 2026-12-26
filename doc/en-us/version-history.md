@@ -805,7 +805,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
 
 ## 0.2.2 (2026-10-25)
 
-- First-run tour: the computers are drawn as Kyokai's tour draws them — one fixed view from the
+- First-run tour: the computers are drawn from one fixed viewpoint looking from the
   front left above, without perspective, larger, the system's logo lying square on the top (the
   Apple logo a little larger), and a softer shadow. The Windows Dev Kit and the Mac mini lose
   their ports; the Linux mini PC keeps its grooves, now on the faces in view. Labels under the
@@ -823,7 +823,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
 
 ## 0.2.0 (2026-10-24)
 
-- A new interface after Kyokai's: the sidebar sits on the window's material (Mica on Windows 11,
+- A new interface puts the sidebar on the window's material (Mica on Windows 11,
   the sidebar material on macOS) and the content is one floating pane whose header is the
   window's title bar. The 0.1.7 title strip is gone; Windows' window buttons are drawn in the
   header, macOS' traffic lights sit over the sidebar, Linux keeps the desktop's buttons.

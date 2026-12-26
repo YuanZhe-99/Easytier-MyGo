@@ -12,6 +12,8 @@
 
 ## CLI 输出契约（v2.6.4 – v2.7.2）
 
+对已识别的官方 v2.7.2 核心，每个运行进程配备一个观测器，复用现有回环管理端口调用 `ShowNodeInfo`、`ListPeer` 和 `ListRoute`。观测器跳过节点原始配置，拒绝格式错误或事务不匹配的帧。旧连接失效时只在新一轮观测开始时重连。运行版本不符时，该进程改用 CLI 采集。格式错误归为采集器故障。进程停止或替换二进制文件时关闭连接。
+
 - `easytier-cli -o json node`：返回本机节点信息，其中 `config` 字段包含含 `network_secret` 在内的完整 TOML 文本（守护进程在进入任何缓存或日志前会立即将其抹除）。
 - `easytier-cli -o json peer` 与 `-v -o json peer`：普通 `peer` 将字节数和延迟格式化为展示字符串；`-v -o json peer` 返回包含原始数值计数器的路由/连接明细，用于计算实时流量速率。
 - **单实例与多实例 JSON 结构**：单实例运行时直接返回目标 JSON 对象；同一 RPC 端口存在多个实例时返回数组 `[{instance_id, instance_name, result}]`（适配器检测到后明确报 `ErrMultiInstance`）。

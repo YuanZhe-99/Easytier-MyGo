@@ -12,6 +12,8 @@ This reference documents the upstream [EasyTier](https://github.com/EasyTier/Eas
 
 ## CLI contract (v2.6.4 – v2.7.2)
 
+For recognized official v2.7.2 binaries, one observer per running process calls `ShowNodeInfo`, `ListPeer` and `ListRoute` on its existing loopback management port. The observer skips raw node configuration and rejects invalid or mismatched frames. It reconnects a stale socket only at the start of an observation round. A runtime version mismatch switches the process to CLI collection. A malformed response is a collector error. Process stop and binary replacement retire the socket.
+
 - `easytier-cli -o json node`: Returns local node status; its `config` field embeds the full runtime TOML including `network_secret` (which the daemon scrubs immediately before caching or logging).
 - `easytier-cli -o json peer` vs. `-v -o json peer`: Plain `peer` formats byte counts and latency as human-readable strings; `-v -o json peer` returns raw route/connection pairs with numeric counters required for accurate throughput differentiation.
 - **Single vs. multi-instance JSON**: With one running instance, JSON output is a single object; with multiple instances on one RPC portal, output wraps into `[{instance_id, instance_name, result}]` (detected and rejected as `ErrMultiInstance`).

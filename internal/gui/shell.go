@@ -497,11 +497,6 @@ func (a *App) selectNetwork(id string) {
 	a.update(func() {
 		a.selected, a.page, a.chartSel = id, pageNetwork, -1
 	})
-	a.syncWatch()
-	select {
-	case a.detailWake <- struct{}{}:
-	default:
-	}
 }
 
 // noticesView is what needs the user whatever page shows, under the

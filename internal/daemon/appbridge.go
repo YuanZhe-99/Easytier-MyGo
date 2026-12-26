@@ -228,6 +228,11 @@ func (p *daemonBridgeProvider) Networks() []appbridge.NetworkSnapshot {
 	}
 	labels, _ := d.dnsLabels()
 	var out []appbridge.NetworkSnapshot
+	proxyOwners := make(map[netip.AddrPort]int)
+	var registered []uint16
+	if d.opts.Host == localapi.HostUser || d.opts.Host == localapi.HostHelper {
+		registered = registeredTCPPorts(d.localServices())
+	}
 	for _, prof := range d.store.List() {
 		d.mu.Lock()
 		e := d.workers[prof.ID]
@@ -235,8 +240,8 @@ func (p *daemonBridgeProvider) Networks() []appbridge.NetworkSnapshot {
 		if e == nil {
 			continue
 		}
-		st := e.w.Status()
 		detail := e.w.Detail()
+		st := detail.Status
 		d.decorateDNS(&detail, prof.ID)
 		connected := st.State == localapi.StateConnected || st.State == localapi.StateDegraded
 		var selfV4, selfV6 string
@@ -296,18 +301,29 @@ func (p *daemonBridgeProvider) Networks() []appbridge.NetworkSnapshot {
 		if connected {
 			scoped = d.localScopedDomain(prof.ID, labels[prof.ID], localPeer, st, tsSuffix)
 		}
-		out = append(out, appbridge.NetworkSnapshot{
-			ID:             prof.ID,
-			Kind:           string(prof.EngineKind()),
-			Name:           prof.Name,
-			PublicNetID:    pubID,
-			Connected:      connected,
-			SelfIPv4:       selfV4,
-			SelfIPv6:       selfV6,
-			MagicDNSDomain: magicDNS,
-			ScopedDomain:   scoped,
-			PeerCount:      remotePeers,
-		})
+		scopedProxy, inbound, proxy := d.bridgeNetworkCapabilities(prof, st, connected)
+		n := appbridge.NetworkSnapshot{
+			CapabilitiesKnown: true,
+			ScopedSOCKS5:      scopedProxy,
+			InboundTCP:        inbound,
+			ID:                prof.ID,
+			Kind:              string(prof.EngineKind()),
+			Name:              prof.Name,
+			PublicNetID:       pubID,
+			Connected:         connected,
+			SelfIPv4:          selfV4,
+			SelfIPv6:          selfV6,
+			MagicDNSDomain:    magicDNS,
+			ScopedDomain:      scoped,
+			PeerCount:         remotePeers,
+		}
+		if scopedProxy && d.opts.Host != localapi.HostAndroid && proxy.IsValid() {
+			if prof.EngineKind() == profiles.EngineEasyTier && !prof.Mini {
+				n.LoopbackTCPPorts = e.loopbackTCPPorts(detail, proxy, registered)
+			}
+			claimBridgeProxy(proxyOwners, out, &n, proxy)
+		}
+		out = append(out, n)
 	}
 	return out
 }
@@ -540,14 +556,23 @@ func (p *daemonBridgeProvider) Peers() []appbridge.PeerSnapshot {
 			if hasV6 && !slices.Contains(rec.IPv6s, v6.String()) {
 				rec.IPv6s = append(rec.IPv6s, v6.String())
 			}
+			scoped := peer.DNSName
+			if scoped == "" {
+				scoped = dnsNames[hostKey(peer)]
+			}
+			path := bridge.PeerPath{NetworkID: prof.ID, PublicNetID: netPubID[prof.ID], Hostname: peer.Hostname, ScopedDomain: validHostFQDN(scoped, ""), RTTMs: max(0, int(math.Round(peer.LatencyMS)))}
+			if hasV4 {
+				path.IPv4 = v4.String()
+			}
+			if hasV6 {
+				path.IPv6 = v6.String()
+			}
+			if verified {
+				path.Services = d.verifiedServices(samePeerKey{prof.ID, v4}, comp.ID)
+			}
+			rec.Paths = append(rec.Paths, path)
 			if rec.ScopedDomain == "" {
-				scoped := peer.DNSName
-				if scoped == "" && dnsNames != nil {
-					scoped = dnsNames[hostKey(peer)]
-				}
-				if fqdn := validHostFQDN(scoped, ""); fqdn != "" {
-					rec.ScopedDomain = fqdn
-				}
+				rec.ScopedDomain = path.ScopedDomain
 			}
 			if !slices.Contains(rec.NetworkIDs, prof.ID) {
 				rec.NetworkIDs = append(rec.NetworkIDs, prof.ID)
@@ -598,11 +623,12 @@ func (p *daemonBridgeProvider) ServeSOCKS5(ctx context.Context, _ bridge.Caller,
 			return errors.ErrUnsupported
 		}
 		prx := &netmux.Proxy{
-			Mux:     mux,
-			Resolve: d.dnsResolveHost,
-			DialTCP: d.opts.UserspaceStack.DialTCP,
-			OpenUDP: d.opts.UserspaceStack.OpenUDP,
-			Logf:    d.opts.Logf,
+			Mux:           mux,
+			Resolve:       d.dnsResolveHost,
+			DNSGeneration: d.dns.ResolutionGeneration,
+			DialTCP:       d.opts.UserspaceStack.DialTCP,
+			OpenUDP:       d.opts.UserspaceStack.OpenUDP,
+			Logf:          d.opts.Logf,
 		}
 		prx.ServeSOCKS5Stream(ctx, conn, true)
 		return nil
@@ -615,9 +641,10 @@ func (p *daemonBridgeProvider) ServeSOCKS5(ctx context.Context, _ bridge.Caller,
 			return errors.ErrUnsupported
 		}
 		prx := &netmux.Proxy{
-			Mux:     mux,
-			Resolve: d.dnsResolveHost,
-			Logf:    d.opts.Logf,
+			Mux:           mux,
+			Resolve:       d.dnsResolveHost,
+			DNSGeneration: d.dns.ResolutionGeneration,
+			Logf:          d.opts.Logf,
 		}
 		prx.ServeSOCKS5Stream(ctx, conn, true)
 		return nil
@@ -625,9 +652,10 @@ func (p *daemonBridgeProvider) ServeSOCKS5(ctx context.Context, _ bridge.Caller,
 	// Independent Mode: route overlay destinations via the owning userspace
 	// network's SOCKS5 proxy (when configured) or direct OS/TUN dial.
 	prx := &netmux.Proxy{
-		Resolve:    d.dnsResolveHost,
-		DirectDial: d.independentBridgeDial,
-		Logf:       d.opts.Logf,
+		Resolve:       d.dnsResolveHost,
+		DNSGeneration: d.dns.ResolutionGeneration,
+		DirectDial:    d.independentBridgeDial,
+		Logf:          d.opts.Logf,
 	}
 	prx.ServeSOCKS5Stream(ctx, conn, true)
 	return nil

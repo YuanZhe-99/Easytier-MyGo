@@ -8,8 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
-	"strings"
+	"net/http/httptrace"
 	"sync"
 	"time"
 
@@ -35,10 +34,15 @@ func (f *Forwarder) ExchangeDoH(ctx context.Context, urls []string, q dnsmessage
 	if len(q.Questions) != 1 || len(urls) == 0 {
 		return dnsmessage.Message{}, "", errors.New("one question and one server needed")
 	}
-	key := cacheKey{name: strings.ToLower(q.Questions[0].Name.String()), typ: q.Questions[0].Type, srv: "doh " + strings.Join(urls, " ")}
-	if m, _, ok := f.cached(key); ok {
-		return m, key.srv[4:], nil
-	}
+	res, err := f.shared(ctx, q, fmt.Sprintf("doh %q", urls), func(ctx context.Context) (ExchangeResult, error) {
+		m, u, err := f.exchangeDoH(ctx, urls, q)
+		return ExchangeResult{Msg: m, Upstream: u}, err
+	})
+	return res.Msg, res.Upstream, err
+}
+
+// exchangeDoH sends one uncached query to the ordered URL list.
+func (f *Forwarder) exchangeDoH(ctx context.Context, urls []string, q dnsmessage.Message) (dnsmessage.Message, string, error) {
 	wire := q
 	wire.Header.ID = 0 // RFC 8484 §4.1: cache-friendly
 	packed, err := wire.Pack()
@@ -52,7 +56,6 @@ func (f *Forwarder) ExchangeDoH(ctx context.Context, urls []string, q dnsmessage
 			lastErr = err
 			continue
 		}
-		f.store(key, m, netip.AddrPort{})
 		return m, u, nil
 	}
 	return dnsmessage.Message{}, "", lastErr
@@ -77,7 +80,12 @@ func (f *Forwarder) askDoHWith(ctx context.Context, client *http.Client, url str
 	}
 	req.Header.Set("Content-Type", "application/dns-message")
 	req.Header.Set("Accept", "application/dns-message")
-	resp, err := client.Do(req)
+	trace := &httptrace.ClientTrace{WroteRequest: func(info httptrace.WroteRequestInfo) {
+		if info.Err == nil {
+			f.sent(ctx)
+		}
+	}}
+	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	if err != nil {
 		return dnsmessage.Message{}, err
 	}

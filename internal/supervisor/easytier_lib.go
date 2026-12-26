@@ -178,7 +178,12 @@ func libError(kind coreadapter.ErrorKind, err error) error {
 // their connections, as easytier-cli's node and -v peer would. It gives
 // the instance its packet socket once it has started.
 // Notes: an instance that stopped with an error is reported as exited.
-func (e *easyTierLib) Observe(_ context.Context, starting bool) Round {
+func (e *easyTierLib) Observe(ctx context.Context, starting bool) Round {
+	return e.observe(ctx, starting, true)
+}
+
+// observe refreshes the library and packet socket even without chart demand.
+func (e *easyTierLib) observe(_ context.Context, starting, traffic bool) Round {
 	r := Round{
 		Core:     health.Observation{Lifecycle: health.LifecycleRunning},
 		Instance: health.Observation{Lifecycle: health.LifecycleRunning},
@@ -186,8 +191,10 @@ func (e *easyTierLib) Observe(_ context.Context, starting bool) Round {
 	node, pairs, err := e.read()
 	observeCore(&r.Core, &r.Instance, node, pairs, err, starting)
 	r.Answered = node != nil
-	r.Counted = node != nil
-	r.Conns = connSamples(pairs)
+	r.Counted = traffic && node != nil
+	if r.Counted {
+		r.Conns = connSamples(pairs)
+	}
 	r.data = etRound{node: node, pairs: pairs}
 	return r
 }

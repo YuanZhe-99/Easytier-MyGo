@@ -14,6 +14,8 @@ EasyTier MyGo 支持在 **Windows**、**macOS** 与 **Linux** 主机上原生编
 
 ## 本地验证命令
 
+Linux CI 对监督器、应用桥、多路复用器、守护进程及 DNS 管理器运行竞态检测。Windows 测试取消仅查缓存的 DNS 请求，并模拟迟到回调。注册表测试使用当前用户下的临时子树，以计数器替代系统策略刷新，保持机器 DNS 设置不变。
+
 提交代码变更前，请在仓库根目录完整运行以下本地门禁检查：
 
 ```bash
@@ -67,6 +69,8 @@ $CTL watch <ID>      # in user / Follow GUI mode, networks run while a session i
 | 环境变量 | 所在包 / 测试名 | 验证范围 |
 |---|---|---|
 | `EASYTIER_CLI` + `EASYTIER_RPC` | `internal/coreadapter`（`TestLiveCore`） | 调用真实 `easytier-cli` 对隔离内核执行 `node`、`peer`、`-v peer` 与 `route` 查询 |
+| `EASYTIER_REQUIRE_RPC=1` 和上方两个设置 | `internal/coreadapter`（`TestLiveCore`） | 强制使用固定版本 RPC，核对 CLI 返回，并在同一条连接上完成 22 轮采集 |
+| `EASYTIER_TEST_MANAGED_DIR` + `EASYTIER_RPC` | `internal/supervisor`（`TestLiveObserverWithoutCLI`） | 使用已连接对端的隔离 `cores/v2.7.2` 安装目录。选中受管观测器后，在内存中禁用 CLI 路径，采集两组各十轮。 |
 | `TAILSCALE_LOCALAPI` | `internal/tailscaleadapter`（`TestLiveLocalAPI`） | 对一次性 `tailscaled` 套接字实测 `/localapi/v0/` 状态、首选项同步与 DNS 查询 |
 | `MYGO_TEST_TAILSCALED` | `internal/supervisor`（`TestLiveTailscaleEngine`） | 验证私有用户态套接字启动、未登录健康判定、重复实例拒绝与干净退出清理 |
 | `TAILSCALE_PKGS_LIVE=1` | `internal/cores`（`TestLiveTailscaleInstall`） | 实测 `pkgs.tailscale.com` 官方包下载、SHA-256 与分发签名校验以及压缩包/MSI 解包 |

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
-	"os"
 	"strings"
 
 	"golang.org/x/net/dns/dnsmessage"
@@ -13,7 +12,6 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	ts "github.com/YuanZhe-99/Easytier-MyGo/internal/tailscaleadapter"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 )
 
 // hostKey is the name a peer has in MyGo DNS: a Tailscale node's MagicDNS
@@ -36,7 +34,7 @@ func (d *Daemon) tailnetSource(e *workerEntry, st localapi.NetworkStatus, p prof
 	if a == nil || a.State != string(ts.StateRunning) || a.Expired {
 		return dnsmanager.Source{}, false
 	}
-	userspace := d.isFusion() || d.tsMode(p.ID, st.Applied) != tsdoc.ModeTUN
+	userspace := d.isFusion() || !d.routeDocOf(p, st.Applied).tun
 	noTUN := userspace
 	if d.isFusion() {
 		noTUN = !d.opts.Privileged && d.opts.Host != localapi.HostAndroid
@@ -85,24 +83,6 @@ func (d *Daemon) tailnetSource(e *workerEntry, st localapi.NetworkStatus, p prof
 	}
 	src.Tailnet = tn
 	return src, true
-}
-
-// tsMode is the mode of the revision a Tailscale network runs.
-func (d *Daemon) tsMode(id, rev string) tsdoc.Mode {
-	text := ""
-	if path, ok := d.store.FrozenPath(id, rev); ok && rev != "" {
-		if b, err := os.ReadFile(path); err == nil {
-			text = string(b)
-		}
-	}
-	if text == "" {
-		text, _, _ = d.store.Config(id)
-	}
-	s, err := tsdoc.Parse(text)
-	if err != nil {
-		return tsdoc.ModeUserspace
-	}
-	return s.Mode
 }
 
 // tsResolver is a userspace tailnet's own resolver for MyGo DNS: its

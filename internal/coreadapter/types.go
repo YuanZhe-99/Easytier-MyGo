@@ -1,7 +1,6 @@
 // Package coreadapter is the application's typed view of a running
-// EasyTier core. It runs the core's companion easytier-cli binary and
-// parses its output; it never writes configuration and never changes the
-// core's state.
+// EasyTier core. It reads status over the pinned management protocol or
+// through the companion CLI. It never changes configuration or core state.
 //
 // The types mirror the JSON that easytier-cli prints (verified against real
 // v2.6.4, v2.7.0, v2.7.1 and v2.7.2 output, see testdata). Fields that the CLI renders as

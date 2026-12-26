@@ -608,7 +608,31 @@ func TestStandbyLeaseWakesSleepingNetworksAndPreventsSleep(t *testing.T) {
 	if f.profiles[1].State != localapi.StateConnected {
 		t.Fatalf("active network slept while lease was held: %+v", f.profiles[1])
 	}
+	f.profiles[0].State = localapi.StateStandby
+	f.deny = localapi.RequestWake
 	f.mu.Unlock()
+
+	// A negative daemon response must leave the network asleep until the retry.
+	now := time.Now()
+	due := h.reconcileIdle(now)
+	if due.Before(now.Add(time.Second)) {
+		t.Fatal("missing wake cooldown")
+	}
+	f.mu.Lock()
+	f.deny = ""
+	f.mu.Unlock()
+	if next := h.reconcileIdle(now.Add(time.Millisecond)); !next.Equal(due) {
+		t.Fatal("event bypassed wake cooldown")
+	}
+	if next := h.reconcileIdle(due); !next.IsZero() {
+		t.Fatal("successful wake left a retry armed")
+	}
+	f.mu.Lock()
+	woke := f.profiles[0].State == localapi.StateConnected
+	f.mu.Unlock()
+	if !woke {
+		t.Fatal("wake did not recover while lease was held")
+	}
 
 	// Releasing lease allows the idle active network to sleep normally on the next pass.
 	_ = leaseSess.Close()

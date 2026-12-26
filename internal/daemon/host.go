@@ -234,9 +234,12 @@ type docSummary struct {
 }
 
 type workerEntry struct {
-	w      *supervisor.Worker
-	cancel context.CancelFunc
-	port   int // 0 for mini, whose port is fixed (cores.MiniRPC)
+	loopback         atomic.Pointer[loopbackPolicy] // immutable policy of the latest desktop launch attempt
+	loopbackOfficial atomic.Bool                    // provenance of the worker's actual executable pair
+	dnsReady         atomic.Bool                    // readiness belongs to this worker generation
+	w                *supervisor.Worker
+	cancel           context.CancelFunc
+	port             int // 0 for mini, whose port is fixed (cores.MiniRPC)
 	// mini runs the network on EasyTier mini; global core switches skip it.
 	mini bool
 	// engine is the network's engine; EasyTier core switches skip Tailscale.
@@ -409,9 +412,18 @@ func (d *Daemon) settingsPath() string { return filepath.Join(d.opts.StateDir, "
 // addWorker creates and starts the worker for one stored network.
 func (d *Daemon) addWorker(id string) {
 	p, _ := d.store.Get(id)
+	e := &workerEntry{mini: p.Mini, engine: p.EngineKind()}
 	cfg := d.opts.Worker
 	cfg.ID = id
-	cfg.CoreBin, cfg.CLIBin = d.binariesFor(p)
+	if !p.Mini && p.EngineKind() == profiles.EngineEasyTier {
+		cfg.CoreBin, cfg.CLIBin = d.opts.CoreBin, d.opts.CLIBin
+		if c, ok := d.selectedCore(); ok {
+			cfg.CoreBin, cfg.CLIBin = c.Binaries()
+			e.loopbackOfficial.Store(loopbackRelease(c))
+		}
+	} else {
+		cfg.CoreBin, cfg.CLIBin = d.binariesFor(p)
+	}
 	cfg.Mini = p.Mini
 	cfg.Dir = filepath.Join(d.opts.StateDir, "run", id)
 	cfg.Policy = d.opts.Policy
@@ -422,14 +434,44 @@ func (d *Daemon) addWorker(id string) {
 			d.opts.Logf("network %s: record applied revision: %v", id, err)
 		}
 	}
-	cfg.OnChange = func() {
-		d.notify()
-		d.dnsFeed(id)
-		d.syncFusionBackend(id)
-		d.wakeSame()
+	var previous loopbackObservation
+	cfg.OnPublished = func(c supervisor.Changes) {
+		// The general bridge change mask omits listener-only and version-only updates.
+		if e.loopback.Load() != nil && e.loopbackOfficial.Load() && previous.changed(e.w.Detail()) {
+			c.Bridge = true
+		}
+		if c.DNS {
+			d.dnsFeed(id)
+		}
+		if c.Routes {
+			d.syncFusionBackend(id)
+		}
+		if c.Recognition {
+			d.wakeSame()
+		}
+		if c.Bridge {
+			d.notify()
+		} else {
+			d.notifySessions()
+		}
 	}
 	if cfg.Project == nil {
-		cfg.Project = func(text string) (string, bool, error) { return d.project(id, text) }
+		capture := (d.opts.Host == localapi.HostUser || d.opts.Host == localapi.HostHelper) &&
+			e.engine == profiles.EngineEasyTier && !p.Mini && d.opts.EasyTierLib == nil &&
+			cfg.Engine == nil && len(cfg.ExtraArgs) == 0
+		cfg.Project = func(text string) (string, bool, error) {
+			if capture {
+				e.loopback.Store(nil)
+			}
+			out, changed, err := d.project(id, text)
+			if capture && err == nil {
+				if !changed {
+					out = text
+				}
+				e.loopback.Store(newLoopbackPolicy(text, out))
+			}
+			return out, changed, err
+		}
 	}
 	cfg.Privileged = d.opts.Privileged
 	cfg.Fusion = d.isFusion() && d.opts.Host != localapi.HostAndroid
@@ -469,11 +511,12 @@ func (d *Daemon) addWorker(id string) {
 	w := supervisor.New(cfg)
 	wctx, wcancel := context.WithCancel(d.ctx)
 	d.mu.Lock()
-	d.workers[id] = &workerEntry{w: w, cancel: wcancel, port: port, mini: p.Mini, engine: p.EngineKind(),
-		ts: supervisor.TailscaleClient(cfg.Engine)}
+	e.w, e.cancel, e.port, e.ts = w, wcancel, port, supervisor.TailscaleClient(cfg.Engine)
+	d.workers[id] = e
 	d.mu.Unlock()
 	d.wg.Add(1)
 	go func() { defer d.wg.Done(); w.Run(wctx) }()
+	d.applyWatch()
 }
 
 // binaries returns the selected core's executables.
@@ -843,12 +886,17 @@ var errNeedsHelper = errors.New("this network creates a virtual network device, 
 
 // notify wakes session pushers and App Network Assistant watchers (coalesced).
 func (d *Daemon) notify() {
+	d.notifySessions()
+	if d.appBridge != nil {
+		d.appBridge.Notify()
+	}
+}
+
+// notifySessions wakes local status subscribers without invalidating the bridge projection.
+func (d *Daemon) notifySessions() {
 	select {
 	case d.changed <- struct{}{}:
 	default:
-	}
-	if d.appBridge != nil {
-		d.appBridge.Notify()
 	}
 }
 

@@ -40,12 +40,12 @@ Features currently marked **Beta**: Android client, Fusion mode, Exit nodes, and
 - **MyGo DNS**: One local resolver across all active networks answering `<host>.<network>.mygo.internal`, EasyTier MagicDNS (`*.et.net`), Tailscale MagicDNS (`*.ts.net`), split DNS, reverse `PTR` records, and custom aliases. Optional **Handle all DNS** adds loop-safe system routing, ordered custom upstreams (UDP, TCP, **DoT** `tls://`, and **DoH** `https://`), per-server **Direct** vs. **Exit node** routing, and four query strategies (**Ordered**, **Strict order**, **Parallel**, **Fastest**).
 - **Exit nodes (Beta)**: Route internet traffic for your computer or phone through an EasyTier or Tailscale exit peer, complete with split default routes and automatic physical-gateway bypasses.
 - **Same computer (Beta)**: Assigns every desktop and phone a unified `4x4` **Node ID**, automatically recognizes peers and registered sibling MyGo services across single or multiple shared networks without manual pairing, and spreads new outgoing connections across healthy paths in Fusion mode.
-- **App Network Assistant**: Lets supported MyGo apps share active EasyTier and Tailscale networks, `Node ID`s, and MyGo DNS over an isolated, zero-secret local bridge (`bridge.sock` on desktop; Binder `Os.socketpair` on Android with **No-system-VPN coexistence mode** alongside Clash and other third-party VPNs).
+- **App Network Assistant** lets supported MyGo apps discover verified services and use active networks through an isolated [local bridge](doc/en-us/app-assistant.md). Inbound access depends on the available transport. Android can share networks while another VPN is active.
 - **Local HTTPS certificates**: Run a private Certificate Authority for internal network names (`*.et.net`, `*.mygo.internal`) or fetch public Let's Encrypt certificates through Tailscale (`*.ts.net`), with automatic renewal and server reload hooks for Caddy, Nginx, or containers.
 
 ### Native Desktop & Mobile Experience
-- **Clean, readable UI**: Friendly device names (`MacBook-Pro.local` → **MacBook Pro**), automatic device vendor logos, live traffic charts, Sidebar or Top tabs navigation, drag-and-drop network ordering, and a floating tray / menu-bar Quick panel.
-- **Battery-conscious Android app**: Material Design 3 interface for phones, tablets, and foldables, Always-on VPN, Quick Settings tile, Trusted Wi-Fi auto-sleep, per-network Wi-Fi-only rules, per-app VPN routing, and zero-idle on-demand standby that wakes networks automatically on traffic or DNS queries.
+- **Desktop and mobile views** offer friendly device names, vendor logos, drag-and-drop ordering and on-demand traffic charts. The desktop tray or menu-bar Quick panel requests live rates while open.
+- **Battery-conscious Android app** supports Always-on VPN, a Quick Settings tile, Trusted Wi-Fi, Wi-Fi-only rules and per-app routing. [On-demand standby](doc/en-us/android.md#lifecycle) can wake networks for matching traffic, DNS queries or an app's activity lease.
 - **Four languages**: English, Simplified Chinese (简体中文), Traditional Chinese (繁體中文), and Japanese (日本語).
 
 ## Installation & Quick Start

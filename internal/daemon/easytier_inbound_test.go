@@ -28,10 +28,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 )
 
-// TestEasyTierInboundProjections verifies that EasyTier runtime projections
-// guarantee inbound TCP 25880 and registered sibling app service reachability
-// across Android, Desktop Independent no_tun, and explicit tcp_whitelist configs
-// without mutating the user's saved TOML document.
+// TestEasyTierInboundProjections checks the platform transport without expanding explicit access rules.
 func TestEasyTierInboundProjections(t *testing.T) {
 	dir := t.TempDir()
 	st, err := profiles.Open(dir)
@@ -71,12 +68,11 @@ func TestEasyTierInboundProjections(t *testing.T) {
 		t.Fatalf("projectDesktopNoTUN = (%q, %v, %v), want use_smoltcp = true", outDesk, changedDesk, err)
 	}
 
-	// 3. Explicit non-empty tcp_whitelist merges 25880 and registered dynamic TCP
-	// ports (while skipping ports already covered by a range and leaving empty
-	// tcp_whitelist untouched).
+	// 3. Neither service registration nor recognition can authorize additional ports.
 	dWL := &Daemon{
-		opts:  Options{Host: localapi.HostUser, StateDir: dir, Logf: t.Logf},
-		store: st,
+		opts:     Options{Host: localapi.HostUser, StateDir: dir, Logf: t.Logf},
+		settings: localapi.Settings{NetworkMode: localapi.ModeIndependent},
+		store:    st,
 	}
 	dWL.appBridge = appbridge.New(&daemonBridgeProvider{d: dWL}, localipc.Permissions{}, t.Logf)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -102,16 +98,16 @@ func TestEasyTierInboundProjections(t *testing.T) {
 	defer s2.Close()
 
 	rawWL := "instance_name = \"wl\"\ntcp_whitelist = [\"22\", \"8000-8100\"]\n[network_identity]\nnetwork_name = \"mesh\"\n"
-	outWL, changedWL, err := dWL.projectTCPWhitelist(prof.ID, rawWL)
-	if err != nil || !changedWL {
-		t.Fatalf("projectTCPWhitelist: changed=%v err=%v", changedWL, err)
+	outWL, _, err := dWL.project(prof.ID, rawWL)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(outWL, `"25880"`) || !strings.Contains(outWL, `"48123"`) || strings.Contains(outWL, `"8050"`) {
-		t.Fatalf("unexpected merged tcp_whitelist:\n%s", outWL)
+	if !strings.Contains(outWL, `tcp_whitelist = ["22", "8000-8100"]`) || strings.Contains(outWL, `"25880"`) || strings.Contains(outWL, `"48123"`) {
+		t.Fatal("service registration expanded the configured TCP whitelist")
 	}
 	// Unset tcp_whitelist must remain untouched (allow-all default).
-	if outUnset, changedUnset, err := dWL.projectTCPWhitelist(prof.ID, rawDeskNoTUN); err != nil || changedUnset || outUnset != rawDeskNoTUN {
-		t.Fatalf("unset tcp_whitelist unexpectedly modified: changed=%v err=%v", changedUnset, err)
+	if outUnset, _, err := dWL.project(prof.ID, rawDeskNoTUN); err != nil || strings.Contains(outUnset, "tcp_whitelist") {
+		t.Fatalf("unset tcp_whitelist unexpectedly modified: %v", err)
 	}
 }
 

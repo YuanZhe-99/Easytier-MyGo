@@ -202,6 +202,9 @@ func (d *Daemon) dnsFeed(id string) {
 		return
 	}
 	st := e.w.Status()
+	if st.State != localapi.StateConnected {
+		e.dnsReady.Store(false)
+	}
 	switch st.State {
 	case localapi.StateConnected, localapi.StateConnecting, localapi.StateDegraded:
 	case localapi.StateStandby, localapi.StateStarting:
@@ -216,23 +219,16 @@ func (d *Daemon) dnsFeed(id string) {
 	}
 	p, err := d.store.Get(id)
 	if err != nil {
+		e.dnsReady.Store(false)
 		reg.Remove(id)
 		return
 	}
 	labels, auto := d.dnsLabels()
 	if p.EngineKind() == profiles.EngineTailscale {
 		if src, ok := d.tailnetSource(e, st, p, labels[id], auto[id]); ok {
-			reg.Set(src)
-			if st.State == localapi.StateConnected {
-				d.dns.NotifyNetworkChange()
-			}
-			if sz, ok := d.opts.Tun.(standbyDNS); ok {
-				sz.SetZones(id, sourceZones(src))
-				if st.State == localapi.StateConnected {
-					sz.NotifyDNSReady(id)
-				}
-			}
+			d.publishDNS(e, src, st.State == localapi.StateConnected)
 		} else {
+			e.dnsReady.Store(false)
 			reg.Remove(id)
 		}
 		return
@@ -266,14 +262,19 @@ func (d *Daemon) dnsFeed(id string) {
 			src.Hosts = append(src.Hosts, h)
 		}
 	}
-	reg.Set(src)
-	if st.State == localapi.StateConnected {
-		d.dns.NotifyNetworkChange()
-	}
+	d.publishDNS(e, src, st.State == localapi.StateConnected && hasRemoteHost(src.Hosts))
+}
+
+// publishDNS signals the first ready state after wake and subsequent record changes.
+func (d *Daemon) publishDNS(e *workerEntry, src dnsmanager.Source, ready bool) {
+	changed := d.dns.Registry().Set(src)
 	if sz, ok := d.opts.Tun.(standbyDNS); ok {
-		sz.SetZones(id, sourceZones(src))
-		if st.State == localapi.StateConnected && hasRemoteHost(src.Hosts) {
-			sz.NotifyDNSReady(id)
+		wasReady := e.dnsReady.Swap(ready)
+		if changed || ready != wasReady {
+			sz.SetZones(src.Network, sourceZones(src))
+		}
+		if ready && (changed || !wasReady) {
+			sz.NotifyDNSReady(src.Network)
 		}
 	}
 }

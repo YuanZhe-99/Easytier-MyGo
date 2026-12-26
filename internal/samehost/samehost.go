@@ -272,6 +272,7 @@ func verify(a answer, nonce []byte, addr netip.Addr, k NetKey) (Found, error) {
 				}
 				found.NodeID = nid.Hex()
 			}
+			found.Extended = true
 			found.Services = sanitizeServices(a.Services)
 		}
 		return found, nil

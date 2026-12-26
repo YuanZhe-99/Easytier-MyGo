@@ -26,9 +26,12 @@ const (
 type stdinRunner func(ctx context.Context, stdin, name string, args ...string) (string, error)
 
 type resolverFiles struct {
-	run      runner
-	runStdin stdinRunner
-	dir      string
+	verifyStore bool
+	storeKnown  bool
+	storeAddr   string
+	run         runner
+	runStdin    stdinRunner
+	dir         string
 }
 
 var darwinUpstreamsCache cachedUpstreams
@@ -53,6 +56,9 @@ func (m *resolverFiles) Name() string { return "resolver files" }
 func (m *resolverFiles) Supported() error { return nil }
 
 func (m *resolverFiles) Prepare() (string, error) { return macAddr + ":53", nil }
+
+// reconcilesStartup marks Route as able to prune stale files and dynamic state.
+func (*resolverFiles) reconcilesStartup() {}
 
 // Route writes one resolver file per zone inside m.dir using os.OpenRoot so
 // path traversal and symlinks can never escape /etc/resolver, and removes stale ones.
@@ -89,6 +95,9 @@ func (m *resolverFiles) Route(addr string, zones []string, all bool) error {
 			return readErr
 		}
 		body := fmt.Sprintf("%snameserver %s\nport %d\n", resolverHeader, ap.Addr(), ap.Port())
+		if string(previous) == body {
+			continue
+		}
 		if err := fsutil.WriteFileAtomicInRoot(root, z, []byte(body), 0o644); err != nil {
 			return err
 		}
@@ -97,30 +106,65 @@ func (m *resolverFiles) Route(addr string, zones []string, all bool) error {
 		return err
 	}
 	if all {
-		script := fmt.Sprintf("d.init\nd.add SearchOrder # 100000\nd.add ServerAddresses * %s\nd.add SupplementalMatchDomains * \"\"\nset %s\n", ap.Addr(), macServiceKey)
-		err = m.scutil(script)
-	} else {
-		err = m.scutil("remove " + macServiceKey + "\n")
+		return m.updateStore(ap.Addr().String())
 	}
+	return m.updateStore("")
+}
+
+// verifyNextRoute asks the next serialized Route to check the live store too.
+func (m *resolverFiles) verifyNextRoute() { m.verifyStore = true }
+
+// matchesStore checks both singleton arrays and the order of the owned service.
+// scutil prints dictionary keys in arbitrary order and wraps array entries.
+func matchesStore(out, addr string) bool {
+	fields := strings.Join(strings.Fields(out), " ")
+	return strings.Contains(fields, " SearchOrder : 100000 ") &&
+		strings.Contains(fields, " ServerAddresses : <array> { 0 : "+addr+" }") &&
+		strings.Contains(fields, " SupplementalMatchDomains : <array> { 0 : }")
+}
+
+// updateStore reconciles the dedicated service on host changes and avoids
+// rewriting an intact store. Failed commands leave the state unknown.
+func (m *resolverFiles) updateStore(addr string) error {
+	verify := m.verifyStore
+	m.verifyStore = false
+	if !verify && m.storeKnown && m.storeAddr == addr {
+		return nil
+	}
+	if verify || !m.storeKnown && addr == "" {
+		m.storeKnown = false
+		out, err := m.runStore("show " + macServiceKey + "\n")
+		if err != nil {
+			return err
+		}
+		absent := strings.Contains(out, "No such key") || strings.TrimSpace(out) == ""
+		if addr == "" && absent || addr != "" && matchesStore(out, addr) {
+			m.storeKnown, m.storeAddr = true, addr
+			return nil
+		}
+	}
+	script := "remove " + macServiceKey + "\n"
+	if addr != "" {
+		script = fmt.Sprintf("d.init\nd.add SearchOrder # 100000\nd.add ServerAddresses * %s\nd.add SupplementalMatchDomains * \"\"\nset %s\n", addr, macServiceKey)
+	}
+	_, err := m.runStore(script)
+	m.storeKnown, m.storeAddr = err == nil, addr
 	darwinUpstreamsCache.invalidate()
 	return err
 }
 
-// scutil runs /usr/sbin/scutil directly with script piped on stdin (no shell,
+// runStore runs /usr/sbin/scutil directly with script piped on stdin (no shell,
 // no temporary file in /tmp).
-func (m *resolverFiles) scutil(script string) error {
+func (m *resolverFiles) runStore(script string) (string, error) {
 	if m.runStdin != nil {
-		_, err := m.runStdin(context.Background(), script, "/usr/sbin/scutil")
-		return err
+		return m.runStdin(context.Background(), script, "/usr/sbin/scutil")
 	}
-	_, err := execRunWithStdin(context.Background(), script, "/usr/sbin/scutil")
-	return err
+	return execRunWithStdin(context.Background(), script, "/usr/sbin/scutil")
 }
 
 // Clear removes our resolver files and the dynamic-store entry.
 func (m *resolverFiles) Clear() error {
-	darwinUpstreamsCache.invalidate()
-	return errors.Join(m.removeFiles(func(string) bool { return true }), m.scutil("remove "+macServiceKey+"\n"))
+	return errors.Join(m.removeFiles(func(string) bool { return true }), m.updateStore(""))
 }
 
 // removeFiles enumerates the opened directory and only deletes files marked by this resolver.

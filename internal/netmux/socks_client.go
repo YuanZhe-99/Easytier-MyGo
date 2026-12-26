@@ -33,16 +33,11 @@ func DialBackend(ctx context.Context, b *BackendRef, network, host string, port 
 	if b.Spec.ReceiveOnly {
 		return nil, fmt.Errorf("network %s is receive-only in Fusion mode", b.ID)
 	}
-	if b.Spec.Dial != nil {
-		return b.Spec.Dial(ctx, network, net.JoinHostPort(host, strconv.Itoa(int(port))))
-	}
-	if !b.Spec.SOCKS5.IsValid() {
+	if b.Spec.Dial == nil && !b.Spec.SOCKS5.IsValid() {
 		return nil, fmt.Errorf("network %s has no userspace proxy bridge", b.ID)
 	}
-	switch network {
-	case "tcp", "tcp4", "tcp6":
-		return DialSOCKS5TCP(ctx, b.Spec.SOCKS5, host, port)
-	case "udp", "udp4", "udp6":
+	udp := network == "udp" || network == "udp4" || network == "udp6"
+	if udp && b.Spec.Dial == nil {
 		if !b.Spec.UDPAssoc {
 			return nil, ErrUDPNotSupported
 		}
@@ -50,10 +45,32 @@ func DialBackend(ctx context.Context, b *BackendRef, network, host string, port 
 		if err != nil {
 			return nil, fmt.Errorf("UDP target %q must be an IP address", host)
 		}
-		return DialSOCKS5UDP(ctx, b.Spec.SOCKS5, netip.AddrPortFrom(ip.Unmap(), port))
+		c, err := b.dialSOCKS5UDP(ctx, netip.AddrPortFrom(ip.Unmap(), port))
+		if err != nil {
+			return nil, err
+		}
+		return c, nil
+	}
+	var ip netip.Addr
+	var clock *computerClock
+	if port != 0 && port != 53 && (udp && !isChatterUDPPort(port) || !udp && port != samehostTCPPort) {
+		ip, _ = netip.ParseAddr(host)
+		clock = b.computerAt(ip)
+	}
+	var conn net.Conn
+	var err error
+	switch {
+	case b.Spec.Dial != nil:
+		conn, err = b.Spec.Dial(ctx, network, net.JoinHostPort(host, strconv.Itoa(int(port))))
+	case network == "tcp" || network == "tcp4" || network == "tcp6":
+		conn, err = DialSOCKS5TCP(ctx, b.Spec.SOCKS5, host, port)
 	default:
 		return nil, fmt.Errorf("unsupported network %q", network)
 	}
+	if err != nil || conn == nil || clock == nil {
+		return conn, err
+	}
+	return &computerConn{Conn: conn, backend: b, remote: ip, clock: clock, udp: udp}, nil
 }
 
 // DialBackend opens a connection through a specific named backend in Mux
@@ -104,11 +121,69 @@ func DialSOCKS5TCP(ctx context.Context, proxyAddr netip.AddrPort, host string, p
 // net.Conn bound to a default remote destination while also exposing
 // WriteToAddr / ReadFromAddr for multiplexed UDP forwarding.
 type SOCKS5UDPConn struct {
-	ctrl       net.Conn
-	udp        *net.UDPConn
-	relay      *net.UDPAddr
-	defaultDst netip.AddrPort
-	once       sync.Once
+	backend     *BackendRef
+	activityMu  sync.Mutex
+	activity    map[netip.AddrPort]udpActivity
+	strictRelay bool
+	ctrl        net.Conn
+	udp         *net.UDPConn
+	relay       *net.UDPAddr
+	defaultDst  netip.AddrPort
+	once        sync.Once
+}
+
+// udpActivity pins a reply to the device that received the original datagram.
+type udpActivity struct {
+	clock   *computerClock
+	expires time.Time
+}
+
+// dialSOCKS5UDP binds connected and multi-target relays to the actual backend.
+// Direct underlay sessions keep using DialSOCKS5UDP without an activity owner.
+func (b *BackendRef) dialSOCKS5UDP(ctx context.Context, target netip.AddrPort) (*SOCKS5UDPConn, error) {
+	c, err := DialSOCKS5UDP(ctx, b.Spec.SOCKS5, target)
+	if err != nil {
+		return nil, err
+	}
+	c.backend = b
+	return c, nil
+}
+
+// observeUDP bounds reply tracking per association and rejects unsolicited,
+// expired or reassigned endpoints. Call only after successful payload I/O.
+func (c *SOCKS5UDPConn) observeUDP(peer netip.AddrPort, clock *computerClock, outbound bool) {
+	if clock == nil || c.backend.computerAt(peer.Addr()) != clock {
+		return
+	}
+	peer = netip.AddrPortFrom(peer.Addr().Unmap(), peer.Port())
+	now := time.Now()
+	c.activityMu.Lock()
+	prev, ok := c.activity[peer]
+	if !outbound && (prev.clock != clock || !now.Before(prev.expires)) {
+		c.activityMu.Unlock()
+		return
+	}
+	if c.activity == nil {
+		c.activity = make(map[netip.AddrPort]udpActivity)
+	}
+	if !ok && len(c.activity) >= flowMaxEntries {
+		for key, v := range c.activity {
+			if !now.Before(v.expires) {
+				delete(c.activity, key)
+			}
+		}
+		if len(c.activity) >= flowMaxEntries {
+			for key := range c.activity {
+				delete(c.activity, key)
+				if len(c.activity) <= flowMaxEntries/2 {
+					break
+				}
+			}
+		}
+	}
+	c.activity[peer] = udpActivity{clock: clock, expires: now.Add(flowTTL)}
+	c.activityMu.Unlock()
+	c.backend.mux.touchComputer(clock)
 }
 
 // DialSOCKS5UDP opens a SOCKS5 UDP ASSOCIATE session through proxyAddr.
@@ -171,9 +246,14 @@ func (c *SOCKS5UDPConn) WriteToAddr(payload []byte, dst netip.AddrPort) (int, er
 	if err != nil {
 		return 0, err
 	}
+	var clock *computerClock
+	if len(payload) > 0 && dst.Port() != 53 && !isChatterUDPPort(dst.Port()) {
+		clock = c.backend.computerAt(dst.Addr())
+	}
 	if _, err := c.udp.WriteToUDP(frame, c.relay); err != nil {
 		return 0, err
 	}
+	c.observeUDP(dst, clock, true)
 	return len(payload), nil
 }
 
@@ -181,16 +261,30 @@ func (c *SOCKS5UDPConn) WriteToAddr(payload []byte, dst netip.AddrPort) (int, er
 // the SOCKS5 UDP relay.
 func (c *SOCKS5UDPConn) ReadFromAddr(buf []byte) (int, netip.AddrPort, error) {
 	raw := make([]byte, len(buf)+262)
-	n, _, err := c.udp.ReadFromUDP(raw)
-	if err != nil {
-		return 0, netip.AddrPort{}, err
+	var n int
+	var fromRelay bool
+	for {
+		k, src, err := c.udp.ReadFromUDP(raw)
+		if err != nil {
+			return 0, netip.AddrPort{}, err
+		}
+		if c.strictRelay && src.AddrPort() != c.relay.AddrPort() {
+			continue
+		}
+		fromRelay = src.Port == c.relay.Port && src.IP.Equal(c.relay.IP) && src.Zone == c.relay.Zone
+		n = k
+		break
 	}
 	ip, _, port, payload, err := parseSOCKS5UDPFrame(raw[:n])
 	if err != nil {
 		return 0, netip.AddrPort{}, err
 	}
 	k := copy(buf, payload)
-	return k, netip.AddrPortFrom(ip, port), nil
+	peer := netip.AddrPortFrom(ip, port)
+	if k > 0 && fromRelay {
+		c.observeUDP(peer, c.backend.computerAt(ip), false)
+	}
+	return k, peer, nil
 }
 
 // Read reads one datagram payload into b (implements net.Conn).

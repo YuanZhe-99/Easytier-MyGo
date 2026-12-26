@@ -595,6 +595,11 @@ func TestTailscaleFacts(t *testing.T) {
 	if len(r.Conns) != 1 || r.Conns[0].RxBytes != 10 {
 		t.Fatalf("traffic: %+v", r.Conns)
 	}
+	idle := e.observe(t.Context(), false, false)
+	e.Finish(&idle, true, true)
+	if !idle.Answered || idle.Facts.PeerCount != 1 || idle.Counted || len(idle.Conns) != 0 {
+		t.Fatal("idle check lost topology or collected traffic")
+	}
 }
 
 // tailscaled runs with the network's own state, socket and port, never

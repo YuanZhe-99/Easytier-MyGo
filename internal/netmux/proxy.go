@@ -14,6 +14,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/dnsmanager"
+	"github.com/YuanZhe-99/MyGo-Network/netaddr"
 )
 
 // Proxy is EasyTier-MyGo's unified Desktop No-Privileges Fusion ingress:
@@ -26,9 +29,14 @@ import (
 // exact peers -> Tier-2 priority CIDRs -> Tier-3 exit node), falling back to
 // direct underlay connections when no exit node is active.
 type Proxy struct {
-	Mux        *Mux
-	Resolve    ResolverFunc
-	DirectDial DialFunc
+	scope *BackendRef
+	// CurrentBackend supplies live independent-mode ownership without an OS route lookup.
+	CurrentBackend func() *BackendRef
+	Mux            *Mux
+	Resolve        ResolverFunc
+	// DNSGeneration changes when cached positive or negative name evidence expires early.
+	DNSGeneration func() uint64
+	DirectDial    DialFunc
 	// DialTCP optionally overrides overlay TCP dialing (used on Android
 	// UserspaceStack where backends are L3 PacketLinks rather than SOCKS5 servers).
 	DialTCP func(ctx context.Context, addr netip.AddrPort) (net.Conn, error)
@@ -220,6 +228,10 @@ func (p *Proxy) handleSOCKS5With(ctx context.Context, conn net.Conn, br *bufio.R
 		splice(conn, br, upstream)
 
 	case 0x03: // UDP ASSOCIATE
+		if p.scope != nil && (!p.scopeUDP() || !streamUDPOnly) {
+			writeSOCKS5Reply(conn, 0x07, netip.AddrPort{})
+			return
+		}
 		if streamUDPOnly {
 			p.handleSOCKS5StreamUDP(ctx, conn, br)
 			return
@@ -280,6 +292,14 @@ func (p *Proxy) handleSOCKS5StreamUDP(ctx context.Context, conn net.Conn, br *bu
 		mu.Unlock()
 	}()
 
+	names := newAssociationCache(p)
+	open := p.OpenUDP
+	if p.scope != nil {
+		open = nil
+		if p.scope.Link != nil {
+			open = p.openScopedUDP
+		}
+	}
 	for {
 		var lenBuf [2]byte
 		if _, err := io.ReadFull(br, lenBuf[:]); err != nil {
@@ -299,38 +319,50 @@ func (p *Proxy) handleSOCKS5StreamUDP(ctx context.Context, conn net.Conn, br *bu
 		}
 		var hintNet string
 		if !dstIP.IsValid() && dstHost != "" {
-			if p.Resolve != nil {
-				addrs, nid, handled := p.Resolve(sctx, dstHost)
-				if handled {
-					if len(addrs) == 0 {
-						continue
-					}
-					dstIP, hintNet = addrs[0], nid
-				}
-			}
-			if !dstIP.IsValid() {
-				if ips, err := net.DefaultResolver.LookupNetIP(sctx, "ip", dstHost); err == nil && len(ips) > 0 {
-					dstIP = ips[0].Unmap()
-				}
-			}
+			dstIP, hintNet = names.lookup(sctx, dstHost)
 		}
 		if !dstIP.IsValid() || dstPort == 0 {
 			continue
 		}
 		var cands []RouteTarget
-		if p.Mux != nil {
+		if p.scope != nil {
+			target, ok := p.scopedTarget(dstIP, hintNet, true)
+			if !ok {
+				continue
+			}
+			cands = []RouteTarget{target}
+		} else if p.Mux != nil {
 			cands = p.Mux.Table().ResolveCandidates(dstIP, hintNet, true)
 		}
+		if hintNet != "" && p.Mux != nil && len(cands) == 0 {
+			continue
+		}
 		// Route overlay targets through OpenUDP (Android UserspaceStack) when set.
-		if p.OpenUDP != nil && len(cands) > 0 {
+		if open != nil && len(cands) > 0 {
+			openPacket := open
+			dialIP := dstIP
 			key := "_stack4"
 			if dstIP.Is6() {
 				key = "_stack6"
 			}
+			selected := cands[0]
+			if p.scope == nil && selected.Backend.Link != nil {
+				if selected.Backend.ownsTarget(selected.DialIP) {
+					bound := &Proxy{Mux: p.Mux, scope: selected.Backend}
+					openPacket = bound.openScopedUDP
+					dialIP = selected.DialIP
+					key += "/" + strconv.FormatUint(selected.Backend.attachment, 10)
+					if dialIP != dstIP {
+						key += "/" + dstIP.String() + "/" + dialIP.String()
+					}
+				} else if hintNet != "" || selected.DialIP != dstIP {
+					continue
+				}
+			}
 			mu.Lock()
 			sess := sessions[key]
-			if sess == nil {
-				if pc, err := p.OpenUDP(dstIP.Is6()); err == nil {
+			if sess == nil && len(sessions) < 128 {
+				if pc, err := openPacket(dialIP.Is6()); err == nil {
 					sess = &udpSession{packet: pc}
 					sessions[key] = sess
 					go func(pc net.PacketConn) {
@@ -349,7 +381,11 @@ func (p *Proxy) handleSOCKS5StreamUDP(ctx context.Context, conn net.Conn, br *bu
 							if !fromAP.IsValid() {
 								continue
 							}
-							if frame, err := encodeSOCKS5UDPHeader(fromAP.Addr(), "", fromAP.Port(), rbuf[:k]); err == nil {
+							replyIP := fromAP.Addr()
+							if replyIP == dialIP {
+								replyIP = dstIP
+							}
+							if frame, err := encodeSOCKS5UDPHeader(replyIP, "", fromAP.Port(), rbuf[:k]); err == nil {
 								if writeFrame(frame) != nil {
 									return
 								}
@@ -360,7 +396,7 @@ func (p *Proxy) handleSOCKS5StreamUDP(ctx context.Context, conn net.Conn, br *bu
 			}
 			mu.Unlock()
 			if sess != nil && sess.packet != nil {
-				_, _ = sess.packet.WriteTo(payload, net.UDPAddrFromAddrPort(netip.AddrPortFrom(dstIP, dstPort)))
+				_, _ = sess.packet.WriteTo(payload, net.UDPAddrFromAddrPort(netip.AddrPortFrom(dialIP, dstPort)))
 			}
 			continue
 		}
@@ -373,10 +409,15 @@ func (p *Proxy) handleSOCKS5StreamUDP(ctx context.Context, conn net.Conn, br *bu
 			sess := sessions[b.ID]
 			mu.Unlock()
 			if sess == nil && b.Spec.SOCKS5.IsValid() {
-				sc, err := DialSOCKS5UDP(sctx, b.Spec.SOCKS5, netip.AddrPort{})
+				sc, err := b.dialSOCKS5UDP(sctx, netip.AddrPort{})
 				if err != nil {
 					continue
 				}
+				if p.scope != nil && (!sc.relay.AddrPort().Addr().IsLoopback() || sc.relay.Port == 0) {
+					_ = sc.Close()
+					return
+				}
+				sc.strictRelay = p.scope != nil
 				sess = &udpSession{socks: sc}
 				mu.Lock()
 				sessions[b.ID] = sess
@@ -482,6 +523,7 @@ func (p *Proxy) handleSOCKS5UDP(ctrl net.Conn) {
 	}()
 
 	var peerClient *net.UDPAddr
+	names := newAssociationCache(p)
 	buf := make([]byte, 65535)
 	for {
 		n, src, err := relay.ReadFromUDP(buf)
@@ -490,6 +532,8 @@ func (p *Proxy) handleSOCKS5UDP(ctrl net.Conn) {
 		}
 		if peerClient == nil {
 			peerClient = src
+		} else if peerClient.AddrPort() != src.AddrPort() {
+			continue
 		}
 		dstIP, dstHost, dstPort, payload, err := parseSOCKS5UDPFrame(buf[:n])
 		if err != nil {
@@ -497,25 +541,15 @@ func (p *Proxy) handleSOCKS5UDP(ctrl net.Conn) {
 		}
 		var hintNet string
 		if !dstIP.IsValid() && dstHost != "" {
-			if p.Resolve != nil {
-				addrs, nid, handled := p.Resolve(ctx, dstHost)
-				if handled {
-					if len(addrs) == 0 {
-						continue
-					}
-					dstIP, hintNet = addrs[0], nid
-				}
-			}
-			if !dstIP.IsValid() {
-				if ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", dstHost); err == nil && len(ips) > 0 {
-					dstIP = ips[0].Unmap()
-				}
-			}
+			dstIP, hintNet = names.lookup(ctx, dstHost)
 		}
 		if !dstIP.IsValid() {
 			continue
 		}
 		cands := p.Mux.Table().ResolveCandidates(dstIP, hintNet, true)
+		if hintNet != "" && len(cands) == 0 {
+			continue
+		}
 		if len(cands) > 0 {
 			b, dialIP := cands[0].Backend, cands[0].DialIP
 			if !supportsUDP(b) {
@@ -525,7 +559,7 @@ func (p *Proxy) handleSOCKS5UDP(ctrl net.Conn) {
 			sess := sessions[b.ID]
 			mu.Unlock()
 			if sess == nil && b.Spec.SOCKS5.IsValid() {
-				sc, err := DialSOCKS5UDP(ctx, b.Spec.SOCKS5, netip.AddrPort{})
+				sc, err := b.dialSOCKS5UDP(ctx, netip.AddrPort{})
 				if err != nil {
 					continue
 				}
@@ -652,15 +686,30 @@ func (p *Proxy) handleHTTP(conn net.Conn, br *bufio.Reader) {
 
 // dialCandidates tries each ordered RouteTarget until one succeeds so Same
 // Computer connections automatically fail over when the primary path errors.
-func (p *Proxy) dialCandidates(ctx context.Context, network string, candidates []RouteTarget, port uint16) (net.Conn, error) {
+func (p *Proxy) dialCandidates(ctx context.Context, network string, candidates []RouteTarget, port uint16, hinted bool) (net.Conn, error) {
 	var lastErr error
 	for i, cand := range candidates {
 		attemptCtx := ctx
 		var cancel context.CancelFunc
 		if len(candidates) > 1 && i < len(candidates)-1 {
-			attemptCtx, cancel = context.WithTimeout(ctx, 5*time.Second)
+			attemptCtx, cancel = context.WithTimeout(ctx, 1500*time.Millisecond)
 		}
-		c, err := DialBackend(attemptCtx, cand.Backend, network, cand.DialIP.String(), port)
+		var c net.Conn
+		var err error
+		if p.DialTCP != nil && (network == "tcp" || network == "tcp4" || network == "tcp6") {
+			dst := netip.AddrPortFrom(cand.DialIP, port)
+			switch {
+			case cand.Backend.Link != nil && cand.Backend.ownsTarget(cand.DialIP):
+				bound := &Proxy{Mux: p.Mux, scope: cand.Backend}
+				c, err = bound.dialScopedTCP(attemptCtx, dst)
+			case hinted || len(candidates) > 1:
+				err = ErrNoRoute
+			default:
+				c, err = p.DialTCP(attemptCtx, dst)
+			}
+		} else {
+			c, err = DialBackend(attemptCtx, cand.Backend, network, cand.DialIP.String(), port)
+		}
 		if cancel != nil {
 			cancel()
 		}
@@ -691,20 +740,26 @@ func (p *Proxy) directDial(ctx context.Context, network, addr string) (net.Conn,
 // applicable) and connects through the winning Fusion backend, exit node, or
 // direct underlay.
 func (p *Proxy) dialTarget(ctx context.Context, network, host string, port uint16) (net.Conn, error) {
+	if p.scope != nil {
+		return p.dialScoped(ctx, network, host, port)
+	}
 	var tbl *RouteTable
 	if p.Mux != nil {
 		tbl = p.Mux.Table()
 	}
 
 	dialOverlay := func(ip netip.Addr, netID string) (net.Conn, error) {
+		if netaddr.IsFakeIP(ip.AsSlice()) || netaddr.IsEasyTierSentinelIP(ip.AsSlice()) {
+			return nil, ErrNoRoute
+		}
 		cands := tbl.ResolveCandidates(ip, netID, false)
 		if len(cands) == 0 {
+			if netID != "" && tbl != nil {
+				return nil, ErrNoRoute
+			}
 			return p.directDial(ctx, network, net.JoinHostPort(ip.String(), strconv.Itoa(int(port))))
 		}
-		if p.DialTCP != nil && (network == "tcp" || network == "tcp4" || network == "tcp6") {
-			return p.DialTCP(ctx, netip.AddrPortFrom(cands[0].DialIP, port))
-		}
-		return p.dialCandidates(ctx, network, cands, port)
+		return p.dialCandidates(ctx, network, cands, port, netID != "")
 	}
 
 	// Case 1: literal IP address.
@@ -735,14 +790,24 @@ func (p *Proxy) dialTarget(ctx context.Context, network, host string, port uint1
 		}
 	}
 
-	// Case 3: external internet domain — if an exit node is active, forward the
+	if dnsmanager.BlocksFallback(host) {
+		return nil, ErrNoRoute
+	}
+	// Case 3: external internet domain - if an exit node is active, forward the
 	// raw domain through the exit backend's SOCKS5 proxy (or resolve + DialTCP
 	// on Android UserspaceStack) so there is zero DNS leak.
 	if tbl != nil && tbl.exit != nil {
 		if p.DialTCP != nil && (network == "tcp" || network == "tcp4" || network == "tcp6") {
-			if ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host); err == nil && len(ips) > 0 {
-				return p.DialTCP(ctx, netip.AddrPortFrom(ips[0].Unmap(), port))
+			ips, err := netaddr.LookupSystemIP(ctx, host)
+			if err != nil {
+				return nil, err
 			}
+			for _, ip := range ips {
+				if addr, ok := netip.AddrFromSlice(ip); ok && !netaddr.IsInvalidProxyOrReservedIP(ip) {
+					return p.DialTCP(ctx, netip.AddrPortFrom(addr.Unmap(), port))
+				}
+			}
+			return nil, ErrNoRoute
 		}
 		return DialBackend(ctx, tbl.exit, network, host, port)
 	}

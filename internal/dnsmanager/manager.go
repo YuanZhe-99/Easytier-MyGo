@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"net/netip"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -234,22 +235,27 @@ type Options struct {
 // Manager owns the registry, the resolver, its server and the system
 // routing. Safe for concurrent use; system changes run on one goroutine.
 type Manager struct {
-	opts Options
-	reg  *Registry
-	fwd  *Forwarder
-	wake chan struct{}
+	resolutionGeneration atomic.Uint64
+	opts                 Options
+	reg                  *Registry
+	fwd                  *Forwarder
+	wake                 chan struct{}
+	discovery            upstreamDiscovery
+	settingsMu           sync.Mutex // serializes settings comparison, persistence and publication
 	// syncMu serializes sync (system changes run one at a time).
 	syncMu         sync.Mutex
 	cleanupPending bool // guarded by syncMu, also covers a partly prepared OS adapter
+	startupRoute   bool // the first Route can reconcile stale owned policy in place
 
-	mu       sync.Mutex
-	settings Settings
-	state    State
-	err      string
-	listen   string
-	routed   string // zones and mode last routed ("" when nothing)
-	server   *Server
-	recent   []QueryLog
+	mu           sync.Mutex
+	settings     Settings
+	state        State
+	err          string
+	listen       string
+	routed       string // zones and mode last routed ("" when nothing)
+	recheckRoute bool   // a host event may have invalidated the installed policy
+	server       *Server
+	recent       []QueryLog
 	// supportErr is the adapter's last Supported answer, at checkedAt.
 	supportErr error
 	checkedAt  time.Time
@@ -267,8 +273,11 @@ type Manager struct {
 	// probeName is the name of the system check in flight (or the last
 	// one, so the DNS client's retries of it stay out of the log);
 	// probeSeen closes when the resolver receives it.
-	probeName string
-	probeSeen chan struct{}
+	probeName  string
+	probeSeen  chan struct{}
+	probeBusy  atomic.Bool
+	probeUntil time.Time
+	probeOK    bool
 	// loopName is the post-route loop-detection nonce; loopSeen closes if
 	// an upstream query loops back into this resolver; pausedSysKey records
 	// the system upstreams at the time PauseLoop fired so retries do not
@@ -278,12 +287,10 @@ type Manager struct {
 	pausedSysKey string
 }
 
-// The catch-all's checks: a check of this computer's path tries
-// probeTries names, each waiting probeWait; one of the servers for other
+// The catch-all's system check waits at most probeWait. One server for other
 // names has upstreamWait to answer. failStreakMax forwarded names failing
 // in a row check again, at most every recheckGap.
 const (
-	probeTries    = 3
 	probeWait     = 1500 * time.Millisecond
 	upstreamWait  = 4 * time.Second
 	failStreakMax = 3
@@ -315,26 +322,56 @@ func New(opts Options) *Manager {
 	} else {
 		m.reg = NewRegistry("", opts.Logf)
 	}
-	m.reg.OnChange(m.poke)
+	m.reg.OnChange(func() { m.resolutionGeneration.Add(1); m.poke() })
 	return m
 }
 
-// NotifyNetworkChange wakes a paused catch-all check promptly after a network
-// connects, an exit node comes online, or the host's network changes (avoiding
-// a 60 s wait after boot or resume in Background service mode).
+// ResolutionGeneration identifies the DNS view used by long-lived proxy associations.
+func (m *Manager) ResolutionGeneration() uint64 {
+	if m == nil {
+		return 0
+	}
+	return m.resolutionGeneration.Load()
+}
+
+// NotifyNetworkChange marks a host link, DNS server or default route transition.
+// Registry updates alone already wake Run and need no adapter rescan.
 func (m *Manager) NotifyNetworkChange() {
 	m.invalidateUpstreams()
+	m.resolutionGeneration.Add(1)
 	m.mu.Lock()
-	wake := false
-	if m.state == StateActive && m.allPaused != PauseNone && !m.allDue && time.Since(m.allChecked) >= recheckGap {
-		if m.allPaused != PauseLoop || fmt.Sprint(m.systemUpstreams()) != m.pausedSysKey {
-			m.allDue, wake = true, true
-		}
+	// Keep callbacks independent of syncMu and platform I/O. Even a change
+	// during the first Route must leave another pass pending.
+	wake := m.opts.System != nil && (m.server != nil || m.routed != "" || m.state == StateActive)
+	if wake {
+		m.recheckRoute = true
+		m.checkedAt = time.Time{}
 	}
 	m.mu.Unlock()
 	if wake {
 		m.poke()
 	}
+}
+
+// retryPaused schedules a catch-all probe when a pause can be lifted. A loop
+// requires a different server list, which may involve slow OS discovery.
+func (m *Manager) retryPaused(periodic bool) {
+	m.mu.Lock()
+	pause, checked := m.allPaused, m.allChecked
+	if pause == PauseNone || m.allDue || (!periodic && time.Since(checked) < recheckGap) {
+		m.mu.Unlock()
+		return
+	}
+	m.mu.Unlock()
+	var key string
+	if pause == PauseLoop {
+		key = fmt.Sprint(m.systemUpstreams())
+	}
+	m.mu.Lock()
+	if m.allPaused == pause && m.allChecked == checked && (pause != PauseLoop || key != m.pausedSysKey) {
+		m.allDue = true
+	}
+	m.mu.Unlock()
 }
 
 // Registry is the names' registry the daemon feeds.
@@ -374,7 +411,7 @@ func (m *Manager) ResolveHost(ctx context.Context, host string) (addrs []netip.A
 		}
 		ans := res.Resolve(ctx, q)
 		switch ans.Rule {
-		case RuleNetwork, RuleLegacy, RulePrivate, RuleAlias, RuleTailnet, RuleSplit, RuleForward:
+		case RuleNetwork, RuleLegacy, RulePrivate, RuleAlias, RuleTailnet, RuleSplit, RuleForward, RuleReverse:
 			handled = true
 		}
 		if ans.Network != "" && networkID == "" && ans.Rule != RuleUpstream {
@@ -437,6 +474,9 @@ func (m *Manager) SetSettings(s Settings) error {
 		return err
 	}
 	s.Rules = SortRules(s.Rules)
+	if len(s.Rules) == 0 {
+		s.Rules = nil
+	}
 	s.Aliases = canonicalAliases(s.Aliases)
 	if len(s.UpstreamList) > 0 {
 		s.UpstreamList = NormalizeUpstreamList(s.UpstreamList)
@@ -445,18 +485,29 @@ func (m *Manager) SetSettings(s Settings) error {
 	if s.UpstreamStrategy == StrategyFallback {
 		s.UpstreamStrategy = "" // canonical default
 	}
+	m.settingsMu.Lock()
+	old := m.Settings()
+	if reflect.DeepEqual(old, s) {
+		m.settingsMu.Unlock()
+		return nil
+	}
 	if m.opts.Dir != "" {
 		if err := fsutil.WriteJSON(filepath.Join(m.opts.Dir, "settings.json"), s); err != nil {
+			m.settingsMu.Unlock()
 			return err
 		}
 	}
 	m.mu.Lock()
 	m.settings = s
-	m.allDue = true // other names may now go elsewhere: check the catch-all again
-	m.pausedSysKey = ""
+	if old.All != s.All || old.Off != s.Off || old.TailnetUpstream != s.TailnetUpstream || EffectiveStrategy(old.UpstreamStrategy) != EffectiveStrategy(s.UpstreamStrategy) || !reflect.DeepEqual(EffectiveUpstreams(old), EffectiveUpstreams(s)) {
+		m.allDue = true
+		m.pausedSysKey = ""
+		m.invalidateUpstreams()
+	}
 	m.mu.Unlock()
-	m.invalidateUpstreams()
 	m.fwd.Flush()
+	m.resolutionGeneration.Add(1)
+	m.settingsMu.Unlock()
 	// Applied before returning, so the caller's next status is current.
 	m.sync()
 	m.poke()
@@ -492,8 +543,12 @@ func (m *Manager) poke() {
 // stops serving.
 // Side effects: at start, clears what an earlier daemon may have left.
 func (m *Manager) Run(ctx context.Context) {
+	defer m.reg.flushBindings()
 	m.syncMu.Lock()
-	m.cleanupPending = m.opts.System != nil
+	if m.opts.System != nil && m.server == nil && !m.cleanupPending {
+		_, m.startupRoute = m.opts.System.(interface{ reconcilesStartup() })
+		m.cleanupPending = true
+	}
 	m.syncMu.Unlock()
 	m.sync()
 	var retryTimer *time.Timer
@@ -540,18 +595,12 @@ func (m *Manager) Run(ctx context.Context) {
 			m.syncMu.Unlock()
 			return
 		case <-m.wake:
+			m.retryPaused(false)
 		case <-retryC:
 			// A previous failure or unsupported check is retried, and a
 			// paused catch-all checked again (a forwarding loop waits until
 			// system upstreams or settings change so it never flaps).
-			m.invalidateUpstreams()
-			curSys := fmt.Sprint(m.systemUpstreams())
-			m.mu.Lock()
-			if m.allPaused == PauseNoAnswer || m.allPaused == PauseUnreachable ||
-				(m.allPaused == PauseLoop && curSys != m.pausedSysKey) {
-				m.allDue = true
-			}
-			m.mu.Unlock()
+			m.retryPaused(true)
 		}
 		m.sync()
 		armRetry()
@@ -564,15 +613,19 @@ func (m *Manager) sync() {
 	m.syncMu.Lock()
 	defer m.syncMu.Unlock()
 	m.syncCount.Add(1)
-	if m.cleanupPending {
+	// A complete replacement adapter also removes stale policy. Leave
+	// cleanup pending until Route succeeds so idle and error paths clear it.
+	startup := m.startupRoute
+	m.startupRoute = false
+	if m.cleanupPending && !startup {
 		m.stop()
 		if m.cleanupPending {
 			return
 		}
 	}
 	s := m.Settings()
-	t := m.reg.Table()
-	running := len(m.reg.Sources()) > 0
+	t, sources := m.reg.snapshot()
+	running := len(sources) > 0
 	switch {
 	case s.Off:
 		m.stopAs(StateOff, "")
@@ -608,8 +661,8 @@ func (m *Manager) sync() {
 		m.stopAs(StateFailed, err.Error())
 		return
 	}
+	m.cleanupPending = false
 	if s.All && due {
-		m.invalidateUpstreams()
 		pause := m.checkAllPre()
 		if pause == PauseNone {
 			m.mu.Lock()
@@ -645,16 +698,24 @@ func (m *Manager) sync() {
 }
 
 // route routes zones, and every name when all, to the resolver at listen
-// unless that is what is routed already.
+// unless that policy is current and no host change requires inspection.
 // Returns: the adapter's error; what it may have set is then cleared by
 // the next stop.
 func (m *Manager) route(listen string, zones []string, all bool) error {
-	key := fmt.Sprint(zones, all)
+	key := fmt.Sprintf("%s %q %t", listen, normalizedZones(zones), all)
 	m.mu.Lock()
+	// Consume before I/O so an event during Route survives its completion.
+	check := m.recheckRoute
+	m.recheckRoute = false
 	same := m.routed == key
 	m.mu.Unlock()
-	if same {
+	if same && !check {
 		return nil
+	}
+	if check {
+		if adapter, ok := m.opts.System.(interface{ verifyNextRoute() }); ok {
+			adapter.verifyNextRoute()
+		}
 	}
 	if err := m.opts.System.Route(listen, zones, all); err != nil {
 		m.opts.Logf("dns: route: %v", err)
@@ -663,6 +724,11 @@ func (m *Manager) route(listen string, zones []string, all bool) error {
 		m.mu.Unlock()
 		return err
 	}
+	// NotifyNetworkChange already invalidated discovery for a recheck.
+	if same {
+		return nil
+	}
+	m.invalidateUpstreams()
 	m.mu.Lock()
 	m.routed = key
 	m.mu.Unlock()
@@ -675,7 +741,7 @@ func (m *Manager) route(listen string, zones []string, all bool) error {
 // answer without the cache.
 // Returns: PauseNone, or why the catch-all stays off.
 // Notes: runs under syncMu and without mu, since the resolver serves probes
-// meanwhile; takes up to probeTries × probeWait + upstreamWait.
+// meanwhile. The checks take up to probeWait + upstreamWait.
 func (m *Manager) checkAllPre() Pause {
 	if !m.probeSystem() {
 		return PauseUnreachable
@@ -695,7 +761,6 @@ func (m *Manager) checkAllPre() Pause {
 // Returns: PauseLoop if the nonce returned to this resolver, PauseNoAnswer if
 // upstreams stopped answering once "." took effect, or PauseNone.
 func (m *Manager) checkAllPost() Pause {
-	m.invalidateUpstreams()
 	name := fmt.Sprintf("_loop-%016x.invalid", rand.Uint64())
 	seen := make(chan struct{})
 	m.mu.Lock()
@@ -711,6 +776,7 @@ func (m *Manager) checkAllPost() Pause {
 
 	ctx, cancel := context.WithTimeout(context.Background(), upstreamWait)
 	defer cancel()
+	ctx = context.WithValue(ctx, probeKey{}, true)
 	done := make(chan Result, 1)
 	go func() {
 		r := m.resolver()
@@ -722,6 +788,8 @@ func (m *Manager) checkAllPost() Pause {
 		done <- r.upstream(ctx, q, m.reg.Table(), ".")
 	}()
 	select {
+	case <-ctx.Done():
+		return PauseNoAnswer
 	case <-seen:
 		cancel()
 		return PauseLoop
@@ -750,26 +818,43 @@ func (m *Manager) probeSystem() bool {
 	if !ok {
 		return true
 	}
-	for range probeTries {
-		name := fmt.Sprintf("_probe-%016x.%s", rand.Uint64(), Zone)
-		seen := make(chan struct{})
-		m.mu.Lock()
-		m.probeName, m.probeSeen = name, seen
+	m.mu.Lock()
+	if time.Now().Before(m.probeUntil) {
+		ok := m.probeOK
 		m.mu.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), probeWait)
-		go p.Probe(ctx, name)
-		reached := false
-		select {
-		case <-seen:
-			reached = true
-		case <-ctx.Done():
-		}
-		cancel()
-		if reached {
-			return true
-		}
+		return ok
 	}
-	return false
+	if !m.probeBusy.CompareAndSwap(false, true) {
+		m.mu.Unlock()
+		return false
+	}
+	name := fmt.Sprintf("_probe-%016x.%s", rand.Uint64(), Zone)
+	seen, done := make(chan struct{}), make(chan struct{})
+	m.probeName, m.probeSeen = name, seen
+	m.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), probeWait)
+	defer cancel()
+	go func() {
+		defer m.probeBusy.Store(false)
+		m.fwd.counts.system.Add(1)
+		p.Probe(ctx, name)
+		close(done)
+	}()
+	select {
+	case <-seen:
+	case <-done:
+	case <-ctx.Done():
+	}
+	m.mu.Lock()
+	reached := m.probeSeen == nil
+	m.probeSeen = nil
+	cooldown := min(m.retryInterval(), recheckGap)
+	if reached {
+		cooldown = m.retryInterval()
+	}
+	m.probeOK, m.probeUntil = reached, time.Now().Add(cooldown)
+	m.mu.Unlock()
+	return reached
 }
 
 // upstreamAnswers asks the root's name servers the way any other name is
@@ -779,6 +864,7 @@ func (m *Manager) probeSystem() bool {
 // names never fall back to this computer's servers (they would leave
 // beside the exit node), so that path always passes.
 func (m *Manager) upstreamAnswers(ctx context.Context) bool {
+	ctx = context.WithValue(ctx, probeKey{}, true)
 	r := m.resolver()
 	r.Exchange = uncached{m.fwd}
 	q := dnsmessage.Message{
@@ -852,10 +938,13 @@ func (m *Manager) stop() {
 	m.mu.Lock()
 	srv, routed := m.server, m.routed
 	m.server, m.routed, m.listen = nil, "", ""
+	m.recheckRoute = false
+	m.probeUntil = time.Time{}
 	m.allOK, m.allDue, m.allPaused, m.failStreak = false, true, PauseNone, 0
 	m.mu.Unlock()
 	if (routed != "" || srv != nil || m.cleanupPending) && m.opts.System != nil {
 		err := m.opts.System.Clear()
+		m.invalidateUpstreams()
 		m.cleanupPending = err != nil
 		if err != nil {
 			m.opts.Logf("dns: clear: %v", err)
@@ -876,16 +965,20 @@ func (m *Manager) setState(s State, err string) {
 // resolver builds the resolver for the current settings.
 func (m *Manager) resolver() *Resolver {
 	s := m.Settings()
+	instance := m.opts.Instance
+	if instance != nil {
+		instance = func(network string) Exchanger { return instanceExchange{m.fwd, m.opts.Instance(network), network} }
+	}
 	return &Resolver{
 		Table:              m.reg.Table,
 		Rules:              s.Rules,
 		Aliases:            s.Aliases,
 		Upstreams:          m.upstreams,
-		UpstreamGroups:     m.upstreamGroups,
+		UpstreamGroups:     func() []ResolvedGroup { return buildResolvedGroups(EffectiveUpstreams(s), m.systemUpstreams()) },
 		UpstreamStrategy:   EffectiveStrategy(s.UpstreamStrategy),
 		HasCustomUpstreams: HasCustomUpstreams(s),
 		Exchange:           m.fwd,
-		Instance:           m.opts.Instance,
+		Instance:           instance,
 		TailnetUpstream:    s.TailnetUpstream,
 	}
 }
@@ -907,30 +1000,83 @@ func (m *Manager) resolve(ctx context.Context, q dnsmessage.Message) Result {
 	return m.resolver().Resolve(ctx, q)
 }
 
-// invalidateUpstreams clears any short-TTL OS DNS server cache on the active
-// System adapter so subsequent lookups observe fresh host network state.
+// upstreamDiscovery coalesces adapter scans across queries and status readers.
+// A missed link event is repaired on demand without an idle timer.
+type upstreamDiscovery struct {
+	mu         sync.Mutex
+	generation uint64
+	scanned    uint64
+	scanning   chan struct{}
+	expires    time.Time
+	servers    []netip.AddrPort
+	now        func() time.Time
+}
+
+// invalidateUpstreams retires even an in-flight scan without waiting for OS I/O.
 func (m *Manager) invalidateUpstreams() {
-	if inv, ok := m.opts.System.(upstreamsInvalidator); ok {
-		inv.InvalidateUpstreams()
-	}
+	d := &m.discovery
+	d.mu.Lock()
+	d.generation++
+	d.expires = time.Time{}
+	d.mu.Unlock()
 }
 
-// systemUpstreams returns this computer's currently detected DNS servers
-// without requiring privileged routing capabilities.
+// systemUpstreams reads live providers directly and caches OS discovery for
+// one minute. Read-only desktop managers share the default adapter's cache.
 func (m *Manager) systemUpstreams() []netip.AddrPort {
+	fetch := m.opts.SystemUpstreams
+	inv, cached := m.opts.System.(upstreamsInvalidator)
 	if m.opts.System != nil {
-		return m.opts.System.Upstreams()
+		if !cached {
+			return m.opts.System.Upstreams()
+		}
+		fetch = m.opts.System.Upstreams
+	} else if fetch == nil {
+		return nil
 	}
-	if m.opts.SystemUpstreams != nil {
-		return m.opts.SystemUpstreams()
+	d := &m.discovery
+	now := d.now
+	if now == nil {
+		now = time.Now
 	}
-	return nil
-}
+	for {
+		d.mu.Lock()
+		if now().Before(d.expires) {
+			servers := d.servers
+			d.mu.Unlock()
+			return slices.Clone(servers)
+		}
+		if wait := d.scanning; wait != nil {
+			d.mu.Unlock()
+			<-wait
+			continue
+		}
+		generation := d.generation
+		refresh := generation != d.scanned
+		d.scanning = make(chan struct{})
+		d.mu.Unlock()
 
-// upstreamGroups builds the ordered upstream groups from settings and live
-// system DNS servers.
-func (m *Manager) upstreamGroups() []ResolvedGroup {
-	return buildResolvedGroups(EffectiveUpstreams(m.Settings()), m.systemUpstreams())
+		if refresh {
+			if inv == nil && m.opts.System == nil {
+				inv, _ = DefaultSystem().(upstreamsInvalidator)
+			}
+			if inv != nil {
+				inv.InvalidateUpstreams()
+			}
+		}
+		servers := slices.Clone(fetch())
+
+		d.mu.Lock()
+		close(d.scanning)
+		d.scanning = nil
+		if generation == d.generation {
+			d.scanned = generation
+			d.servers, d.expires = servers, now().Add(time.Minute)
+			d.mu.Unlock()
+			return slices.Clone(servers)
+		}
+		d.mu.Unlock()
+	}
 }
 
 // upstreams are the plain configured servers, else the computer's own.
@@ -952,7 +1098,6 @@ func (m *Manager) logQuery(q dnsmessage.Question, r Result, took time.Duration) 
 		Upstream: r.Upstream, Network: r.Network, DirectFallback: r.DirectFallback, RCode: rcodeName(r.Msg.Header.RCode), Answers: addrsOf(r.Msg),
 		MS: float64(took.Microseconds()) / 1000}
 	recheck := false
-	invalidate := false
 	m.mu.Lock()
 	if (m.probeName != "" && l.Name == m.probeName) || (m.loopName != "" && l.Name == m.loopName) {
 		if m.probeName != "" && l.Name == m.probeName && m.probeSeen != nil {
@@ -961,9 +1106,6 @@ func (m *Manager) logQuery(q dnsmessage.Question, r Result, took time.Duration) 
 		}
 		m.mu.Unlock()
 		return
-	}
-	if r.Rule == RuleUpstream && r.Msg.Header.RCode == dnsmessage.RCodeServerFailure {
-		invalidate = true
 	}
 	if m.allOK && r.Rule == RuleUpstream {
 		if r.Msg.Header.RCode == dnsmessage.RCodeServerFailure {
@@ -980,9 +1122,6 @@ func (m *Manager) logQuery(q dnsmessage.Question, r Result, took time.Duration) 
 		m.recent = slices.Delete(m.recent, 0, len(m.recent)-maxRecent)
 	}
 	m.mu.Unlock()
-	if invalidate {
-		m.invalidateUpstreams()
-	}
 	if recheck {
 		m.poke()
 	}
@@ -1017,7 +1156,7 @@ func (m *Manager) State() State {
 
 // Status reports the state, the names and recent queries.
 func (m *Manager) Status() Status {
-	t := m.reg.Table()
+	t, sources := m.reg.snapshot()
 	m.mu.Lock()
 	st := Status{Settings: m.settings, State: m.state, Error: m.err, Listen: m.listen, Recent: slices.Clone(m.recent)}
 	m.mu.Unlock()
@@ -1057,7 +1196,7 @@ func (m *Manager) Status() Status {
 	for _, r := range t.Records {
 		counts[r.Network]++
 	}
-	for _, s := range m.reg.Sources() {
+	for _, s := range sources {
 		ni := NetworkInfo{ID: s.Network, Title: s.Title, Zone: NetworkZone(s.Label),
 			LabelAuto: s.LabelAuto, LegacyZone: s.LegacyZone, NoTUN: s.NoTUN, Records: counts[s.Network]}
 		if tn := s.Tailnet; tn != nil {

@@ -415,6 +415,8 @@ private object AndroidVPN : VPN {
         val recv = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
+                    Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED,
+                    Intent.ACTION_PACKAGE_REPLACED -> MyGoIdentityConsensus.invalidateCache()
                     Intent.ACTION_SCREEN_ON -> VpnHub.emit(Event("screen", "on"))
                     Intent.ACTION_SCREEN_OFF -> VpnHub.emit(Event("screen", "off"))
                     Intent.ACTION_POWER_CONNECTED -> VpnHub.emit(Event("power", "charging"))
@@ -438,6 +440,18 @@ private object AndroidVPN : VPN {
             ctx.registerReceiver(recv, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             ctx.registerReceiver(recv, filter)
+        }
+        // Package URIs require a separate filter from screen and power events.
+        val packages = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            ctx.registerReceiver(recv, packages, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            ctx.registerReceiver(recv, packages)
         }
         screenReceiver = recv
     }

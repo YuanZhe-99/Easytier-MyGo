@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/YuanZhe-99/MyGo-Helper/fsutil"
@@ -22,8 +23,12 @@ const (
 )
 
 type resolved struct {
-	run  runner
-	root string // filesystem root (tests)
+	verify    bool
+	linkReady bool
+	applied   [][]string
+	linkIndex int
+	run       runner
+	root      string // filesystem root (tests)
 }
 
 var linuxUpstreamsCache cachedUpstreams
@@ -109,8 +114,10 @@ func (r *resolved) link(ctx context.Context) (exists, owned bool, err error) {
 		return false, false, err
 	}
 	var links []struct {
-		Name  string `json:"ifname"`
-		Alias string `json:"ifalias"`
+		Index int      `json:"ifindex"`
+		Name  string   `json:"ifname"`
+		Alias string   `json:"ifalias"`
+		Flags []string `json:"flags"`
 		Info  struct {
 			Kind string `json:"info_kind"`
 		} `json:"linkinfo"`
@@ -126,24 +133,29 @@ func (r *resolved) link(ctx context.Context) (exists, owned bool, err error) {
 		if l.Name != linuxLink {
 			continue
 		}
+		if l.Index != r.linkIndex {
+			r.applied = nil
+			r.linkIndex = l.Index
+		}
 		if l.Info.Kind != "dummy" {
 			return true, false, nil
 		}
-		if l.Alias != "" {
-			return true, l.Alias == linuxOwner, nil
-		}
+		addressed := false
 		for _, a := range l.Addresses {
 			if a.Local == linuxAddr && a.Prefix == 32 {
-				return true, true, nil
+				addressed = true
+				break
 			}
 		}
-		return true, false, nil
+		r.linkReady = addressed && slices.Contains(l.Flags, "UP")
+		return true, l.Alias == linuxOwner || l.Alias == "" && addressed, nil
 	}
 	return false, false, nil
 }
 
 // Prepare creates the dummy interface with the resolver's address.
 func (r *resolved) Prepare() (string, error) {
+	r.applied = nil
 	ctx := context.Background()
 	exists, owned, err := r.link(ctx)
 	if err != nil {
@@ -170,6 +182,39 @@ func (r *resolved) Prepare() (string, error) {
 	return linuxAddr + ":53", nil
 }
 
+// verifyNextRoute requests live per-link checks after a host event, including
+// a resolver restart that preserves the interface index.
+func (r *resolved) verifyNextRoute() { r.verify = true }
+
+// stepMatches reads a single setting without arguments that would mutate it.
+// Compare domain sets independent of order and normalize boolean display names.
+func (r *resolved) stepMatches(ctx context.Context, step []string) (bool, error) {
+	out, err := r.run(ctx, "resolvectl", step[:2]...)
+	if err != nil {
+		return false, err
+	}
+	_, value, ok := strings.Cut(out, ":")
+	if !ok {
+		return false, fmt.Errorf("cannot read link setting %s", step[0])
+	}
+	got := strings.Fields(value)
+	want := step[2:]
+	switch step[0] {
+	case "domain":
+		return slices.Equal(normalizedZones(got), normalizedZones(want)), nil
+	case "default-route":
+		if len(got) == 1 {
+			switch got[0] {
+			case "yes":
+				got[0] = "true"
+			case "no":
+				got[0] = "false"
+			}
+		}
+	}
+	return slices.Equal(got, want), nil
+}
+
 // Route sets the link's DNS server and routing domains.
 func (r *resolved) Route(addr string, zones []string, all bool) error {
 	ctx := context.Background()
@@ -182,7 +227,7 @@ func (r *resolved) Route(addr string, zones []string, all bool) error {
 		server = ap.String()
 	}
 	domains := []string{"domain", linuxLink}
-	for _, z := range zones {
+	for _, z := range normalizedZones(zones) {
 		if !ValidZone(z) {
 			return fmt.Errorf("invalid DNS zone %q", z)
 		}
@@ -203,19 +248,56 @@ func (r *resolved) Route(addr string, zones []string, all bool) error {
 		{"mdns", linuxLink, "no"},
 		{"dnssec", linuxLink, "no"},
 		{"dnsovertls", linuxLink, "no"},
-		{"flush-caches"},
 	}
-	for _, s := range steps {
-		if _, err := r.run(ctx, "resolvectl", s...); err != nil {
+	verify := r.verify
+	r.verify = false
+	exists, owned, err := r.link(ctx)
+	if err != nil {
+		return err
+	}
+	if verify && (!exists || owned && !r.linkReady) {
+		// Prepare repeats ownership checks before restoring a missing link or address.
+		if _, err := r.Prepare(); err != nil {
+			return err
+		}
+		_, owned, err = r.link(ctx)
+		if err != nil {
 			return err
 		}
 	}
-	linuxUpstreamsCache.invalidate()
+	if !owned {
+		r.applied = nil
+		return fmt.Errorf("DNS interface %s is not owned", linuxLink)
+	}
+	changed := false
+	for i, s := range steps {
+		if verify {
+			match, err := r.stepMatches(ctx, s)
+			if err != nil {
+				return err
+			}
+			if match {
+				continue
+			}
+		} else if i < len(r.applied) && slices.Equal(r.applied[i], s) {
+			continue
+		}
+		if _, err := r.run(ctx, "resolvectl", s...); err != nil {
+			r.applied = nil
+			return err
+		}
+		changed = true
+	}
+	r.applied = steps
+	if changed {
+		linuxUpstreamsCache.invalidate()
+	}
 	return nil
 }
 
 // Clear deletes the interface, which drops its resolved settings.
 func (r *resolved) Clear() error {
+	r.applied = nil
 	ctx := context.Background()
 	if _, owned, err := r.link(ctx); err != nil || !owned {
 		return err
@@ -223,7 +305,6 @@ func (r *resolved) Clear() error {
 	if _, err := r.run(ctx, "ip", "link", "del", "dev", linuxLink); err != nil {
 		return err
 	}
-	_, _ = r.run(ctx, "resolvectl", "flush-caches")
 	linuxUpstreamsCache.invalidate()
 	return nil
 }

@@ -8,7 +8,6 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
 )
 
 // independentCheckPrivilege enforces Independent Mode's per-network device
@@ -40,7 +39,7 @@ func (d *Daemon) independentTailscaleExits(p profiles.Profile, st localapi.Netwo
 	if st.Tailscale == nil || st.Tailscale.State != "Running" {
 		return nil
 	}
-	tun := d.tsMode(p.ID, st.Applied) == tsdoc.ModeTUN
+	tun := d.routeDocOf(p, st.Applied).tun
 	macosBlocked := tun && d.goos() == "darwin"
 	var out []localapi.ExitCandidate
 	for _, peer := range e.w.Detail().Peers {

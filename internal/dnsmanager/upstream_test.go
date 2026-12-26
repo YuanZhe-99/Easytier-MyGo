@@ -303,6 +303,7 @@ func makeSelfSignedTLS(t *testing.T, dnsNames []string, ips []net.IP) (tls.Certi
 }
 
 func TestSecureDNSDoTAndDoHWithLoopFreeBootstrap(t *testing.T) {
+	var dotHits, dohHits atomic.Int32
 	cert, pool := makeSelfSignedTLS(t, []string{"dns.test.example"}, []net.IP{net.ParseIP("127.0.0.1")})
 
 	// 1) Local DoT (RFC 7858) server.
@@ -331,6 +332,7 @@ func TestSecureDNSDoTAndDoHWithLoopFreeBootstrap(t *testing.T) {
 				if err := q.Unpack(pkt); err != nil {
 					return
 				}
+				dotHits.Add(1)
 				m := reply(q, dnsmessage.RCodeSuccess)
 				m.Answers = []dnsmessage.Resource{{
 					Header: dnsmessage.ResourceHeader{Name: q.Questions[0].Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 60},
@@ -348,6 +350,7 @@ func TestSecureDNSDoTAndDoHWithLoopFreeBootstrap(t *testing.T) {
 
 	// 2) Local DoH (RFC 8484) server.
 	dohSrv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dohHits.Add(1)
 		body, _ := io.ReadAll(r.Body)
 		var q dnsmessage.Message
 		if err := q.Unpack(body); err != nil {
@@ -394,6 +397,15 @@ func TestSecureDNSDoTAndDoHWithLoopFreeBootstrap(t *testing.T) {
 	res, err = fwd.ExchangeGroups(context.Background(), dohGroups, StrategyFallback, query("doh.example", dnsmessage.TypeA))
 	if err != nil || !slices.Equal(addrsOf(res.Msg), []string{"198.51.100.88"}) {
 		t.Fatalf("DoH with explicit bootstrap: res=%+v err=%v", res, err)
+	}
+	for _, groups := range [][]ResolvedGroup{dotGroups, dohGroups} {
+		r := Resolver{Table: NewRegistry("", nil).Table, Exchange: fwd, UpstreamGroups: func() []ResolvedGroup { return groups }}
+		for _, name := range []string{"printer.local", "2.0.64.100.in-addr.arpa", "d.f.ip6.arpa"} {
+			r.Resolve(t.Context(), query(name, dnsmessage.TypeA))
+		}
+	}
+	if dotHits.Load() != 1 || dohHits.Load() != 1 || fwd.Metrics().UpstreamRequests != 3 {
+		t.Fatal(dotHits.Load(), dohHits.Load(), fwd.Metrics())
 	}
 }
 
@@ -453,6 +465,13 @@ func TestExitRouteTCPUpgradeAndDirectFallback(t *testing.T) {
 	}, nil)
 
 	// 1) Exit available (EasyTier TCP-only): upgrades UDP -> TCP via exit, zero direct dials!
+	private := Resolver{Table: NewRegistry("", nil).Table, Exchange: fwd, UpstreamGroups: func() []ResolvedGroup { return groups }}
+	for _, name := range []string{"printer.local", "3.2.64.100.in-addr.arpa"} {
+		private.Resolve(t.Context(), query(name, dnsmessage.TypePTR))
+	}
+	if fwd.Metrics().UpstreamRequests != 0 || len(ex.calls) != 0 {
+		t.Fatal("unexpected exit traffic")
+	}
 	res, err := fwd.ExchangeGroups(context.Background(), groups, StrategyFallback, query("via-exit.example", dnsmessage.TypeA))
 	if err != nil || !slices.Equal(addrsOf(res.Msg), []string{"198.51.100.50"}) || res.Network != "net-exit" || res.DirectFallback {
 		t.Fatalf("via exit TCP upgrade: res=%+v err=%v", res, err)
@@ -560,6 +579,9 @@ func TestDoHPooledExitPreservesNetworkAndIsolatesGlobalSwitch(t *testing.T) {
 	g2, err := fwd.ExchangeGroups(context.Background(), globalGroups, StrategyFallback, query("glob2.example", dnsmessage.TypeA))
 	if err != nil || g2.Network != "net-b" || g2.DirectFallback {
 		t.Fatalf("global exit switched to net-b, got res=%+v err=%v", g2, err)
+	}
+	if again, err := fwd.ExchangeGroups(t.Context(), globalGroups, StrategyFallback, query("glob1.example", dnsmessage.TypeA)); err != nil || again.Network != "net-b" {
+		t.Fatal("old global exit response reused", err)
 	}
 }
 

@@ -88,6 +88,7 @@ func TestRestartDropsOldFacts(t *testing.T) {
 	if err := w.handle(t.Context(), command{kind: "connect", rev: revision{Path: "first", Rev: "one"}}); err != nil {
 		t.Fatal(err)
 	}
+	w.isIdle, w.isFast = false, true
 	w.ring.Add(telemetry.Point{RxBytesPS: 42, TxBytesPS: 12})
 	w.check(t.Context())
 	if s := w.Status(); s.PeerCount == 0 || s.VirtualIPv4 == "" || s.RxRate != 42 {
@@ -302,6 +303,10 @@ func TestWorkerNextWakeIntervals(t *testing.T) {
 	wDesk.run = true
 	wDesk.rawCore = health.Observation{Level: health.LevelHealthy}
 	wDesk.proc = &fakeStandbyRunner{running: true, started: now.Add(-60 * time.Second)}
+	if d := wDesk.nextWake(); d != 30*time.Second {
+		t.Fatalf("headless worker wakes after %v", d)
+	}
+	wDesk.isIdle = false
 	if d := wDesk.nextWake(); d != 10*time.Second {
 		t.Fatalf("visible desktop nextWake = %v, want 10s", d)
 	}
@@ -310,8 +315,12 @@ func TestWorkerNextWakeIntervals(t *testing.T) {
 		t.Fatalf("hidden desktop nextWake = %v, want 30s", d)
 	}
 	wDesk.isFast = true
+	if d := wDesk.nextWake(); d != 30*time.Second {
+		t.Fatalf("hidden worker with stale selection nextWake = %v, want 30s", d)
+	}
+	wDesk.isIdle = false
 	if d := wDesk.nextWake(); d != time.Second {
-		t.Fatalf("fast overrides idle nextWake = %v, want 1s", d)
+		t.Fatalf("visible selection wakes after %v", d)
 	}
 }
 

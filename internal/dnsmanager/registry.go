@@ -1,7 +1,9 @@
 package dnsmanager
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -119,7 +121,8 @@ type answer struct {
 
 // Table is an immutable snapshot of every name the resolver answers.
 type Table struct {
-	names map[string]answer
+	policy uint64 // changes only when the forwarding view changes
+	names  map[string]answer
 	// private are legacy names bound to a network that does not answer
 	// them now: answered with "no such name", never forwarded upstream.
 	private map[string]bool
@@ -151,12 +154,18 @@ type Registry struct {
 	path string // bindings file ("" keeps them in memory)
 	logf func(string, ...any)
 
-	mu       sync.Mutex
-	sources  map[string]Source
-	bindings map[string]string // legacy name → network ID
-	priority []string          // ordered network IDs (highest priority first)
-	table    *Table
-	changed  []func()
+	// writer serializes mutations through the atomic file replacement. Readers
+	// use only mu and see the previous complete snapshot during disk I/O.
+	writer          sync.Mutex
+	writeBindings   func(string, map[string]string) error
+	revision, saved uint64
+	sources         map[string]Source
+	bindings        map[string]string // legacy name → network ID
+	priority        []string          // ordered network IDs (highest priority first)
+	mu              sync.Mutex
+	published       []Source
+	table           *Table
+	changed         []func()
 }
 
 // NewRegistry opens a registry whose legacy-name bindings persist in path.
@@ -166,6 +175,7 @@ func NewRegistry(path string, logf func(string, ...any)) *Registry {
 		logf = func(string, ...any) {}
 	}
 	r := &Registry{path: path, logf: logf, sources: map[string]Source{}, bindings: map[string]string{}}
+	r.writeBindings = func(path string, bindings map[string]string) error { return fsutil.WriteJSON(path, bindings) }
 	if path != "" {
 		if _, err := fsutil.ReadJSON(path, &r.bindings); err != nil {
 			logf("dns bindings: %v", err)
@@ -183,9 +193,9 @@ func NewRegistry(path string, logf func(string, ...any)) *Registry {
 // Inputs: order lists network IDs from highest to lowest priority.
 // Side effects: rebuilds the table when order changes.
 func (r *Registry) SetPriority(order []string) {
-	r.mu.Lock()
+	r.writer.Lock()
 	if slices.Equal(r.priority, order) {
-		r.mu.Unlock()
+		r.writer.Unlock()
 		return
 	}
 	r.priority = slices.Clone(order)
@@ -211,43 +221,62 @@ func (r *Registry) OnChange(fn func()) {
 	r.mu.Unlock()
 }
 
-// Set replaces one network's contribution.
-// Side effects: rebuilds the table when anything changed; may persist a
-// new legacy-name binding.
-func (r *Registry) Set(s Source) {
-	s.Hosts = slices.Clone(s.Hosts)
-	sort.SliceStable(s.Hosts, func(i, j int) bool { return s.Hosts[i].Name < s.Hosts[j].Name })
-	r.mu.Lock()
+// Set replaces a network's contribution and reports whether it changed.
+// New legacy bindings are written synchronously before notifying readers.
+func (r *Registry) Set(s Source) bool {
+	r.writer.Lock()
 	if old, ok := r.sources[s.Network]; ok && sameSource(old, s) {
-		r.mu.Unlock()
-		return
+		r.finishWrite(r.saveLocked())
+		return false
+	}
+	s = cloneSource(s)
+	slices.SortFunc(s.Hosts, compareHosts)
+	slices.SortFunc(s.Prefixes, func(a, b netip.Prefix) int {
+		return cmp.Or(a.Addr().Compare(b.Addr()), cmp.Compare(a.Bits(), b.Bits()))
+	})
+	if s.Tailnet != nil {
+		// Keep the first route for duplicate suffixes and preserve server preference.
+		slices.SortStableFunc(s.Tailnet.Routes, func(a, b SplitRoute) int { return strings.Compare(Canonical(a.Suffix), Canonical(b.Suffix)) })
+	}
+	if old, ok := r.sources[s.Network]; ok && sameSource(old, s) {
+		r.finishWrite(r.saveLocked())
+		return false
 	}
 	r.sources[s.Network] = s
 	r.rebuildLocked()
+	return true
 }
 
-// Remove drops a network that stopped; its legacy bindings stay.
-func (r *Registry) Remove(network string) {
-	r.mu.Lock()
+// Remove reports whether it dropped a stopped network. Its bindings stay.
+func (r *Registry) Remove(network string) bool {
+	r.writer.Lock()
 	if _, ok := r.sources[network]; !ok {
-		r.mu.Unlock()
-		return
+		r.writer.Unlock()
+		return false
 	}
 	delete(r.sources, network)
 	r.rebuildLocked()
+	return true
 }
 
 // Forget drops a deleted network and its legacy-name bindings.
 // Side effects: persists the bindings.
 func (r *Registry) Forget(network string) {
-	r.mu.Lock()
+	r.writer.Lock()
+	_, running := r.sources[network]
 	delete(r.sources, network)
+	count := len(r.bindings)
 	for name, id := range r.bindings {
 		if id == network {
 			delete(r.bindings, name)
 		}
 	}
-	r.saveLocked()
+	if count != len(r.bindings) {
+		r.revision++
+	} else if !running {
+		r.finishWrite(r.saveLocked())
+		return
+	}
 	r.rebuildLocked()
 }
 
@@ -259,9 +288,25 @@ func (r *Registry) Bind(name, network string) error {
 	if name == "" {
 		return fmt.Errorf("no name")
 	}
-	r.mu.Lock()
+	r.writer.Lock()
+	previous, exists := r.bindings[name]
+	if exists && previous == network {
+		err := r.saveLocked()
+		r.writer.Unlock()
+		return err
+	}
 	r.bindings[name] = network
-	r.saveLocked()
+	r.revision++
+	if err := r.saveLocked(); err != nil {
+		if exists {
+			r.bindings[name] = previous
+		} else {
+			delete(r.bindings, name)
+		}
+		r.revision--
+		r.writer.Unlock()
+		return err
+	}
 	r.rebuildLocked()
 	return nil
 }
@@ -273,35 +318,72 @@ func (r *Registry) Table() *Table {
 	return r.table
 }
 
-// Sources returns the running networks' contributions.
-func (r *Registry) Sources() []Source {
+// snapshot returns the matching immutable table and source list.
+func (r *Registry) snapshot() (*Table, []Source) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := make([]Source, 0, len(r.sources))
-	for _, s := range r.sources {
-		out = append(out, s)
+	return r.table, r.published
+}
+
+// Sources returns detached copies of the running networks' contributions.
+func (r *Registry) Sources() []Source {
+	_, sources := r.snapshot()
+	out := make([]Source, len(sources))
+	for i, s := range sources {
+		out[i] = cloneSource(s)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
 	return out
 }
 
-// rebuildLocked rebuilds the table and unlocks r.
+// rebuildLocked commits all binding changes together before publishing and releasing writer.
 func (r *Registry) rebuildLocked() {
-	r.table = r.buildLocked()
+	next := r.buildLocked()
+	err := r.saveLocked()
+	sources := slices.Collect(maps.Values(r.sources))
+	slices.SortFunc(sources, func(a, b Source) int {
+		return cmp.Or(strings.Compare(a.Label, b.Label), strings.Compare(a.Network, b.Network))
+	})
+	if old := r.table; old != nil {
+		next.policy = old.policy
+		if !reflect.DeepEqual(old.tsRoutes, next.tsRoutes) || !reflect.DeepEqual(old.tsGlobal, next.tsGlobal) || !slices.Equal(old.exitDNS, next.exitDNS) || old.exitNet != next.exitNet || old.exitVia != next.exitVia || !slices.Equal(old.Prefixes, next.Prefixes) {
+			next.policy++
+		}
+	}
+	r.mu.Lock()
+	r.table, r.published = next, sources
 	fns := slices.Clone(r.changed)
 	r.mu.Unlock()
+	r.finishWrite(err)
 	for _, fn := range fns {
 		fn()
 	}
 }
 
-func (r *Registry) saveLocked() {
-	if r.path == "" {
-		return
+// saveLocked writes the current revision under writer alone. Failed automatic
+// changes stay dirty so the next update or shutdown can retry them.
+func (r *Registry) saveLocked() error {
+	if r.path == "" || r.revision == r.saved {
+		return nil
 	}
-	if err := fsutil.WriteJSON(r.path, r.bindings); err != nil {
+	if err := r.writeBindings(r.path, r.bindings); err != nil {
+		return err
+	}
+	r.saved = r.revision
+	return nil
+}
+
+// finishWrite releases the writer before invoking external logging hooks.
+func (r *Registry) finishWrite(err error) {
+	r.writer.Unlock()
+	if err != nil {
 		r.logf("dns bindings: %v", err)
 	}
+}
+
+// flushBindings waits for a pending commit and retries any failed write.
+func (r *Registry) flushBindings() {
+	r.writer.Lock()
+	r.finishWrite(r.saveLocked())
 }
 
 // claim is one node's claim on a name.
@@ -315,7 +397,7 @@ type claim struct {
 // valid domain outside mygo.internal (PLAN.md D9: pushed DNS can never
 // cover it) and outside the reverse tree.
 func tailnetName(s string) bool {
-	return s != "" && ValidZone(s) && !InZone(s, Zone) && !InZone(s, "arpa")
+	return s != "" && s != "local" && ValidZone(s) && !InZone(s, Zone) && !InZone(s, "arpa")
 }
 
 // addTailnet adds one tailnet's names to claims, its routes to routes and
@@ -345,7 +427,7 @@ func addTailnet(t *Table, id string, tn *Tailnet, claims map[string][]claim, rou
 	}
 	for _, r := range tn.Routes {
 		s := Canonical(r.Suffix)
-		if !tailnetName(s) {
+		if !tailnetName(s) && !(len(r.Servers) > 0 && privatePartition(s)) {
 			continue
 		}
 		routes[s] = append(routes[s], tsRoute{SplitRoute: SplitRoute{Suffix: s, Servers: r.Servers}, network: id, via: tn.ViaInstance})
@@ -475,13 +557,14 @@ func (r *Registry) buildLocked() *Table {
 		}
 		t.names[name] = a
 		t.Records = append(t.Records, rec)
-		if c.tailnet {
-			continue // tailnet addresses get no reverse names (their zones are not routed)
-		}
 		for _, ad := range append(slices.Clone(a.v4), a.v6...) {
+			// Extra records can point anywhere. Never let one claim a public PTR.
+			if c.tailnet && !ad.IsPrivate() && !sharedRange.Contains(ad) {
+				continue
+			}
 			// A MyGo name wins the reverse record over a legacy one; among
 			// equal kinds, higher-priority networks win, then alphabetical name.
-			cand := ptrOwner{legacy: legacy, rank: r.priorityRankLocked(c.network), name: name}
+			cand := ptrOwner{legacy: legacy || c.tailnet, rank: r.priorityRankLocked(c.network), name: name}
 			old, ok := ptrOwners[ad]
 			if !ok ||
 				(!cand.legacy && old.legacy) ||
@@ -501,12 +584,22 @@ func (r *Registry) buildLocked() *Table {
 		}
 	}
 	if dirty {
-		r.saveLocked()
+		r.revision++
 	}
 	t.legacyZones = sortedKeys(legacyZones)
 	t.reverseZones = sortedKeys(reverse)
 	tsZones := buildRoutes(t, routes)
-	t.Zones = append(append(append([]string{Zone}, t.legacyZones...), tsZones...), t.reverseZones...)
+	// A legacy network can explicitly publish host.local. Keep multicast
+	// discovery for other hosts outside the OS unicast route.
+	if legacyZones["local"] {
+		delete(legacyZones, "local")
+		for name := range claims {
+			if InZone(name, "local") && name != "local" {
+				legacyZones[name] = true
+			}
+		}
+	}
+	t.Zones = append(append(append([]string{Zone}, sortedKeys(legacyZones)...), tsZones...), t.reverseZones...)
 	return t
 }
 
@@ -590,6 +683,42 @@ func sortedKeys(m map[string]bool) []string {
 	return out
 }
 
+// compareHosts orders equal names by both addresses and prefers a self report for duplicates.
+func compareHosts(a, b Host) int {
+	if c := cmp.Or(strings.Compare(a.Name, b.Name), a.IPv4.Compare(b.IPv4), a.IPv6.Compare(b.IPv6)); c != 0 {
+		return c
+	}
+	if a.Self == b.Self {
+		return 0
+	}
+	if a.Self {
+		return -1
+	}
+	return 1
+}
+
+// cloneSource isolates every mutable collection shared with the caller.
+func cloneSource(s Source) Source {
+	s.Hosts = slices.Clone(s.Hosts)
+	s.Prefixes = slices.Clone(s.Prefixes)
+	if s.Tailnet != nil {
+		tn := *s.Tailnet
+		tn.Names = maps.Clone(tn.Names)
+		for name, addrs := range tn.Names {
+			tn.Names[name] = slices.Clone(addrs)
+		}
+		tn.Routes = slices.Clone(tn.Routes)
+		for i := range tn.Routes {
+			tn.Routes[i].Servers = slices.Clone(tn.Routes[i].Servers)
+		}
+		tn.Resolvers = slices.Clone(tn.Resolvers)
+		tn.ExitDNS = slices.Clone(tn.ExitDNS)
+		s.Tailnet = &tn
+	}
+	return s
+}
+
+// sameSource compares contributions for the same network ID.
 func sameSource(a, b Source) bool {
 	return a.Title == b.Title && a.Label == b.Label && a.LabelAuto == b.LabelAuto && a.LegacyZone == b.LegacyZone && a.NoTUN == b.NoTUN &&
 		slices.Equal(a.Prefixes, b.Prefixes) && slices.Equal(a.Hosts, b.Hosts) && reflect.DeepEqual(a.Tailnet, b.Tailnet)

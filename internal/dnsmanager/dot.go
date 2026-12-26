@@ -83,8 +83,12 @@ func (f *Forwarder) resolveBootstrapIP(ctx context.Context, host, routeKey strin
 		return ip.Unmap(), nil
 	}
 	key := bootKey{host: Canonical(host), route: routeKey}
+	if protectedZone(key.host) != "" || InZone(key.host, Zone) {
+		return netip.Addr{}, errors.New("local DNS endpoint requires a bootstrap IP")
+	}
 	now := timeNow()
 	f.mu.Lock()
+	generation := f.generation
 	if e, ok := f.bootCache[key]; ok && now.Before(e.expires) {
 		f.mu.Unlock()
 		return e.ip, nil
@@ -128,6 +132,10 @@ func (f *Forwarder) resolveBootstrapIP(ctx context.Context, host, routeKey strin
 		if err == nil {
 			ttl = max(30*time.Second, min(ttl, maxCacheTTL))
 			f.mu.Lock()
+			if generation != f.generation || ctx.Err() != nil {
+				f.mu.Unlock()
+				return ip, nil
+			}
 			if f.bootCache == nil {
 				f.bootCache = map[bootKey]bootEntry{}
 			}
@@ -250,6 +258,8 @@ func (f *Forwarder) askDoT(ctx context.Context, dial DialFunc, serverName, dialA
 	}
 	tlsConn := tls.Client(rawConn, f.tlsClientConfig(serverName))
 	defer tlsConn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = rawConn.Close() })
+	defer stop()
 	if dl, ok := ctx.Deadline(); ok {
 		_ = tlsConn.SetDeadline(dl)
 	}
@@ -262,6 +272,7 @@ func (f *Forwarder) askDoT(ctx context.Context, dial DialFunc, serverName, dialA
 	if _, err := tlsConn.Write(frame); err != nil {
 		return dnsmessage.Message{}, err
 	}
+	f.sent(ctx)
 	var lenBuf [2]byte
 	if _, err := io.ReadFull(tlsConn, lenBuf[:]); err != nil {
 		return dnsmessage.Message{}, err

@@ -61,7 +61,7 @@ class BridgeService : Service() {
             if (code != TX_OPEN_SOCKETPAIR) {
                 return super.onTransact(code, data, reply, flags)
             }
-            if (reply == null) {
+            if (reply == null || (flags and IBinder.FLAG_ONEWAY) != 0) {
                 return false
             }
             data.enforceInterface(INTERFACE_DESCRIPTOR)
