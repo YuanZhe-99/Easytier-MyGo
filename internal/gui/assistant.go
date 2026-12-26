@@ -203,7 +203,8 @@ func formatConnectedAppSub(app localapi.ConnectedApp) string {
 // copyNodeID copies a formatted 4x4 NodeID to the system clipboard and displays
 // a confirmation toast.
 // Side effects: writes to clipboard and triggers toast notification.
-func (a *App) copyNodeID(c *ui.Context, raw string) {
+func (a *App) copyNodeID(raw string) {
+	c := ui.Current()
 	formatted := localapi.FormatNodeID(raw)
 	if formatted == "" {
 		return
@@ -251,7 +252,6 @@ func (a *App) setAppAssistant(change func(*localapi.Settings)) {
 // nodeIDRow appends a settings row displaying this device's 4x4 NodeID with a
 // one-click Copy action and toast confirmation.
 func (a *App) nodeIDRow(r *rows, key, about, nodeID string) {
-	c := ui.Current()
 	r.Row(key, iconIDCard, L.NodeIDLabel(), about, func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			text := nodeID
@@ -270,7 +270,7 @@ func (a *App) nodeIDRow(r *rows, key, about, nodeID string) {
 				).Selectable()
 			})
 			ui.Button(L.ActionCopy()).Key(key + "-copy").Disabled(nodeID == "").OnClick(func() {
-				a.copyNodeID(c, nodeID)
+				a.copyNodeID(nodeID)
 			})
 		})
 	})

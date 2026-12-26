@@ -3,6 +3,12 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.8.6 (2026-12-26)
+
+- The supervisor batches filtered log lines. After a partial write, the next write or close resumes at the first unwritten byte, including during rotation. Upstream log and audit settings are unchanged.
+- Certificate approval failures clean up their temporary files. Full address lists preserve manual choices and alternative networks.
+- Updated MyGo-Network to `v0.3.1` and MyGo to `v1.0.0-beta.17`. Checked Go `1.27.5`, MyGo-Helper `v0.1.2`, MyGo-UI `v0.2.0`, EasyTier `v2.7.2` and the stable Tailscale distribution `1.106.6`, unchanged.
+
 ## 0.8.5 (2026-12-26)
 
 - **DNS privacy and caching.** [MyGo DNS](dns.md) keeps unmatched `.local` and local reverse lookups away from public upstreams. You can still delegate specific subdomains and reverse zones. Equivalent queries share work within the same network and policy. The UDP proxy discards cached answers when the connection, DNS settings, names or routes change.

@@ -48,7 +48,6 @@ func (a *App) computersPage() {
 	pageColumn("set-computers", pageColumnW, func() {
 		pageIntro(L.SettingsComputers(), L.SettingsComputersAbout())
 		ui.Dynamic(func() {
-			c := ui.Current()
 			r := a.settingsRows()
 			cn := sig.conn.Get()
 			if !cn.connected {
@@ -130,7 +129,7 @@ func (a *App) computersPage() {
 								ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 									ui.Text(nodeID).Style(style.FontSize(sizeSmall), style.FontWeight(style.Bold), style.FontFeatures("tnum")).Selectable()
 									ui.Button(L.ActionCopy()).Key("comp-" + pc.ID + "-copy").OnClick(func() {
-										a.copyNodeID(c, nodeID)
+										a.copyNodeID(nodeID)
 									})
 								})
 							})
@@ -182,7 +181,7 @@ func (a *App) computersPage() {
 								}
 								if nodeID != "" {
 									ui.Button(L.ActionCopyNodeID()).Key("comp-peer-" + pc.ID + "-copy").OnClick(func() {
-										a.copyNodeID(c, nodeID)
+										a.copyNodeID(nodeID)
 									})
 								}
 							})

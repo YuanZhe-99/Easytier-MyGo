@@ -135,7 +135,6 @@ func (a *App) phonePriorityPage(mc m3Colors) {
 // non-VPN coexistence mode toggle & automatic Clash-fallback banner, and live
 // connected sibling MyGo apps.
 func (a *App) phoneAssistantPage(mc m3Colors) {
-	c := ui.Current()
 	sig := a.sig
 	eval := func() assistantSummary {
 		return evalAssistant(sig.conn.Get(), sig.settings.Get())
@@ -193,7 +192,7 @@ func (a *App) phoneAssistantPage(mc m3Colors) {
 						s.FontFeatures("tnum"), s.TextColor(mc.OnSurface), s.SingleLine(true), s.Ellipsis("…"),
 					).Selectable()
 					m3Button(mc, "phone-assist-copy", L.ActionCopy(), m3Tonal, func() bool { return nodeIDFn() == "" }, func() {
-						a.copyNodeID(c, nodeIDFn())
+						a.copyNodeID(nodeIDFn())
 					})
 				})
 			})

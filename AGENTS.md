@@ -273,6 +273,12 @@ together in one dedicated commit following `doc/en-us/ci-cd.md`:
 
 ## Verification
 
+For daily edits, reuse caches and start with the changed package, e.g.
+`go test -p 1 -run '^TestCoreLog' ./internal/supervisor`. Reserve `-count=1` for a deliberate
+fresh run. Keep build caches between runs and clean up owned temporary paths on errors too.
+Check idle logging separately for the service and each upstream process. Preserve audit settings.
+The full CI and release checks below still apply.
+
 ```bash
 gofmt -l cmd internal tools third_party
 go vet ./...

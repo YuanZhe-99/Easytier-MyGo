@@ -137,17 +137,23 @@ func clearPIDFile(path string, pid int) {
 	_ = os.Remove(path)
 }
 
-// coreLog filters core output to errors only (dropping INFO/WARN/DEBUG/TRACE
-// records and their continuation lines) and keeps the single log file strictly
-// within max bytes by trimming old content in-place.
+// coreLogFile provides the file operations needed for bounded in-place logging.
+type coreLogFile interface {
+	io.ReadWriteSeeker
+	io.Closer
+	Truncate(int64) error
+}
+
+// coreLog filters each engine's output and trims old content in place to stay within max bytes.
 type coreLog struct {
 	mu       sync.Mutex
 	path     string
 	max      int64
 	filter   logFilter
-	f        *os.File
+	f        coreLogFile
 	size     int64
-	buf      []byte
+	buf      []byte // unfiltered input, including an unfinished line
+	pending  []byte // already filtered bytes left after a short file write
 	dropping bool
 }
 
@@ -270,49 +276,80 @@ func isContinuationLine(line []byte) bool {
 	return false
 }
 
+// Write filters complete lines individually and appends them together before returning.
 func (w *coreLog) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.f == nil {
 		return 0, os.ErrClosed
 	}
-	w.buf = append(w.buf, p...)
-	for {
-		i := bytes.IndexByte(w.buf, '\n')
-		if i < 0 {
-			break
+	if len(w.pending) > 0 {
+		if err := w.appendFiltered(w.pending); err != nil {
+			return 0, err
 		}
-		line := w.buf[:i+1]
-		if out := w.filter(line, &w.dropping); out != nil {
-			if err := w.writeBounded(out); err != nil {
-				return 0, err
-			}
-		}
-		w.buf = w.buf[i+1:]
 	}
-	// Bound buffered partial line if a huge single line arrives without '\n'.
-	if w.max > 0 && int64(len(w.buf)) > w.max {
-		if out := w.filter(w.buf, &w.dropping); out != nil {
-			if err := w.writeBounded(out); err != nil {
-				return 0, err
-			}
-		}
-		w.buf = nil
+	w.buf = append(w.buf, p...)
+	if err := w.drain(false); err != nil {
+		return 0, err
 	}
 	return len(p), nil
 }
 
-func (w *coreLog) writeBounded(line []byte) error {
-	if w.max > 0 && int64(len(line)) >= w.max {
-		return w.rewrite(line[int64(len(line))-w.max:])
-	}
-	if w.max > 0 && w.size+int64(len(line)) > w.max {
-		if err := w.trimFor(int64(len(line))); err != nil {
-			return err
+// drain consumes raw records exactly once. If a trim fails the triggering
+// record stays in buf, separate from any unfinished rewrite of the old tail.
+func (w *coreLog) drain(final bool) error {
+	var batch []byte
+	for len(w.buf) > 0 {
+		n := bytes.IndexByte(w.buf, '\n') + 1
+		if n == 0 {
+			if !final && (w.max <= 0 || int64(len(w.buf)) <= w.max) {
+				break
+			}
+			n = len(w.buf)
+		}
+		line := w.buf[:n]
+		next := w.dropping
+		out := w.filter(line, &next)
+		// Only the triggering line determines how much old data trimFor keeps.
+		remaining := w.max - w.size - int64(len(batch))
+		if len(out) > 0 && w.max > 0 && (int64(len(out)) >= w.max || int64(len(out)) > remaining) {
+			if err := w.appendFiltered(batch); err != nil {
+				return err
+			}
+			batch = nil
+			if int64(len(out)) > w.max {
+				out = out[int64(len(out))-w.max:]
+			}
+			if err := w.trimFor(int64(len(out))); err != nil {
+				return err
+			}
+		}
+		w.buf, w.dropping = w.buf[n:], next
+		if batch == nil {
+			// Borrow the first line without letting append overwrite unread input.
+			batch = out[:len(out):len(out)]
+		} else {
+			batch = append(batch, out...)
 		}
 	}
-	n, err := w.f.Write(line)
+	return w.appendFiltered(batch)
+}
+
+// appendFiltered resumes at the exact file offset even when redaction changed
+// a record's length. Never feed an unfinished suffix back through the filter.
+func (w *coreLog) appendFiltered(data []byte) error {
+	if len(data) == 0 {
+		return nil
+	}
+	n, err := w.f.Write(data)
 	w.size += int64(n)
+	w.pending = nil
+	if n < len(data) {
+		w.pending = bytes.Clone(data[n:])
+		if err == nil {
+			err = io.ErrShortWrite
+		}
+	}
 	return err
 }
 
@@ -347,24 +384,23 @@ func (w *coreLog) rewrite(data []byte) error {
 	if err := w.f.Truncate(0); err != nil {
 		return err
 	}
-	n, err := w.f.Write(data)
-	w.size = int64(n)
-	return err
+	w.size = 0
+	return w.appendFiltered(data)
 }
 
+// Close finishes pending records, reporting both write and close errors.
 func (w *coreLog) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.f == nil {
 		return nil
 	}
-	if len(w.buf) > 0 {
-		if out := w.filter(w.buf, &w.dropping); out != nil {
-			_ = w.writeBounded(out)
-		}
-		w.buf = nil
+	err := w.appendFiltered(w.pending)
+	if err == nil {
+		err = w.drain(true)
 	}
-	err := w.f.Close()
+	w.buf, w.pending = nil, nil
+	err = errors.Join(err, w.f.Close())
 	w.f = nil
 	return err
 }

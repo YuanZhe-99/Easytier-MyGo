@@ -177,8 +177,10 @@ func approvalHint(job certmanager.Job, cause error) error {
 	if err != nil {
 		return err
 	}
-	f.Write(append(data, '\n'))
-	f.Close()
+	_, writeErr := f.Write(append(data, '\n'))
+	if err := errors.Join(writeErr, f.Close()); err != nil {
+		return errors.Join(err, os.Remove(f.Name()))
+	}
 	svc := approverBinary()
 	approve := "sudo " + svc + " helper approve-cert -file " + f.Name()
 	where := "in a terminal"

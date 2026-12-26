@@ -581,7 +581,6 @@ func (a *App) phoneUserspaceBanner(mc m3Colors) {
 // phoneHomeAssistantCard displays the live App Network Assistant status badge
 // and this phone's 4x4 Node ID with one-click copy on the Networks home screen.
 func (a *App) phoneHomeAssistantCard(mc m3Colors) {
-	c := ui.Current()
 	sig := a.sig
 	eval := func() assistantSummary {
 		return evalAssistant(sig.conn.Get(), sig.settings.Get())
@@ -657,7 +656,7 @@ func (a *App) phoneHomeAssistantCard(mc m3Colors) {
 						ui.Text(nodeIDFn).Style(style.FontSize(15), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…")).Selectable()
 					})
 					m3IconButton("phone-home-copy-nid", iconCopy, L.ActionCopyNodeID(), mc.PrimaryText, mc.SurfaceHigh, func() {
-						a.copyNodeID(c, nodeIDFn())
+						a.copyNodeID(nodeIDFn())
 					})
 				})
 			})
@@ -1359,7 +1358,6 @@ func phoneTile[V ui.StringValue](mc m3Colors, icon *ui.SVG, label string, value 
 // phoneDevices is Devices: this phone's 4x4 Node ID card followed by the
 // nodes of every running network, network by network.
 func (a *App) phoneDevices(mc m3Colors) {
-	c := ui.Current()
 	sig := a.sig
 	m3TopBar(mc, L.PhoneNavDevices(), nil, nil)
 	activeFn := func() []localapi.NetworkStatus {
@@ -1382,7 +1380,7 @@ func (a *App) phoneDevices(mc m3Colors) {
 						ui.Text(nodeIDFn).Style(style.FontSize(16), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…")).Selectable()
 					})
 					m3Button(mc, "phone-devices-copy-nid", L.ActionCopy(), m3Tonal, false, func() {
-						a.copyNodeID(c, nodeIDFn())
+						a.copyNodeID(nodeIDFn())
 					})
 				})
 			})

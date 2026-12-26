@@ -87,6 +87,8 @@ A network runs whenever its stored user intent is `run` **and** the active run m
 
 ## Cross-cutting rules
 
+The supervisor filters each core log record before combining adjacent records into a file write. The byte limit and line rotation apply to filtered output. After a partial write the next write or close resumes at the exact unwritten byte. Closing reports any final flush or file error. This policy applies to the supervisor's `core.log` only. The upstream process manages its own log queue independently.
+
 - **Transactional state changes**: Deleting a network requires confirmed worker shutdown first, retaining the profile and identity for retry if stopping or saving fails. Failed settings writes leave in-memory run-mode and core selections unchanged and roll back partial OS background-service toggles.
 - **Health semantics are a strict contract**: Only `local-fault` and `unresponsive` trigger restarts; manual stops always win ([health-monitoring.md](health-monitoring.md)).
 - **Never present stale data as live**: Every snapshot carries sample timestamps; lost daemon sessions or expired samples immediately display as `Unknown`.
