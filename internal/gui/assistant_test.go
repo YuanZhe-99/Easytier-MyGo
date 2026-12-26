@@ -243,7 +243,13 @@ func TestDesktopNodeIDAndAppAssistant(t *testing.T) {
 			}
 
 			// 4. Settings › Same computer shows this device's Node ID, multi-net peer Node ID + badges, and single-net peer.
-			a.update(func() { a.toast = "" })
+			// Rendering can take longer than a daemon refresh interval. Model a
+			// fresh push and list response before opening each new surface.
+			a.update(func() {
+				a.toast = ""
+				a.lastPush = time.Now()
+				a.compView.loadedAt = a.lastPush
+			})
 			a.openSettings(setComputers)
 			tt.Frame()
 			tt.Frame()
@@ -265,6 +271,7 @@ func TestDesktopNodeIDAndAppAssistant(t *testing.T) {
 			assertCleanUI(t, tt)
 
 			// 5. Desktop Tray Quick Panel shows App Network Assistant summary when apps are attached.
+			a.update(func() { a.lastPush = time.Now() })
 			trayTT := ui.NewTester(a.trayPanelView, trayPanelW, 480)
 			defer trayTT.Close()
 			trayTT.Frame()
