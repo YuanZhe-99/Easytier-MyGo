@@ -18,6 +18,12 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 )
 
+// fusionHooks holds optional Desktop Fusion test overrides (nil uses defaults).
+type fusionHooks struct {
+	startTUN   func(*netmux.Mux, func(string, ...any)) (*netmux.TUNBridge, error)
+	healWintun func(privileged, forceDriverStore bool, logf func(string, ...any))
+}
+
 // fusionTUN holds Desktop Privileged Fusion Mode's single TUN bridge,
 // split-default exit route manager, and coalesced background exit-sync loop.
 type fusionTUN struct {
@@ -34,11 +40,11 @@ type fusionTUN struct {
 // the broken-Wintun self-healer before opening the adapter and retries once
 // with DriverStore recovery if Wintun setup fails.
 func (d *Daemon) startFusionTUNLocked() {
-	startTUN := d.startFusionTUNFn
+	startTUN := d.fusion.hooks.startTUN
 	if startTUN == nil {
 		startTUN = netmux.StartTUNBridge
 	}
-	healWintun := d.healWintunFn
+	healWintun := d.fusion.hooks.healWintun
 	if healWintun == nil {
 		healWintun = supervisor.HealBrokenWintun
 	}

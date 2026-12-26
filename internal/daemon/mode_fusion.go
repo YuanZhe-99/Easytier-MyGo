@@ -36,6 +36,7 @@ type fusionState struct {
 	exitIPv6Bypassed bool
 	exitErr          string
 	bridgePorts      map[string]int
+	hooks            fusionHooks
 }
 
 // fusionExitState reports Desktop Privileged Fusion Mode's current exit-route

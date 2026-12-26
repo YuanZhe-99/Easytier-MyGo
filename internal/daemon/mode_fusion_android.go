@@ -2,8 +2,9 @@
 
 package daemon
 
-// fusionTUN is unused on Android, where phonehost owns the single VpnService
-// TUN descriptor directly at Layer 3 with zero gVisor overhead.
+// fusionHooks and fusionTUN are unused on Android, where phonehost owns the
+// single VpnService TUN descriptor directly at Layer 3 with zero gVisor overhead.
+type fusionHooks struct{}
 type fusionTUN struct{}
 
 func (d *Daemon) startFusionTUNLocked()             {}

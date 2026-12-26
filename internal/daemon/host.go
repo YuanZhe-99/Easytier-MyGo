@@ -223,10 +223,6 @@ type Daemon struct {
 
 	// targetOS overrides runtime.GOOS in tests ("" uses runtime.GOOS).
 	targetOS string
-	// startFusionTUNFn and healWintunFn override Desktop Fusion TUN creation
-	// and Windows Wintun self-healing in unit tests (nil uses defaults).
-	startFusionTUNFn func(*netmux.Mux, func(string, ...any)) (*netmux.TUNBridge, error)
-	healWintunFn     func(privileged, forceDriverStore bool, logf func(string, ...any))
 }
 
 type docSummary struct {

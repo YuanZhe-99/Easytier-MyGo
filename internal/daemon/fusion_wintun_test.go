@@ -36,13 +36,13 @@ func TestFusionTUNSelfHealRetry(t *testing.T) {
 		changed:  make(chan struct{}, 1),
 		ctx:      context.Background(),
 	}
-	d.healWintunFn = func(privileged, forceDriverStore bool, _ func(string, ...any)) {
+	d.fusion.hooks.healWintun = func(privileged, forceDriverStore bool, _ func(string, ...any)) {
 		if !privileged {
 			t.Error("expected privileged=true for Fusion TUN heal")
 		}
 		healCalls = append(healCalls, forceDriverStore)
 	}
-	d.startFusionTUNFn = func(mux *netmux.Mux, logf func(string, ...any)) (*netmux.TUNBridge, error) {
+	d.fusion.hooks.startTUN = func(mux *netmux.Mux, logf func(string, ...any)) (*netmux.TUNBridge, error) {
 		startAttempts++
 		if startAttempts == 1 {
 			return nil, errors.New("create Fusion TUN: WinTun: Failed to setup adapter (problem code: 0x1F, ntstatus: 0xC00002F0): The system cannot find the file specified. (Code 0x00000002)")
