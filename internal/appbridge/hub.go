@@ -13,6 +13,9 @@ package appbridge
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -34,9 +37,10 @@ import (
 )
 
 const (
-	watchCoalesceInterval = 500 * time.Millisecond
-	maxServicesPerConn    = 16
-	maxWaitersPerPort     = 16
+	watchCoalesceInterval  = 500 * time.Millisecond
+	resolveRefreshCooldown = 10 * time.Second
+	maxServicesPerConn     = 16
+	maxWaitersPerPort      = 16
 )
 
 // NetworkSnapshot is a strictly secret-free summary of one hub overlay network.
@@ -166,6 +170,10 @@ type Hub struct {
 	watchers  map[uint64]chan struct{}
 	watchSeq  uint64
 	regSeq    uint64
+
+	lastForceRefresh time.Time
+	resolveCooldown  time.Duration // optional test override; 0 uses resolveRefreshCooldown
+	watchCoalesce    time.Duration // optional test override; 0 uses watchCoalesceInterval
 }
 
 // New constructs a Hub backed by provider and peer authorization perms.
@@ -678,7 +686,20 @@ func (h *Hub) Resolve(ctx context.Context, _ bridge.Caller, q bridge.ResolveQuer
 		return out
 	}
 	if refresher, ok := h.provider.(PeerRefresher); ok && q.Refresh {
-		refresher.RefreshPeers(ctx, true)
+		now := time.Now()
+		h.mu.Lock()
+		cooldown := h.resolveCooldown
+		if cooldown <= 0 {
+			cooldown = resolveRefreshCooldown
+		}
+		allow := h.lastForceRefresh.IsZero() || now.Sub(h.lastForceRefresh) >= cooldown
+		if allow {
+			h.lastForceRefresh = now
+		}
+		h.mu.Unlock()
+		if allow {
+			refresher.RefreshPeers(ctx, true)
+		}
 		return filter(), nil
 	}
 	out := filter()
@@ -811,16 +832,32 @@ func (h *Hub) Watch(ctx context.Context, caller bridge.Caller, send func(bridge.
 		}
 	}()
 
-	push := func(kind string) error {
+	var lastDigest string
+	push := func(kind string, dedup bool) error {
 		st, err := h.Status(ctx, caller)
 		if err != nil {
 			return err
 		}
 		peers := h.buildPeerRecords()
-		return send(bridge.WatchEvent{Kind: kind, Status: &st, Peers: peers})
+		dig := watchDigest(st, peers)
+		if dedup && dig == lastDigest {
+			return nil
+		}
+		if err := send(bridge.WatchEvent{Kind: kind, Status: &st, Peers: peers}); err != nil {
+			return err
+		}
+		lastDigest = dig
+		return nil
 	}
-	if err := push("snapshot"); err != nil {
+	if err := push("snapshot", false); err != nil {
 		return err
+	}
+
+	h.mu.Lock()
+	coalesce := h.watchCoalesce
+	h.mu.Unlock()
+	if coalesce <= 0 {
+		coalesce = watchCoalesceInterval
 	}
 
 	var timer *time.Timer
@@ -843,10 +880,10 @@ func (h *Hub) Watch(ctx context.Context, caller bridge.Caller, send func(bridge.
 		case <-ch:
 			// Coalesce rapid updates over watchCoalesceInterval.
 			if timer == nil {
-				timer = time.NewTimer(watchCoalesceInterval)
+				timer = time.NewTimer(coalesce)
 			} else {
 				stopTimer()
-				timer.Reset(watchCoalesceInterval)
+				timer.Reset(coalesce)
 			}
 			select {
 			case <-ctx.Done():
@@ -858,11 +895,185 @@ func (h *Hub) Watch(ctx context.Context, caller bridge.Caller, send func(bridge.
 			case <-ch:
 			default:
 			}
-			if err := push("update"); err != nil {
+			if err := push("update", true); err != nil {
 				return err
 			}
 		}
 	}
+}
+
+// digestWriter appends length-prefixed canonical values to a hash writer.
+type digestWriter struct {
+	w io.Writer
+}
+
+func (d digestWriter) str(s string) {
+	var n [4]byte
+	binary.BigEndian.PutUint32(n[:], uint32(len(s)))
+	_, _ = d.w.Write(n[:])
+	_, _ = io.WriteString(d.w, s)
+}
+
+func (d digestWriter) bool(v bool) {
+	if v {
+		_, _ = d.w.Write([]byte{1})
+	} else {
+		_, _ = d.w.Write([]byte{0})
+	}
+}
+
+func (d digestWriter) int(v int) {
+	var n [8]byte
+	binary.BigEndian.PutUint64(n[:], uint64(v))
+	_, _ = d.w.Write(n[:])
+}
+
+func (d digestWriter) u16(v uint16) {
+	var n [2]byte
+	binary.BigEndian.PutUint16(n[:], v)
+	_, _ = d.w.Write(n[:])
+}
+
+func (d digestWriter) u32(v uint32) {
+	var n [4]byte
+	binary.BigEndian.PutUint32(n[:], v)
+	_, _ = d.w.Write(n[:])
+}
+
+func (d digestWriter) sortedStrs(in []string) {
+	cp := slices.Clone(in)
+	slices.Sort(cp)
+	d.int(len(cp))
+	for _, s := range cp {
+		d.str(s)
+	}
+}
+
+func (d digestWriter) services(in []bridge.ServiceRegistration) {
+	cp := slices.Clone(in)
+	slices.SortFunc(cp, func(a, b bridge.ServiceRegistration) int {
+		if c := cmp.Compare(a.AppID, b.AppID); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.Service, b.Service); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Port, b.Port)
+	})
+	d.int(len(cp))
+	for _, s := range cp {
+		d.str(s.AppID)
+		d.str(s.AppName)
+		d.str(s.Service)
+		d.u16(s.Port)
+		d.sortedStrs(s.Protos)
+		keys := make([]string, 0, len(s.Meta))
+		for k := range s.Meta {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		d.int(len(keys))
+		for _, k := range keys {
+			d.str(k)
+			d.str(s.Meta[k])
+		}
+	}
+}
+
+// watchDigest computes a deterministic topological digest of st and peers for
+// OpWatch deduplication, explicitly excluding volatile jitter such as peer
+// RTTMs and ConnectedApp timestamps so periodic traffic/RTT polls do not emit
+// redundant WatchEvents.
+func watchDigest(st bridge.Status, peers []bridge.PeerRecord) string {
+	h := sha256.New()
+	d := digestWriter{w: h}
+	d.str(st.Protocol)
+	d.str(st.NodeID.Hex())
+	d.bool(st.HelperEnabled)
+	d.str(st.NetworkMode)
+	d.str(string(st.Dataplane))
+	d.str(st.Socks5Addr)
+	d.str(st.DNSAddr)
+	d.bool(st.CallerRouted)
+	d.sortedStrs(st.Capabilities)
+
+	nets := slices.Clone(st.Networks)
+	slices.SortFunc(nets, func(a, b bridge.NetworkStatus) int {
+		if c := cmp.Compare(a.ID, b.ID); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.Kind, b.Kind); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Name, b.Name)
+	})
+	d.int(len(nets))
+	for _, n := range nets {
+		d.str(n.ID)
+		d.str(n.Kind)
+		d.str(n.Name)
+		d.str(n.PublicNetID)
+		d.bool(n.Connected)
+		d.str(n.SelfIPv4)
+		d.str(n.SelfIPv6)
+		d.str(n.MagicDNSDomain)
+		d.str(n.ScopedDomain)
+		d.int(n.PeerCount)
+	}
+
+	apps := slices.Clone(st.ConnectedApps)
+	slices.SortFunc(apps, func(a, b bridge.ConnectedApp) int {
+		if c := cmp.Compare(a.AppID, b.AppID); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.UID, b.UID); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.PID, b.PID)
+	})
+	d.int(len(apps))
+	for _, app := range apps {
+		d.str(app.AppID)
+		d.str(app.AppName)
+		d.u32(app.PID)
+		d.u32(app.UID)
+		d.bool(app.ActiveLease)
+		d.str(app.LeaseReason)
+		d.services(app.Services)
+	}
+
+	ps := slices.Clone(peers)
+	slices.SortFunc(ps, func(a, b bridge.PeerRecord) int {
+		if c := cmp.Compare(a.NodeID.Hex(), b.NodeID.Hex()); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.ComputerID, b.ComputerID); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.DisplayName, b.DisplayName); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.Hostname, b.Hostname); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ScopedDomain, b.ScopedDomain)
+	})
+	d.int(len(ps))
+	for _, p := range ps {
+		d.str(p.NodeID.Hex())
+		d.str(p.ComputerID)
+		d.str(p.DisplayName)
+		d.str(p.Hostname)
+		d.str(p.Platform)
+		d.bool(p.SameHostVerified)
+		d.sortedStrs(p.IPv4s)
+		d.sortedStrs(p.IPv6s)
+		d.str(p.ScopedDomain)
+		d.sortedStrs(p.NetworkIDs)
+		d.sortedStrs(p.PublicNetIDs)
+		d.services(p.Services)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // RegisterService implements bridge.Handler.

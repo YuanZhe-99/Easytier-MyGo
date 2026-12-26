@@ -694,3 +694,167 @@ func TestServiceRegistrationDeduplicationAndRefresh(t *testing.T) {
 		t.Fatalf("android status missing %q capability: %+v", bridge.OpListenAccept, stAndroid.Capabilities)
 	}
 }
+
+// TestWatchTopologicalDeduplication verifies that Hub.Watch suppresses
+// redundant WatchEvent updates when only non-topological fields (such as peer
+// RTTMs jitter or periodic traffic notifications) change, while immediately
+// emitting an update when topology (IPs, services, networks, dataplane) changes.
+func TestWatchTopologicalDeduplication(t *testing.T) {
+	fp := newFakeProvider()
+	peerNID, _ := nodeid.Parse("aabbccdd11223344")
+	fp.nets = []NetworkSnapshot{{
+		ID:          "n1",
+		Kind:        "easytier",
+		Name:        "Home",
+		PublicNetID: "pub-1",
+		Connected:   true,
+		SelfIPv4:    "10.126.126.1",
+		PeerCount:   1,
+	}}
+	fp.peers = []PeerSnapshot{{
+		NodeID:           peerNID.Hex(),
+		ComputerID:       "comp-1",
+		DisplayName:      "workstation",
+		Hostname:         "workstation",
+		Platform:         "windows",
+		SameHostVerified: true,
+		IPv4s:            []string{"10.126.126.2"},
+		NetworkIDs:       []string{"n1"},
+		PublicNetIDs:     []string{"pub-1"},
+		RTTMs:            12,
+		Services:         []localapi.PeerService{{AppID: "com.yuanzhe.kyokai", Service: "kyokai", Port: 47310}},
+	}}
+
+	// Verify watchDigest ignores RTTMs jitter and slice order, but changes on topology edits.
+	st1 := bridge.Status{
+		Protocol:    bridge.Protocol,
+		NodeID:      peerNID,
+		Dataplane:   bridge.DataplaneTUN,
+		NetworkMode: string(localapi.ModeFusion),
+		Networks:    []bridge.NetworkStatus{{ID: "n1", Kind: "easytier", Name: "Home", PublicNetID: "pub-1", Connected: true, PeerCount: 1}},
+	}
+	pA := bridge.PeerRecord{
+		NodeID:   peerNID,
+		IPv4s:    []string{"10.126.126.2", "100.64.0.2"},
+		RTTMs:    12,
+		Services: []bridge.ServiceRegistration{{AppID: "com.yuanzhe.kyokai", Service: "kyokai", Port: 47310}},
+	}
+	pB := bridge.PeerRecord{
+		NodeID:   peerNID,
+		IPv4s:    []string{"100.64.0.2", "10.126.126.2"},
+		RTTMs:    245,
+		Services: []bridge.ServiceRegistration{{AppID: "com.yuanzhe.kyokai", Service: "kyokai", Port: 47310}},
+	}
+	if d1, d2 := watchDigest(st1, []bridge.PeerRecord{pA}), watchDigest(st1, []bridge.PeerRecord{pB}); d1 != d2 {
+		t.Fatalf("watchDigest changed on RTTMs/order jitter: %s vs %s", d1, d2)
+	}
+	pC := pB
+	pC.Services = []bridge.ServiceRegistration{{AppID: "com.yuanzhe.kyokai", Service: "kyokai", Port: 49152}}
+	if d1, d3 := watchDigest(st1, []bridge.PeerRecord{pA}), watchDigest(st1, []bridge.PeerRecord{pC}); d1 == d3 {
+		t.Fatalf("watchDigest failed to detect service port change")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hub := New(fp, localipc.Permissions{}, t.Logf)
+	hub.watchCoalesce = 20 * time.Millisecond
+	cli := pipeClient(ctx, hub, bridge.Caller{PID: 3001, UID: 1000})
+
+	events := make(chan bridge.WatchEvent, 8)
+	watchDone := make(chan error, 1)
+	go func() {
+		watchDone <- cli.Watch(ctx, func(ev bridge.WatchEvent) {
+			events <- ev
+		})
+	}()
+
+	select {
+	case ev := <-events:
+		if ev.Kind != "snapshot" {
+			t.Fatalf("first watch event kind = %q, want snapshot", ev.Kind)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for initial snapshot")
+	}
+
+	// Simulate repeated 1s worker RTT/traffic polls with zero topology changes.
+	for _, rtt := range []int{18, 45, 130} {
+		fp.mu.Lock()
+		fp.peers[0].RTTMs = rtt
+		fp.mu.Unlock()
+		hub.Notify()
+		time.Sleep(35 * time.Millisecond)
+	}
+	select {
+	case ev := <-events:
+		t.Fatalf("unexpected redundant WatchEvent on RTT-only jitter: %+v", ev)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	// Real topological change (new service port) MUST emit an update event.
+	fp.mu.Lock()
+	fp.peers[0].Services = []localapi.PeerService{{AppID: "com.yuanzhe.kyokai", Service: "kyokai", Port: 51234}}
+	fp.mu.Unlock()
+	hub.Notify()
+
+	select {
+	case ev := <-events:
+		if ev.Kind != "update" || len(ev.Peers) != 1 || len(ev.Peers[0].Services) != 1 || ev.Peers[0].Services[0].Port != 51234 {
+			t.Fatalf("unexpected WatchEvent after topology change: %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for topological WatchEvent update")
+	}
+
+	cancel()
+	<-watchDone
+}
+
+// TestResolveRefreshCooldown verifies that repeated Resolve{Refresh: true}
+// calls within the hub cooldown window do not re-trigger RefreshPeers sweeps.
+func TestResolveRefreshCooldown(t *testing.T) {
+	if resolveRefreshCooldown != 10*time.Second {
+		t.Fatalf("resolveRefreshCooldown = %v, want 10s", resolveRefreshCooldown)
+	}
+	fp := newFakeProvider()
+	peerNID, _ := nodeid.Parse("1122334455667788")
+	fp.peers = []PeerSnapshot{{
+		NodeID:           peerNID.Hex(),
+		DisplayName:      "mac",
+		SameHostVerified: true,
+		IPv4s:            []string{"10.126.126.9"},
+	}}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hub := New(fp, localipc.Permissions{}, t.Logf)
+	hub.resolveCooldown = 80 * time.Millisecond
+	cli := pipeClient(ctx, hub, bridge.Caller{PID: 3002, UID: 1000})
+
+	for i := 0; i < 3; i++ {
+		got, err := cli.Resolve(ctx, bridge.ResolveQuery{NodeID: peerNID, Refresh: true})
+		if err != nil {
+			t.Fatalf("Resolve #%d: %v", i, err)
+		}
+		if len(got) != 1 || got[0].NodeID != peerNID {
+			t.Fatalf("Resolve #%d = %+v, want peer %s", i, got, peerNID)
+		}
+	}
+	fp.mu.Lock()
+	calls := fp.refreshCall
+	fp.mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("RefreshPeers calls within cooldown = %d, want 1", calls)
+	}
+
+	time.Sleep(100 * time.Millisecond)
+	if _, err := cli.Resolve(ctx, bridge.ResolveQuery{NodeID: peerNID, Refresh: true}); err != nil {
+		t.Fatalf("Resolve after cooldown: %v", err)
+	}
+	fp.mu.Lock()
+	calls = fp.refreshCall
+	fp.mu.Unlock()
+	if calls != 2 {
+		t.Fatalf("RefreshPeers calls after cooldown = %d, want 2", calls)
+	}
+}
