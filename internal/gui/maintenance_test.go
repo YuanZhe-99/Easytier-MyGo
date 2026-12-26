@@ -21,11 +21,14 @@ func (h diagStubHandler) Handle(_ context.Context, req localapi.Request, _ local
 	return localapi.Response{OK: true}
 }
 
-// TestBuildDiagnosticsIncludesRedactedCoreLogs verifies exported diagnostics
-// include redacted core_logs per network (retaining Wintun fatal errors while
-// scrubbing secrets even defensively on the GUI side).
-func TestBuildDiagnosticsIncludesRedactedCoreLogs(t *testing.T) {
+// TestDiagnosticsCoreLogs verifies exported diagnostics include redacted
+// core_logs per network (retaining Wintun fatal errors while scrubbing secrets
+// even defensively on the GUI side).
+func TestDiagnosticsCoreLogs(t *testing.T) {
 	sock := testUserSocket(t)
+	if len(sock) >= 80 {
+		t.Fatalf("testUserSocket path too long (%d bytes): %s", len(sock), sock)
+	}
 	ln, err := localapi.Listen(sock)
 	if err != nil {
 		t.Fatal(err)

@@ -58,14 +58,15 @@ func testAuthorizer() localapi.Authorizer {
 	return localapi.Authorizer{OwnerUID: uint32(os.Getuid()), Private: true, OwnerSID: localapi.CurrentSID()}
 }
 
-// testUserSocket keeps the private runtime directory short enough for the
-// 103-byte macOS socket limit even when the test has a long name.
+// testUserSocket keeps the private runtime directory short enough for Unix and
+// Windows AF_UNIX socket limits (103–107 bytes) even with long test names.
 func testUserSocket(t *testing.T) string {
 	t.Helper()
+	base := "/tmp"
 	if runtime.GOOS == "windows" {
-		return filepath.Join(t.TempDir(), "run", "ctl.sock")
+		base = ""
 	}
-	dir, err := os.MkdirTemp("/tmp", "etm")
+	dir, err := os.MkdirTemp(base, "etm")
 	if err != nil {
 		t.Fatal(err)
 	}
