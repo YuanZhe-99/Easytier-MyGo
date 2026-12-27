@@ -18,6 +18,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.TrafficStats
 import android.net.Uri
 import android.net.VpnService
 import android.net.wifi.WifiInfo
@@ -112,6 +113,7 @@ internal object VpnHub {
     }
 
     fun saveNotificationPref(ctx: Context, show: Boolean) {
+        if (loadNotificationPref(ctx) == show) return
         showNotification = show
         prefLoaded = true
         ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -121,8 +123,9 @@ internal object VpnHub {
     }
 
     fun rememberIntent(ctx: Context, on: Boolean) {
-        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putBoolean(PREF_SHOULD_AUTO_START, on).apply()
+        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(PREF_SHOULD_AUTO_START, !on) == on) return
+        prefs.edit().putBoolean(PREF_SHOULD_AUTO_START, on).apply()
     }
 
     /** Read the authoritative records as well, including upgrades from pre-flag versions. */
@@ -225,7 +228,7 @@ class VpnSessionService : Service() {
 private object AndroidVPN : VPN {
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     private var screenReceiver: BroadcastReceiver? = null
-    @Volatile private var lastWifiSSID: String = ""
+    @Volatile private var lastWifiSSID: Pair<Network, String>? = null
     @Volatile private var lastNetSig: String = ""
 
     init {
@@ -339,6 +342,10 @@ private object AndroidVPN : VPN {
         VpnHub.subscribe(onEvent)
         ensureNetworkCallback()
         ensureSystemWatchers()
+        // A Binder cold start can happen long after the last screen-off broadcast.
+        val pm = Native.context.getSystemService(PowerManager::class.java)
+        VpnHub.emit(Event("screen", if (pm.isInteractive) "on" else "off"))
+        VpnHub.emit(Event("doze", if (pm.isDeviceIdleMode) "on" else "off"))
         VpnHub.emit(Event("power", if (isCharging(Native.context)) "charging" else "battery"))
         return NativeCloser {
             VpnHub.listeners.remove(onEvent)
@@ -377,15 +384,15 @@ private object AndroidVPN : VPN {
                     override fun onAvailable(network: Network) = emitIfChanged("available")
                     override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) = emitIfChanged("link")
                     override fun onLost(network: Network) {
-                        lastWifiSSID = ""
+                        if (lastWifiSSID?.first == network) lastWifiSSID = null
                         emitIfChanged("lost")
                     }
                     override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                         val wi = caps.transportInfo as? WifiInfo
                         if (wi != null) {
-                            lastWifiSSID = cleanSSID(wi.ssid)
-                        } else if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                            lastWifiSSID = ""
+                            lastWifiSSID = network to cleanSSID(wi.ssid)
+                        } else if (lastWifiSSID?.first == network) {
+                            lastWifiSSID = null
                         }
                         emitIfChanged("capabilities")
                     }
@@ -395,7 +402,7 @@ private object AndroidVPN : VPN {
                     override fun onAvailable(network: Network) = emitIfChanged("available")
                     override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) = emitIfChanged("link")
                     override fun onLost(network: Network) {
-                        lastWifiSSID = ""
+                        lastWifiSSID = null
                         emitIfChanged("lost")
                     }
                     override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
@@ -460,6 +467,8 @@ private object AndroidVPN : VPN {
         netCallback?.let { cb ->
             runCatching { ctx.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) }
             netCallback = null
+            lastWifiSSID = null
+            lastNetSig = ""
         }
         screenReceiver?.let { r ->
             runCatching { ctx.unregisterReceiver(r) }
@@ -488,7 +497,7 @@ private object AndroidVPN : VPN {
         if (wifi && ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             if (Build.VERSION.SDK_INT >= 29) {
                 ssid = cleanSSID((caps?.transportInfo as? WifiInfo)?.ssid)
-                if (ssid.isEmpty()) ssid = lastWifiSSID
+                if (ssid.isEmpty()) ssid = lastWifiSSID?.takeIf { it.first == net }?.second.orEmpty()
             }
             if (ssid.isEmpty()) {
                 @Suppress("DEPRECATION")
@@ -496,6 +505,17 @@ private object AndroidVPN : VPN {
             }
         }
         return Underlying(true, wifi, metered, ssid, dns, prefixes)
+    }
+
+    /** Reads this process's UID only. This never schedules polling or requests usage access. */
+    override fun traffic(): TrafficTotals {
+        val uid = android.os.Process.myUid()
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        val start = android.os.Process.getStartElapsedRealtime()
+        return runCatching {
+            TrafficTotals(elapsed, start, TrafficStats.getUidRxPackets(uid), TrafficStats.getUidTxPackets(uid),
+                TrafficStats.getUidRxBytes(uid), TrafficStats.getUidTxBytes(uid))
+        }.getOrElse { TrafficTotals(elapsed, start, -1L, -1L, -1L, -1L) }
     }
 
     override fun alwaysOn(): AlwaysOn {

@@ -304,6 +304,9 @@ func (e *configEditor) fromValues(v configdoc.Values) {
 	} else {
 		e.allowRelay = !e.defaultNoRelay
 	}
+	if _, set := v.Flags["lazy_p2p"]; !set && e.defaultNoRelay {
+		e.flags["lazy_p2p"] = e.defaultLazyP2P()
+	}
 	e.mtu, e.devName = "", str(v.DevName)
 	if v.MTU != nil {
 		e.mtu = strconv.FormatUint(uint64(*v.MTU), 10)
@@ -362,6 +365,11 @@ func (e *configEditor) formText() (string, error) {
 	cur.ProxyNetworks = &proxies
 	flags := map[string]bool{}
 	for k, b := range e.flags {
+		if k == "lazy_p2p" && e.defaultNoRelay {
+			if _, set := e.base.Flags[k]; !set && b == e.defaultLazyP2P() {
+				continue // Keep an implicit runtime default out of the saved document.
+			}
+		}
 		flags[k] = b
 	}
 	flags["no_tun"] = e.noTun
@@ -379,6 +387,13 @@ func (e *configEditor) formText() (string, error) {
 		cur.MTU = &m
 	}
 	return configdoc.ApplyValues(e.baseText, configdoc.Changes(e.base, cur))
+}
+
+// defaultLazyP2P mirrors the Android engine projection for a missing lazy_p2p flag.
+func (e *configEditor) defaultLazyP2P() bool {
+	flags := e.base.Flags
+	noRelay, set := flags["disable_relay_data"]
+	return (!set || noRelay) && !flags["enable_exit_node"] && !flags["p2p_only"] && !flags["disable_p2p"]
 }
 
 // text is what saving writes.

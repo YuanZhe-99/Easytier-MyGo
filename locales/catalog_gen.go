@@ -12337,6 +12337,78 @@ func (msgs Messages) PhoneWifiOnly() string {
 	return Catalog.Format(msgs.locale, "PhoneWifiOnly", nil)
 }
 
+// PhoneNetworkInbound says "Keep available for apps"
+// in the language the app shows.
+func PhoneNetworkInbound() string {
+	return Catalog.Say("PhoneNetworkInbound", nil)
+}
+
+// PhoneNetworkInbound says "Keep available for apps"
+// in the language of msgs.
+func (msgs Messages) PhoneNetworkInbound() string {
+	return Catalog.Format(msgs.locale, "PhoneNetworkInbound", nil)
+}
+
+// PhoneCopyActivity says "Copy activity counters"
+// in the language the app shows.
+func PhoneCopyActivity() string {
+	return Catalog.Say("PhoneCopyActivity", nil)
+}
+
+// PhoneCopyActivity says "Copy activity counters"
+// in the language of msgs.
+func (msgs Messages) PhoneCopyActivity() string {
+	return Catalog.Format(msgs.locale, "PhoneCopyActivity", nil)
+}
+
+// PhoneActivityCopied says "Activity counters copied."
+// in the language the app shows.
+func PhoneActivityCopied() string {
+	return Catalog.Say("PhoneActivityCopied", nil)
+}
+
+// PhoneActivityCopied says "Activity counters copied."
+// in the language of msgs.
+func (msgs Messages) PhoneActivityCopied() string {
+	return Catalog.Format(msgs.locale, "PhoneActivityCopied", nil)
+}
+
+// PhoneActivityUnavailable says "Activity counters are unavailable."
+// in the language the app shows.
+func PhoneActivityUnavailable() string {
+	return Catalog.Say("PhoneActivityUnavailable", nil)
+}
+
+// PhoneActivityUnavailable says "Activity counters are unavailable."
+// in the language of msgs.
+func (msgs Messages) PhoneActivityUnavailable() string {
+	return Catalog.Format(msgs.locale, "PhoneActivityUnavailable", nil)
+}
+
+// PhoneNetworkInboundAbout says "Allow apps to keep this network ready for incoming connections when the background policy permits. Turn off to let it…"
+// in the language the app shows.
+func PhoneNetworkInboundAbout() string {
+	return Catalog.Say("PhoneNetworkInboundAbout", nil)
+}
+
+// PhoneNetworkInboundAbout says "Allow apps to keep this network ready for incoming connections when the background policy permits. Turn off to let it…"
+// in the language of msgs.
+func (msgs Messages) PhoneNetworkInboundAbout() string {
+	return Catalog.Format(msgs.locale, "PhoneNetworkInboundAbout", nil)
+}
+
+// PhonePowerReasonTrustedWiFi says "Paused on trusted Wi-Fi. Access depends on your router’s routes and firewall rules."
+// in the language the app shows.
+func PhonePowerReasonTrustedWiFi() string {
+	return Catalog.Say("PhonePowerReasonTrustedWiFi", nil)
+}
+
+// PhonePowerReasonTrustedWiFi says "Paused on trusted Wi-Fi. Access depends on your router’s routes and firewall rules."
+// in the language of msgs.
+func (msgs Messages) PhonePowerReasonTrustedWiFi() string {
+	return Catalog.Format(msgs.locale, "PhonePowerReasonTrustedWiFi", nil)
+}
+
 // PhoneWifiOnlyAbout says "Turns off on mobile data and back on with Wi-Fi"
 // in the language the app shows.
 func PhoneWifiOnlyAbout() string {
@@ -14029,13 +14101,13 @@ func (msgs Messages) AssistantAppAttached() string {
 	return Catalog.Format(msgs.locale, "AssistantAppAttached", nil)
 }
 
-// AssistantAppLease says "Keep awake"
+// AssistantAppLease says "Keep-awake request"
 // in the language the app shows.
 func AssistantAppLease() string {
 	return Catalog.Say("AssistantAppLease", nil)
 }
 
-// AssistantAppLease says "Keep awake"
+// AssistantAppLease says "Keep-awake request"
 // in the language of msgs.
 func (msgs Messages) AssistantAppLease() string {
 	return Catalog.Format(msgs.locale, "AssistantAppLease", nil)
@@ -14173,37 +14245,37 @@ func (msgs Messages) PhoneAssistantBadgeUserspace() string {
 	return Catalog.Format(msgs.locale, "PhoneAssistantBadgeUserspace", nil)
 }
 
-// PhoneAssistantLeasesActive says "{count, plural, one {# app keeping networks awake} other {# apps keeping networks awake}}"
+// PhoneAssistantLeasesActive says "{count, plural, one {# app requests an active connection} other {# apps request active connections}}"
 // in the language the app shows.
 func PhoneAssistantLeasesActive(count int) string {
 	return Catalog.Say("PhoneAssistantLeasesActive", map[string]any{"count": count})
 }
 
-// PhoneAssistantLeasesActive says "{count, plural, one {# app keeping networks awake} other {# apps keeping networks awake}}"
+// PhoneAssistantLeasesActive says "{count, plural, one {# app requests an active connection} other {# apps request active connections}}"
 // in the language of msgs.
 func (msgs Messages) PhoneAssistantLeasesActive(count int) string {
 	return Catalog.Format(msgs.locale, "PhoneAssistantLeasesActive", map[string]any{"count": count})
 }
 
-// PhoneAssistantBatteryWarnTitle says "Allow unrestricted background usage"
+// PhoneAssistantBatteryWarnTitle says "Battery optimization is on"
 // in the language the app shows.
 func PhoneAssistantBatteryWarnTitle() string {
 	return Catalog.Say("PhoneAssistantBatteryWarnTitle", nil)
 }
 
-// PhoneAssistantBatteryWarnTitle says "Allow unrestricted background usage"
+// PhoneAssistantBatteryWarnTitle says "Battery optimization is on"
 // in the language of msgs.
 func (msgs Messages) PhoneAssistantBatteryWarnTitle() string {
 	return Catalog.Format(msgs.locale, "PhoneAssistantBatteryWarnTitle", nil)
 }
 
-// PhoneAssistantBatteryWarnBody says "Set battery usage to Unrestricted (Ignore battery optimizations). On customized Android systems (HyperOS/MIUI, ColorO…"
+// PhoneAssistantBatteryWarnBody says "Keep it on to save power. If other apps cannot wake the assistant or you miss incoming connections, try unrestricted …"
 // in the language the app shows.
 func PhoneAssistantBatteryWarnBody() string {
 	return Catalog.Say("PhoneAssistantBatteryWarnBody", nil)
 }
 
-// PhoneAssistantBatteryWarnBody says "Set battery usage to Unrestricted (Ignore battery optimizations). On customized Android systems (HyperOS/MIUI, ColorO…"
+// PhoneAssistantBatteryWarnBody says "Keep it on to save power. If other apps cannot wake the assistant or you miss incoming connections, try unrestricted …"
 // in the language of msgs.
 func (msgs Messages) PhoneAssistantBatteryWarnBody() string {
 	return Catalog.Format(msgs.locale, "PhoneAssistantBatteryWarnBody", nil)
@@ -14413,49 +14485,49 @@ func (msgs Messages) PhonePowerReasonActiveCellularWait() string {
 	return Catalog.Format(msgs.locale, "PhonePowerReasonActiveCellularWait", nil)
 }
 
-// PhonePowerReasonPassiveWiFi says "Connected to Wi-Fi — registered inbound services stay reachable for incoming PC connections with zero background po…"
+// PhonePowerReasonPassiveWiFi says "On Wi-Fi, apps can keep networks online for incoming connections. This uses some battery."
 // in the language the app shows.
 func PhonePowerReasonPassiveWiFi() string {
 	return Catalog.Say("PhonePowerReasonPassiveWiFi", nil)
 }
 
-// PhonePowerReasonPassiveWiFi says "Connected to Wi-Fi — registered inbound services stay reachable for incoming PC connections with zero background po…"
+// PhonePowerReasonPassiveWiFi says "On Wi-Fi, apps can keep networks online for incoming connections. This uses some battery."
 // in the language of msgs.
 func (msgs Messages) PhonePowerReasonPassiveWiFi() string {
 	return Catalog.Format(msgs.locale, "PhonePowerReasonPassiveWiFi", nil)
 }
 
-// PhonePowerReasonPassiveCharging says "Charging — registered inbound services stay reachable for incoming PC connections with zero background polling."
+// PhonePowerReasonPassiveCharging says "While charging, apps can keep networks online for incoming connections."
 // in the language the app shows.
 func PhonePowerReasonPassiveCharging() string {
 	return Catalog.Say("PhonePowerReasonPassiveCharging", nil)
 }
 
-// PhonePowerReasonPassiveCharging says "Charging — registered inbound services stay reachable for incoming PC connections with zero background polling."
+// PhonePowerReasonPassiveCharging says "While charging, apps can keep networks online for incoming connections."
 // in the language of msgs.
 func (msgs Messages) PhonePowerReasonPassiveCharging() string {
 	return Catalog.Format(msgs.locale, "PhonePowerReasonPassiveCharging", nil)
 }
 
-// PhonePowerReasonPassiveAlways says "Registered inbound services stay reachable in the background with zero polling timers."
+// PhonePowerReasonPassiveAlways says "Apps can keep networks online for incoming connections on any link."
 // in the language the app shows.
 func PhonePowerReasonPassiveAlways() string {
 	return Catalog.Say("PhonePowerReasonPassiveAlways", nil)
 }
 
-// PhonePowerReasonPassiveAlways says "Registered inbound services stay reachable in the background with zero polling timers."
+// PhonePowerReasonPassiveAlways says "Apps can keep networks online for incoming connections on any link."
 // in the language of msgs.
 func (msgs Messages) PhonePowerReasonPassiveAlways() string {
 	return Catalog.Format(msgs.locale, "PhonePowerReasonPassiveAlways", nil)
 }
 
-// PhonePowerReasonStandbyIdle says "Overlay sleeping at zero idle power — wakes automatically on matching traffic or DNS."
+// PhonePowerReasonStandbyIdle says "Idle networks are asleep. Matching traffic or DNS can wake them. Incoming connections may be unavailable."
 // in the language the app shows.
 func PhonePowerReasonStandbyIdle() string {
 	return Catalog.Say("PhonePowerReasonStandbyIdle", nil)
 }
 
-// PhonePowerReasonStandbyIdle says "Overlay sleeping at zero idle power — wakes automatically on matching traffic or DNS."
+// PhonePowerReasonStandbyIdle says "Idle networks are asleep. Matching traffic or DNS can wake them. Incoming connections may be unavailable."
 // in the language of msgs.
 func (msgs Messages) PhonePowerReasonStandbyIdle() string {
 	return Catalog.Format(msgs.locale, "PhonePowerReasonStandbyIdle", nil)
@@ -14569,13 +14641,13 @@ func (msgs Messages) PhoneInboundPowerSleep() string {
 	return Catalog.Format(msgs.locale, "PhoneInboundPowerSleep", nil)
 }
 
-// PhoneInboundPowerSleepAbout says "Ignore registered inbound services for standby; only active foreground use or an active app session keeps networks aw…"
+// PhoneInboundPowerSleepAbout says "Let idle networks sleep even when apps are listening. Remote devices may be unable to connect until the network wakes."
 // in the language the app shows.
 func PhoneInboundPowerSleepAbout() string {
 	return Catalog.Say("PhoneInboundPowerSleepAbout", nil)
 }
 
-// PhoneInboundPowerSleepAbout says "Ignore registered inbound services for standby; only active foreground use or an active app session keeps networks aw…"
+// PhoneInboundPowerSleepAbout says "Let idle networks sleep even when apps are listening. Remote devices may be unable to connect until the network wakes."
 // in the language of msgs.
 func (msgs Messages) PhoneInboundPowerSleepAbout() string {
 	return Catalog.Format(msgs.locale, "PhoneInboundPowerSleepAbout", nil)

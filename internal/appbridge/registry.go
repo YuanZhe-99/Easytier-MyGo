@@ -17,19 +17,57 @@ import (
 // monotonic registration sequence so newer sessions supersede stale ports for
 // the same (AppID, Service).
 type registeredService struct {
-	reg bridge.ServiceRegistration
-	seq uint64
+	wakeNetwork string
+	reg         bridge.ServiceRegistration
+	seq         uint64
 }
 
 // connState tracks the services and standby lease owned by one bridge connection.
 type connState struct {
-	id          string
-	caller      bridge.Caller
-	appID       string
-	appName     string
-	connectedAt time.Time
-	services    []registeredService
-	lease       *bridge.LeaseRequest
+	id           string
+	caller       bridge.Caller
+	appID        string
+	appName      string
+	connectedAt  time.Time
+	services     []registeredService
+	lease        *bridge.LeaseRequest
+	leaseNetwork string
+}
+
+// WakeDemand is the union of connections that need a network awake. An empty
+// key denotes legacy, unscoped demand. The snapshot has no references to callers.
+type WakeDemand struct {
+	leases, services map[string]bool
+}
+
+// ForNetwork reports active lease and passive service demand for one network.
+func (d WakeDemand) ForNetwork(id string) (lease, service bool) {
+	return d.leases[""] || d.leases[id], d.services[""] || d.services[id]
+}
+
+// WakeDemand snapshots all standby requirements under one lock per policy pass.
+func (h *Hub) WakeDemand() WakeDemand {
+	var demand WakeDemand
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.enabled.Load() || len(h.conns) == 0 {
+		return demand
+	}
+	for _, cs := range h.conns {
+		if cs.lease != nil {
+			if demand.leases == nil {
+				demand.leases = make(map[string]bool)
+			}
+			demand.leases[cs.leaseNetwork] = true
+		}
+	}
+	for _, svc := range h.latestServicesLocked() {
+		if demand.services == nil {
+			demand.services = make(map[string]bool)
+		}
+		demand.services[svc.wakeNetwork] = true
+	}
+	return demand
 }
 
 // HasActiveLeases reports whether at least one sibling application currently
@@ -126,28 +164,29 @@ func (h *Hub) ActiveLeaseCount() int {
 	return n
 }
 
-// RegisteredServices returns a deduplicated snapshot of local sibling app
-// services for advertisement over port 25880 (samehost). When multiple
-// sessions register the same (AppID, Service), the newest registration wins.
+// latestServicesLocked selects one registration per app and service for both
+// wake decisions and advertisement. The caller holds h.mu.
+func (h *Hub) latestServicesLocked() map[[2]string]registeredService {
+	latest := map[[2]string]registeredService{}
+	for _, cs := range h.conns {
+		for _, rs := range cs.services {
+			k := [2]string{rs.reg.AppID, rs.reg.Service}
+			if prev, ok := latest[k]; !ok || rs.seq > prev.seq {
+				latest[k] = rs
+			}
+		}
+	}
+	return latest
+}
+
+// RegisteredServices returns the newest registration per app and service for port 25880.
 func (h *Hub) RegisteredServices() []samehost.ServiceInfo {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !h.enabled.Load() || len(h.conns) == 0 {
 		return nil
 	}
-	type svcKey struct {
-		appID   string
-		service string
-	}
-	latest := map[svcKey]registeredService{}
-	for _, cs := range h.conns {
-		for _, rs := range cs.services {
-			k := svcKey{appID: rs.reg.AppID, service: rs.reg.Service}
-			if prev, ok := latest[k]; !ok || rs.seq > prev.seq {
-				latest[k] = rs
-			}
-		}
-	}
+	latest := h.latestServicesLocked()
 	out := make([]samehost.ServiceInfo, 0, len(latest))
 	for _, rs := range latest {
 		reg := rs.reg
@@ -255,6 +294,32 @@ func (h *Hub) connectedAppsLocked() ([]bridge.ConnectedApp, int) {
 
 // RegisterService implements bridge.Handler.
 func (h *Hub) RegisterService(_ context.Context, caller bridge.Caller, connID string, reg bridge.ServiceRegistration) error {
+	return h.registerService(caller, connID, reg, "")
+}
+
+// checkWakeNetwork validates a scoped request against the same network list the caller sees.
+func (h *Hub) checkWakeNetwork(network string) error {
+	if err := h.requireEnabled(); err != nil {
+		return err
+	}
+	for _, n := range h.provider.Networks() {
+		if network != "" && n.ID == network {
+			return nil
+		}
+	}
+	return &bridge.APIError{Code: bridge.CodeInvalid, Message: "unknown wake network"}
+}
+
+// RegisterServiceForNetwork limits only standby demand, leaving service access rules intact.
+func (h *Hub) RegisterServiceForNetwork(_ context.Context, caller bridge.Caller, connID string, reg bridge.ServiceRegistration, network string) error {
+	if err := h.checkWakeNetwork(network); err != nil {
+		return err
+	}
+	return h.registerService(caller, connID, reg, network)
+}
+
+// registerService owns the registration and wake scope for one authenticated session.
+func (h *Hub) registerService(caller bridge.Caller, connID string, reg bridge.ServiceRegistration, network string) error {
 	if err := h.requireEnabled(); err != nil {
 		return err
 	}
@@ -268,7 +333,7 @@ func (h *Hub) RegisterService(_ context.Context, caller bridge.Caller, connID st
 	h.mu.Lock()
 	cs := h.ensureConnLocked(connID, caller, reg.AppID, reg.AppName)
 	h.regSeq++
-	entry := registeredService{reg: cloneBridgeService(reg), seq: h.regSeq}
+	entry := registeredService{reg: cloneBridgeService(reg), seq: h.regSeq, wakeNetwork: network}
 	updated := false
 	for i, ex := range cs.services {
 		if ex.reg.AppID == reg.AppID && ex.reg.Service == reg.Service {
@@ -313,6 +378,19 @@ func (h *Hub) UnregisterService(_ context.Context, _ bridge.Caller, connID strin
 
 // AcquireLease implements bridge.Handler.
 func (h *Hub) AcquireLease(_ context.Context, caller bridge.Caller, connID string, req bridge.LeaseRequest) error {
+	return h.acquireLease(caller, connID, req, "")
+}
+
+// AcquireLeaseForNetwork keeps just the requested network awake until release or EOF.
+func (h *Hub) AcquireLeaseForNetwork(_ context.Context, caller bridge.Caller, connID string, req bridge.LeaseRequest, network string) error {
+	if err := h.checkWakeNetwork(network); err != nil {
+		return err
+	}
+	return h.acquireLease(caller, connID, req, network)
+}
+
+// acquireLease records the authenticated lease and its scope atomically.
+func (h *Hub) acquireLease(caller bridge.Caller, connID string, req bridge.LeaseRequest, network string) error {
 	if err := h.requireEnabled(); err != nil {
 		return err
 	}
@@ -323,6 +401,7 @@ func (h *Hub) AcquireLease(_ context.Context, caller bridge.Caller, connID strin
 	h.mu.Lock()
 	cs := h.ensureConnLocked(connID, caller, req.AppID, req.AppName)
 	cs.lease = &cp
+	cs.leaseNetwork = network
 	h.mu.Unlock()
 
 	h.Notify()
@@ -337,6 +416,7 @@ func (h *Hub) ReleaseLease(_ context.Context, _ bridge.Caller, connID string, _ 
 	changed := false
 	if cs != nil && cs.lease != nil {
 		cs.lease = nil
+		cs.leaseNetwork = ""
 		changed = true
 	}
 	h.mu.Unlock()

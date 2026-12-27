@@ -181,6 +181,7 @@ func New() *App {
 			consent:        phonehost.Consent,
 			stopAll:        phonehost.StopAll,
 			batteryIgnored: phonehost.BatteryOptimizationIgnored,
+			powerStats:     phonehost.GetPowerStats,
 			requestBattery: phonehost.RequestIgnoreBatteryOptimizations,
 			link:           phonehost.CurrentLink,
 		},

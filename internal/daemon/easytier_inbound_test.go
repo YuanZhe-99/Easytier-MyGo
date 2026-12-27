@@ -55,6 +55,19 @@ func TestEasyTierInboundProjections(t *testing.T) {
 		t.Fatalf("projectAndroidEasyTier output did not clear no_tun/use_smoltcp:\n%s", out)
 	}
 
+	if !strings.Contains(out, "lazy_p2p = true") {
+		t.Fatal("default phone client would initiate unused peer links")
+	}
+	for _, setting := range []string{"lazy_p2p = false", "lazy_p2p = true", "disable_p2p = true", "p2p_only = true", "disable_relay_data = false", "enable_exit_node = true"} {
+		text := "[flags]\n" + setting + "\n"
+		if got, changed, err := dAndroid.projectAndroidEasyTier(prof.ID, text); err != nil || changed || got != text {
+			t.Fatalf("unexpected override for %q: %q, %v", setting, got, err)
+		}
+	}
+	if saved, _, err := st.Config(prof.ID); err != nil || saved != rawNoTUN {
+		t.Fatal("mobile runtime defaults changed the document")
+	}
+
 	// 2. Desktop Independent no_tun=true enables use_smoltcp=true so inbound TCP
 	// forwards cleanly to 127.0.0.1:<port>.
 	rawDeskNoTUN := "instance_name = \"desk\"\n[network_identity]\nnetwork_name = \"mesh\"\n[flags]\nno_tun = true\n"

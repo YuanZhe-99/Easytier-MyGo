@@ -44,6 +44,7 @@ type phonePolicyIO struct {
 	consent        func(context.Context) bool
 	stopAll        func()
 	batteryIgnored func() bool
+	powerStats     func() *phonehost.PowerStats
 	requestBattery func()
 	link           func() phonehost.Link
 	// The view lock orders user actions. One writer drains the queue off the UI thread.
@@ -124,6 +125,7 @@ func (a *App) setPolicy(change func(p *phonehost.Policy)) {
 func editedPolicy(p phonehost.Policy, change func(*phonehost.Policy)) phonehost.Policy {
 	p.TrustedWiFi = slices.Clone(p.TrustedWiFi)
 	p.WiFiOnly = slices.Clone(p.WiFiOnly)
+	p.NoPassiveInbound = slices.Clone(p.NoPassiveInbound)
 	p.Outside = slices.Clone(p.Outside)
 	p.Inside = slices.Clone(p.Inside)
 	change(&p)
@@ -229,7 +231,7 @@ func inboundPowerAbout(mode phonehost.InboundPowerMode) string {
 // evalPhonePowerTier computes the live 3-tier power state from current
 // networks, App Network Assistant state, and phone VPN policy/link state.
 func evalPhonePowerTier(nets []localapi.NetworkStatus, as assistantSummary, v phoneVPN) phonehost.PowerTierState {
-	var hasRunning, hasStandby, hasExit bool
+	var hasRunning, hasStandby, hasExit, acceptsInbound bool
 	for _, n := range nets {
 		if !n.Run || n.State == localapi.StateStopped {
 			continue
@@ -239,6 +241,7 @@ func evalPhonePowerTier(nets []localapi.NetworkStatus, as assistantSummary, v ph
 			continue
 		}
 		hasRunning = true
+		acceptsInbound = acceptsInbound || !slices.Contains(v.pol.NoPassiveInbound, n.ID)
 		if n.ExitNode != nil && (n.ExitNode.State == localapi.ExitNodeActive || n.ExitNode.ActingAsExit) {
 			hasExit = true
 		}
@@ -257,7 +260,7 @@ func evalPhonePowerTier(nets []localapi.NetworkStatus, as assistantSummary, v ph
 		HasStandby:            hasStandby,
 		HasExitRoute:          hasExit,
 		HasActiveLeases:       as.leases > 0,
-		HasRegisteredServices: hasRegServices,
+		HasRegisteredServices: hasRegServices && (!hasRunning || acceptsInbound),
 	})
 }
 
@@ -279,6 +282,8 @@ func powerTierReasonText(reason phonehost.PowerTierReason, idleMins int) string 
 		idleMins = 5
 	}
 	switch reason {
+	case phonehost.PowerReasonTrustedWiFi:
+		return L.PhonePowerReasonTrustedWiFi()
 	case phonehost.PowerReasonActiveLease:
 		return L.PhonePowerReasonActiveLease()
 	case phonehost.PowerReasonKeepAwake:
@@ -684,8 +689,8 @@ func (a *App) setEasyTierRelay(id string, allow bool) {
 	}()
 }
 
-// phoneWiFiOnlyRow is a network's "Wi-Fi only" switch.
-func (a *App) phoneWiFiOnlyRow(mc m3Colors, id string) {
+// phoneNetworkPolicyRows controls physical link and passive wake policy for one network.
+func (a *App) phoneNetworkPolicyRows(mc m3Colors, id string) {
 	sig := a.sig
 	vpnFn := func() phoneVPN {
 		_ = sig.phoneVPNVer.Get()
@@ -702,23 +707,27 @@ func (a *App) phoneWiFiOnlyRow(mc m3Colors, id string) {
 			a.loadPhoneVPN()
 		}
 	})
-	m3Card(mc, "net-wifi-only").Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Gap(m3Pad), style.Align(style.Center)).Children(func() {
-			m3Avatar(iconWifi, 40, mc.OnSecondaryContainer, mc.SecondaryContainer)
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-				ui.Text(L.PhoneWifiOnly()).Style(style.FontSize(16), style.TextColor(mc.OnSurface))
-				ui.Text(L.PhoneWifiOnlyAbout()).Style(style.FontSize(13), style.TextColor(mc.OnSurfaceVariant))
+	m3ListCard(mc, "net-link-policy", func() {
+		m3SwitchRow(mc, "net-wifi-only", iconWifi, L.PhoneWifiOnly(), L.PhoneWifiOnlyAbout(), func() bool {
+			return slices.Contains(vpnFn().pol.WiFiOnly, id)
+		}, false, func(on bool) {
+			a.setPolicy(func(p *phonehost.Policy) {
+				p.WiFiOnly = slices.DeleteFunc(p.WiFiOnly, func(s string) bool { return s == id })
+				if on {
+					p.WiFiOnly = append(p.WiFiOnly, id)
+				}
 			})
-			syncMobileSwitch(func() bool {
-				return slices.Contains(vpnFn().pol.WiFiOnly, id)
-			}, L.PhoneWifiOnly(), func(on bool) {
-				a.setPolicy(func(p *phonehost.Policy) {
-					p.WiFiOnly = slices.DeleteFunc(p.WiFiOnly, func(s string) bool { return s == id })
-					if on {
-						p.WiFiOnly = append(p.WiFiOnly, id)
-					}
-				})
-			}).Key("net-wifi-only-sw")
+		})
+	}, func() {
+		m3SwitchRow(mc, "net-passive-inbound", iconBlocks, L.PhoneNetworkInbound(), L.PhoneNetworkInboundAbout(), func() bool {
+			return !slices.Contains(vpnFn().pol.NoPassiveInbound, id)
+		}, false, func(on bool) {
+			a.setPolicy(func(p *phonehost.Policy) {
+				p.NoPassiveInbound = slices.DeleteFunc(p.NoPassiveInbound, func(s string) bool { return s == id })
+				if !on {
+					p.NoPassiveInbound = append(p.NoPassiveInbound, id)
+				}
+			})
 		})
 	})
 }

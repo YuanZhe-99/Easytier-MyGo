@@ -3,6 +3,13 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.11.0 (2026-12-27)
+
+- On Android, Trusted Wi-Fi pauses local engines during background startup and VPN handoff. If your router already connects to EasyTier and Tailscale, the phone can use the router's existing routes. Compatible apps can recognize the pause and avoid starting a duplicate mesh.
+- Choose **Keep available for apps** on each network to control passive incoming connections. The assistant supports network-specific wake requests. Background discovery pauses without demand, and a link change discards old wake packets. EasyTier clients establish peer links on demand by default where the profile permits. The first connection may take longer.
+- **Copy activity counters** shows app traffic and wake activity without periodic sampling. Local control requests allocate buffers as needed. Battery optimization remains recommended unless background connectivity fails.
+- Updated MyGo-Network to `v0.4.0`. Checked Go `1.27.5`, MyGo `v1.0.0-beta.17`, MyGo-UI `v0.3.1`, MyGo-Helper `v0.1.2`, EasyTier `v2.7.2` and Tailscale `1.106.6`, unchanged.
+
 ## 0.10.1 (2026-12-27)
 
 - Fixed an issue where hovering over Maximize after closing Settings could stop showing Windows Snap Layouts.

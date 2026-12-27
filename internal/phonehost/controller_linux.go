@@ -6,7 +6,9 @@ import (
 	"context"
 	"io"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,7 +25,7 @@ import (
 type wakeReq struct {
 	id     string
 	reason string
-	target string
+	epoch  uint64
 }
 
 // host ties the daemon to the VPN.
@@ -33,6 +35,7 @@ type host struct {
 	userspace   *netmux.UserspaceStack
 	linkChanged func()
 	sock        string
+	do          func(context.Context, localapi.Request) (*localapi.Response, error)
 	state       string
 	logf        func(string, ...any)
 	kick        chan struct{}
@@ -53,6 +56,10 @@ type host struct {
 	recheckStart string // eventLoop only, cleared by a stop or revoke
 	eventKick    chan struct{}
 	linkTimer    *time.Timer
+	linkPending  atomic.Bool
+	linkSeq      uint64 // guarded by eventMu, identifies the newest network callback
+	wakeEpoch    atomic.Uint64
+	trustedPause atomic.Bool
 	lastAlwaysOn atomic.Bool
 
 	bridgeMu         sync.RWMutex
@@ -74,9 +81,13 @@ type host struct {
 	cachedPol  Policy
 	polCached  bool
 
-	netStateRunning atomic.Bool
-	netStateStandby atomic.Bool
-	netStateExit    atomic.Bool
+	lastPower     atomic.Pointer[PowerTierState]
+	linkRefreshes atomic.Uint64
+	idleSleeps    atomic.Uint64
+	bridgeWakes   atomic.Uint64
+	packetWakes   atomic.Uint64
+	dnsWakes      atomic.Uint64
+	blockedWakes  atomic.Uint64
 
 	wakeMu sync.Mutex
 	waking map[string]bool
@@ -84,6 +95,17 @@ type host struct {
 	nodeIDMu       sync.RWMutex
 	liveNodeID     string
 	onNodeIDUpdate func(nodeid.NodeID)
+}
+
+// powerStats reads the current totals without networking, disk I/O or timers.
+func (h *host) powerStats() *PowerStats {
+	c := h.mux.Counters()
+	return &PowerStats{
+		LinkRefreshes: h.linkRefreshes.Load(), IdleSleeps: h.idleSleeps.Load(),
+		BridgeWakes: h.bridgeWakes.Load(), PacketWakes: h.packetWakes.Load(),
+		DNSWakes: h.dnsWakes.Load(), BlockedWakes: h.blockedWakes.Load(),
+		PacketsIn: c.In, PacketsOut: c.Out, PacketsDropped: c.Dropped, DNSQueries: c.DNS,
+	}
 }
 
 // currentNodeID returns the latest live converged Android 16-hex NodeID, if any.
@@ -125,7 +147,7 @@ func (h *host) applyConvergedNodeID(raw string) {
 	h.notifyBridge()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if _, err := localapi.NewClient(h.sock).Do(ctx, localapi.Request{
+	if _, err := h.do(ctx, localapi.Request{
 		Type: localapi.RequestNodeIDChanged,
 		Text: hex,
 	}); err != nil {
@@ -148,24 +170,45 @@ func (h *host) setBridgeHub(hub *appbridge.Hub) {
 	h.bridgeMu.Unlock()
 }
 
-// hasActiveLeases reports whether any sibling MyGo app currently holds a
-// standby keep-awake lease preventing Android idle sleep.
-func (h *host) hasActiveLeases() bool {
+// wakeDemand reads leases and service scopes once for all networks in a pass.
+func (h *host) wakeDemand() appbridge.WakeDemand {
 	h.bridgeMu.RLock()
 	hub := h.bridgeHub
 	h.bridgeMu.RUnlock()
-	return hub != nil && hub.HasActiveLeases()
+	if hub == nil {
+		return appbridge.WakeDemand{}
+	}
+	return hub.WakeDemand()
 }
 
-// hasRegisteredServices reports whether any sibling MyGo app currently has a
-// registered inbound service (Android Tier-2 PassiveInbound mode: keep the
-// overlay socket alive for unsolicited PC->Phone TCP SYNs while periodic
-// polling timers stay disarmed).
-func (h *host) hasRegisteredServices() bool {
-	h.bridgeMu.RLock()
-	hub := h.bridgeHub
-	h.bridgeMu.RUnlock()
-	return hub != nil && hub.HasRegisteredServices()
+// wakeAllowed rejects stale work before a request can reach the daemon.
+func (h *host) wakeAllowed(id string, epoch uint64, p Policy, link Link) bool {
+	return p.allowAutoWake(id, link) && !h.linkPending.Load() && h.wakeEpoch.Load() == epoch
+}
+
+// wakeForTraffic serializes packet and DNS wakes with policy changes and manual stops.
+func (h *host) wakeForTraffic(req wakeReq) {
+	h.pmu.Lock()
+	defer h.pmu.Unlock()
+	if !h.ready.Load() || !h.mux.IsSleeping(req.id) {
+		return
+	}
+	p, ok := h.readPolicy()
+	if !ok || !h.wakeAllowed(req.id, req.epoch, p, h.currentLink()) {
+		h.blockedWakes.Add(1)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if _, err := h.do(ctx, localapi.Request{Type: localapi.RequestWake, Network: req.id}); err != nil {
+		h.logf("phone: traffic wake failed")
+	} else if req.reason == "dns" {
+		h.dnsWakes.Add(1)
+	} else {
+		h.packetWakes.Add(1)
+	}
+	h.poke()
+	h.pokeIdle()
 }
 
 // notifyBridge wakes bridge.watch subscribers after a dataplane change.
@@ -184,6 +227,9 @@ func (h *host) dataplane() (localapi.AppDataplane, bool) {
 	if !h.appBridgeEnabled.Load() {
 		return localapi.DataplaneOff, false
 	}
+	if h.trustedPause.Load() && h.powerTier() == localapi.PowerTierStandby {
+		return localapi.DataplaneStandby, false
+	}
 	if h.effectiveUserspaceMode() {
 		return localapi.DataplaneAndroidUserspace, h.revokedFallback.Load() && !h.userspaceHub.Load()
 	}
@@ -196,13 +242,12 @@ func (h *host) dataplane() (localapi.AppDataplane, bool) {
 // callerRouted reports whether Android sibling package pkg currently traverses
 // VpnService tun0 (always false in Mode B userspace hub or when tun0 is down).
 func (h *host) callerRouted(pkg string) bool {
-	if h.effectiveUserspaceMode() || !h.mux.HasVPN() {
+	if h.effectiveUserspaceMode() || !h.mux.HasVPN() || (h.trustedPause.Load() && h.powerTier() == localapi.PowerTierStandby) {
 		return false
 	}
-	h.pmu.Lock()
-	p := h.loadPolicy()
-	h.pmu.Unlock()
-	return p.CallerRouted(pkg)
+	h.polCacheMu.RLock()
+	defer h.polCacheMu.RUnlock()
+	return h.polCached && h.cachedPol.CallerRouted(pkg)
 }
 
 // onAssistantSettings reconciles Mode A vs Mode B whenever Settings.AppBridge
@@ -222,6 +267,10 @@ func (h *host) onAssistantSettings(appBridgeOn, userspaceOn bool) {
 // running uninterrupted.
 func (h *host) activateUserspaceHub() {
 	h.eventMu.Lock()
+	if h.pendingStops != 0 {
+		h.eventMu.Unlock()
+		return
+	}
 	h.accessEpoch++
 	h.ready.Store(true)
 	h.eventMu.Unlock()
@@ -231,7 +280,10 @@ func (h *host) activateUserspaceHub() {
 	}
 	h.mux.CloseVPN()
 	h.vpn.Stop()
-	h.syncAccess()
+	if !h.syncAccess() {
+		h.deferStart("system")
+		return
+	}
 	h.notifyBridge()
 	h.poke()
 	h.pokeIdle()
@@ -263,49 +315,39 @@ func (h *host) notifyLinkListener() {
 	}
 }
 
-// recordNetworkStates caches lightweight network running/standby/exit flags
-// from a RequestNetworks snapshot so powerTier() answers without blocking RPC.
-func (h *host) recordNetworkStates(nets []localapi.NetworkStatus) {
-	var running, standby, hasExit bool
+// recordPower publishes a coherent decision from the same inputs as the idle pass.
+// Reporting status never needs to query Android or reread the policy file.
+func (h *host) recordPower(nets []localapi.NetworkStatus, p Policy, link Link, demand appbridge.WakeDemand) {
+	in := PowerTierInput{Policy: p, Link: link}
 	for _, n := range nets {
 		if !n.Run || n.State == localapi.StateStopped {
 			continue
 		}
 		if n.State == localapi.StateStandby {
-			standby = true
+			in.HasStandby = true
 			continue
 		}
-		running = true
+		in.HasRunning = true
+		lease, service := demand.ForNetwork(n.ID)
+		in.HasActiveLeases = in.HasActiveLeases || lease
+		in.HasRegisteredServices = in.HasRegisteredServices || (service && !slices.Contains(p.NoPassiveInbound, n.ID))
 		if n.ExitNode != nil && (n.ExitNode.State == localapi.ExitNodeActive || n.ExitNode.ActingAsExit) {
-			hasExit = true
+			in.HasExitRoute = true
 		}
 	}
-	h.netStateRunning.Store(running)
-	h.netStateStandby.Store(standby)
-	h.netStateExit.Store(hasExit)
+	state := EvaluatePowerTier(in)
+	if prev := h.lastPower.Load(); prev == nil || *prev != state {
+		h.lastPower.Store(&state)
+		h.notifyBridge()
+	}
 }
 
-// powerTier evaluates the live Android 3-tier power state without blocking on
-// localapi or disk I/O.
+// powerTier returns the last observed tier without issuing Binder or control requests.
 func (h *host) powerTier() localapi.PowerTier {
-	h.polCacheMu.RLock()
-	p, cached := h.cachedPol, h.polCached
-	h.polCacheMu.RUnlock()
-	if !cached {
-		h.pmu.Lock()
-		p = h.loadPolicy()
-		h.pmu.Unlock()
+	if st := h.lastPower.Load(); st != nil {
+		return st.Tier
 	}
-	st := EvaluatePowerTier(PowerTierInput{
-		Policy:                p,
-		Link:                  h.currentLink(),
-		HasRunning:            h.netStateRunning.Load(),
-		HasStandby:            h.netStateStandby.Load(),
-		HasExitRoute:          h.netStateExit.Load(),
-		HasActiveLeases:       h.hasActiveLeases(),
-		HasRegisteredServices: h.hasRegisteredServices(),
-	})
-	return st.Tier
+	return ""
 }
 
 // idleLoop owns the idle state and arms one timer for the earliest pending deadline.
@@ -346,19 +388,14 @@ const (
 	waitSettled
 )
 
-// reconcileIdle runs one pass of on-demand standby evaluation:
-//   - If any sibling MyGo app holds an active standby lease, or has a
-//     registered inbound service permitted under Policy.InboundPower on the
-//     current link/charging state, wakes any desired network in StateStandby
-//     (except networks intentionally slept on Trusted Wi-Fi) and prevents
-//     active networks from entering standby.
-//   - Otherwise puts idle connected networks into StateStandby once their
-//     inactivity deadline passes.
+// reconcileIdle applies each network's leases and permitted inbound service
+// demand, subject to the current link and durable policy holds. Other eligible
+// networks sleep at their own inactivity deadlines.
 //
 // Returns: the next earliest wake/sleep deadline, or the zero time when no
 // background timer is needed.
 func (h *host) reconcileIdle(now time.Time) time.Time {
-	return h.reconcileIdleWith(now, localapi.NewClient(h.sock).Do)
+	return h.reconcileIdleWith(now, h.do)
 }
 
 // reconcileIdleWith uses the pass clock for policy and elapsed IPC time for cooldowns.
@@ -367,6 +404,7 @@ func (h *host) reconcileIdleWith(now time.Time, do func(context.Context, localap
 	if now.Before(h.idleList.due) {
 		return h.idleList.due
 	}
+	epoch := h.wakeEpoch.Load()
 	started := time.Now()
 	completed := func() time.Time { return now.Add(time.Since(started)) }
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -374,22 +412,28 @@ func (h *host) reconcileIdleWith(now time.Time, do func(context.Context, localap
 	resp, err := do(ctx, localapi.Request{Type: localapi.RequestNetworks})
 	listDue := h.idleList.next(completed(), time.Time{}, err != nil)
 	if err != nil {
+		h.lastPower.Store(nil)
 		return listDue
 	}
-	h.recordNetworkStates(resp.Networks)
+	if !slices.ContainsFunc(resp.Networks, func(n localapi.NetworkStatus) bool { return n.Run && n.State != localapi.StateStopped }) {
+		h.idlePending = nil
+		h.recordPower(nil, Policy{}, Link{}, appbridge.WakeDemand{})
+		return time.Time{}
+	}
 	h.pmu.Lock()
-	p := h.loadPolicy()
+	p, ok := h.readPolicy()
 	h.pmu.Unlock()
+	if !ok || p.StopPending {
+		h.lastPower.Store(nil)
+		return time.Time{}
+	}
 	h.screenMu.Lock()
 	screenOff, screenOffAt, doze := h.screenOff, h.screenOffAt, h.doze
 	h.screenMu.Unlock()
 	link := h.currentLink()
 
 	timeout := p.IdleTimeout()
-	activeLease := h.hasActiveLeases()
-	passiveInbound := h.hasRegisteredServices()
-	allowPassive := passiveInbound && p.AllowsPassiveInbound(link)
-	keepOnline := activeLease || allowPassive
+	demand := h.wakeDemand()
 	var nextDue time.Time
 	// Rebuild from current intent so removal, success and changed policy cancel stale work.
 	pending := make(map[string]idleWait)
@@ -404,7 +448,6 @@ func (h *host) reconcileIdleWith(now time.Time, do func(context.Context, localap
 		nextDue = earlierIdle(nextDue, w.deferUntilReady(now, initial, limit))
 		pending[id] = w
 	}
-	mutated := false
 	transition := func(n *localapi.NetworkStatus, kind idleWaitKind) {
 		w := waitFor(n.ID, kind)
 		if now.Before(w.due) {
@@ -414,6 +457,10 @@ func (h *host) reconcileIdleWith(now time.Time, do func(context.Context, localap
 		}
 		op, state := localapi.RequestSleep, localapi.StateStandby
 		if kind == waitWake {
+			if !h.wakeAllowed(n.ID, epoch, p, link) {
+				h.blockedWakes.Add(1)
+				return
+			}
 			op, state = localapi.RequestWake, localapi.StateConnected
 		}
 		// A previous timeout can exhaust the pass budget. Retry unattempted
@@ -423,14 +470,33 @@ func (h *host) reconcileIdleWith(now time.Time, do func(context.Context, localap
 			pending[n.ID] = w
 			return
 		}
-		if _, err := do(ctx, localapi.Request{Type: op, Network: n.ID}); err != nil {
+		result, err := do(ctx, localapi.Request{Type: op, Network: n.ID})
+		if err != nil {
 			nextDue = w.next(completed(), nextDue, true)
 			pending[n.ID] = w
 			h.logf("phone: idle %s failed", op)
 			return
 		}
+		// A concurrent stop can make a wake a successful no-op. Never publish
+		// an active tier or increment a transition counter for that request.
+		if result != nil {
+			for _, actual := range result.Networks {
+				if actual.ID == n.ID {
+					if !actual.Run || actual.State == n.State || actual.State == localapi.StateStopped {
+						*n = actual
+						return
+					}
+					state = actual.State
+					break
+				}
+			}
+		}
 		n.State = state
-		mutated = true
+		if kind == waitWake {
+			h.bridgeWakes.Add(1)
+		} else {
+			h.idleSleeps.Add(1)
+		}
 		h.poke()
 	}
 	for i := range resp.Networks {
@@ -438,13 +504,10 @@ func (h *host) reconcileIdleWith(now time.Time, do func(context.Context, localap
 		if !n.Run || n.State == localapi.StateStopped {
 			continue
 		}
+		activeLease, passiveInbound := demand.ForNetwork(n.ID)
+		passiveInbound = passiveInbound && !slices.Contains(p.NoPassiveInbound, n.ID)
 		if n.State == localapi.StateStandby {
-			// Never auto-wake networks intentionally put into dormant standby
-			// on a Trusted Wi-Fi under Always-on VPN.
-			if slices.Contains(p.Slept, n.ID) || p.Trusted(link) {
-				continue
-			}
-			if keepOnline {
+			if activeLease || (passiveInbound && p.AllowsPassiveInbound(link)) {
 				transition(n, waitWake)
 			}
 			continue
@@ -452,6 +515,9 @@ func (h *host) reconcileIdleWith(now time.Time, do func(context.Context, localap
 		hasExit := n.ExitNode != nil && (n.ExitNode.State == localapi.ExitNodeActive || n.ExitNode.ActingAsExit)
 		if !p.ShouldSleepForLink(hasExit, activeLease, passiveInbound, link) {
 			continue
+		}
+		if !link.Connected && (n.State != localapi.StateConnected || !h.mux.HasRoutes(n.ID) || h.mux.Waking(n.ID)) {
+			continue // The next link event will retry readiness without offline polling.
 		}
 		// A route is needed for packet wake. Mux changes normally poke us, but
 		// overlapping networks can change routes without changing aggregate VPN config.
@@ -474,10 +540,7 @@ func (h *host) reconcileIdleWith(now time.Time, do func(context.Context, localap
 			nextDue = earlierIdle(nextDue, due)
 		}
 	}
-	if mutated {
-		h.recordNetworkStates(resp.Networks)
-		h.notifyBridge()
-	}
+	h.recordPower(resp.Networks, p, link, demand)
 	h.idlePending = pending
 	return nextDue
 }
@@ -488,7 +551,7 @@ func (h *host) reconcileIdleWith(now time.Time, do func(context.Context, localap
 func (h *host) enterUserspaceFallback() {
 	h.logf("phone: VPN revoked while App Network Assistant is enabled; falling back to android_userspace mode")
 	h.revokedFallback.Store(true)
-	h.activateUserspaceHub()
+	h.startNetworks("system")
 }
 
 // poke asks the apply loop to rebuild the interface.
@@ -511,11 +574,10 @@ func (h *host) pokeIdle() {
 func (h *host) networkSummary() (int, bool, bool, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	resp, err := localapi.NewClient(h.sock).Do(ctx, localapi.Request{Type: localapi.RequestNetworks})
+	resp, err := h.do(ctx, localapi.Request{Type: localapi.RequestNetworks})
 	if err != nil {
 		return 0, false, false, ""
 	}
-	h.recordNetworkStates(resp.Networks)
 	var active, standby []string
 	for _, n := range resp.Networks {
 		if !n.Run {
@@ -534,6 +596,15 @@ func (h *host) networkSummary() (int, bool, bool, string) {
 func (h *host) event(e androidvpn.Event) {
 	h.eventMu.Lock()
 	defer h.eventMu.Unlock()
+	switch e.Kind {
+	case "network":
+		h.linkPending.Store(true)
+		h.linkSeq++
+		e.Detail = strconv.FormatUint(h.linkSeq, 10)
+		h.wakeEpoch.Add(1)
+	case "stop", "revoke", "mode", "policy":
+		h.wakeEpoch.Add(1)
+	}
 	if e.Kind == "stop" {
 		h.pendingStops++
 		h.accessEpoch++
@@ -546,6 +617,7 @@ func (h *host) event(e androidvpn.Event) {
 		}
 	}
 	if n := len(h.events); n > 0 && e.Kind == "network" && h.events[n-1].Kind == e.Kind {
+		h.events[n-1] = e
 		return
 	}
 	h.events = append(h.events, e)
@@ -556,12 +628,16 @@ func (h *host) event(e androidvpn.Event) {
 }
 
 // eventLoop serializes lifecycle changes after the daemon has opened its socket.
-func (h *host) eventLoop() {
+// Wait for the initial worker list and link policy before serving the first
+// Binder request, so a client never falls back on a half-built snapshot.
+func (h *host) eventLoop(bridgeReady chan<- struct{}) {
 	if !h.waitDaemon() {
 		h.logf("VPN daemon unavailable")
 		h.vpn.Stop()
 		return
 	}
+	h.refreshTrustedPause()
+	close(bridgeReady)
 	initialized := false
 	for range h.eventKick {
 		h.eventMu.Lock()
@@ -604,7 +680,7 @@ func (h *host) handleEvent(e androidvpn.Event) {
 		h.suspend("revoke")
 	case "mode":
 		if h.effectiveUserspaceMode() {
-			h.activateUserspaceHub()
+			h.startNetworks("system")
 			return
 		}
 		// Leaving Mode B -> Mode A: UserspaceStack stays alive as LocalStack;
@@ -625,22 +701,31 @@ func (h *host) handleEvent(e androidvpn.Event) {
 		}
 		h.startNetworks(e.Detail)
 	case "network":
-		if h.linkChanged != nil {
-			h.linkChanged()
-		}
 		if h.linkTimer != nil {
 			h.linkTimer.Stop()
 		}
-		h.linkTimer = time.AfterFunc(750*time.Millisecond, func() { h.event(androidvpn.Event{Kind: "settled"}) })
+		h.linkTimer = time.AfterFunc(750*time.Millisecond, func() { h.event(androidvpn.Event{Kind: "settled", Detail: e.Detail}) })
 	case "settled", "policy":
 		if e.Kind == "settled" {
+			h.eventMu.Lock()
+			if e.Detail != "" && e.Detail != strconv.FormatUint(h.linkSeq, 10) {
+				h.eventMu.Unlock()
+				return
+			}
+			if h.linkPending.Load() {
+				h.mux.DiscardPendingWakes()
+				h.linkPending.Store(false)
+			}
+			h.eventMu.Unlock()
 			h.poke()
 			h.notifyLinkListener()
-			h.notifyBridge()
 		}
+		defer h.notifyBridge()
 		if !h.ready.Load() {
 			if h.recheckStart != "" {
 				h.startNetworks(h.recheckStart)
+			} else {
+				h.refreshTrustedPause()
 			}
 			return
 		}
@@ -656,22 +741,34 @@ func (h *host) handleEvent(e androidvpn.Event) {
 			h.deferStart("system")
 			return
 		}
-		if e.Kind == "settled" && h.vpn.Underlying().Connected {
+		if e.Kind == "settled" && h.vpn.Underlying().Connected && !h.trustedPause.Load() {
+			h.linkRefreshes.Add(1)
+			if h.linkChanged != nil {
+				h.linkChanged()
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			if _, err := localapi.NewClient(h.sock).Do(ctx, localapi.Request{Type: localapi.RequestNetworkChanged}); err != nil {
+			if _, err := h.do(ctx, localapi.Request{Type: localapi.RequestNetworkChanged}); err != nil {
 				h.logf("link check: %v", err)
 			}
 		}
 	case "power":
 		h.screenMu.Lock()
+		changed := h.charging != (e.Detail == "charging")
 		h.charging = e.Detail == "charging"
 		h.screenMu.Unlock()
+		if !changed {
+			return
+		}
 		h.pokeIdle()
 		h.notifyLinkListener()
 		h.notifyBridge()
 	case "screen":
 		h.screenMu.Lock()
+		if h.screenOff == (e.Detail == "off") && (h.screenOff || !h.doze) {
+			h.screenMu.Unlock()
+			return
+		}
 		h.screenOff = e.Detail == "off"
 		if h.screenOff {
 			h.screenOffAt = time.Now()
@@ -684,6 +781,10 @@ func (h *host) handleEvent(e androidvpn.Event) {
 		h.pokeIdle()
 	case "doze":
 		h.screenMu.Lock()
+		if h.doze == (e.Detail == "on") {
+			h.screenMu.Unlock()
+			return
+		}
 		h.doze = e.Detail == "on"
 		h.screenMu.Unlock()
 		h.pokeIdle()
@@ -732,6 +833,8 @@ func (h *host) startNetworks(source string) {
 		h.deferStart(source)
 		return
 	}
+	link := h.currentLink()
+	h.setTrustedPause(p.Trusted(link))
 	if p.StopPending {
 		h.closeAccess()
 		if !h.recordStop("stop") {
@@ -740,7 +843,11 @@ func (h *host) startNetworks(source string) {
 		}
 		p = Policy{} // Only an explicit tile start may restore the stopped IDs.
 	}
-	if source != "consent" && source != "tile" && !h.vpn.AlwaysOn().On && len(p.AwaitConsent)+len(p.Paused)+len(p.Slept) == 0 {
+	if !h.ready.Load() && (h.linkPending.Load() || !link.Connected) && !h.vpn.AlwaysOn().On {
+		h.recheckStart = source
+		return
+	}
+	if !h.effectiveUserspaceMode() && source != "consent" && source != "tile" && !h.vpn.AlwaysOn().On && len(p.AwaitConsent)+len(p.Paused)+len(p.Slept) == 0 {
 		_, desired, known, _ := h.networkSummary()
 		if !known {
 			h.deferStart(source)
@@ -752,24 +859,19 @@ func (h *host) startNetworks(source string) {
 			return
 		}
 	}
-	if h.effectiveUserspaceMode() {
-		if !h.resume(source) || !h.evaluate() {
-			h.deferStart(source)
+	if !h.effectiveUserspaceMode() && !h.vpn.Prepared() {
+		if !h.appBridgeEnabled.Load() {
+			h.suspend("revoke")
 			return
 		}
-		h.activateUserspaceHub()
-		return
-	}
-	if !h.vpn.Prepared() {
-		if h.appBridgeEnabled.Load() {
-			h.enterUserspaceFallback()
-			return
-		}
-		h.suspend("revoke")
-		return
+		h.revokedFallback.Store(true)
 	}
 	if !h.resume(source) || !h.evaluate() {
 		h.deferStart(source)
+		return
+	}
+	if h.effectiveUserspaceMode() {
+		h.activateUserspaceHub()
 		return
 	}
 	if !h.allowAccess() {
@@ -786,7 +888,7 @@ func (h *host) startNetworks(source string) {
 func (h *host) syncAccess() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := localapi.NewClient(h.sock).Do(ctx, localapi.Request{Type: localapi.RequestVPNAccess}); err != nil {
+	if _, err := h.do(ctx, localapi.Request{Type: localapi.RequestVPNAccess}); err != nil {
 		h.logf("VPN access: %v", err)
 		return false
 	}
@@ -827,8 +929,7 @@ func (h *host) recordStop(reason string) bool {
 	closed := h.syncAccess()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c := localapi.NewClient(h.sock)
-	resp, err := c.Do(ctx, localapi.Request{Type: localapi.RequestNetworks})
+	resp, err := h.do(ctx, localapi.Request{Type: localapi.RequestNetworks})
 	if err != nil {
 		h.logf("vpn: list networks: %v", err)
 		return false
@@ -846,7 +947,7 @@ func (h *host) recordStop(reason string) bool {
 	}
 	complete := true
 	for _, id := range off {
-		if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestDisconnect, Network: id}); err != nil && localapi.CodeOf(err) != localapi.CodeNotFound {
+		if _, err := h.do(ctx, localapi.Request{Type: localapi.RequestDisconnect, Network: id}); err != nil && localapi.CodeOf(err) != localapi.CodeNotFound {
 			h.logf("disconnect %s: %v", id, err)
 			complete = false
 		}
@@ -874,7 +975,6 @@ func (h *host) resume(source string) bool {
 	l := h.currentLink()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c := localapi.NewClient(h.sock)
 	for _, id := range ids {
 		h.eventMu.Lock()
 		stopping := h.pendingStops > 0
@@ -889,7 +989,7 @@ func (h *host) resume(source string) bool {
 			}
 			continue
 		}
-		if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestRestore, Network: id}); err != nil && localapi.CodeOf(err) != localapi.CodeNotFound {
+		if _, err := h.do(ctx, localapi.Request{Type: localapi.RequestRestore, Network: id}); err != nil && localapi.CodeOf(err) != localapi.CodeNotFound {
 			h.logf("phone: connect %s: %v", id, err)
 			continue
 		}
@@ -954,6 +1054,9 @@ func (h *host) loadPolicy() Policy {
 func (h *host) readPolicy() (Policy, bool) {
 	var p Policy
 	if _, err := fsutil.ReadJSON(h.policyPath(), &p); err != nil {
+		h.polCacheMu.Lock()
+		h.polCached = false
+		h.polCacheMu.Unlock()
 		h.logf("phone settings: %v", err)
 		return Policy{HideStatusNotification: true}, false
 	}
@@ -988,6 +1091,10 @@ func (h *host) setPolicy(p Policy) bool {
 	}
 	p.Paused, p.Slept, p.Resume = old.Paused, old.Slept, old.Resume
 	p.AwaitConsent, p.StopPending = old.AwaitConsent, old.StopPending
+	if reflect.DeepEqual(old, p) {
+		h.pmu.Unlock()
+		return true
+	}
 	saved := h.savePolicy(p)
 	if saved && (!slices.Equal(p.Inside, old.Inside) || (len(p.Inside) == 0 && !slices.Equal(p.Outside, old.Outside))) {
 		// Keep consent but withdraw the old routing scope, even if the next build fails.
@@ -1000,12 +1107,29 @@ func (h *host) setPolicy(p Policy) bool {
 	if !saved {
 		return false
 	}
-	h.vpn.SetStatusNotification(!p.HideStatusNotification)
+	if p.HideStatusNotification != old.HideStatusNotification {
+		h.vpn.SetStatusNotification(!p.HideStatusNotification)
+	}
 	h.event(androidvpn.Event{Kind: "policy"})
 	h.poke()
 	h.pokeIdle()
 	h.notifyBridge()
 	return true
+}
+
+// setTrustedPause publishes only the pause decision, never the Wi-Fi identifier.
+func (h *host) setTrustedPause(on bool) {
+	if h.trustedPause.Swap(on) != on {
+		h.notifyBridge()
+	}
+}
+
+// refreshTrustedPause updates passive clients even when there are no running networks.
+func (h *host) refreshTrustedPause() {
+	h.pmu.Lock()
+	p, ok := h.readPolicy()
+	h.pmu.Unlock()
+	h.setTrustedPause(ok && p.Trusted(h.currentLink()))
 }
 
 // evaluate applies the policy to the phone's current connection: without
@@ -1021,12 +1145,12 @@ func (h *host) evaluate() bool {
 		return false
 	}
 	l := h.currentLink()
+	h.setTrustedPause(p.Trusted(l))
 	alwaysOn := h.vpn.AlwaysOn().On
 	h.lastAlwaysOn.Store(alwaysOn)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c := localapi.NewClient(h.sock)
-	resp, err := c.Do(ctx, localapi.Request{Type: localapi.RequestNetworks})
+	resp, err := h.do(ctx, localapi.Request{Type: localapi.RequestNetworks})
 	if err != nil {
 		h.logf("policy networks: %v", err)
 		return false
@@ -1054,28 +1178,28 @@ func (h *host) evaluate() bool {
 	}
 	for _, id := range d.Stop {
 		h.logf("phone: %s off on this connection", id)
-		if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestDisconnect, Network: id}); err != nil {
+		if _, err := h.do(ctx, localapi.Request{Type: localapi.RequestDisconnect, Network: id}); err != nil {
 			h.logf("policy disconnect: %v", err)
 			return false
 		}
 	}
 	for _, id := range d.Sleep {
 		h.logf("phone: %s sleeping on trusted Wi-Fi (Always-on VPN)", id)
-		if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestSleep, Network: id}); err != nil {
+		if _, err := h.do(ctx, localapi.Request{Type: localapi.RequestSleep, Network: id}); err != nil {
 			h.logf("policy sleep: %v", err)
 			return false
 		}
 	}
 	for _, id := range d.Start {
 		h.logf("phone: %s back on", id)
-		if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestRestore, Network: id}); err != nil && localapi.CodeOf(err) != localapi.CodeNotFound {
+		if _, err := h.do(ctx, localapi.Request{Type: localapi.RequestRestore, Network: id}); err != nil && localapi.CodeOf(err) != localapi.CodeNotFound {
 			d.Paused = uniqueIDs(d.Paused, []string{id})
 			h.logf("policy restore: %v", err)
 		}
 	}
 	for _, id := range d.Wake {
 		h.logf("phone: %s waking after trusted Wi-Fi", id)
-		if _, err := c.Do(ctx, localapi.Request{Type: localapi.RequestWake, Network: id}); err != nil && localapi.CodeOf(err) != localapi.CodeNotFound {
+		if _, err := h.do(ctx, localapi.Request{Type: localapi.RequestWake, Network: id}); err != nil && localapi.CodeOf(err) != localapi.CodeNotFound {
 			d.Slept = uniqueIDs(d.Slept, []string{id})
 			h.logf("policy wake: %v", err)
 		}
@@ -1099,7 +1223,7 @@ func (h *host) evaluate() bool {
 func (h *host) waitDaemon() bool {
 	for i := 0; i < 100; i++ {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		_, err := localapi.NewClient(h.sock).Do(ctx, localapi.Request{Type: localapi.RequestInfo})
+		_, err := h.do(ctx, localapi.Request{Type: localapi.RequestInfo})
 		cancel()
 		if err == nil {
 			return true

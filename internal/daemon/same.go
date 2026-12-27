@@ -394,17 +394,34 @@ func (d *Daemon) isAndroidPassiveInbound() bool {
 	return d.appBridge != nil && !d.appBridge.HasActiveLeases() && d.appBridge.HasRegisteredServices()
 }
 
+// backgroundDiscovery reports which networks need periodic peer recognition.
+// Explicit resolution and inbound replies remain independent of this schedule.
+func (d *Daemon) backgroundDiscovery() func(string) bool {
+	if d.opts.Host != localapi.HostAndroid || d.hasVisibleSession() {
+		return func(string) bool { return true }
+	}
+	if d.appBridge == nil || d.isAndroidPassiveInbound() {
+		return func(string) bool { return false }
+	}
+	if d.appBridge.HasWatchers() {
+		return func(string) bool { return true }
+	}
+	demand := d.appBridge.WakeDemand()
+	return func(id string) bool {
+		lease, _ := demand.ForNetwork(id)
+		return lease
+	}
+}
+
 // sameNextTick reports how long runSame should wait before its next periodic
 // pass, or 0 to disarm the timer completely when idle (no active networks,
 // Android StateStandby, Android Tier-2 PassiveInbound, or all unverified peers
 // exhausted with zero verified peers).
 func (d *Daemon) sameNextTick(nets []sameNet) time.Duration {
-	if d.isAndroidPassiveInbound() {
-		return 0
-	}
+	requested := d.backgroundDiscovery()
 	hasRemote := false
 	for _, n := range nets {
-		if !d.recognizesOn(n) {
+		if !requested(n.id) || !d.recognizesOn(n) {
 			continue
 		}
 		for _, peer := range n.peers {
@@ -426,11 +443,15 @@ func (d *Daemon) sameNextTick(nets []sameNet) time.Duration {
 	activity := d.sameActivity()
 	s := &d.same
 	s.mu.Lock()
-	hasPeers := len(s.peers) > 0
+	hasPeers := false
 	hasVerified := false
 	hasPendingRetry := false
 	minRetry := time.Duration(0)
-	for _, sp := range s.peers {
+	for key, sp := range s.peers {
+		if !requested(key.network) {
+			continue
+		}
+		hasPeers = true
 		if !sp.absentSince.IsZero() {
 			rem := max(sameTick, keepGone-now.Sub(sp.absentSince))
 			if minRetry == 0 || rem < minRetry {
@@ -594,6 +615,7 @@ func (d *Daemon) scheduleSame(ctx context.Context, nets []sameNet) time.Duration
 	d.mu.Unlock()
 	canBalance := d.balances() && !off
 	passiveInbound := d.isAndroidPassiveInbound()
+	requested := d.backgroundDiscovery()
 
 	now := time.Now()
 	byID := map[string]sameNet{}
@@ -608,7 +630,7 @@ func (d *Daemon) scheduleSame(ctx context.Context, nets []sameNet) time.Duration
 	s.mu.Lock()
 	if !passiveInbound {
 		for _, n := range nets {
-			if _, ok := byID[n.id]; !ok {
+			if _, ok := byID[n.id]; !ok || !requested(n.id) {
 				continue
 			}
 			for _, peer := range n.peers {
@@ -633,7 +655,7 @@ func (d *Daemon) scheduleSame(ctx context.Context, nets []sameNet) time.Duration
 	// stops disarm the timer immediately.
 	if !passiveInbound {
 		for k, sp := range s.peers {
-			if present[k] {
+			if _, exists := byID[k.network]; present[k] || (exists && !requested(k.network)) {
 				continue
 			}
 			if sp.absentSince.IsZero() {

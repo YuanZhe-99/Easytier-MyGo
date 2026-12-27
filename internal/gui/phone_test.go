@@ -2,10 +2,13 @@ package gui
 
 import (
 	"context"
+	"encoding/json"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -442,6 +445,92 @@ func TestPhoneManualPolicy(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestPhoneActivityCopy checks that diagnostics run only on demand and leave
+// network identity and caller information out of the clipboard.
+func TestPhoneActivityCopy(t *testing.T) {
+	a := demoApp(t)
+	demoAssistant(a)
+	a.phone.force, a.phone.vpn.loaded, a.phone.vpn.batteryIgnored = true, true, true
+	a.info.Host = localapi.HostAndroid
+	a.phone.page = phonePageAssistant
+	a.phone.vpn.link = phonehost.Link{Connected: true, WiFi: true, SSID: "fixture-private-wifi"}
+	a.phone.vpn.pol.TrustedWiFi = []string{a.phone.vpn.link.SSID}
+	for i := range a.networks {
+		a.networks[i].Run = false
+	}
+	stats := phonehost.PowerStats{DNSWakes: 5, IdleSleeps: 3}
+	stats.UIDTraffic.RxPackets = 4567
+	var reads atomic.Int32
+	a.policyIO.powerStats = func() *phonehost.PowerStats { reads.Add(1); return &stats }
+	tt := ui.NewTester(a.view, 360, 1560)
+	defer finishCapture(t, tt, captureDirectory(t), "phone-activity", false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if reads.Load() != 0 {
+		t.Fatal("opened a traffic query while idle")
+	}
+	if err := tt.Click(L.PhoneCopyActivity()); err != nil {
+		t.Fatal(err)
+	}
+	// Context.Post delivers the worker result at the start of a tester frame.
+	for deadline := time.Now().Add(2 * time.Second); tt.Clipboard() == "" && time.Now().Before(deadline); {
+		tt.Frame()
+	}
+	var got phonehost.PowerStats
+	data := tt.Clipboard()
+	if reads.Load() != 1 || json.Unmarshal([]byte(data), &got) != nil || got != stats || strings.Contains(data, "fixture-private-wifi") || strings.Contains(data, a.info.NodeID) {
+		t.Fatal("activity copy was incomplete or included identity")
+	}
+	assertCleanUI(t, tt)
+}
+
+// TestPhonePeerDefault keeps an implicit Android preference implicit on unrelated edits.
+func TestPhonePeerDefault(t *testing.T) {
+	e := &configEditor{defaultNoRelay: true}
+	e.load("instance_name = \"fixture\"\n[network_identity]\nnetwork_name = \"fixture\"\n", "rev")
+	e.hostname = "phone"
+	if text, err := e.formText(); err != nil || strings.Contains(text, "lazy_p2p") {
+		t.Fatalf("unexpected explicit preference %v: %s", err, text)
+	}
+	e.flags["lazy_p2p"] = false
+	if text, err := e.formText(); err != nil || !strings.Contains(text, "lazy_p2p = false") {
+		t.Fatalf("missing explicit preference %v: %s", err, text)
+	}
+}
+
+// TestPhoneInboundNetworkChoice flips the switch and checks the saved per-network selection.
+func TestPhoneInboundNetworkChoice(t *testing.T) {
+	a := demoApp(t)
+	a.phone.force, a.phone.vpn.loaded = true, true
+	a.phone.open = a.networks[0].ID
+	a.phone.vpn.pol.NoPassiveInbound = []string{"other"}
+	saved := make(chan phonehost.Policy, 1)
+	a.policyIO.read = func() phonehost.Policy { return phonehost.Policy{NoPassiveInbound: []string{"other"}} }
+	a.policyIO.write = func(p phonehost.Policy) bool { saved <- p; return true }
+	tt := ui.NewTester(a.view, 412, 1570)
+	defer finishCapture(t, tt, captureDirectory(t), "phone-inbound-choice", false)
+	tt.Frame()
+	tt.Frame()
+	for _, n := range tt.AccessAll() {
+		if n.Role != ui.RoleSwitch || n.Name != L.PhoneNetworkInbound() {
+			continue
+		}
+		tt.ClickAt(n.Bounds.Center())
+		tt.Advance(300 * time.Millisecond)
+		select {
+		case p := <-saved:
+			if !slices.Equal(p.NoPassiveInbound, []string{"other", a.phone.open}) {
+				t.Fatalf("lost selection: %v", p.NoPassiveInbound)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("no policy write")
+		}
+		assertCleanUI(t, tt)
+		return
+	}
+	t.Fatal("network inbound control missing")
 }
 
 // TestPhonePolicyOrdering holds a read or write open while the user makes a later edit.

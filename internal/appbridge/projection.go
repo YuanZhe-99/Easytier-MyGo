@@ -137,6 +137,9 @@ func (h *Hub) commonStatus() (bridge.Status, error) {
 	if scoped {
 		caps = append(caps, bridge.CapabilityScopedSOCKS5)
 	}
+	if rt.TrustedWiFi {
+		caps = append(caps, "android.trusted_wifi")
+	}
 	if rt.SupportsInboundForward {
 		caps = append(caps, string(bridge.OpListenAccept), string(bridge.OpForward), bridge.CapabilityListenTCP)
 	}

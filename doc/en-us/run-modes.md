@@ -24,6 +24,8 @@ Orthogonal to privilege level, the daemon runs active networks in one of two **n
 - **EasyTier mini in Fusion**: EasyTier mini does not implement `socks5_proxy`, so in Fusion mode mini copies remain receive-only while full EasyTier and Tailscale networks carry outbound traffic.
 - **CLI control**: `easytier-mygo-ctl fusion status`, `fusion mode independent|fusion`, `fusion adapter native|sing-tun gvisor|system|mixed auto|<ipv4> <ipv6>`, `fusion proxy <host:port>`, and `fusion priority <id1> <id2> ...`.
 
+In Independent mode, EasyTier automatically names each new TUN adapter unless the network specifies `flags.dev_name`. MyGo preserves existing names and explicit settings.
+
 ### Fusion adapter settings
 
 The desktop helper owns one adapter. The default uses `wireguard-go`. The optional [sing-tun](https://github.com/SagerNet/sing-tun) device uses the same OS driver with external configuration. On Windows both backends share the helper's copy of Wintun, so switching keeps the `EasyTier MyGo` adapter name. MyGo retains control of routes, DNS, network priority and failover. Independent networks and the unprivileged proxy ignore the adapter selection.

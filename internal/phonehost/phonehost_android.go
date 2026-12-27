@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/androidvpn"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/appbridge"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/daemon"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/etffi"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/health"
@@ -73,6 +72,7 @@ func start(logf func(string, ...any)) (string, error) {
 		wakeCh:      make(chan wakeReq, 8),
 		waking:      map[string]bool{},
 	}
+	h.do = localapi.NewClient(h.sock).Do
 	// Register Android's Earliest-Timestamp-Wins NodeID consensus provider
 	// before daemon startup so Info.NodeID, samehost, and appbridge share the
 	// exact consensus NodeID immediately and hot-update when convergence emits
@@ -109,17 +109,17 @@ func start(logf func(string, ...any)) (string, error) {
 		h.poke()
 		h.pokeIdle()
 	})
-	h.mux.OnWake(func(id, reason, target string) {
+	h.mux.OnWake(func(id, reason, _ string) {
 		select {
-		case h.wakeCh <- wakeReq{id: id, reason: reason, target: target}:
+		case h.wakeCh <- wakeReq{id: id, reason: reason, epoch: h.wakeEpoch.Load()}:
 		default:
 		}
 	})
 	bridgeReady := make(chan struct{})
-	var bridgeOnce sync.Once
 	opts := daemon.Options{
-		Host:         localapi.HostAndroid,
-		AndroidReady: h.ready.Load,
+		Host:               localapi.HostAndroid,
+		AndroidReady:       h.ready.Load,
+		AndroidTrustedWiFi: h.trustedPause.Load,
 		OnIntent: func() {
 			h.poke()
 			h.pokeIdle()
@@ -129,10 +129,7 @@ func start(logf func(string, ...any)) (string, error) {
 		AndroidCallerRouted: h.callerRouted,
 		AndroidNodeID:       h.currentNodeID,
 		AndroidPowerTier:    h.powerTier,
-		OnBridgeReady: func(hub *appbridge.Hub) {
-			h.setBridgeHub(hub)
-			bridgeOnce.Do(func() { close(bridgeReady) })
-		},
+		OnBridgeReady:       h.setBridgeHub,
 		OnAssistantSettings: h.onAssistantSettings,
 		Version:             version.Version,
 		StateDir:            h.state,
@@ -190,8 +187,18 @@ func start(logf func(string, ...any)) (string, error) {
 		}(ch)
 	})
 	h.event(androidvpn.Event{Kind: "initial"})
-	go h.eventLoop()
+	go h.eventLoop(bridgeReady)
 	return h.sock, nil
+}
+
+// GetPowerStats snapshots the Android host when it has been started.
+func GetPowerStats() *PowerStats {
+	if theHost == nil {
+		return nil
+	}
+	stats := theHost.powerStats()
+	stats.UIDTraffic = theHost.vpn.Traffic()
+	return stats
 }
 
 // Retry rebuilds the interface (after the user allowed the VPN).
@@ -233,15 +240,7 @@ func (h *host) wakeLoop() {
 				delete(h.waking, req.id)
 				h.wakeMu.Unlock()
 			}()
-			h.logf("phone: waking %s (%s %s)", req.id, req.reason, req.target)
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			_, err := localapi.NewClient(h.sock).Do(ctx, localapi.Request{Type: localapi.RequestWake, Network: req.id})
-			cancel()
-			if err != nil {
-				h.logf("phone: wake %s: %v", req.id, err)
-			}
-			h.poke()
-			h.pokeIdle()
+			h.wakeForTraffic(req)
 		}(req)
 	}
 }

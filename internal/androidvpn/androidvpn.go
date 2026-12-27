@@ -59,6 +59,17 @@ type Underlying struct {
 	Prefixes []string
 }
 
+// TrafficTotals contains Android's own app-wide traffic counters across all
+// interfaces since boot. Negative values mean the counter is unavailable.
+type TrafficTotals struct {
+	ElapsedMS      int64 `json:"elapsed_ms"`
+	ProcessStartMS int64 `json:"process_start_ms"`
+	RxPackets      int64 `json:"rx_packets"`
+	TxPackets      int64 `json:"tx_packets"`
+	RxBytes        int64 `json:"rx_bytes"`
+	TxBytes        int64 `json:"tx_bytes"`
+}
+
 // AlwaysOn is Android's Always-on VPN setting for this app.
 type AlwaysOn struct {
 	On       bool
@@ -110,6 +121,8 @@ type VPN interface {
 	Watch(onEvent func(Event)) io.Closer
 	// Underlying describes the phone's current connection.
 	Underlying() Underlying
+	// Traffic reads current UID counters only for a requested diagnostic snapshot.
+	Traffic() TrafficTotals
 	// AlwaysOn reports Android's Always-on VPN setting for this app.
 	AlwaysOn() AlwaysOn
 	// OpenSettings opens Android's VPN settings (Always-on, lockdown).

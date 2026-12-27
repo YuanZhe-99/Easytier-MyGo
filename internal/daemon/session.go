@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/appbridge"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 )
 
@@ -294,7 +295,10 @@ func (d *Daemon) hasVisibleSession() bool {
 // visible UI sessions, zero bridge watch streams, and zero active wake leases.
 func (d *Daemon) applyWatch() {
 	anyBridgeWatch := d.appBridge != nil && d.appBridge.HasWatchers()
-	hasActiveLeases := d.appBridge != nil && d.appBridge.HasActiveLeases()
+	var demand appbridge.WakeDemand
+	if d.appBridge != nil && d.opts.Host == localapi.HostAndroid {
+		demand = d.appBridge.WakeDemand()
+	}
 
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -305,7 +309,7 @@ func (d *Daemon) applyWatch() {
 			break
 		}
 	}
-	pausePoll := d.opts.Host == localapi.HostAndroid && !anyVisible && !anyBridgeWatch && !hasActiveLeases
+	pausePoll := d.opts.Host == localapi.HostAndroid && !anyVisible && !anyBridgeWatch
 	for id, e := range d.workers {
 		fast := false
 		for _, s := range d.sessions {
@@ -313,6 +317,7 @@ func (d *Daemon) applyWatch() {
 		}
 		e.w.SetFast(fast)
 		e.w.SetIdle(!anyVisible)
-		e.w.SetPausePoll(pausePoll)
+		lease, _ := demand.ForNetwork(id)
+		e.w.SetPausePoll(pausePoll && !lease)
 	}
 }

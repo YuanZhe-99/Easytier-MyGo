@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -16,6 +17,24 @@ import (
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
 	"github.com/YuanZhe-99/Easytier-MyGo/third_party"
 )
+
+// copyPhoneActivity copies only counters, keeping Android calls off the UI thread.
+func (a *App) copyPhoneActivity() {
+	c := ui.Current()
+	read := a.policyIO.powerStats
+	go func() {
+		stats := read()
+		data, err := json.MarshalIndent(stats, "", "  ")
+		c.Post(func() {
+			if err != nil || stats == nil {
+				a.update(func() { a.setToast(L.PhoneActivityUnavailable(), true) })
+				return
+			}
+			c.WriteClipboard(string(data))
+			a.update(func() { a.setToast(L.PhoneActivityCopied(), false) })
+		})
+	}()
+}
 
 // The phone's full screens (doc/en-us/gui.md, "Phones"): Join a network
 // and Import a configuration from Add network, DNS, Exit node and About
@@ -226,16 +245,16 @@ func (a *App) phoneAssistantPage(mc m3Colors) {
 				return
 			}
 			if !v.batteryIgnored {
-				m3Card(mc, "phone-assist-battery-warn").Style(s.Background(mc.ErrorContainer), s.Gap(10)).Children(func() {
+				m3Card(mc, "phone-assist-battery-warn").Style(s.Gap(10)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
-						ui.Icon(iconAlert).Style(s.Width(20), s.Height(20), s.NoShrink(true), s.Margin(2, 0, 0, 0), s.TextColor(mc.OnErrorContainer))
+						ui.Icon(iconPower).Style(s.Width(20), s.Height(20), s.NoShrink(true), s.Margin(2, 0, 0, 0), s.TextColor(mc.PrimaryText))
 						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-							ui.Text(L.PhoneAssistantBatteryWarnTitle()).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(mc.OnErrorContainer))
-							ui.Text(L.PhoneAssistantBatteryWarnBody()).Style(s.FontSize(13), s.TextColor(mc.OnErrorContainer))
+							ui.Text(L.PhoneAssistantBatteryWarnTitle()).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(mc.OnSurface))
+							ui.Text(L.PhoneAssistantBatteryWarnBody()).Style(s.FontSize(13), s.TextColor(mc.OnSurfaceVariant))
 						})
 					})
 					ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
-						m3Button(mc, "phone-assist-battery-fix", L.PhoneAssistantBatteryAction(), m3Filled, false, func() {
+						m3Button(mc, "phone-assist-battery-fix", L.PhoneAssistantBatteryAction(), m3Tonal, false, func() {
 							go a.requestIgnoreBatteryOptimizations()
 						})
 					})
@@ -304,6 +323,7 @@ func (a *App) phoneAssistantPage(mc m3Colors) {
 					}
 				})
 				ui.Text(powerTierReasonText(pt.Reason, v.pol.IdleMinutes)).Style(s.FontSize(13), s.TextColor(mc.OnSurfaceVariant))
+				m3Button(mc, "phone-power-copy", L.PhoneCopyActivity(), m3Tonal, false, a.copyPhoneActivity)
 			})
 		})
 

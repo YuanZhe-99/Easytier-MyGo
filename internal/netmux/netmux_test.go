@@ -316,6 +316,32 @@ func TestNNetworkStandbyWake(t *testing.T) {
 	}
 }
 
+// TestDiscardPendingWakes rejects a previous link's payload and releases its wake cooldown.
+func TestDiscardPendingWakes(t *testing.T) {
+	m := New(Options{TrackActivity: true})
+	m.UpsertBackend(BackendSpec{ID: "mesh", SelfV4: netip.MustParseAddr("10.1.0.1"), Routes: []netip.Prefix{netip.MustParsePrefix("10.1.0.0/24")}})
+	m.Sleep("mesh")
+	requests := 0
+	m.OnWake(func(_, _, _ string) { requests++ })
+	for _, body := range []string{"prior", "next"} {
+		if body == "next" {
+			m.DiscardPendingWakes()
+		}
+		m.Dispatch(makeUDP4Packet(FusionIPv4.String(), "10.1.0.3", 41234, 9000, []byte(body)))
+	}
+	link := newMemLink(4)
+	defer link.Close()
+	m.AttachLink("mesh", link)
+	m.Ready("mesh")
+	if requests != 2 || len(link.outCh) != 1 {
+		t.Fatalf("requests %d, packets %d", requests, len(link.outCh))
+	}
+	pkt := <-link.outCh
+	if string(pkt[len(pkt)-4:]) != "next" {
+		t.Fatal("previous packet replayed")
+	}
+}
+
 // delayedLink lets a successful in-flight read finish after the underlying link closes.
 type delayedLink struct {
 	*memLink

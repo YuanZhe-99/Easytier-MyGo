@@ -1925,6 +1925,12 @@
   "PhoneAppsAbout": "Apps switched off here reach the internet directly, outside the VPN.",
   "PhoneAppsLoading": "Reading the apps…",
   "PhoneWifiOnly": "Wi-Fi only",
+  "PhoneNetworkInbound": "Keep available for apps",
+  "PhoneCopyActivity": "Copy activity counters",
+  "PhoneActivityCopied": "Activity counters copied.",
+  "PhoneActivityUnavailable": "Activity counters are unavailable.",
+  "PhoneNetworkInboundAbout": "Allow apps to keep this network ready for incoming connections when the background policy permits. Turn off to let it sleep when idle.",
+  "PhonePowerReasonTrustedWiFi": "Paused on trusted Wi-Fi. Access depends on your router’s routes and firewall rules.",
   "PhoneWifiOnlyAbout": "Turns off on mobile data and back on with Wi-Fi",
   "PhoneAppsOutside": "{count, plural, one {# app} other {# apps}} outside the VPN",
   "@PhoneAppsOutside": {
@@ -2160,7 +2166,7 @@
   "AssistantNoAppsTitle": "No MyGo app connected right now",
   "AssistantNoAppsAbout": "Open a supported MyGo app and it will attach automatically and appear here.",
   "AssistantAppAttached": "Connected",
-  "AssistantAppLease": "Keep awake",
+  "AssistantAppLease": "Keep-awake request",
   "AssistantAppNoServices": "Using shared networks",
   "AssistantServicePort": "{service} · port {port}",
   "@AssistantServicePort": {
@@ -2196,7 +2202,7 @@
     }
   },
   "PhoneAssistantBadgeUserspace": "No-VPN mode",
-  "PhoneAssistantLeasesActive": "{count, plural, one {# app keeping networks awake} other {# apps keeping networks awake}}",
+  "PhoneAssistantLeasesActive": "{count, plural, one {# app requests an active connection} other {# apps request active connections}}",
   "@PhoneAssistantLeasesActive": {
     "placeholders": {
       "count": {
@@ -2204,8 +2210,8 @@
       }
     }
   },
-  "PhoneAssistantBatteryWarnTitle": "Allow unrestricted background usage",
-  "PhoneAssistantBatteryWarnBody": "Set battery usage to Unrestricted (Ignore battery optimizations). On customized Android systems (HyperOS/MIUI, ColorOS, OriginOS, MagicOS, etc.), also enable Auto-start and Associated launch so other MyGo apps can wake the assistant in the background, sync the unified Node ID, and keep userspace or standby connections alive.",
+  "PhoneAssistantBatteryWarnTitle": "Battery optimization is on",
+  "PhoneAssistantBatteryWarnBody": "Keep it on to save power. If other apps cannot wake the assistant or you miss incoming connections, try unrestricted usage. Some phones also require Auto-start or Associated launch.",
   "PhoneAssistantBatteryAction": "Ignore battery optimizations",
   "PhoneAssistantBatteryOkTitle": "Battery optimization: Unrestricted",
   "PhoneAssistantBatteryOkBody": "EasyTier MyGo is exempt from Android battery optimization. On customized ROMs (HyperOS/MIUI, ColorOS, OriginOS, MagicOS, etc.), keep Auto-start and Associated launch enabled if another MyGo app cannot wake the assistant from the background.",
@@ -2230,10 +2236,10 @@
     }
   },
   "PhonePowerReasonActiveCellularWait": "On mobile data (unplugged) — enters deep standby once idle and resumes passive inbound on Wi-Fi or charging.",
-  "PhonePowerReasonPassiveWiFi": "Connected to Wi-Fi — registered inbound services stay reachable for incoming PC connections with zero background polling.",
-  "PhonePowerReasonPassiveCharging": "Charging — registered inbound services stay reachable for incoming PC connections with zero background polling.",
-  "PhonePowerReasonPassiveAlways": "Registered inbound services stay reachable in the background with zero polling timers.",
-  "PhonePowerReasonStandbyIdle": "Overlay sleeping at zero idle power — wakes automatically on matching traffic or DNS.",
+  "PhonePowerReasonPassiveWiFi": "On Wi-Fi, apps can keep networks online for incoming connections. This uses some battery.",
+  "PhonePowerReasonPassiveCharging": "While charging, apps can keep networks online for incoming connections.",
+  "PhonePowerReasonPassiveAlways": "Apps can keep networks online for incoming connections on any link.",
+  "PhonePowerReasonStandbyIdle": "Idle networks are asleep. Matching traffic or DNS can wake them. Incoming connections may be unavailable.",
   "PhonePowerReasonStandbyCellular": "Sleeping on mobile data (unplugged) — wakes automatically when returning to Wi-Fi, plugging in a charger, or starting a session.",
   "PhonePowerReasonStandbyPolicySleep": "Sleeping per background inbound policy — wakes automatically when needed.",
   "PhoneInboundPowerTitle": "Background inbound power",
@@ -2243,7 +2249,7 @@
   "PhoneInboundPowerAlways": "Always allow in background",
   "PhoneInboundPowerAlwaysAbout": "Keep overlay sockets alive for incoming PC connections whenever an app registers a service, including on mobile data.",
   "PhoneInboundPowerSleep": "Always sleep when idle (best battery)",
-  "PhoneInboundPowerSleepAbout": "Ignore registered inbound services for standby; only active foreground use or an active app session keeps networks awake.",
+  "PhoneInboundPowerSleepAbout": "Let idle networks sleep even when apps are listening. Remote devices may be unable to connect until the network wakes.",
   "CloseSettings": "Close settings",
   "AppearanceSystemHint": "Using system appearance. Switch to light.",
   "AppearanceLightHint": "Using light mode. Switch to dark.",

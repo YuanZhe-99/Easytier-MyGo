@@ -51,6 +51,12 @@ MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` �
 
 ## 生命周期
 
+在 OpenWrt 等路由器已接入 EasyTier 和 Tailscale 的**受信任的 Wi-Fi** 上，Android 可沿用路由器提供的路由。手机自动启动、数据包、DNS 和应用唤醒均遵守暂停策略，包括后台冷启动和切换无系统 VPN 协同模式。切换网络会使排队中的唤醒失效。始终开启的 VPN 保留空接口，系统的 VPN 锁定限制仍然生效。暂停仅代表本机策略，请分别确认转发、回程路由或 NAT、私有 DNS 和入站防火墙规则。路由器无法代替手机的节点身份。
+
+各网络的**允许应用在后台被连**开关决定空闲的服务注册能否让该网络保持在线。关闭后仍保留活跃租约、数据包唤醒和出口路由。完整订阅仍可要求采集状态。指定网络的服务或租约不会唤醒其他网络。旧客户端未指定网络时，仍按原有范围和手机策略处理。即使由其他应用在后台启动，助手也会读取当前屏幕和 Doze 状态。断网时暂停自动唤醒，等连接稳定后再探测。
+
+Android 上未显式配置的 EasyTier 客户端在启动副本中采用 `lazy_p2p = true`，按需建立对等连接。首次连接可能稍慢。需要提前建立连接时可设置 `lazy_p2p = false`。仅允许 P2P、禁用 P2P、明确允许中继或提供出口服务的网络不套用该默认值。原始 TOML 和打洞设置保持不变。
+
 - **后台订阅**随界面隐藏而撤销流量和详情需求。Android 没有可见会话、完整 `watch` 或活动租约时，稳定健康的工作线程可暂停周期轮询。`watch.capabilities` 只接收状态变化。停止与待机的工作线程暂停周期检查。
 - **三级流量感知省电机制（`Active`、`PassiveInbound`、`StateStandby`）**：手机通常作为主动发起访问的客户端而非全天候中继节点，因此 Android 上 EasyTier 默认关闭数据中继（`disable_relay_data = true`，可在网络详情页随时开关）。`host.idleLoop` 通过流追踪器（`flowTracker`）仅统计手机主动发起的真实业务流量（外出 TCP SYN、非广播杂音的 UDP 载荷、ICMP Echo 请求及对应回包——自动忽略底层打洞、TCP 挥手纯 ACK、未请求入站探测及内部 TCP `25880` `samehost` 探测流量），并结合实时 Wi-Fi 与充电状态（`BatteryManager.isCharging` + `ACTION_POWER_CONNECTED` / `ACTION_POWER_DISCONNECTED`，零轮询）。**设置 › App 组网助手**实时展示当前生效层级，并提供**后台被连电源策略**（`Policy.InboundPower`，亦在**设置 › VPN › 省电策略**中提供快捷入口）：
   - **一级活跃模式（`Active`）**：界面在前台打开、兄弟应用在活动会话期间持有 `bridge.lease.acquire` 活动租约、存在活跃出口节点或开启**始终保持唤醒**时，网络全速运行并按 `5 s → 15 s → 45 s → 停止` 渐进识别对端。
@@ -61,8 +67,8 @@ MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` �
 - **前台通知管理**：以 `systemExempted` 前台服务运行并提供**断开**快捷操作。可在**设置 › 应用 › VPN 状态通知**中隐藏常驻状态通知（`hide_status_notification`）；保持开启时若在 Android 14+ 上滑掉通知会自动通过 `ACTION_RESTORE_NOTIFICATION` 恢复；关闭**显示网络名称**可在通知与快捷磁贴中隐藏具体网络名。
 - **快捷设置磁贴与始终开启的 VPN**：点击下拉快捷磁贴可一键断开所有活动网络，再次点击即可恢复上次磁贴断开的那组网络。当系统开启了**始终开启的 VPN** 时，手动断开会让 `tun0` 仅保留解析器的 `/32` 地址，不设置路由或 DNS 服务器，避免系统违背用户意愿强行重启连接。
 - **开机、应用更新与进程被杀恢复**：非导出广播接收器处理解锁后的 `BOOT_COMPLETED` 与 `MY_PACKAGE_REPLACED`，配合同进程粘性服务 `VpnSessionService` 兜底 Android 16 服务解绑竞态——仅在持久化用户连接意图、当前网络策略与 VPN 授权全部满足时自动恢复连接，绝不覆盖未完成的手动停止。
-- **电池优化与定制系统关联启动引导**：应用声明 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 并在回到前台或打开 **App 组网助手** 页面时自动检测 `PowerManager.isIgnoringBatteryOptimizations`。当仍受系统电池优化限制时，**App 组网助手** 会展示醒目警示卡片与一键跳转按钮（优先调用 `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，在限制该对话框的定制 ROM 上自动回退至 `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` 与 `ACTION_APPLICATION_DETAILS_SETTINGS`），并提示 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等定制系统用户同时开启**允许自启动**与**允许关联启动**，确保其他 MyGo 应用可在后台顺利唤醒 `BridgeService`、同步统一 `4x4` 节点 ID 并维持无 VPN 协同或待机连接；即使已设为无限制，页面仍会展示简洁确认与定制系统**关联启动**排查提示。
-- **网络切换与手机专属策略（`<state>/phone.json`）**：物理网络切换立即通知 `tsengine`，并在 750 ms 稳定防抖后按最新链路策略执行协调：
+- **电池优化与关联启动**。回到前台或打开组网助手时，应用检查 `PowerManager.isIgnoringBatteryOptimizations`。建议保留系统电池优化以节省电量。若后台唤醒或入站连接失败，可选择通过 `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 申请豁免，必要时回退到 `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` 或 `ACTION_APPLICATION_DETAILS_SETTINGS`。部分系统还需允许**自启动**或**关联启动**。
+- **网络切换与手机专属策略（`<state>/phone.json`）**。等待链路稳定 750 毫秒后，宿主先应用最新策略，再通知运行中的 Tailscale 节点并刷新网络状态。断网或在受信任的 Wi-Fi 上暂停期间，跳过多余刷新。
   - **受信任的 Wi-Fi**：连入用户指定的受信任 Wi-Fi（如家庭或办公室局域网）时，若未开启“始终开启的 VPN”则自动断开网络并关闭 VPN 接口；若开启了**始终开启的 VPN**，则将活动网络转入待机并将 `tun0` 收缩为零路由、零 DNS 的休眠空壳，实现零流量拦截与零保活耗电；离开该 Wi-Fi 后自动重连或唤醒此前暂停的网络（除非关闭了**离开时重新连接**）。读取 Wi-Fi SSID 需要授予位置权限（Android 10+ 后台检测需授予“始终允许”后台定位）；系统“阻断未使用 VPN 的连接”（锁定模式）与受信任 Wi-Fi 暂停互斥，界面会给出明确提示。
   - **仅限 Wi-Fi**：按网络独立开关，切到移动数据时自动暂停该网络，回到 Wi-Fi 后自动恢复。
   - **分应用 VPN**：支持排除指定应用（不走 VPN）或仅允许指定应用使用 VPN，自动解析可见应用包 UID 并始终排除 EasyTier MyGo 自身。

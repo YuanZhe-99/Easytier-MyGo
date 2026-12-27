@@ -84,6 +84,7 @@ type RuntimeState struct {
 	AndroidUserspaceHub    bool
 	VPNRevokedFallback     bool
 	PowerTier              localapi.PowerTier
+	TrustedWiFi            bool
 	SupportsInboundForward bool
 	Socks5Addr             string
 	DNSAddr                string

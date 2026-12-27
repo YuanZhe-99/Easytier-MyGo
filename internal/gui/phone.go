@@ -1336,8 +1336,8 @@ func (a *App) phoneNetwork(mc m3Colors, id string) {
 			}, func() {
 				a.phoneRelayRow(mc, id)
 			})
-			if runtime.GOOS == "android" {
-				a.phoneWiFiOnlyRow(mc, id)
+			if a.phoneLayout() {
+				a.phoneNetworkPolicyRows(mc, id)
 			}
 			ui.Show(runningFn, func() {
 				m3Section(mc, "net-peers-head", L.TabPeers(), nil)

@@ -155,6 +155,9 @@ func (p *daemonBridgeProvider) RuntimeState() appbridge.RuntimeState {
 		return rt
 	}
 	if d.opts.Host == localapi.HostAndroid {
+		if d.opts.AndroidTrustedWiFi != nil {
+			rt.TrustedWiFi = d.opts.AndroidTrustedWiFi()
+		}
 		if d.opts.AndroidDataplane != nil {
 			rt.Dataplane, rt.VPNRevokedFallback = d.opts.AndroidDataplane()
 		} else if androidUserspace {

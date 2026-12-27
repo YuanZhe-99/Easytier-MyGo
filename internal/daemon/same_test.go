@@ -263,6 +263,21 @@ func TestSameNextTickDisarmedWhenIdle(t *testing.T) {
 	}
 }
 
+// TestHiddenAndroidDiscovery verifies that an idle phone has no autonomous
+// peer-discovery timer even without an app registering a passive service.
+func TestHiddenAndroidDiscovery(t *testing.T) {
+	key := samePeerKey{"one", netip.MustParseAddr("192.0.2.10")}
+	d := &Daemon{opts: Options{Host: localapi.HostAndroid}, sessions: map[string]*session{"phone": {hidden: true}}, same: sameState{peers: map[samePeerKey]*samePeer{key: {found: samehost.Found{ID: "known"}}}}}
+	d.appBridge = appbridge.New(&daemonBridgeProvider{d: d}, localipc.Permissions{}, t.Logf)
+	if got := d.sameNextTick(nil); got != 0 {
+		t.Fatalf("hidden phone scheduled a probe in %v", got)
+	}
+	d.sessions["phone"].hidden = false
+	if got := d.sameNextTick(nil); got == 0 {
+		t.Fatal("visible discovery did not resume")
+	}
+}
+
 // TestAndroidPassiveInboundDisarmsSameTimers verifies Android Tier-2
 // PassiveInbound mode: backgrounded with 0 active leases and >=1 registered
 // service disarms sameNextTick to 0, while opening a visible UI session or

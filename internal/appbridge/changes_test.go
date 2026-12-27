@@ -2,11 +2,88 @@ package appbridge
 
 import (
 	"context"
-	"github.com/YuanZhe-99/MyGo-Helper/localipc"
-	"github.com/YuanZhe-99/MyGo-Network/bridge"
+	"slices"
 	"testing"
 	"testing/synctest"
+
+	"github.com/YuanZhe-99/MyGo-Helper/localipc"
+	"github.com/YuanZhe-99/MyGo-Network/bridge"
 )
+
+// TestWakeScopeNegotiation requires scoped service and lease requests on the release dependency.
+func TestWakeScopeNegotiation(t *testing.T) {
+	p := newFakeProvider()
+	p.nets = []NetworkSnapshot{{ID: "one"}, {ID: "two"}}
+	h := New(p, localipc.Permissions{}, t.Logf)
+	client := pipeClient(t.Context(), h, bridge.Caller{TrustedAndroid: true, AppID: "fixture"})
+	st, err := client.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(st.Capabilities, bridge.CapabilityScopedWake) {
+		t.Fatal("missing scoped wake advertisement")
+	}
+	lease, err := client.AcquireLeaseForNetwork(t.Context(), bridge.LeaseRequest{AppID: "fixture"}, "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	service, err := client.RegisterServiceSessionForNetwork(t.Context(), bridge.ServiceRegistration{AppID: "fixture", Service: "test", Port: 4132}, "two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	demand := h.WakeDemand()
+	activeOne, passiveOne := demand.ForNetwork("one")
+	activeTwo, passiveTwo := demand.ForNetwork("two")
+	if !activeOne || passiveOne || activeTwo || !passiveTwo {
+		t.Fatal("service or lease widened to a second network")
+	}
+}
+
+// TestServiceScopeReplacement ensures a superseded global service cannot keep every network up.
+func TestServiceScopeReplacement(t *testing.T) {
+	p := newFakeProvider()
+	p.nets = []NetworkSnapshot{{ID: "one"}}
+	h := New(p, localipc.Permissions{}, t.Logf)
+	reg := bridge.ServiceRegistration{AppID: "fixture", Service: "test", Port: 4212}
+	if err := h.RegisterService(t.Context(), bridge.Caller{}, "old", reg); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.RegisterServiceForNetwork(t.Context(), bridge.Caller{}, "new", reg, "one"); err != nil {
+		t.Fatal(err)
+	}
+	if _, passive := h.WakeDemand().ForNetwork("two"); passive {
+		t.Fatal("old registration leaked wake demand")
+	}
+	h.OnDisconnect("new")
+	if _, passive := h.WakeDemand().ForNetwork("two"); !passive {
+		t.Fatal("remaining live registration lost its demand")
+	}
+}
+
+// TestScopedWakeAuthorization checks the caller boundary, unknown scope and pause visibility.
+func TestScopedWakeAuthorization(t *testing.T) {
+	p := newFakeProvider()
+	p.nets = []NetworkSnapshot{{ID: "one"}}
+	h := New(p, localipc.Permissions{}, t.Logf)
+	caller := bridge.Caller{TrustedAndroid: true, AppID: "app"}
+	for _, tc := range []struct{ app, id string }{{"other", "one"}, {"app", ""}, {"app", "missing"}} {
+		if h.AcquireLeaseForNetwork(t.Context(), caller, "id", bridge.LeaseRequest{AppID: tc.app}, tc.id) == nil ||
+			h.RegisterServiceForNetwork(t.Context(), caller, "id", bridge.ServiceRegistration{AppID: tc.app, Service: "test", Port: 1234}, tc.id) == nil || h.HasRegisteredServices() || h.HasActiveLeases() {
+			t.Fatal("invalid scope or caller obtained demand")
+		}
+	}
+	before, err := h.Status(t.Context(), caller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.rt.TrustedWiFi = true
+	after, err := h.Status(t.Context(), caller)
+	if err != nil || !slices.Contains(after.Capabilities, "android.trusted_wifi") || after.Networks[0].Connected || watchDigest(before, nil) == watchDigest(after, nil) {
+		t.Fatal("pause was hidden or projected as a connected engine")
+	}
+}
 
 // TestLoopbackWatchWithdrawal makes a port-only withdrawal visible without changing virtual accept support.
 func TestLoopbackWatchWithdrawal(t *testing.T) {

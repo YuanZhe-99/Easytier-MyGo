@@ -152,15 +152,14 @@ func serveConn(ctx context.Context, conn net.Conn, h Handler, authz Authorizer, 
 		return
 	}
 	reqCtx := WithPeer(ctx, peer)
-	reader := bufio.NewReaderSize(conn, maxRequestSize)
+	reader := bufio.NewReader(conn)
 	for {
 		if ctx.Err() != nil {
 			return
 		}
-		line, err := reader.ReadSlice('\n')
+		line, err := readFrame(reader, maxRequestSize)
 		if errors.Is(err, bufio.ErrBufferFull) {
-			// ReadSlice never allocates beyond the request limit. Do not echo
-			// attacker-controlled input (it can also contain config secrets).
+			// Never echo request data, which can contain configuration secrets.
 			_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 			_, _ = conn.Write([]byte(fmt.Sprintf("{\"version\":%d,\"ok\":false,\"error\":\"request exceeds one MiB limit\"}\n", ProtocolVersion)))
 			return

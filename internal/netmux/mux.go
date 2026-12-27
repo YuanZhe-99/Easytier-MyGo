@@ -659,6 +659,20 @@ func (m *Mux) Sleep(id string) {
 	}
 }
 
+// DiscardPendingWakes retires payloads and cooldowns from an earlier physical
+// link. The next eligible packet can request a wake immediately on the new link.
+func (m *Mux) DiscardPendingWakes() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, b := range m.backends {
+		if len(b.pending) > 0 {
+			m.dropped.Add(uint64(len(b.pending)))
+			b.pending = nil
+		}
+		b.lastWake = time.Time{}
+	}
+}
+
 // Ready marks a waking backend ready for outbound packets and flushes any
 // packets queued during wake.
 func (m *Mux) Ready(id string) {

@@ -417,7 +417,7 @@ const (
 	// overlay sockets open for unsolicited inbound connections to registered
 	// sibling app services.
 	PowerTierPassiveInbound PowerTier = "passive_inbound"
-	// PowerTierStandby (Tier 3): deep standby (overlay sleeping at zero idle power).
+	// PowerTierStandby (Tier 3): no running overlay engine.
 	PowerTierStandby PowerTier = "standby"
 )
 
@@ -960,7 +960,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	if err := writeRequest(conn, req); err != nil {
 		return nil, err
 	}
-	resp, err := readResponse(bufio.NewReaderSize(conn, maxResponseSize))
+	resp, err := readResponse(bufio.NewReader(conn))
 	if err != nil && ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -989,7 +989,7 @@ func (c *Client) AttachWith(ctx context.Context, watch []string, hidden bool, fn
 	if err := writeRequest(conn, Request{Type: RequestSessionAttach, Watch: watch, Hidden: hidden}); err != nil {
 		return err
 	}
-	r := bufio.NewReaderSize(conn, maxResponseSize)
+	r := bufio.NewReader(conn)
 	for {
 		resp, err := readResponse(r)
 		if err != nil {
@@ -1032,8 +1032,38 @@ func writeRequest(conn net.Conn, req Request) error {
 	return err
 }
 
+// readFrame borrows a short line from r until its next read. Longer lines grow
+// independently of the connection buffer, up to limit including the newline.
+// A partial frame at EOF is never parsed. Callers close on any read error.
+func readFrame(r *bufio.Reader, limit int) ([]byte, error) {
+	var line []byte
+	for {
+		part, err := r.ReadSlice('\n')
+		size := len(line) + len(part)
+		if size > limit || size == limit && err == bufio.ErrBufferFull {
+			return nil, bufio.ErrBufferFull
+		}
+		if err != nil && err != bufio.ErrBufferFull {
+			return nil, err
+		}
+		if line == nil && err == nil {
+			return part, nil
+		}
+		if size > cap(line) {
+			buf := make([]byte, len(line), min(limit, max(size, 2*max(cap(line), len(part)))))
+			copy(buf, line)
+			line = buf
+		}
+		line = append(line, part...)
+		if err == nil {
+			return line, nil
+		}
+	}
+}
+
+// readResponse decodes a bounded frame and validates the daemon's protocol version.
 func readResponse(r *bufio.Reader) (*Response, error) {
-	line, err := r.ReadBytes('\n')
+	line, err := readFrame(r, maxResponseSize)
 	if err != nil {
 		return nil, err
 	}

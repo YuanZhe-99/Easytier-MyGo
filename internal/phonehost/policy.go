@@ -17,7 +17,7 @@ const (
 	// InboundPowerWiFiOrCharging (default, also "") allows Tier-2
 	// PassiveInbound only while on Wi-Fi or while charging. On cellular mobile
 	// data while unplugged, idle networks without active leases enter Tier-3
-	// StateStandby (0% battery drain) and wake back to Tier-2 automatically
+	// StateStandby and wake back to Tier-2 automatically
 	// when Wi-Fi connects or a charger is plugged in.
 	InboundPowerWiFiOrCharging InboundPowerMode = "wifi_or_charging"
 	// InboundPowerAlways keeps Tier-2 PassiveInbound active whenever a sibling
@@ -39,6 +39,9 @@ type Policy struct {
 	TrustedStayOff bool `json:"trusted_stay_off,omitempty"`
 	// WiFiOnly are networks that run on Wi-Fi only, never on mobile data.
 	WiFiOnly []string `json:"wifi_only,omitempty"`
+	// NoPassiveInbound excludes networks from idle service keep-alive without
+	// interfering with active transfers, exit nodes or traffic-triggered wake.
+	NoPassiveInbound []string `json:"no_passive_inbound,omitempty"`
 	// Outside are apps kept outside the VPN.
 	Outside []string `json:"outside,omitempty"`
 	// Inside, when set, are the only apps that use the VPN (Outside is then
@@ -175,6 +178,7 @@ const (
 	PowerReasonStandbyIdle        PowerTierReason = "standby_idle"
 	PowerReasonStandbyCellular    PowerTierReason = "standby_cellular"
 	PowerReasonStandbyPolicySleep PowerTierReason = "standby_policy_sleep"
+	PowerReasonTrustedWiFi        PowerTierReason = "trusted_wifi"
 )
 
 // PowerTierInput holds the live signals needed to evaluate Android's 3-tier
@@ -198,6 +202,9 @@ type PowerTierState struct {
 // EvaluatePowerTier determines which of Android's 3 power tiers is currently
 // active and why.
 func EvaluatePowerTier(in PowerTierInput) PowerTierState {
+	if !in.HasRunning && in.Policy.Trusted(in.Link) {
+		return PowerTierState{Tier: localapi.PowerTierStandby, Reason: PowerReasonTrustedWiFi}
+	}
 	if !in.HasRunning && in.HasStandby {
 		switch {
 		case in.HasRegisteredServices && in.Policy.EffectiveInboundPower() == InboundPowerSleep:
@@ -271,6 +278,13 @@ func (p Policy) held(id string, l Link) bool {
 		return true
 	}
 	return l.Connected && !l.WiFi && slices.Contains(p.WiFiOnly, id)
+}
+
+// allowAutoWake applies the same durable holds to packets, DNS and bridge requests.
+func (p Policy) allowAutoWake(id string, l Link) bool {
+	return l.Connected && !p.StopPending && !p.held(id, l) &&
+		!slices.Contains(p.Paused, id) && !slices.Contains(p.Slept, id) &&
+		!slices.Contains(p.AwaitConsent, id) && !slices.Contains(p.Resume, id)
 }
 
 // Decide applies the policy to a connection without Always-on VPN (see DecideFor).

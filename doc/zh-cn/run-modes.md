@@ -24,6 +24,8 @@
 - **融合模式下的 EasyTier mini**：EasyTier mini 不支持 `socks5_proxy`，因此在融合模式下 mini 副本保持仅接收状态，外发流量由完整版 EasyTier 与 Tailscale 网络承载。
 - **命令行控制**：支持 `easytier-mygo-ctl fusion status`、`fusion mode independent|fusion`、`fusion adapter native|sing-tun gvisor|system|mixed auto|<ipv4> <ipv6>`、`fusion proxy <host:port>` 与 `fusion priority <id1> <id2> ...`。
 
+独立模式下，新建网络的 TUN 网卡默认由 EasyTier 自动命名。若网络已指定 `flags.dev_name`，则沿用该名称。MyGo 不会重命名已有网卡。
+
 ### 融合网卡设置
 
 桌面特权助手管理一张虚拟网卡。默认使用 `wireguard-go`，可选的 [sing-tun](https://github.com/SagerNet/sing-tun) 使用相同的系统驱动，由 MyGo 统一配置。Windows 上两个后端共用助手目录中的 Wintun，切换时保留 `EasyTier MyGo` 网卡名称。路由、DNS、网络优先级及故障转移仍由 MyGo 管理。独立模式和免授权代理不使用这一选项。

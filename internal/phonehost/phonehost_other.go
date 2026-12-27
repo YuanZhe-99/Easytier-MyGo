@@ -9,6 +9,9 @@ import (
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
 )
 
+// GetPowerStats omits phone-specific counters on desktop.
+func GetPowerStats() *PowerStats { return nil }
+
 // Start reports errors.ErrUnsupported: the daemon runs in-process on
 // Android only.
 func Start(func(string, ...any)) (string, error) { return "", errors.ErrUnsupported }

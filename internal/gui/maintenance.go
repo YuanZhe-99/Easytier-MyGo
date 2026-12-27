@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/phonehost"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/supervisor"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/version"
 	L "github.com/YuanZhe-99/Easytier-MyGo/locales"
@@ -152,6 +153,7 @@ type diagnostics struct {
 	Networks []localapi.NetworkStatus `json:"networks"`
 	Events   any                      `json:"events"`
 	CoreLogs map[string][]string      `json:"core_logs,omitempty"`
+	Power    *phonehost.PowerStats    `json:"android_power,omitempty"`
 }
 
 // buildDiagnostics assembles the redacted support bundle, fetching bounded
@@ -160,6 +162,7 @@ func (a *App) buildDiagnostics(ctx context.Context) diagnostics {
 	a.mu.Lock()
 	d := diagnostics{
 		Created:  time.Now().UTC(),
+		Power:    phonehost.GetPowerStats(),
 		App:      version.Version,
 		Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		Mode:     a.prefs.Mode,

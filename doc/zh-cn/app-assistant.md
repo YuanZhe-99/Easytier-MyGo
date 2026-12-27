@@ -57,7 +57,9 @@ EasyTier MyGo 与所有集成 `github.com/YuanZhe-99/MyGo-Network` 的应用统�
 
 ## 按需待机唤醒租约与跨网服务发现
 
-- **无界面后台拉起、防冻结豁免与电池优化引导**：当同系列 Android 应用对 `BridgeService` 调用 `bindService(..., BIND_AUTO_CREATE)` 时，系统会在后台无界面静默启动 EasyTier MyGo Go 核心（`HostImpl.startHeadless`），仅在服务创建时于 10 分钟冷却缓存下触发一次 `MyGoIdentityConsensus.resolve` 节点 ID 对齐（不再于每次 Binder 事务重复执行），且在绑定存续期间自动豁免 Android 12+ 后台应用冻结器（Cached-App Freezer）。Android 端 **App 组网助手** 页面内置电池优化状态卡片，自动检测 `isIgnoringBatteryOptimizations` 并提供带定制 ROM 回退的一键设为无限制按钮，同时提示 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等定制系统开启**允许自启动**与**允许关联启动**，确保其他 MyGo 应用可稳定从后台唤醒组网助手。
+Android 上的 `android.trusted_wifi` 表示用户选择了在当前 Wi-Fi 暂停组网。客户端可在 EasyTier `PublicNetID` 匹配时暂停自带的组网核心，沿用系统路由。该信号不授予访问权限，也不保证远端可达。未收到该能力或网络不匹配时按原有规则处理。支持 `wake.scoped` 的助手接受 `service.register.scoped` 和 `lease.acquire.scoped`，请求的 `wake_network_id` 取自当前状态。范围只限制唤醒需求。指定网络的请求失败时不得自动重试为全局请求。
+
+- **无界面启动与电池优化**。通过 `BIND_AUTO_CREATE` 绑定 `BridgeService` 时无需打开界面。启动时使用 `MyGoIdentityConsensus.resolve` 对齐节点 ID，冷却时间为十分钟。绑定有助于保持进程可用。建议保留系统电池优化，遇到后台唤醒问题再考虑申请豁免。具体设置见 [Android](android.md#生命周期)。
 - `watch` 不持有唤醒租约，但完整监视会影响后台健康轮询。仅需被动监听时使用 `watch.capabilities` 和服务登记，传输期间再申请 `lease.acquire`，结束后及时释放。断开会话会清理登记与租约。详见 [Android 电源策略](android.md)。
 - **鉴权跨网服务通告**：通过 `service.register` 登记的本机服务仅在 TCP `25880`（`samehost`）询问方提交了合法的同网 `NetKey` HMAC 证明时才予签名返回，并在对端节点行徽标及 `bridge.Resolve` 查询结果中展示。
 

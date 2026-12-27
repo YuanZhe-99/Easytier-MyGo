@@ -136,7 +136,8 @@ func (d *Daemon) project(id, text string) (string, bool, error) {
 // copy so libeasytier_ffi delivers all inbound packets (including TCP 25880
 // and registered sibling app ports) through the SetTunFD packet socket into
 // netmux and UserspaceStack/tun0, even when a profile was imported from a
-// Desktop no_tun configuration. The saved document is never modified.
+// Desktop no_tun configuration. Default to on-demand peer links unless P2P
+// is forced or disabled. The saved document is never modified.
 func (d *Daemon) projectAndroidEasyTier(id, text string) (string, bool, error) {
 	if d.opts.Host != localapi.HostAndroid {
 		return text, false, nil
@@ -147,8 +148,13 @@ func (d *Daemon) projectAndroidEasyTier(id, text string) (string, bool, error) {
 	}
 	var raw struct {
 		Flags struct {
-			NoTun      *bool `toml:"no_tun"`
-			UseSmoltcp *bool `toml:"use_smoltcp"`
+			NoTun        *bool `toml:"no_tun"`
+			UseSmoltcp   *bool `toml:"use_smoltcp"`
+			LazyP2P      *bool `toml:"lazy_p2p"`
+			P2POnly      bool  `toml:"p2p_only"`
+			DisableP2P   bool  `toml:"disable_p2p"`
+			DisableRelay *bool `toml:"disable_relay_data"`
+			ExitServer   bool  `toml:"enable_exit_node"`
 		} `toml:"flags"`
 	}
 	if toml.Unmarshal([]byte(text), &raw) != nil {
@@ -156,6 +162,14 @@ func (d *Daemon) projectAndroidEasyTier(id, text string) (string, bool, error) {
 	}
 	out := text
 	changed := false
+	serving := raw.Flags.ExitServer || (raw.Flags.DisableRelay != nil && !*raw.Flags.DisableRelay)
+	if !serving && raw.Flags.LazyP2P == nil && !raw.Flags.P2POnly && !raw.Flags.DisableP2P {
+		out, err = configdoc.SetBool(out, "flags.lazy_p2p", true)
+		if err != nil {
+			return text, false, err
+		}
+		changed = true
+	}
 	if raw.Flags.NoTun != nil && *raw.Flags.NoTun {
 		out, err = configdoc.SetBool(out, "flags.no_tun", false)
 		if err != nil {

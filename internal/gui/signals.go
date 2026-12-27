@@ -403,6 +403,7 @@ func clonePhoneVPN(v phoneVPN) phoneVPN {
 	cp := v
 	cp.pol.TrustedWiFi = slices.Clone(v.pol.TrustedWiFi)
 	cp.pol.WiFiOnly = slices.Clone(v.pol.WiFiOnly)
+	cp.pol.NoPassiveInbound = slices.Clone(v.pol.NoPassiveInbound)
 	cp.pol.Outside = slices.Clone(v.pol.Outside)
 	cp.apps = slices.Clone(v.apps)
 	return cp

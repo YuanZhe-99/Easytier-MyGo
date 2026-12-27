@@ -147,6 +147,8 @@
 | MemTun | MemTun |
 | foreground service | 前台服务 |
 | on-demand standby | 按需待机 |
+| Keep available for apps | 允许应用在后台被连 |
+| scoped wake | 按网络唤醒 |
 | in-flight request | 在途请求 |
 | full snapshot | 完整快照 |
 | capability watch | 能力监视 |

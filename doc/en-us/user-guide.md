@@ -94,6 +94,8 @@ Select **Settings › Exit node (Beta)** (or right-click an eligible peer and ch
 - Copy this device's `4x4` **Node ID** (`e4a9 1c08 7b3d 2f10`) or inspect attached apps and active keep-awake leases in **Settings › App Network Assistant**.
 - On Android, enable **No-system-VPN coexistence mode** whenever you want EasyTier MyGo to serve connected MyGo apps in pure userspace alongside Clash or another third-party system VPN (EasyTier MyGo also falls back to this mode automatically if another VPN takes over Android's VPN slot).
 
+If your router already connects to the private networks, add the Wi-Fi under **Settings › VPN › Trusted Wi-Fi**. Check that the phone can reach your server through the router. Remote access to the phone also needs a return path and appropriate firewall rules. Leaving that Wi-Fi restores only networks eligible for reconnection. On other links, turn off **Keep available for apps** on networks that do not need incoming connections while idle. Deep standby can make an idle phone unreachable from a remote device.
+
 ## 5. Local HTTPS Certificates (`Settings › Certificates`)
 
 Internal virtual network domains (`laptop.et.net`, `nas.home.mygo.internal`) cannot obtain public certificates from public CAs. On desktop, EasyTier MyGo includes an automated certificate manager supporting both a **Private CA** and **Let's Encrypt via Tailscale** (`*.ts.net`).
@@ -153,6 +155,8 @@ When running in the privileged helper (Follow GUI or Background service), custom
 | Manage CA & TLS certificates | `easytier-mygo-ctl cert status|ca-generate|job-set|renew ...` |
 
 ## 7. Troubleshooting & Diagnostics
+
+To investigate Android battery use, open **App Network Assistant** and choose **Copy activity counters** before and after an idle interval. Compare `uid_traffic` packets and bytes across all links with local tunnel counters. Android totals include engine control traffic. A negative value means the device does not provide that counter. Discard comparisons across reboots, counter resets or changes in `process_start_ms`. The copy contains no packet contents, network names, device identifiers or peer addresses.
 
 - **Paused chart** — Open the network and wait for fresh samples. Hiding the window or leaving a chart releases its subscription. An open tray panel still requests connected-network rates. Desktop EasyTier normally samples at least two seconds apart.
 - **Service visible but unreachable** — Check that the peer is listening, the inbound port is reachable and the selected network is correct. Desktop No privileges mode may provide outbound access only. On Android, open the app and check background inbound policy and charging state.

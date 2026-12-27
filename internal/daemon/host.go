@@ -94,6 +94,8 @@ type Options struct {
 	TailscaleHost supervisor.TailscaleHost
 	// AndroidReady reads the host's nonblocking consent gate before starting workers.
 	AndroidReady func() bool
+	// AndroidTrustedWiFi supplies the local pause decision without revealing SSIDs.
+	AndroidTrustedWiFi func() bool
 	// OnIntent asks the phone to recheck the notification and boot preference.
 	OnIntent func()
 	// BridgeSocketPath is the desktop AF_UNIX socket path for the App Network

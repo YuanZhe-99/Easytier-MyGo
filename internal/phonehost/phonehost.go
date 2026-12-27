@@ -9,6 +9,8 @@ package phonehost
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/androidvpn"
 )
 
 // controlSocket locates the in-process daemon's control endpoint inside Android app storage.
@@ -16,6 +18,22 @@ func controlSocket(home string) string { return filepath.Join(home, "run", "ctl.
 
 // Session is the VPN's name in Android's settings.
 const Session = "EasyTier MyGo"
+
+// PowerStats combines process-lifetime totals with device-boot UID traffic
+// only when requested. Local L3 counters exclude engine transport traffic.
+type PowerStats struct {
+	UIDTraffic     androidvpn.TrafficTotals `json:"uid_traffic"`
+	LinkRefreshes  uint64                   `json:"link_refreshes"`
+	IdleSleeps     uint64                   `json:"idle_sleeps"`
+	BridgeWakes    uint64                   `json:"app_wakes"`
+	PacketWakes    uint64                   `json:"packet_wakes"`
+	DNSWakes       uint64                   `json:"dns_wakes"`
+	BlockedWakes   uint64                   `json:"suppressed_wakes"`
+	PacketsIn      uint64                   `json:"packets_in"`
+	PacketsOut     uint64                   `json:"packets_out"`
+	PacketsDropped uint64                   `json:"packets_dropped"`
+	DNSQueries     uint64                   `json:"dns_queries"`
+}
 
 // statusText is the notification's text: active and standby networks.
 func statusText(active, standby []string) string {

@@ -140,8 +140,8 @@ func (f *phoneFixture) Handle(_ context.Context, req localapi.Request, _ localap
 	return localapi.Response{OK: true, Networks: slices.Clone(f.profiles)}
 }
 
-// newPhoneFixture starts an isolated daemon endpoint and closes it before removing its files.
-func newPhoneFixture(t *testing.T) (*host, *phoneFixture) {
+// newPhoneState supplies an isolated phone policy and daemon state for transport tests.
+func newPhoneState(t *testing.T) (*host, *phoneFixture) {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "phone-")
 	if err != nil {
@@ -151,6 +151,14 @@ func newPhoneFixture(t *testing.T) (*host, *phoneFixture) {
 	f := &phoneFixture{permission: true, link: androidvpn.Underlying{Connected: true, WiFi: true, SSID: "Lab"}, profiles: []localapi.NetworkStatus{{ID: "one", Run: true}}}
 	h := &host{state: dir, sock: controlSocket(dir), vpn: f, mux: netmux.New(netmux.Options{}), logf: t.Logf, kick: make(chan struct{}, 1), eventKick: make(chan struct{}, 1)}
 	f.controller = h
+	return h, f
+}
+
+// newPhoneFixture starts an isolated daemon endpoint and closes it before removing its files.
+func newPhoneFixture(t *testing.T) (*host, *phoneFixture) {
+	t.Helper()
+	h, f := newPhoneState(t)
+	h.do = localapi.NewClient(h.sock).Do
 	ln, err := localapi.Listen(h.sock)
 	if err != nil {
 		t.Fatal(err)

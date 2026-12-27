@@ -106,6 +106,8 @@ First desktop launch presents a six-step illustrated tour (`welcomeShell`, `tour
 
 ## Phones
 
+The network detail page groups **Wi-Fi only** and **Keep available for apps**. The second control limits passive wake for this network under the global background policy. The assistant explains a Trusted Wi-Fi pause without claiming that a remote service is reachable. Android diagnostics include `android_power` totals read at export time. They cover link refreshes, standby transitions, suppressed wake requests and local multiplexer packets. Android accounts separately for the underlying transports.
+
 The Android interface (`phone.go`, `phone_theme.go`, `phone_vpn.go`, `phone_pages.go`; engine architecture in [android.md](android.md)) follows Material Design 3 Expressive, adopting Android 12+ dynamic system color tones (falling back to `#0061A4` seed palette) with proper keyboard, status-bar, and floating-bar insets:
 
 - **Adaptive navigation & foldables** (`App.phoneView`): Three primary destinations — **Networks**, **Devices**, and **Settings** — presented in a centered floating bottom navigation island (`App.phoneIsland`, hidden automatically while typing) or a left/right **Side navigation rail** (`App.phoneRail`) configurable in **Settings › App › Navigation**. Tablets and unfolded foldables (`≥ 600×480 dp` with aspect ratio `≥ 0.82`, or `≥ 520 dp` across a vertical half-open hinge) display a two-pane master-detail layout, with Android predictive-back gesture support (`BackRouter.FollowStack`).
