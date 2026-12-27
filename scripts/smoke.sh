@@ -73,6 +73,7 @@ esac
 
 cleanup() {
 	[ -n "${watcher:-}" ] && kill "$watcher" 2>/dev/null || true
+	rm -f "$work/fusion.json" "$work/wintun.dll" "$work/loader.test.exe"
 	if [ "$mode" = user ]; then
 		# Through the API first: on Windows a shell's kill may not reach
 		# the native process, which would keep the binaries locked.
@@ -83,6 +84,31 @@ cleanup() {
 	fi
 }
 trap cleanup EXIT
+
+# A fresh helper must be able to load both Windows backends in one process.
+# Check the live adapter, including the reverse switch, before starting any engine.
+if [ "$mode" = helper ] && [ "$goos" = windows ]; then
+	cp "$bin/wintun.dll" "$work/wintun.dll"
+	go test -c -o "$work/loader.test.exe" ./internal/netmux
+	ET_TEST_WINTUN_DLL=1 "$work/loader.test.exe" -test.run='^TestSingWintunModule$' -test.v
+	"${c[@]}" fusion mode fusion > /dev/null
+	started=$("${c[@]}" info | grep '"started_at"')
+	for backend in native sing-tun native; do
+		"${c[@]}" fusion adapter "$backend" gvisor auto > /dev/null
+		"${c[@]}" fusion status > "$work/fusion.json"
+		FUSION_STATUS=$(cygpath -w "$work/fusion.json") FUSION_BACKEND="$backend" powershell -NoProfile -NonInteractive -Command '
+			$ErrorActionPreference = "Stop"
+			$s = Get-Content -Raw -LiteralPath $env:FUSION_STATUS | ConvertFrom-Json
+			if (!$s.active -or $s.ingress -ne "tun" -or $s.error -or !$s.device -or $s.fusion_tun_backend -ne $env:FUSION_BACKEND) { throw "Unexpected Fusion status: $($s.error)" }
+			$ip = $s.fusion_ipv4.Split("/")[0]
+			$nic = [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object Name -eq $s.device
+			if (!$nic -or $nic.GetIPProperties().UnicastAddresses.Address.IPAddressToString -notcontains $ip) { throw "Missing Fusion address on $($s.device)" }
+			Write-Output "Fusion adapter active: $($s.fusion_tun_backend)"
+		'
+	done
+	[[ $("${c[@]}" info | grep '"started_at"') == "$started" ]]
+	"${c[@]}" fusion mode independent > /dev/null
+fi
 
 "${c[@]}" create Smoke "$work/net.toml"
 id=$("${c[@]}" list | awk '$2 == "Smoke" {print $1}')

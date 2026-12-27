@@ -25,8 +25,8 @@ func (testSingDevice) Name() (string, error) { return "memory", nil }
 // Start leaves in-memory packet queues ready for I/O.
 func (testSingDevice) Start() error { return nil }
 
-// UpdateRouteOptions rejects unexpected delegation of system route ownership.
-func (testSingDevice) UpdateRouteOptions(sing.Options) error { return ErrNoRoute }
+// UpdateOptions rejects unexpected delegation of system configuration to sing-tun.
+func (testSingDevice) UpdateOptions(sing.Options) error { return ErrNoRoute }
 
 // Read emulates a native read including platform-specific headroom.
 func (d testSingDevice) Read(p []byte) (int, error) {

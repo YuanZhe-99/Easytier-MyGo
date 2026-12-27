@@ -26,7 +26,7 @@ Orthogonal to privilege level, the daemon runs active networks in one of two **n
 
 ### Fusion adapter settings
 
-The desktop helper owns one adapter. The default uses wireguard-go. The optional sing-tun device uses the same OS driver (including Wintun on Windows) with external configuration. MyGo retains control of routes, DNS, network priority and failover. Independent networks and the unprivileged proxy ignore the adapter selection.
+The desktop helper owns one adapter. The default uses wireguard-go. The optional sing-tun device uses the same OS driver with external configuration. On Windows both backends share the helper's copy of Wintun, so switching keeps the `EasyTier MyGo` adapter name. MyGo retains control of routes, DNS, network priority and failover. Independent networks and the unprivileged proxy ignore the adapter selection.
 
 Automatic addressing reuses a successful address while it remains available. A conflict with a local interface, peer or accepted subnet can cause the adapter to reconnect and interrupt existing connections. Manual addresses stay pinned and conflicts are reported. The adapter's addresses are local to this computer. They do not change any network's assigned node addresses.
 

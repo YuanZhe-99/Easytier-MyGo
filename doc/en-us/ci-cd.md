@@ -14,7 +14,7 @@ GitHub Actions workflows live in `.github/workflows/` and run on the `github` re
 
 ## Release pipeline and signing secrets
 
-The macOS CI job runs `/bin/bash scripts/test-build.sh` to exercise release arguments on the system shell without downloading or signing files. Only Linux and macOS services receive `-tags with_gvisor`. A manual run of `release.yml` on `main` produces signed artifacts for inspection. Automatic publishing runs only on a tag.
+The macOS CI job runs `/bin/bash scripts/test-build.sh` to exercise release arguments on the system shell without downloading or signing files. Only Linux and macOS services receive `-tags with_gvisor`. The Windows x64 and ARM64 helper smoke tests exercise native → sing-tun → native in one service process and check the adapter address at each step. A manual run of `release.yml` on `main` produces signed artifacts for inspection. Automatic publishing runs only on a tag.
 
 `release.yml` verifies that the pushed `vX.Y.Z` git tag matches `internal/version.Version` (`mygo.json` is enforced by unit tests), guarantees both Windows architectures produce distinct setup installers and portable ZIPs (excluding installers from portable archives), builds and caches Android `libeasytier_ffi.so` from `third_party/easytier.json` (`android_bundled` if set, otherwise `bundled`), and signs artifacts using GitHub Secrets (private keys never enter the repository):
 

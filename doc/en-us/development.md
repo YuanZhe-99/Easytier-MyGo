@@ -75,6 +75,7 @@ Unit tests run offline in under a minute without external binaries or root acces
 | `MYGO_TEST_TAILSCALED` | `internal/supervisor` (`TestLiveTailscaleEngine`) | Full Tailscale worker startup on a private userspace socket, signed-out health verdict, duplicate-instance rejection, and teardown |
 | `TAILSCALE_PKGS_LIVE=1` | `internal/cores` (`TestLiveTailscaleInstall`) | Official `pkgs.tailscale.com` download, SHA-256 + distribution signature verification, and archive/MSI extraction |
 | `MYGO_TEST_CORE_DIR` | `internal/daemon` (`TestLiveOperator`) | End-to-end client-to-helper authorization, profile lifecycle, mode switches, and privilege denials against real EasyTier binaries |
+| `ET_TEST_WINTUN_DLL=1` | `internal/netmux` (`TestSingWintunModule`) | Windows only. Place the test executable next to the verified `wintun.dll` for its architecture. Check library loading without creating an adapter. Isolated Windows CI additionally switches a running helper from native to sing-tun and back. |
 | `ET_TEST_PRIVATE_NETNS=1` | `internal/exitroute`, `internal/dnsmanager`, `internal/netmux` | Isolated Linux route recovery, `etmdns` ownership and real Fusion TUN traffic (`TestPrivateFusionAdapters`, requires `/dev/net/tun`, `unshare` and `ip`). Add `-tags with_gvisor` to include Mixed. |
 
 Example namespace & standby verification run on Linux:

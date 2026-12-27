@@ -57,6 +57,8 @@ type singDevice struct {
 }
 
 // openSingDevice leaves address, DNS, routing and firewall ownership with MyGo.
+// Windows must use the helper's on-disk wintun.dll. A second in-memory copy
+// cannot open the same process-private namespace after the first backend runs.
 func openSingDevice(name string, a Addresses) (*singDevice, error) {
 	if runtime.GOOS == "darwin" {
 		name = sing.CalculateInterfaceName(name)

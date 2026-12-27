@@ -14,7 +14,7 @@ GitHub Actions 工作流位于 `.github/workflows/`，在 `github` 远端仓库�
 
 ## 发布流水线与签名密钥
 
-macOS CI 使用系统自带的 `/bin/bash scripts/test-build.sh` 检查发布构建参数，测试期间不会下载文件或签名。只有 Linux 和 macOS 服务程序使用 `-tags with_gvisor`。在 `main` 手动运行 `release.yml` 会生成可供核对的签名产物。仅在标签上运行时才会自动发布。
+macOS CI 使用系统自带的 `/bin/bash scripts/test-build.sh` 检查发布构建参数，测试期间不会下载文件或签名。只有 Linux 和 macOS 服务程序使用 `-tags with_gvisor`。Windows x64 和 ARM64 的助手冒烟测试在同一服务进程内从默认后端切换到 sing-tun，再切回默认后端，每一步均检查实际网卡地址。在 `main` 手动运行 `release.yml` 会生成可供核对的签名产物。仅在标签上运行时才会自动发布。
 
 `release.yml` 会严格核对推送的 `vX.Y.Z` Git 标签与 `internal/version.Version` 一致（`mygo.json` 版本号由单元测试强制对齐），确保 Windows 两个架构均生成独立安装向导及不含安装器的纯净便携版 `.zip`，基于 `third_party/easytier.json`（若设置 `android_bundled` 则取该字段，否则取 `bundled`）编译并缓存 Android `libeasytier_ffi.so`，并通过 GitHub Secrets 完成全部产物签名（所有私钥仅保存在 GitHub Secrets 与维护者离线备份中，严禁进入仓库）：
 

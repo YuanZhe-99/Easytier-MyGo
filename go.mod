@@ -10,8 +10,8 @@ require (
 	github.com/YuanZhe-99/MyGo-UI v0.2.0
 	github.com/egoist/mygo v1.0.0-beta.17
 	github.com/pelletier/go-toml/v2 v2.4.3
-	github.com/sagernet/sing v0.8.12-0.20260717023913-84ab32b56cb8
-	github.com/sagernet/sing-tun v0.9.6
+	github.com/sagernet/sing v0.9.7-0.20261221041315-4600cb2a55be
+	github.com/sagernet/sing-tun v0.9.7-0.20261226025453-ff57fbc3f01b
 	github.com/tailscale/wireguard-go v0.0.0-20261204003109-5d2f71d36889
 	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0
@@ -54,8 +54,8 @@ require (
 	github.com/safchain/ethtool v0.7.0 // indirect
 	github.com/sagernet/fswatch v0.1.2 // indirect
 	github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.1 // indirect
-	github.com/sagernet/netlink v0.0.0-20240612041022-b9a21c07ac6a // indirect
-	github.com/sagernet/nftables v0.3.0-mod.4 // indirect
+	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077 // indirect
+	github.com/sagernet/nftables v0.3.0-mod.4.0.20261114074246-0b310c3e010b // indirect
 	github.com/tailscale/certstore v0.1.1-0.20260409135935-3638fb84b77d // indirect
 	github.com/tailscale/go-winio v0.0.0-20231025203758-c4f33415bf55 // indirect
 	github.com/tailscale/hujson v0.0.0-20260727124030-b80ff77dac4f // indirect
