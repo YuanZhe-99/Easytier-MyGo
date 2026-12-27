@@ -42,7 +42,7 @@ EasyTier MyGo 将非特权的用户交互界面与后台网络生命周期管理
 | `internal/dnsmanager` | MyGo DNS：跨网络名称注册表、支持直连/出口分流与四种策略的 UDP/TCP/DoT/DoH 转发器，以及各操作系统 DNS 路由接入（[dns.md](dns.md)）。 |
 | `internal/samehost` | 统一 `4x4` `NodeID` + Ed25519 电脑身份、TCP 25880 端口地址归属与本地服务签名证明，以及多路径节点延迟探测（[same-computer.md](same-computer.md)）。 |
 | `internal/appbridge` | App 组网助手（`mygo-netbridge/v1`）服务端：隔离的桌面 `bridge.sock` 与 Android `Os.socketpair` 连接、零密钥网络与节点快照、本地服务注册表、待机唤醒租约、SOCKS5 TCP/UDP 流桥接与入站虚拟端口转发（[app-assistant.md](app-assistant.md)）。 |
-| `internal/netmux` | 融合多网络三层分发器：无锁 `atomic.Pointer` `RouteTable`（一级节点主机路由、二级优先级 CIDR 路由、三级出口路由）、无状态 RFC 1624 NAT、桌面 gVisor 单 TUN 桥接、Android 无系统 VPN gVisor `UserspaceStack`、自动识别 SOCKS5 + HTTP CONNECT 代理、Android 多网络按需待机唤醒与同一台电脑连接分摊。 |
+| `internal/netmux` | 融合多网络三层分发器：无锁 `atomic.Pointer` `RouteTable`（一级节点主机路由、二级优先级 CIDR 路由、三级出口路由）、无状态 RFC 1624 NAT、冲突感知自动选址、桌面原生（`wireguard-go`）与 [sing-tun](https://github.com/SagerNet/sing-tun) 单 TUN 网卡后端、Android 无系统 VPN gVisor `UserspaceStack`、自动识别 SOCKS5 + HTTP CONNECT 代理、Android 多网络按需待机唤醒与同一台电脑连接分摊。 |
 | `internal/phonehost` | Android 进程内守护进程宿主、`VpnService` 与无系统 VPN 用户态协同调度、唤醒保活租约门控及手机网络策略（受信任的 Wi-Fi、仅限 Wi-Fi、分应用 VPN、按需待机）。 |
 | `internal/androidvpn` | 基于 Kotlin 的 MyGo 原生模块，实现 Android `VpnService`、`BridgeService`（Binder `Os.socketpair` + 多证书 SHA-256 白名单）、`MyGoIdentityProvider`（`4x4` `NodeID` 共识）、前台服务通知、快捷设置磁贴、开机/更新广播接收器与粘性会话恢复。 |
 | `internal/etffi` | 通过纯 Go `dlopen` 绑定 EasyTier Android 原生动态库（`libeasytier_ffi.so`）。 |
@@ -61,7 +61,7 @@ EasyTier MyGo 将非特权的用户交互界面与后台网络生命周期管理
 当用户期望某个网络连接（`run`）**且**当前运行方式允许运行时（存在活动 GUI 会话，或已开启后台服务），守护进程即启动该网络的工作线程。桌面端 EasyTier 实例从 `25888` 端口向上显式分配管理 RPC 端口。应用新配置时先执行启动前静态校验，再以冻结配置副本重启引擎；若在 30 秒确认窗口内失败则自动回退到上一版可用修订。切换运行方式或网络模式时，必须等待旧工作线程全部停妥后才启用新工作线程；若切换失败则保留原有工作线程并按持久化意图恢复。
 
 ### 路由与数据包归属不变量
-- **融合地址**由各分发器的路由快照持有。`fusion-addresses.json` 仅缓存成功使用的自动选址结果。特权助手在启用前及合并变更通知后检查本机接口、系统路由、对端地址和已接受的子网。更换网卡前先撤销托管的出口路由，启用失败时尝试恢复原后端。默认的 `native` 与可选的 `sing-tun` 共用连接限制、各网络拨号器与路由选择。`fusion_tun_backend`、`fusion_stack`、`fusion_ipv4` 和 `fusion_ipv6` 为可选设置。运行状态返回实际前缀与助手可用的 `sing_stacks` 协议栈。
+- **融合地址**由各分发器的路由快照持有。`fusion-addresses.json` 仅缓存成功使用的自动选址结果。特权助手在启用前及合并变更通知后检查本机接口、系统路由、对端地址和已接受的子网。更换网卡前先撤销托管的出口路由，启用失败时尝试恢复原后端。默认的 `native` 与可选的 [`sing-tun`](https://github.com/SagerNet/sing-tun) 共用连接限制、各网络拨号器与路由选择。`fusion_tun_backend`、`fusion_stack`、`fusion_ipv4` 和 `fusion_ipv6` 为可选设置。运行状态返回实际前缀与助手可用的 `sing_stacks` 协议栈。
 - **融合模式数据包分发（`internal/netmux`）**：阻塞读包返回后立即核验当前链路挂载状态；更换宿主 TUN、替换网络链路、进入待机或删除网络都会立即使旧读取协程失效。若休眠期间网络优先级变更导致目的地改归另一网络，唤醒前排队的旧包会被安全丢弃，新包立即按新优先级转发。
 - **崩溃安全的出口路由日志（`internal/exitroute`）**：修改内核路由表（含第一条 `/1` 半段默认路由）前必须先将恢复记录落盘；更换或拆除 TUN 时，只有操作系统确认旧双半段路由已删除后才清除恢复记录；若网卡上仅存在单条非本实例管理的 `/1` 路由，一律视为冲突而不强行覆盖。当物理默认网关或网卡切换时，受管 `/32` 绕行路由在同一轮同步中原子迁移至新网关，绝不误删第三方路由（Linux 卸载时匹配原 `metric`，macOS 严格检查路由套接字返回码）。
 

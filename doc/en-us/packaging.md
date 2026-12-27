@@ -3,7 +3,7 @@
 `scripts/build.sh [goos/goarch …]` orchestrates desktop release builds:
 
 1. Runs `go run ./tools/deps fetch -platform <goos>-<goarch>` to download, SHA-256-verify, and unpack the pinned EasyTier binaries (plus `upx` on Windows and Linux) into `resources/<goos>-<goarch>/bin/`.
-2. Cross-compiles `easytier-mygo-svc` and `easytier-mygo-ctl` (`CGO_ENABLED=0 -trimpath`) into `resources/<goos>-<goarch>/bin/`.
+2. Cross-compiles `easytier-mygo-svc` and `easytier-mygo-ctl` (`CGO_ENABLED=0 -trimpath`, adding `-tags with_gvisor` for `easytier-mygo-svc` on Linux and macOS) into `resources/<goos>-<goarch>/bin/`.
 3. When `EASYTIER_MYGO_SIGNING_KEY` is set, embeds `bundlesig.RequireSigned()` into `easytier-mygo-svc` and writes `bundle.json` + `bundle.sig` (`tools/sign`) so installed privileged helpers can verify installations and self-updates without elevation prompts.
 4. Invokes `go tool mygo build` to produce native distribution packages under `build/<goos>-<goarch>/`:
    - **Windows** (`amd64`, `arm64`): Standalone `.exe` application, NSIS setup installer (`easytier-mygo-setup-<version>-<arch>.exe`), and portable `.zip`.
@@ -30,14 +30,12 @@ Files staged under `resources/<goos>-<goarch>/` are packaged inside the applicat
 
 ## Licenses
 
-- **sing-tun** is GPL-3.0-or-later. Both Windows backends load the same `wintun.dll` beside the helper. The signed bundle covers this file and sing-tun checks its architecture-specific Wintun 0.14.1 digest. Keeping a single loaded module prevents two libraries from registering the same private namespace. `scripts/build.sh` builds the Linux and macOS service with `with_gvisor` for the optional Mixed stack.
-
-- **Protocol Buffers for Go** (`google.golang.org/protobuf` v1.36.12) supplies the wire decoder under BSD-3-Clause. See `resources/NOTICE`.
-
 - **EasyTier MyGo**: Licensed under **GPL-3.0** (`LICENSE`).
 - **Shared MyGo modules**: Links `MyGo-UI`, `MyGo-Helper`, and `MyGo-Network` under **MIT**; Android packages also include AndroidX Window 1.4.0 under **Apache-2.0** for foldable hinge detection.
 - **EasyTier**: Bundled desktop executables and Android `libeasytier_ffi.so` are **LGPL-3.0**; distributions ship their license text and upstream source URLs from `third_party/easytier.json`.
 - **Tailscale**: Wire structs in `internal/tailscaleadapter` (`LICENSE.tailscale`) and the Android in-process `tsnet` engine are **BSD-3-Clause**. EasyTier MyGo is not affiliated with Tailscale Inc.
+- **[sing-tun](https://github.com/SagerNet/sing-tun)** (with [sing](https://github.com/SagerNet/sing)): Linked into desktop builds under **GPL-3.0-or-later** for the optional Fusion TUN adapter backend (alongside SagerNet's `gvisor`, `netlink`, and `nftables` forks under **Apache-2.0**). On Windows, both the default `wireguard-go` backend and `sing-tun` load the same unmodified `wintun.dll` (Wintun 0.14.1, covered by `bundle.sig` and verified by `sing-tun`'s architecture-specific SHA-256 digest) beside the helper so switching backends never registers duplicate process-private Wintun namespaces. On Linux and macOS, `scripts/build.sh` builds `easytier-mygo-svc` with `-tags with_gvisor` to enable the optional `Mixed` stack.
+- **Protocol Buffers for Go** (`google.golang.org/protobuf` v1.36.12): Supplies the EasyTier RPC wire decoder under **BSD-3-Clause** (`resources/NOTICE`).
 - **Bundled `upx`** (Windows & Linux): **GPL-2.0-or-later** with the UPX stub exception (`upx-COPYING`).
 - **Artwork & icons**: Application icon from [EasyTier-iOS](https://github.com/EasyTier/EasyTier-iOS) (**GPL-3.0-or-later**); UI line icons from [Lucide](https://lucide.dev) (**ISC**). Combined notices live in `resources/NOTICE`.
 

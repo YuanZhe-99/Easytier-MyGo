@@ -10,7 +10,7 @@
 
 ## 3. 保持原文不翻译的内容
 
-源码片段、命令行指令、文件路径、TOML/JSON 配置键名、Go 包名与函数标识符、版本号、专有产品名称（`EasyTier`、`MyGo`、`Tailscale`、`Headscale`）以及协议枚举字面量（`local-fault`、`degraded`、`needs-fusion` 等）一律保持原文。
+源码片段、命令行指令、文件路径、TOML/JSON 配置键名、Go 包名与函数标识符、版本号、专有产品名称（`EasyTier`、`MyGo`、`Tailscale`、`Headscale`、`sing-tun`）以及协议枚举字面量（`local-fault`、`degraded`、`needs-fusion` 等）一律保持原文。
 
 ## 4. 行文风格
 

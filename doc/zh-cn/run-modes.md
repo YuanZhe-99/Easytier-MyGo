@@ -22,11 +22,11 @@
 - **重叠网段融合与网络优先级**：在融合模式下，任意数量的 EasyTier 与 Tailscale 网络（即使多个网络都使用 `10.126.126.0/24` 或接入多个 `100.64.0.0/10` tailnet）均可通过一级远端节点 `/32`、`/128` 精确主机路由与二级最长前缀 CIDR 路由无缝共存，不会产生误报冲突。当两个网络分配了完全相同的节点 IP 或共享局域网网段时，按 `Settings.NetworkPriority` 顺序立即选出优胜网络，并在 `FusionStatus.Conflicts` 中列出被遮蔽的网络；在代理模式下访问 `<主机>.<网络>.mygo.internal` 域名时，还会自动附带所属网络提示以直达被遮蔽节点。
 - **桌面融合路由范围与自环保护**：桌面特权融合 TUN 仅安装在线远端节点的精确 `/32` 与 `/128` 主机路由、同一台电脑已断开路径的故障转移主机路由，以及显式接受的共享子网（`peer.Subnets`，Tailscale 严格遵循 `accept_routes`，不下发笼统的 `100.64.0.0/10`、`fd7a:115c:a1e0::/48` 或本机 `/24` 虚拟网段）。同时，`netmux` 禁止未匹配的 CGNAT/ULA 网段及融合虚拟 TUN/DNS 自身地址落入三级出口兜底，对仅支持 TCP 的后端同步丢弃非 53 端口 UDP，并在 `TUNBridge` 中施加全局与按目标限流（UDP 并发流上限与 TCP 并发拨号上限），彻底防止用户态引擎回退到系统路由将流量打回融合 TUN 形成自环放大。
 - **融合模式下的 EasyTier mini**：EasyTier mini 不支持 `socks5_proxy`，因此在融合模式下 mini 副本保持仅接收状态，外发流量由完整版 EasyTier 与 Tailscale 网络承载。
-- **命令行控制**：支持 `easytier-mygo-ctl fusion status`、`fusion mode independent|fusion`、`fusion proxy <host:port>` 与 `fusion priority <id1> <id2> ...`。
+- **命令行控制**：支持 `easytier-mygo-ctl fusion status`、`fusion mode independent|fusion`、`fusion adapter native|sing-tun gvisor|system|mixed auto|<ipv4> <ipv6>`、`fusion proxy <host:port>` 与 `fusion priority <id1> <id2> ...`。
 
 ### 融合网卡设置
 
-桌面特权助手管理一张虚拟网卡。默认使用 wireguard-go，可选的 sing-tun 使用相同的系统驱动，由 MyGo 统一配置。Windows 上两个后端共用助手目录中的 Wintun，切换时保留 `EasyTier MyGo` 网卡名称。路由、DNS、网络优先级及故障转移仍由 MyGo 管理。独立模式和免授权代理不使用这一选项。
+桌面特权助手管理一张虚拟网卡。默认使用 `wireguard-go`，可选的 [sing-tun](https://github.com/SagerNet/sing-tun) 使用相同的系统驱动，由 MyGo 统一配置。Windows 上两个后端共用助手目录中的 Wintun，切换时保留 `EasyTier MyGo` 网卡名称。路由、DNS、网络优先级及故障转移仍由 MyGo 管理。独立模式和免授权代理不使用这一选项。
 
 自动选址会尽量沿用上次成功使用的地址。若与本机接口、对端地址或已接受的共享子网冲突，网卡可能重连，现有连接可能中断。手动地址保持固定，遇到冲突时会提示。融合网卡地址只在本机生效，不改变各网络分配的节点地址。
 

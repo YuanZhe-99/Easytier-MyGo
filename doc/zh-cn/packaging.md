@@ -3,7 +3,7 @@
 `scripts/build.sh [goos/goarch …]` 串联执行桌面端完整发布构建流水线：
 
 1. 运行 `go run ./tools/deps fetch -platform <goos>-<goarch>` 下载、校验 SHA-256 并解压锁定的 EasyTier 内核与 CLI（Windows 和 Linux 下连同 `upx`）至 `resources/<goos>-<goarch>/bin/`。
-2. 以 `CGO_ENABLED=0 -trimpath` 交叉编译 `easytier-mygo-svc` 与 `easytier-mygo-ctl` 到 `resources/<goos>-<goarch>/bin/`。
+2. 以 `CGO_ENABLED=0 -trimpath`（Linux 与 macOS 上的 `easytier-mygo-svc` 额外启用 `-tags with_gvisor`）交叉编译 `easytier-mygo-svc` 与 `easytier-mygo-ctl` 到 `resources/<goos>-<goarch>/bin/`。
 3. 当设置了 `EASYTIER_MYGO_SIGNING_KEY` 时，向 `easytier-mygo-svc` 注入 `bundlesig.RequireSigned()` 并生成签名的 `bundle.json` + `bundle.sig`（`tools/sign`），供已安装的特权助手无弹窗校验安装与自更新。
 4. 调用 `go tool mygo build` 在 `build/<goos>-<goarch>/` 下生成各平台原生分发包：
    - **Windows**（`amd64`、`arm64`）：独立 `.exe` 程序、NSIS 安装向导（`easytier-mygo-setup-<version>-<arch>.exe`）与便携版 `.zip`。
@@ -30,14 +30,12 @@ codesign -dvv "build/darwin-arm64/EasyTier MyGo.app"   # TeamIdentifier=982C6JDN
 
 ## 开源许可证合规
 
-- **sing-tun** 使用 GPL-3.0-or-later 许可证。Windows 的两个后端共用特权助手同目录的 `wintun.dll`。该文件受安装包签名保护，sing-tun 还会核对对应架构的 Wintun 0.14.1 摘要。共用一份已加载的库可避免重复注册同一进程内的私有命名空间。`scripts/build.sh` 为 Linux 和 macOS 服务程序启用 `with_gvisor` 构建标签，提供可选的混合协议栈。
-
-- **Protocol Buffers for Go**（`google.golang.org/protobuf` v1.36.12）提供协议解码功能，遵循 BSD-3-Clause 许可证，详见 `resources/NOTICE`。
-
 - **EasyTier MyGo 本体**：采用 **GPL-3.0** 许可证（`LICENSE`）。
 - **共用 MyGo 基础模块**：链接 **MIT** 许可的 `MyGo-UI`、`MyGo-Helper` 与 `MyGo-Network`；Android 安装包另包含用于折叠屏姿态检测的 AndroidX Window 1.4.0（**Apache-2.0**）。
 - **EasyTier**：随桌面端附带的可执行文件与 Android APK 内置的 `libeasytier_ffi.so` 均遵循 **LGPL-3.0**，所有发行包均附带其许可证全文及 `third_party/easytier.json` 记录的源码地址。
 - **Tailscale**：`internal/tailscaleadapter` 中复制的少量协议结构（`LICENSE.tailscale`）以及 Android APK 内嵌的 `tsnet` 引擎均遵循 **BSD-3-Clause**。EasyTier MyGo 与 Tailscale Inc. 无关联关系。
+- **[sing-tun](https://github.com/SagerNet/sing-tun)**（及 [sing](https://github.com/SagerNet/sing)）：桌面端可选融合 TUN 网卡后端，遵循 **GPL-3.0-or-later** 许可证（其依赖的 SagerNet `gvisor`、`netlink` 与 `nftables` 分支遵循 **Apache-2.0**）。在 Windows 上，默认 `wireguard-go` 后端与 `sing-tun` 共用特权助手同目录下未经修改的 `wintun.dll`（Wintun 0.14.1，受安装包 `bundle.sig` 签名保护，并由 `sing-tun` 核对对应架构的 SHA-256 摘要），避免加载两份模块导致同一进程内私有命名空间冲突。`scripts/build.sh` 为 Linux 与 macOS 服务程序启用 `with_gvisor` 构建标签以提供可选的混合（`Mixed`）协议栈。
+- **Protocol Buffers for Go**（`google.golang.org/protobuf` v1.36.12）：提供 EasyTier RPC 协议解码功能，遵循 **BSD-3-Clause** 许可证（`resources/NOTICE`）。
 - **内置 `upx`**（仅 Windows 与 Linux）：遵循带 UPX 例外条款的 **GPL-2.0-or-later**（`upx-COPYING`）。
 - **图标与美术资源**：应用主图标源自 [EasyTier-iOS](https://github.com/EasyTier/EasyTier-iOS)（**GPL-3.0-or-later**）；界面线性图标来自 [Lucide](https://lucide.dev)（**ISC**）。所有第三方版权声明汇总于 `resources/NOTICE`。
 

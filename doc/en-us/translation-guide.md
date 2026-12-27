@@ -10,7 +10,7 @@ Every language directory under `doc/` must contain the exact same Markdown files
 
 ## 3. Never translated
 
-Source code, CLI commands, file paths, TOML/JSON keys, Go package and function identifiers, version numbers, product names (`EasyTier`, `MyGo`, `Tailscale`, `Headscale`), and wire enum values (`local-fault`, `degraded`, `needs-fusion`, …) always stay in their original form.
+Source code, CLI commands, file paths, TOML/JSON keys, Go package and function identifiers, version numbers, product names (`EasyTier`, `MyGo`, `Tailscale`, `Headscale`, `sing-tun`), and wire enum values (`local-fault`, `degraded`, `needs-fusion`, …) always stay in their original form.
 
 ## 4. Style
 

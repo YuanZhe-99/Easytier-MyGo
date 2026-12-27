@@ -9,7 +9,7 @@ EasyTier MyGo 是面向 **Windows、macOS、Linux 与 Android（Beta）** 的跨
 | 文档 | 面向读者 | 内容概览 |
 |---|---|---|
 | [user-guide.md](user-guide.md) | 一般用户 | 下载安装、选择运行方式、添加 EasyTier 与 Tailscale 网络、DNS、出口节点、本地 HTTPS 证书、CLI 速查与故障排查 |
-| [run-modes.md](run-modes.md) | 用户与开发者 | 三种权限运行方式（免授权、随界面、后台服务）、独立模式与融合模式、特权助手授权与安全边界 |
+| [run-modes.md](run-modes.md) | 用户与开发者 | 三种权限运行方式（免授权、随界面、后台服务）、独立模式与融合模式、融合网卡后端（原生与 `sing-tun`）、特权助手授权与安全边界 |
 | [configuration.md](configuration.md) | 用户与开发者 | 无损 TOML 原文配置、表单投影、EasyTier 与 Tailscale 参数说明、保存与应用、出口节点、路由重叠与密钥保护 |
 | [dns.md](dns.md) | 用户与开发者 | MyGo DNS 域名体系、解析优先级、DoH/DoT 安全上游、单服务器直连与出口分流、查询策略、各系统 DNS 接入与清理 |
 | [certificates.md](certificates.md) | 用户与开发者 | 内置私有 CA、经由 Tailscale 获取 Let's Encrypt 证书、自动续期、重载 Hook、系统信任库与助手管理员授权 |
@@ -36,7 +36,7 @@ EasyTier MyGo 是面向 **Windows、macOS、Linux 与 Android（Beta）** 的跨
 | Go | 1.27.5 | `go.mod` |
 | MyGo | v1.0.0-beta.17 | `go.mod` |
 | MyGo-UI / MyGo-Helper / MyGo-Network | v0.2.0 / v0.1.2 / v0.3.2 | `go.mod` |
-| sing-tun | v0.9.7-0.20261226025453-ff57fbc3f01b | `go.mod` |
+| [sing-tun](https://github.com/SagerNet/sing-tun) | v0.9.7-0.20261226025453-ff57fbc3f01b | `go.mod` |
 | EasyTier（内置） | v2.7.2 | `third_party/easytier.json` |
 | Tailscale（桌面默认固定版本 / Android `tsnet`） | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |
 | Tailscale LocalAPI / 参考实现版本 | v0 / 1.106.6 | `internal/tailscaleadapter/client.go` |

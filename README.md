@@ -34,7 +34,7 @@ Features currently marked **Beta**: Android client, Fusion mode, Exit nodes, and
   - **Background service** — Uses the same helper to keep networks connected from system boot before sign-in.
 - **Independent & Fusion modes**:
   - **Independent mode** (desktop default) — Each network manages its own virtual adapter or proxy.
-  - **Fusion mode (Beta)** (Android default, optional on desktop) — Merges any number of EasyTier and Tailscale networks (even with overlapping subnets) behind one unified virtual interface or one loopback SOCKS5 + HTTP CONNECT proxy (`127.0.0.1:10808`), with user-ordered network priority and conflict detection.
+  - **Fusion mode (Beta)** (Android default, optional on desktop) — Merges any number of EasyTier and Tailscale networks (even with overlapping subnets) behind one unified virtual interface (with conflict-aware automatic addressing and an optional [sing-tun](https://github.com/SagerNet/sing-tun) adapter backend on desktop) or one loopback SOCKS5 + HTTP CONNECT proxy (`127.0.0.1:10808`), with user-ordered network priority and conflict detection.
 
 ### Unified DNS, Exit Nodes & Multi-Path Routing
 - **MyGo DNS**: One local resolver across all active networks answering `<host>.<network>.mygo.internal`, EasyTier MagicDNS (`*.et.net`), Tailscale MagicDNS (`*.ts.net`), split DNS, reverse `PTR` records, and custom aliases. Optional **Handle all DNS** adds loop-safe system routing, ordered custom upstreams (UDP, TCP, **DoT** `tls://`, and **DoH** `https://`), per-server **Direct** vs. **Exit node** routing, and four query strategies (**Ordered**, **Strict order**, **Parallel**, **Fastest**).
@@ -124,6 +124,7 @@ Device vendor logos are bundled offline and never fetched over the network. Netw
 - **[EasyTier](https://github.com/EasyTier/EasyTier)** — Core mesh networking engine, CLI, and Android FFI library (LGPL-3.0).
 - **[Tailscale](https://tailscale.com)** — Tailscale daemon and embedded `tsnet` engine (BSD-3-Clause). EasyTier MyGo is an independent client and is not affiliated with Tailscale Inc.
 - **[MyGo](https://github.com/egoist/mygo)** — Native Go UI framework and build toolchain.
+- **[sing-tun](https://github.com/SagerNet/sing-tun)** — Optional desktop Fusion TUN adapter backend and `gVisor` / `System` / `Mixed` network stacks, with [sing](https://github.com/SagerNet/sing) (GPL-3.0-or-later).
 - **[EasyTier-iOS](https://github.com/EasyTier/EasyTier-iOS)** — UI design inspiration and application icon artwork (see [resources/NOTICE](resources/NOTICE)).
 - **[Arion](https://github.com/AstraFoundry/Arion)** — Layout inspiration for the first-run onboarding tour (no code copied).
 - **[Lucide](https://lucide.dev)** — Interface icons (ISC).
@@ -131,4 +132,4 @@ Device vendor logos are bundled offline and never fetched over the network. Netw
 
 ## License
 
-EasyTier MyGo is licensed under [GPL-3.0](LICENSE). Shared foundation modules (`MyGo-UI`, `MyGo-Helper`, and `MyGo-Network`) are licensed under MIT. Bundled EasyTier binaries and `libeasytier_ffi.so` are licensed under LGPL-3.0, and the Tailscale engine (`tsnet`) linked into the Android APK is licensed under BSD-3-Clause; binary distributions include their license texts and source locations in [resources/NOTICE](resources/NOTICE).
+EasyTier MyGo is licensed under [GPL-3.0](LICENSE), and links [sing-tun](https://github.com/SagerNet/sing-tun) (with [sing](https://github.com/SagerNet/sing)) under GPL-3.0-or-later for the optional desktop Fusion adapter backend. Shared foundation modules (`MyGo-UI`, `MyGo-Helper`, and `MyGo-Network`) are licensed under MIT. Bundled EasyTier binaries and `libeasytier_ffi.so` are licensed under LGPL-3.0, and the Tailscale engine (`tsnet`) linked into the Android APK is licensed under BSD-3-Clause; binary distributions include their license texts and source locations in [resources/NOTICE](resources/NOTICE).

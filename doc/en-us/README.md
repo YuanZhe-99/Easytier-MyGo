@@ -9,7 +9,7 @@ EasyTier MyGo is a cross-platform native client for [EasyTier](https://github.co
 | Document | Audience | Covers |
 |---|---|---|
 | [user-guide.md](user-guide.md) | Users | Installation, choosing a run mode, adding EasyTier & Tailscale networks, DNS, exit nodes, HTTPS certificates, CLI quick reference, troubleshooting |
-| [run-modes.md](run-modes.md) | Users & Developers | Privilege modes (No privileges, Follow GUI, Background service), Independent vs. Fusion mode, helper authorization and security rules |
+| [run-modes.md](run-modes.md) | Users & Developers | Privilege modes (No privileges, Follow GUI, Background service), Independent vs. Fusion mode, Fusion adapters (native & `sing-tun`), helper authorization and security rules |
 | [configuration.md](configuration.md) | Users & Developers | Lossless TOML documents, form projection, EasyTier & Tailscale options, save vs. apply, exit nodes, route overlaps, secret protection |
 | [dns.md](dns.md) | Users & Developers | MyGo DNS naming, resolution order, DoH/DoT upstreams, per-server direct vs. exit routing, query strategies, OS DNS integration and cleanup |
 | [certificates.md](certificates.md) | Users & Developers | Built-in private CA, Let's Encrypt via Tailscale, automatic renewal, reload hooks, OS trust store, privileged helper approvals |
@@ -36,7 +36,7 @@ EasyTier MyGo is a cross-platform native client for [EasyTier](https://github.co
 | Go | 1.27.5 | `go.mod` |
 | MyGo | v1.0.0-beta.17 | `go.mod` |
 | MyGo-UI / MyGo-Helper / MyGo-Network | v0.2.0 / v0.1.2 / v0.3.2 | `go.mod` |
-| sing-tun | v0.9.7-0.20261226025453-ff57fbc3f01b | `go.mod` |
+| [sing-tun](https://github.com/SagerNet/sing-tun) | v0.9.7-0.20261226025453-ff57fbc3f01b | `go.mod` |
 | EasyTier (bundled) | v2.7.2 | `third_party/easytier.json` |
 | Tailscale (desktop default pin / Android `tsnet`) | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |
 | Tailscale LocalAPI / reference implementation | v0 / 1.106.6 | `internal/tailscaleadapter/client.go` |
