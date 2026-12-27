@@ -64,6 +64,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - name: Check release arguments with the macOS system shell
+        if: runner.os == 'macOS'
+        run: /bin/bash scripts/test-build.sh
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod

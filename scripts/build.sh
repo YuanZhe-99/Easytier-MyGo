@@ -33,9 +33,12 @@ for t in "${targets[@]}"; do
 	for cmd in easytier-mygo-svc easytier-mygo-ctl; do
 		ldflags="-s -w"
 		[ "$cmd" = easytier-mygo-svc ] && ldflags="$svcLdflags"
-		tags=()
-		if [ "$cmd" = easytier-mygo-svc ] && [ "$goos" != windows ]; then tags=(-tags with_gvisor); fi
-		CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build "${tags[@]}" -trimpath -ldflags="$ldflags" \
+		# Bash 3.2 treats empty arrays as unset under nounset.
+		build_flags=(-trimpath "-ldflags=$ldflags")
+		if [ "$cmd" = easytier-mygo-svc ] && [ "$goos" != windows ]; then
+			build_flags+=(-tags with_gvisor)
+		fi
+		CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build "${build_flags[@]}" \
 			-o "resources/$key/bin/$cmd$ext" "./cmd/$cmd"
 	done
 	# Release builds sign the bundle, so the privileged helper can update

@@ -14,6 +14,8 @@ GitHub Actions workflows live in `.github/workflows/` and run on the `github` re
 
 ## Release pipeline and signing secrets
 
+The macOS CI job runs `/bin/bash scripts/test-build.sh` to exercise release arguments on the system shell without downloading or signing files. Only Linux and macOS services receive `-tags with_gvisor`. A manual run of `release.yml` on `main` produces signed artifacts for inspection. Automatic publishing runs only on a tag.
+
 `release.yml` verifies that the pushed `vX.Y.Z` git tag matches `internal/version.Version` (`mygo.json` is enforced by unit tests), guarantees both Windows architectures produce distinct setup installers and portable ZIPs (excluding installers from portable archives), builds and caches Android `libeasytier_ffi.so` from `third_party/easytier.json` (`android_bundled` if set, otherwise `bundled`), and signs artifacts using GitHub Secrets (private keys never enter the repository):
 
 - **Helper bundle signature**: `EASYTIER_MYGO_SIGNING_KEY` (generated via `go run ./tools/sign keygen`, optional post-quantum seed via `EASYTIER_MYGO_SIGNING_PQ_KEY`) signs `bundle.json` → `bundle.sig` so installed privileged helpers verify upgrades against `internal/bundlesig/release.pub`.
