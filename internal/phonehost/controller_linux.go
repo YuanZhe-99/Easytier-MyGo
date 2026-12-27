@@ -634,6 +634,7 @@ func (h *host) handleEvent(e androidvpn.Event) {
 		h.linkTimer = time.AfterFunc(750*time.Millisecond, func() { h.event(androidvpn.Event{Kind: "settled"}) })
 	case "settled", "policy":
 		if e.Kind == "settled" {
+			h.poke()
 			h.notifyLinkListener()
 			h.notifyBridge()
 		}

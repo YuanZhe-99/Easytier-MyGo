@@ -43,15 +43,17 @@ type natEntry struct {
 // handling both outbound replies and unsolicited inbound connections cleanly.
 // A bounded fallback table handles rare non-fusion OS source addresses.
 type natTable struct {
-	hasForeign atomic.Bool
-	mu         sync.Mutex
-	flows      map[natFlowKey]natEntry
-	byProto    map[natProtoKey]natEntry
+	host4, host6 netip.Addr
+	hasForeign   atomic.Bool
+	mu           sync.Mutex
+	flows        map[natFlowKey]natEntry
+	byProto      map[natProtoKey]natEntry
 }
 
 // newNATTable allocates a backend NAT state table.
 func newNATTable() *natTable {
 	return &natTable{
+		host4: FusionIPv4, host6: FusionIPv6,
 		flows:   map[natFlowKey]natEntry{},
 		byProto: map[natProtoKey]natEntry{},
 	}
@@ -94,7 +96,7 @@ func (t *natTable) Outbound(p []byte, selfV4, selfV6 netip.Addr, now time.Time) 
 		proto := p[9]
 		fragOff := binary.BigEndian.Uint16(p[6:8]) & 0x1fff
 		// Only record stateful flow state when OS used a non-fusion source IP.
-		if orig != FusionIPv4 {
+		if orig != t.host4 {
 			dst := netip.AddrFrom4([4]byte(p[16:20]))
 			var fk natFlowKey
 			hasFlow := false
@@ -127,7 +129,7 @@ func (t *natTable) Outbound(p []byte, selfV4, selfV6 netip.Addr, now time.Time) 
 		if !ok {
 			return false, netip.Addr{}, netip.Addr{}
 		}
-		if orig != FusionIPv6 {
+		if orig != t.host6 {
 			dst := netip.AddrFrom16([16]byte(p[24:40]))
 			var fk natFlowKey
 			hasFlow := false
@@ -192,7 +194,7 @@ func (t *natTable) Inbound(p []byte, selfV4, selfV6 netip.Addr, fusionDest bool,
 			}
 		}
 		if !target.IsValid() && fusionDest {
-			target = FusionIPv4
+			target = t.host4
 		}
 		if !target.IsValid() || target == selfV4 {
 			return false
@@ -234,7 +236,7 @@ func (t *natTable) Inbound(p []byte, selfV4, selfV6 netip.Addr, fusionDest bool,
 			}
 		}
 		if !target.IsValid() && fusionDest {
-			target = FusionIPv6
+			target = t.host6
 		}
 		if !target.IsValid() || target == selfV6 {
 			return false
@@ -277,7 +279,7 @@ func (t *natTable) inboundICMP4Error(p []byte, outerIHL, total int, selfV4 netip
 		}
 	}
 	if !target.IsValid() && fusionDest {
-		target = FusionIPv4
+		target = t.host4
 	}
 	if !target.IsValid() || target == selfV4 {
 		return false

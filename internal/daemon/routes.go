@@ -13,7 +13,6 @@ import (
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/configdoc"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
-	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/profiles"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/routemap"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/tsdoc"
@@ -195,8 +194,8 @@ func (d *Daemon) decorateOverlaps(statuses []localapi.NetworkStatus) {
 	}
 	var nets []routemap.Network
 	var own []netip.Addr
-	if fusion {
-		own = append(own, netmux.FusionIPv4, netmux.FusionIPv6)
+	if a, ok := d.fusionAddresses(); fusion && ok {
+		own = append(own, a.IPv4.Addr(), a.IPv6.Addr())
 	}
 	for _, st := range statuses {
 		p, err := d.store.Get(st.ID)

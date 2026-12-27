@@ -24,6 +24,14 @@
 - **融合模式下的 EasyTier mini**：EasyTier mini 不支持 `socks5_proxy`，因此在融合模式下 mini 副本保持仅接收状态，外发流量由完整版 EasyTier 与 Tailscale 网络承载。
 - **命令行控制**：支持 `easytier-mygo-ctl fusion status`、`fusion mode independent|fusion`、`fusion proxy <host:port>` 与 `fusion priority <id1> <id2> ...`。
 
+### 融合网卡设置
+
+桌面特权助手管理一张虚拟网卡。默认使用 wireguard-go，可选的 sing-tun 使用相同的系统驱动（Windows 上为 Wintun），由 MyGo 统一配置。路由、DNS、网络优先级及故障转移仍由 MyGo 管理。独立模式和免授权代理不使用这一选项。
+
+自动选址会尽量沿用上次成功使用的地址。若与本机接口、对端地址或已接受的共享子网冲突，网卡可能重连，现有连接可能中断。手动地址保持固定，遇到冲突时会提示。融合网卡地址只在本机生效，不改变各网络分配的节点地址。
+
+默认 gVisor 桥接使用单个主机地址。Linux 和 macOS 上，sing-tun 的 System 与 Mixed 会预留 IPv4 `/30` 和 IPv6 `/126` 小网段，确保下一个地址可用。Mixed 需要服务程序使用 `with_gvisor` 构建标签。由于上游 System 和 Mixed 会为整个程序添加入站防火墙例外，Windows 仅提供 gVisor 桥接。
+
 ## 授权机制
 
 - **一次性安装授权**：安装或卸载特权助手时，通过系统原生机制请求一次提权：Windows 使用 UAC，macOS 使用管理员密码弹窗，Linux 使用 `pkexec`。执行安装的账户会被记录为**操作者（operator）**。

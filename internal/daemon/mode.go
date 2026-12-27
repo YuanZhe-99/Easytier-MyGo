@@ -44,11 +44,14 @@ func (d *Daemon) effectiveFusionProxy() string {
 	return addr
 }
 
-// validateModeSettings checks NetworkMode, NetworkPriority, and FusionProxy
+// validateModeSettings checks NetworkMode, NetworkPriority, FusionAdapter and FusionProxy
 // before persisting updated settings.
 // Inputs: host is the daemon's Host kind; s is the candidate settings struct.
 // Returns: an error when any field is invalid or unsafe.
 func validateModeSettings(host localapi.Host, s *localapi.Settings) error {
+	if err := validateFusionAdapter(s.FusionAdapter); err != nil {
+		return err
+	}
 	switch s.NetworkMode {
 	case "", localapi.ModeIndependent, localapi.ModeFusion:
 	default:

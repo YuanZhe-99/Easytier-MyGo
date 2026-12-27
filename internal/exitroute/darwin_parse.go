@@ -6,6 +6,41 @@ import (
 	"strings"
 )
 
+// parseDarwinIPv6Routes keeps named interface ownership for globally scoped IPv6 prefixes.
+func parseDarwinIPv6Routes(output string) []OSRoute {
+	var routes []OSRoute
+	column := -1
+	for line := range strings.SplitSeq(output, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		if fields[0] == "Destination" {
+			for i, v := range fields {
+				if v == "Netif" {
+					column = i
+				}
+			}
+			continue
+		}
+		if column < 0 || len(fields) <= column {
+			continue
+		}
+		p, err := netip.ParsePrefix(fields[0])
+		if err != nil {
+			ip, err := netip.ParseAddr(fields[0])
+			if err != nil {
+				continue
+			}
+			p = netip.PrefixFrom(ip, 128)
+		}
+		if p.Addr().Is6() && p.Addr().IsGlobalUnicast() {
+			routes = append(routes, OSRoute{Prefix: p, IfName: fields[column]})
+		}
+	}
+	return routes
+}
+
 // parseDarwinNetstatIPv4 parses `netstat -rn -f inet` output into OSRoute
 // entries, resolving interface names via ifIndexes. Interface-scoped (I),
 // blackhole (B), and reject (R) default routes are excluded so global physical

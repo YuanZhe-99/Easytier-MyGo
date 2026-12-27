@@ -1,3 +1,13 @@
+sing-tun v0.9.6 (https://github.com/SagerNet/sing-tun/tree/v0.9.6)
+sing (https://github.com/SagerNet/sing/tree/84ab32b56cb8)
+fswatch (https://github.com/SagerNet/fswatch/tree/v0.1.2)
+Copyright (C) 2022 by nekohasekai <contact-sagernet@sekai.icu>
+GNU General Public License version 3 or later. See LICENSE.
+SagerNet's gVisor, netlink and nftables forks are licensed under Apache-2.0.
+https://www.apache.org/licenses/LICENSE-2.0
+Windows builds include the unmodified Wintun 0.14.1 DLL from WireGuard LLC.
+The Prebuilt Binaries License is in https://www.wintun.net/builds/wintun-0.14.1.zip.
+
 Protocol Buffers for Go (google.golang.org/protobuf v1.36.12)
 =============================================================
 

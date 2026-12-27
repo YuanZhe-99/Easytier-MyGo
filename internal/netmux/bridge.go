@@ -82,37 +82,51 @@ func (l *flowLimiter) release(dst netip.AddrPort) {
 	}
 }
 
-// TUNBridge terminates L3 IPv4/IPv6 packets from EasyTier-MyGo's single
-// Desktop Fusion TUN device in a thin userspace gVisor TCP/UDP stack and
+// bridgeDevice exchanges one batch of IP packets with optional headroom.
+type bridgeDevice interface {
+	Name() (string, error)
+	BatchSize() int
+	Read([][]byte, []int, int) (int, error)
+	Write([][]byte, int) (int, error)
+	Close() error
+}
+
+// TUNBridge terminates L3 IPv4/IPv6 packets from the desktop adapter and
 // forwards each flow through Mux's RouteTable to the winning backend's
 // userspace SOCKS5 bridge (supporting Same Computer spreading, same-subnet
 // merging, priority resolution, and Fusion exit nodes).
 type TUNBridge struct {
-	mux      *Mux
-	dev      tun.Device
-	name     string
-	sys      tunSystem
-	stack    *stack.Stack
-	ep       *channel.Endpoint
-	logf     func(string, ...any)
-	ctx      context.Context
-	cancel   context.CancelFunc
-	wg       sync.WaitGroup
-	udpFlows flowLimiter
-	tcpDials flowLimiter
+	mux         *Mux
+	dev         bridgeDevice
+	stackCloser io.Closer
+	addresses   Addresses
+	name        string
+	sys         tunSystem
+	stack       *stack.Stack
+	ep          *channel.Endpoint
+	logf        func(string, ...any)
+	ctx         context.Context
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+	udpFlows    flowLimiter
+	tcpDials    flowLimiter
 
-	mu      sync.Mutex
+	routeMu sync.Mutex
 	routed  map[netip.Prefix]bool
 	closing bool
 	lastLog atomic.Int64
 }
 
-// StartTUNBridge creates the Desktop Fusion TUN device, assigns FusionIPv4 and
-// FusionIPv6, and starts forwarding TCP and UDP traffic through mux.
+// StartTUNBridge starts the default native adapter and gVisor bridge.
 // Inputs: mux holds the live RouteTable; logf receives non-secret diagnostics.
 // Returns: the running TUNBridge or an error when TUN creation/bring-up fails.
 // Side effects: creates a single virtual TUN interface (etmygo0 / utun / EasyTier MyGo).
 func StartTUNBridge(mux *Mux, logf func(string, ...any)) (*TUNBridge, error) {
+	return StartAdapter(mux, "native", "gvisor", logf)
+}
+
+// StartAdapter opens one desktop device using MyGo-owned addresses, routes and DNS.
+func StartAdapter(mux *Mux, backend, protocol string, logf func(string, ...any)) (*TUNBridge, error) {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
@@ -120,17 +134,39 @@ func StartTUNBridge(mux *Mux, logf func(string, ...any)) (*TUNBridge, error) {
 	if sys == nil {
 		return nil, ErrTUNUnsupported
 	}
+	if err := ValidateAdapter(backend, protocol); err != nil {
+		return nil, err
+	}
 	sys.cleanup()
-	dev, err := tun.CreateTUN(sys.adapterName(), MTU)
+	a := mux.Addresses()
+	var dev bridgeDevice
+	var err error
+	if backend == "sing-tun" {
+		dev, err = openSingDevice(sys.adapterName(), a)
+	} else {
+		dev, err = tun.CreateTUN(sys.adapterName(), MTU)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("create Fusion TUN: %w", err)
 	}
-	name, _ := dev.Name()
-	if err := sys.up(name); err != nil {
+	name, err := dev.Name()
+	if err != nil || name == "" {
+		_ = dev.Close()
+		return nil, fmt.Errorf("identify Fusion adapter: %v", err)
+	}
+	if err := sys.up(name, a); err != nil {
 		_ = dev.Close()
 		return nil, fmt.Errorf("bring up Fusion TUN %s: %w", name, err)
 	}
-	b, err := newTUNBridgeWithDevice(mux, dev, name, sys, logf)
+	var b *TUNBridge
+	if s, ok := dev.(*singDevice); ok {
+		if err = s.Start(); err == nil && protocol != "" && protocol != "gvisor" {
+			b, err = startSingStack(mux, s, name, sys, protocol, logf)
+		}
+	}
+	if err == nil && b == nil {
+		b, err = newTUNBridgeWithDevice(mux, dev, name, sys, logf)
+	}
 	if err != nil {
 		_ = dev.Close()
 		return nil, err
@@ -138,9 +174,15 @@ func StartTUNBridge(mux *Mux, logf func(string, ...any)) (*TUNBridge, error) {
 	return b, nil
 }
 
-// newTUNBridgeWithDevice wires a gVisor IPv4/IPv6 stack to an already-opened
-// tun.Device (also used by cross-platform unit tests with a fake TUN device).
-func newTUNBridgeWithDevice(mux *Mux, dev tun.Device, name string, sys tunSystem, logf func(string, ...any)) (*TUNBridge, error) {
+// newBridge shares lifetime, route tracking and resource limits across protocol stacks.
+func newBridge(mux *Mux, dev bridgeDevice, name string, sys tunSystem, logf func(string, ...any)) *TUNBridge {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &TUNBridge{mux: mux, dev: dev, name: name, sys: sys, addresses: mux.Addresses(), logf: logf, ctx: ctx, cancel: cancel,
+		udpFlows: flowLimiter{maxTotal: bridgeMaxUDPFlows, maxPer: bridgeMaxUDPPerDst}, tcpDials: flowLimiter{maxPer: bridgeMaxTCPDialsPerDst}, routed: map[netip.Prefix]bool{}}
+}
+
+// newTUNBridgeWithDevice wires a gVisor IPv4/IPv6 stack to an open adapter.
+func newTUNBridgeWithDevice(mux *Mux, dev bridgeDevice, name string, sys tunSystem, logf func(string, ...any)) (*TUNBridge, error) {
 	s := stack.New(stack.Options{
 		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol, ipv6.NewProtocol},
 		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol, icmp.NewProtocol4, icmp.NewProtocol6},
@@ -155,21 +197,8 @@ func newTUNBridgeWithDevice(mux *Mux, dev tun.Device, name string, sys tunSystem
 		{Destination: header.IPv4EmptySubnet, NIC: 1},
 		{Destination: header.IPv6EmptySubnet, NIC: 1},
 	})
-	ctx, cancel := context.WithCancel(context.Background())
-	b := &TUNBridge{
-		mux:      mux,
-		dev:      dev,
-		name:     name,
-		sys:      sys,
-		stack:    s,
-		ep:       ep,
-		logf:     logf,
-		ctx:      ctx,
-		cancel:   cancel,
-		udpFlows: flowLimiter{maxTotal: bridgeMaxUDPFlows, maxPer: bridgeMaxUDPPerDst},
-		tcpDials: flowLimiter{maxPer: bridgeMaxTCPDialsPerDst},
-		routed:   map[netip.Prefix]bool{},
-	}
+	b := newBridge(mux, dev, name, sys, logf)
+	b.stack, b.ep = s, ep
 	s.SetTransportProtocolHandler(tcp.ProtocolNumber, tcp.NewForwarder(s, 0, 2048, b.handleTCP).HandlePacket)
 	s.SetTransportProtocolHandler(udp.ProtocolNumber, udp.NewForwarder(s, b.handleUDP).HandlePacket)
 
@@ -186,6 +215,8 @@ func (b *TUNBridge) Name() string { return b.name }
 // Default routes (0.0.0.0/0, ::/0) are ignored here because exit-node default
 // routing is managed via internal/exitroute split defaults (0.0.0.0/1 + 128.0.0.0/1).
 func (b *TUNBridge) SyncRoutes(prefixes []netip.Prefix) error {
+	b.routeMu.Lock()
+	defer b.routeMu.Unlock()
 	if b.sys == nil {
 		return nil
 	}
@@ -197,15 +228,13 @@ func (b *TUNBridge) SyncRoutes(prefixes []netip.Prefix) error {
 		pm := p.Masked()
 		// Never install a TUN route for MyGo DNS's loopback/virtual address on Desktop
 		// (Desktop MyGo DNS listens on its own system-DNS address, not inside TUN).
-		if pm == netip.PrefixFrom(DNSAddr, 32) {
+		if pm.IsSingleIP() && b.addresses.Contains(pm.Addr()) {
 			continue
 		}
 		want[pm] = true
 	}
 
-	b.mu.Lock()
 	if b.closing {
-		b.mu.Unlock()
 		return nil
 	}
 	var toAdd, toDel []netip.Prefix
@@ -219,19 +248,18 @@ func (b *TUNBridge) SyncRoutes(prefixes []netip.Prefix) error {
 			toDel = append(toDel, p)
 		}
 	}
-	b.mu.Unlock()
-
 	slices.SortFunc(toAdd, comparePrefix)
 	slices.SortFunc(toDel, comparePrefix)
 
 	var firstErr error
 	for _, p := range toDel {
-		if err := b.sys.delRoute(b.name, p); err != nil && firstErr == nil {
-			firstErr = err
+		if err := b.sys.delRoute(b.name, p); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
 		}
-		b.mu.Lock()
 		delete(b.routed, p)
-		b.mu.Unlock()
 	}
 	for _, p := range toAdd {
 		if err := b.sys.addRoute(b.name, p); err != nil {
@@ -240,19 +268,16 @@ func (b *TUNBridge) SyncRoutes(prefixes []netip.Prefix) error {
 			}
 			continue
 		}
-		b.mu.Lock()
 		b.routed[p] = true
-		b.mu.Unlock()
 	}
 	return firstErr
 }
 
-// Close removes all non-default OS routes installed on the Fusion TUN device,
-// closes the TUN and gVisor stack, and waits for bridge goroutines to finish.
+// Close removes managed routes, closes the device and selected stack, and drains bridge workers.
 func (b *TUNBridge) Close() error {
-	b.mu.Lock()
+	b.routeMu.Lock()
+	defer b.routeMu.Unlock()
 	if b.closing {
-		b.mu.Unlock()
 		return nil
 	}
 	b.closing = true
@@ -261,17 +286,22 @@ func (b *TUNBridge) Close() error {
 		toDel = append(toDel, p)
 	}
 	b.routed = map[netip.Prefix]bool{}
-	b.mu.Unlock()
-
 	if b.sys != nil {
 		for _, p := range toDel {
 			_ = b.sys.delRoute(b.name, p)
 		}
 	}
 	b.cancel()
-	b.ep.Close()
+	if b.ep != nil {
+		b.ep.Close()
+	}
 	err := b.dev.Close()
-	b.stack.Close()
+	if b.stackCloser != nil {
+		err = errors.Join(err, b.stackCloser.Close())
+	}
+	if b.stack != nil {
+		b.stack.Close()
+	}
 	b.wg.Wait()
 	return err
 }
@@ -337,23 +367,15 @@ func (b *TUNBridge) writeTUN() {
 	}
 }
 
-func (b *TUNBridge) handleTCP(r *tcp.ForwarderRequest) {
-	id := r.ID()
-	dstIP, ok := tcpipAddrToNetip(id.LocalAddress)
-	if !ok {
-		r.Complete(true)
-		return
-	}
-	candidates := b.mux.Table().ResolveCandidates(dstIP, "", false)
+// dialTCP applies route priority, connection spreading and bounded failover to every stack.
+func (b *TUNBridge) dialTCP(dstKey netip.AddrPort) (net.Conn, RouteTarget) {
+	candidates := b.mux.Table().ResolveCandidates(dstKey.Addr(), "", false)
 	if len(candidates) == 0 {
-		r.Complete(true)
-		return
+		return nil, RouteTarget{}
 	}
-	dstKey := netip.AddrPortFrom(dstIP, id.LocalPort)
 	if !b.tcpDials.acquire(dstKey) {
 		b.logDialErr("fusion TUN tcp %s: too many concurrent connection attempts", dstKey)
-		r.Complete(true)
-		return
+		return nil, RouteTarget{}
 	}
 
 	overallCtx, overallCancel := context.WithTimeout(b.ctx, bridgeDialTimeout)
@@ -366,7 +388,7 @@ func (b *TUNBridge) handleTCP(r *tcp.ForwarderRequest) {
 			attemptTimeout = bridgeFailoverTimeout
 		}
 		ctx, cancel := context.WithTimeout(overallCtx, attemptTimeout)
-		c, err := DialBackend(ctx, cand.Backend, "tcp", cand.DialIP.String(), id.LocalPort)
+		c, err := DialBackend(ctx, cand.Backend, "tcp", cand.DialIP.String(), dstKey.Port())
 		cancel()
 		if err == nil {
 			upstream, chosen = c, cand
@@ -381,7 +403,21 @@ func (b *TUNBridge) handleTCP(r *tcp.ForwarderRequest) {
 	b.tcpDials.release(dstKey)
 	if upstream == nil {
 		first := candidates[0]
-		b.logDialErr("fusion TUN tcp %s:%d via %s: %v", first.DialIP, id.LocalPort, first.Backend.ID, lastErr)
+		b.logDialErr("fusion TUN tcp %s:%d via %s: %v", first.DialIP, dstKey.Port(), first.Backend.ID, lastErr)
+	}
+	return upstream, chosen
+}
+
+// handleTCP acknowledges a gVisor connection only after a backend accepted it.
+func (b *TUNBridge) handleTCP(r *tcp.ForwarderRequest) {
+	id := r.ID()
+	dstIP, ok := tcpipAddrToNetip(id.LocalAddress)
+	if !ok {
+		r.Complete(true)
+		return
+	}
+	upstream, chosen := b.dialTCP(netip.AddrPortFrom(dstIP, id.LocalPort))
+	if upstream == nil {
 		r.Complete(true)
 		return
 	}
@@ -462,7 +498,7 @@ func (b *TUNBridge) handleUDP(r *udp.ForwarderRequest) bool {
 	return true
 }
 
-func (b *TUNBridge) serveUDP(candidates []RouteTarget, dstPort uint16, client *gonet.UDPConn) {
+func (b *TUNBridge) serveUDP(candidates []RouteTarget, dstPort uint16, client net.Conn) {
 	defer client.Close()
 	stopClient := context.AfterFunc(b.ctx, func() { _ = client.Close() })
 	defer stopClient()
@@ -546,7 +582,7 @@ func (b *TUNBridge) serveUDP(candidates []RouteTarget, dstPort uint16, client *g
 // serveUDPDNSOverTCP transparently bridges UDP port-53 DNS queries over RFC
 // 1035 TCP DNS (2-byte length prefix) when the chosen backend's SOCKS5 bridge
 // only supports TCP CONNECT (such as EasyTier exit nodes).
-func (b *TUNBridge) serveUDPDNSOverTCP(backend *BackendRef, dialIP netip.Addr, client *gonet.UDPConn) {
+func (b *TUNBridge) serveUDPDNSOverTCP(backend *BackendRef, dialIP netip.Addr, client net.Conn) {
 	buf := make([]byte, 4096)
 	for {
 		_ = client.SetReadDeadline(time.Now().Add(bridgeDNSUDPIdle))

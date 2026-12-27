@@ -459,19 +459,32 @@ type RouteConflict struct {
 	ShadowedNames []string `json:"shadowed_names,omitempty"`
 }
 
+// FusionAdapter selects the desktop helper's TUN implementation and optional host addresses.
+// Empty fields retain the native gVisor bridge and automatic selection.
+type FusionAdapter struct {
+	Backend string `json:"fusion_tun_backend,omitempty"`
+	Stack   string `json:"fusion_stack,omitempty"`
+	IPv4    string `json:"fusion_ipv4,omitempty"`
+	IPv6    string `json:"fusion_ipv6,omitempty"`
+}
+
 // FusionStatus summarizes the Fusion network multiplexer's live state.
 type FusionStatus struct {
-	Active    bool            `json:"active"`
-	Mode      NetworkMode     `json:"mode"`
-	Ingress   string          `json:"ingress,omitempty"`
-	Device    string          `json:"device,omitempty"`
-	ProxyAddr string          `json:"proxy_addr,omitempty"`
-	Error     string          `json:"error,omitempty"`
-	Conflicts []RouteConflict `json:"conflicts,omitempty"`
+	FusionAdapter
+	SingStacks []string        `json:"sing_stacks,omitempty"`
+	Warning    string          `json:"warning,omitempty"`
+	Active     bool            `json:"active"`
+	Mode       NetworkMode     `json:"mode"`
+	Ingress    string          `json:"ingress,omitempty"`
+	Device     string          `json:"device,omitempty"`
+	ProxyAddr  string          `json:"proxy_addr,omitempty"`
+	Error      string          `json:"error,omitempty"`
+	Conflicts  []RouteConflict `json:"conflicts,omitempty"`
 }
 
 // Settings are the daemon's persisted options.
 type Settings struct {
+	FusionAdapter
 	// Background keeps networks running without a GUI session (helper
 	// only). Off means Follow GUI.
 	Background bool `json:"background"`

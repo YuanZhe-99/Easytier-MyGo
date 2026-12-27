@@ -74,6 +74,7 @@ type Mux struct {
 	onChange       func(Config)
 	onWake         func(id, reason, target string)
 	lastCfg        Config
+	addresses      Addresses
 
 	in, out, dns, dropped atomic.Uint64
 }
@@ -99,7 +100,8 @@ func New(opts Options) *Mux {
 		zones:         map[string][]string{},
 		dnsReady:      map[string]bool{},
 	}
-	m.table.Store(&RouteTable{})
+	m.addresses = DefaultAddresses()
+	m.table.Store(&RouteTable{addresses: m.addresses})
 	return m
 }
 
@@ -687,7 +689,7 @@ func (m *Mux) Ready(id string) {
 			m.dropped.Add(1)
 			continue
 		}
-		fk, active, teardown := classifyOutbound(pkt, addrs, routes)
+		fk, active, teardown := classifyOutbound(pkt, addrs, routes, m.Addresses())
 		if m.trackActivity {
 			if active {
 				b.flows.RecordOutbound(fk, nowNS)
@@ -925,7 +927,8 @@ func (m *Mux) Dispatch(p []byte) {
 		m.dropped.Add(1)
 		return
 	}
-	if dst == DNSAddr {
+	tbl := m.table.Load()
+	if dst == tbl.addresses.DNS {
 		if q, ok := parseUDP4(p); ok && q.dstPort == 53 {
 			m.dns.Add(1)
 			go m.answerDNS(q)
@@ -934,7 +937,7 @@ func (m *Mux) Dispatch(p []byte) {
 		m.dropped.Add(1)
 		return
 	}
-	ref := m.table.Load().LookupPacket(dst)
+	ref := tbl.LookupPacket(dst)
 	if ref == nil {
 		m.dropped.Add(1)
 		return
@@ -956,7 +959,7 @@ func (m *Mux) writeBackend(ref *BackendRef, p []byte) {
 	var fk flowKey
 	var active, teardown bool
 	if ref.TrackActivity || m.activity.Load() != nil {
-		fk, active, teardown = classifyOutbound(p, ref.Addrs, ref.Routes)
+		fk, active, teardown = classifyOutbound(p, ref.Addrs, ref.Routes, m.Addresses())
 	}
 	if ref.TrackActivity {
 		now = time.Now()
@@ -994,7 +997,7 @@ func (m *Mux) dispatchWake(id string, dst netip.Addr, p []byte) {
 		return
 	}
 	if b.state == stateSleeping {
-		if !shouldWakePacket(p, b.spec.Addrs, b.spec.Routes) {
+		if _, active, _ := classifyOutbound(p, b.spec.Addrs, b.spec.Routes, m.addresses); !active {
 			m.mu.Unlock()
 			m.dropped.Add(1)
 			return
@@ -1036,7 +1039,21 @@ func (m *Mux) Config() Config {
 }
 
 func (m *Mux) configLocked() Config {
-	tbl := m.table.Load()
+	return m.configForLocked(m.table.Load())
+}
+
+// PreviewAddresses computes the Android VPN configuration before replacing its descriptor.
+func (m *Mux) PreviewAddresses(a Addresses) Config {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.addresses == a {
+		return m.configLocked()
+	}
+	return m.configForLocked(m.buildTableLocked(a))
+}
+
+// configForLocked assembles addresses and accepted routes from the same selection.
+func (m *Mux) configForLocked(tbl *RouteTable) Config {
 	var hasV4, hasV6 bool
 	for _, b := range m.backends {
 		if b.spec.SelfV4.IsValid() {
@@ -1060,21 +1077,21 @@ func (m *Mux) configLocked() Config {
 			}
 		}
 	}
-	var c Config
+	c := Config{AddressConflict: tbl.addressConflict}
 	if hasV4 {
-		c.Addresses = append(c.Addresses, netip.PrefixFrom(FusionIPv4, 32))
+		c.Addresses = append(c.Addresses, tbl.addresses.IPv4)
 	}
 	if hasV6 {
-		c.Addresses = append(c.Addresses, netip.PrefixFrom(FusionIPv6, 128))
+		c.Addresses = append(c.Addresses, tbl.addresses.IPv6)
 	}
 	if len(c.Addresses) == 0 {
 		return c
 	}
 	routes := tbl.OSRoutes()
 	if !m.dnsOff && (m.dnsTo != "" || len(m.zones) > 0) {
-		c.DNS = DNSAddr
+		c.DNS = tbl.addresses.DNS
 		c.Search = m.searchLocked()
-		routes = append(routes, netip.PrefixFrom(DNSAddr, 32))
+		routes = append(routes, netip.PrefixFrom(c.DNS, 32))
 	}
 	c.Routes = normalizePrefixes(routes)
 	return c
@@ -1099,6 +1116,11 @@ func (m *Mux) changedLocked() (func(Config), Config) {
 }
 
 func (m *Mux) rebuildLocked() {
+	m.table.Store(m.buildTableLocked(m.addresses))
+}
+
+// buildTableLocked builds the candidate route table without publishing it.
+func (m *Mux) buildTableLocked(addresses Addresses) *RouteTable {
 	refs := make([]*BackendRef, 0, len(m.backends))
 	for _, b := range m.backends {
 		ref := &BackendRef{
@@ -1120,8 +1142,7 @@ func (m *Mux) rebuildLocked() {
 		}
 		refs = append(refs, ref)
 	}
-	tbl := buildRouteTable(refs, m.priority, m.exitID, m.computers, m.cursors)
-	m.table.Store(tbl)
+	return buildRouteTable(refs, m.priority, m.exitID, m.computers, m.cursors, addresses)
 }
 
 // Run blocks until ctx ends, then closes the ingress interface and all attached

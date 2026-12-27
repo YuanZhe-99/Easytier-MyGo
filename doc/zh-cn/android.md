@@ -12,7 +12,7 @@ Android 客户端（当前为 **Beta**，支持 ARM64 架构、Android 10 及以
 | **Tailscale 引擎** | `internal/tsengine` | 将 Tailscale Go 引擎（`tsnet`，BSD-3-Clause）直接编译进 Android 应用，通过零系统调用内存隧道 `MemTun` 桥接至 `netmux`。 |
 | **Android VPN 与 IPC 模块** | `internal/androidvpn` | 基于 Kotlin 编写的 MyGo 原生模块，负责 `VpnService`、`BridgeService`（Binder `Os.socketpair` + 预置官方多证书 SHA-256 白名单鉴权 + 异步 `NodeID` 共识对齐）、`MyGoIdentityProvider`（双通道发现与双向 `4x4` `NodeID` 实时热更新共识）、电池优化豁免引导、前台状态通知、快捷设置磁贴、VPN 授权、开机/更新广播接收及系统网络监听。 |
 | **App 组网助手** | `internal/appbridge` | 基于 Binder `Os.socketpair` 描述符向支持该功能的 MyGo 应用提供 `mygo-netbridge/v1` 服务，管理本地服务注册、待机唤醒租约、SOCKS5 TCP/UDP 数据流与入站虚拟端口转发。 |
-| **融合分发器** | `internal/netmux` | 持有 Android `tun0`（模式 A）或挂载纯内存 gVisor `UserspaceStack` + `Proxy`（模式 B 无系统 VPN 协同），基于无锁路由表与无状态 RFC 1624 NAT 在多网络间高速分发数据包，管理多网络按需待机与唤醒，并将 `100.100.100.53` 转发至 MyGo DNS。 |
+| **融合分发器** | `internal/netmux` | 持有 Android `tun0`（模式 A）或挂载纯内存 gVisor `UserspaceStack` + `Proxy`（模式 B 无系统 VPN 协同），基于无锁路由表与无状态 RFC 1624 NAT 分发数据包，管理按需待机与唤醒，并将选定的 VPN DNS 地址上的请求转发至 MyGo DNS。 |
 
 采用单进程设计既能避免 Android 12+ 系统后台清理机制误杀子进程，又能最大限度减少跨进程通信带来的 CPU 唤醒与耗电。
 
@@ -27,9 +27,9 @@ Android 客户端（当前为 **Beta**，支持 ARM64 架构、Android 10 及以
 
 `internal/netmux` 在 Android 上支持两种数据面——基于纯三层 `tun0` 接口的系统级**模式 A（`android_vpn`）**，以及不占用 `VpnService`、可与第三方 VPN 并存的**模式 B（`android_userspace`）**：
 
-- **固定虚拟主机地址**：固定分配 `100.100.100.2/32` 与 `fd4d:7947:6f00::1/128`，因此单个网络的连接、断开或 DHCP 地址续租均无需重建 `tun0`，也不会向系统主路由表注入宽泛的 `/10` 直连路由。`netmux` 在固定融合地址与各后端网络的真实虚拟 IP 之间执行无锁无状态的 RFC 1624 校验和中性 NAT 转换，并以非阻塞 `MSG_DONTWAIT` 写入 EasyTier 套接字，防止单个卡顿引擎阻塞其他网络或 DNS。同时在 `tun0` 旁挂载轻量本地 `UserspaceStack` 旁路，使被排除在系统 VPN 之外的 EasyTier MyGo 自身进程也能正常响应并主动探测 TCP `25880` 端口（`samehost` 节点 ID 与服务识别）。
+- **稳定的虚拟主机地址**优先使用 `100.100.100.2/32` 与 `fd4d:7947:6f00::1/128`。融合模式沿用已保存的地址，遇到底层网络、其他节点或已接受子网冲突时重新选择。在 VPN 描述符边界转换地址，换址时保留内部 gVisor 套接字的绑定。`netmux` 使用 RFC 1624 NAT，并以非阻塞 `MSG_DONTWAIT` 写入 EasyTier 的 `FDLink` 套接字。本地 `UserspaceStack` 旁路处理 TCP `25880` 端口上的设备与服务识别。
 - **多网络分级路由**：一级精确远端节点 `/32`、`/128` 主机路由使相同网段的多张网络无冲突并存；二级最长前缀 CIDR 路由覆盖 Tailscale 网段（`100.64.0.0/10`、`fd7a:115c:a1e0::/48` 及已接受的共享子网）、EasyTier 网段及对端 `proxy_cidrs`，出口节点在线时自动纳入默认路由，并按 `Settings.NetworkPriority` 裁决重叠路由。
-- **DNS 与 MTU**：VPN DNS 设为 `100.100.100.53` 并附带各网络搜索域（发往 `100.100.100.53` 的非 UDP 53 端口杂包直接丢弃），MTU 设为 `1280`。
+- **DNS 与 MTU** 使用独立的虚拟解析器地址（优先采用 `100.100.100.53`）和各网络搜索域。只将 UDP/53 请求送往解析器。MTU 为 `1280`。
 - **应用排除与双栈放行**：自动将本应用自身排除在 VPN 之外（`addDisallowedApplication`），使双引擎底层加密套接字无需逐个 `protect()` 即可直走物理 Wi-Fi 或移动数据；默认保持官方同系列 MyGo 应用包（`com.yuanzhe.*`）走 VPN 路由（除非用户显式将其排除，并在 `mygo-netbridge/v1` 中如实上报 `CallerRouted`），应用用户的分应用代理名单，并对 IPv4 和 IPv6 均调用 `allowFamily`，确保未配置 IPv6 虚拟路由时手机原有的 IPv6 网络仍可正常直连上网。
 
 路由变更时先建立新 `tun0` 描述符再关闭旧描述符，并在 `host.applyLoop` 中以 150 ms 防抖窗口合并连续变动；若仅有状态文字变化则只刷新通知（`VPN.UpdateStatus`），同时连接多张网络时绝不反复重建 VPN。
@@ -43,7 +43,7 @@ Android 每个系统用户同一时间仅允许一个应用持有 `VpnService`�
 
 ## DNS
 
-MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` 将发往 `100.100.100.53` 的 UDP 查询转发给它。当所有已连接网络均进入按需待机且本地 MyGo DNS 监听暂停时：
+MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` 将发往选定解析器地址的 UDP 查询转发给它。当所有已连接网络均进入按需待机且本地 MyGo DNS 监听暂停时：
 - `netmux.Mux` 在 `tun0` 上继续保留所有休眠网络的域名后缀；
 - 命中 `mygo.internal` 或休眠网络后缀的标准查询会自动按需唤醒目标网络，并在短暂网格收敛窗口内等待节点路由就绪后返回结果；
 - 监听未就绪时，`netmux` 也会阻止 `.local` 和[受保护的反向区域](dns.md)查询进入物理网络 DNS。显式委托的私有区域由本地解析器恢复后继续处理。
@@ -59,7 +59,7 @@ MyGo DNS（[dns.md](dns.md)）在应用内部回环端口运行，由 `netmux` �
 - **空闲检查**读取网络列表、请求休眠或唤醒失败后，从 1 秒开始指数退避，最多 1 分钟，较早的策略期限优先。成功后重置。尚未连接或正在唤醒的网络可能在 15 秒后重新评估。
 - **VPN 授权**：首次连接（或被其他 VPN 应用抢占授权后）会请求系统 VPN 授权；无界面启动场景（快捷设置磁贴、开机自启、始终开启的 VPN）复用既有授权，若授权已失效则记录 `await_consent` 并提示打开应用重新授权。
 - **前台通知管理**：以 `systemExempted` 前台服务运行并提供**断开**快捷操作。可在**设置 › 应用 › VPN 状态通知**中隐藏常驻状态通知（`hide_status_notification`）；保持开启时若在 Android 14+ 上滑掉通知会自动通过 `ACTION_RESTORE_NOTIFICATION` 恢复；关闭**显示网络名称**可在通知与快捷磁贴中隐藏具体网络名。
-- **快捷设置磁贴与始终开启的 VPN**：点击下拉快捷磁贴可一键断开所有活动网络，再次点击即可恢复上次磁贴断开的那组网络。当系统开启了**始终开启的 VPN** 时，手动断开会将 `tun0` 保持为零路由空壳（仅保留 `100.100.100.53/32`），避免系统违背用户意愿强行重启连接。
+- **快捷设置磁贴与始终开启的 VPN**：点击下拉快捷磁贴可一键断开所有活动网络，再次点击即可恢复上次磁贴断开的那组网络。当系统开启了**始终开启的 VPN** 时，手动断开会让 `tun0` 仅保留解析器的 `/32` 地址，不设置路由或 DNS 服务器，避免系统违背用户意愿强行重启连接。
 - **开机、应用更新与进程被杀恢复**：非导出广播接收器处理解锁后的 `BOOT_COMPLETED` 与 `MY_PACKAGE_REPLACED`，配合同进程粘性服务 `VpnSessionService` 兜底 Android 16 服务解绑竞态——仅在持久化用户连接意图、当前网络策略与 VPN 授权全部满足时自动恢复连接，绝不覆盖未完成的手动停止。
 - **电池优化与定制系统关联启动引导**：应用声明 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 并在回到前台或打开 **App 组网助手** 页面时自动检测 `PowerManager.isIgnoringBatteryOptimizations`。当仍受系统电池优化限制时，**App 组网助手** 会展示醒目警示卡片与一键跳转按钮（优先调用 `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，在限制该对话框的定制 ROM 上自动回退至 `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` 与 `ACTION_APPLICATION_DETAILS_SETTINGS`），并提示 HyperOS/MIUI、ColorOS、OriginOS、MagicOS 等定制系统用户同时开启**允许自启动**与**允许关联启动**，确保其他 MyGo 应用可在后台顺利唤醒 `BridgeService`、同步统一 `4x4` 节点 ID 并维持无 VPN 协同或待机连接；即使已设为无限制，页面仍会展示简洁确认与定制系统**关联启动**排查提示。
 - **网络切换与手机专属策略（`<state>/phone.json`）**：物理网络切换立即通知 `tsengine`，并在 750 ms 稳定防抖后按最新链路策略执行协调：

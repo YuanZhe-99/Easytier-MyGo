@@ -75,7 +75,7 @@ $CTL watch <ID>      # in user / Follow GUI mode, networks run while a session i
 | `MYGO_TEST_TAILSCALED` | `internal/supervisor`（`TestLiveTailscaleEngine`） | 验证私有用户态套接字启动、未登录健康判定、重复实例拒绝与干净退出清理 |
 | `TAILSCALE_PKGS_LIVE=1` | `internal/cores`（`TestLiveTailscaleInstall`） | 实测 `pkgs.tailscale.com` 官方包下载、SHA-256 与分发签名校验以及压缩包/MSI 解包 |
 | `MYGO_TEST_CORE_DIR` | `internal/daemon`（`TestLiveOperator`） | 端到端检验普通用户连接助手进程的操作者鉴权、网络增删改查、模式切换与越权拦截 |
-| `ET_TEST_PRIVATE_NETNS=1` | `internal/exitroute`、`internal/dnsmanager` | 在 Linux 非特权用户与网络命名空间内实测崩溃路由恢复（`TestPrivateNetlinkRecovery`）及 `etmdns` 网卡归属保护（`TestLinuxDNSOwnership`） |
+| `ET_TEST_PRIVATE_NETNS=1` | `internal/exitroute`、`internal/dnsmanager`、`internal/netmux` | 在隔离的 Linux 网络命名空间内验证路由恢复、`etmdns` 归属和真实融合网卡流量（`TestPrivateFusionAdapters` 需要 `/dev/net/tun`、`unshare` 和 `ip`）。添加 `-tags with_gvisor` 可覆盖混合协议栈。 |
 
 Linux 下的命名空间与按需待机专项回归命令示例：
 

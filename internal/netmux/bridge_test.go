@@ -33,9 +33,9 @@ type fakeTUNSystem struct {
 	del   []netip.Prefix
 }
 
-func (f *fakeTUNSystem) adapterName() string { return "fake0" }
-func (f *fakeTUNSystem) cleanup()            {}
-func (f *fakeTUNSystem) up(string) error     { return nil }
+func (f *fakeTUNSystem) adapterName() string        { return "fake0" }
+func (f *fakeTUNSystem) cleanup()                   {}
+func (f *fakeTUNSystem) up(string, Addresses) error { return nil }
 func (f *fakeTUNSystem) addRoute(_ string, p netip.Prefix) error {
 	f.mu.Lock()
 	f.added = append(f.added, p)

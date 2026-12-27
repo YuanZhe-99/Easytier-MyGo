@@ -215,8 +215,10 @@ func (d *Daemon) ownTUNIndices() map[int]bool {
 	if d.exitBackend == nil {
 		return out
 	}
-	if idx, _, ok := d.exitBackend.FindTUN(netmux.FusionIPv4); ok && idx > 0 {
-		out[idx] = true
+	if a, ok := d.fusionAddresses(); ok {
+		if idx, _, found := d.exitBackend.FindTUN(a.IPv4.Addr()); found && idx > 0 {
+			out[idx] = true
+		}
 	}
 	d.mu.Lock()
 	ws := make([]*workerEntry, 0, len(d.workers))

@@ -139,6 +139,8 @@ Write clear, natural sentences aimed at users and developers rather than word-fo
 | apps outside the VPN | 不经过 VPN 的应用 |
 | dispatcher (`netmux`) | 融合分发器（`netmux`） |
 | Fusion mode | 融合模式 |
+| Fusion adapter | 融合网卡 |
+| Protocol stack | 协议栈 |
 | Independent mode | 独立模式 |
 | network priority | 网络优先级 |
 | address conflict | 地址冲突 |

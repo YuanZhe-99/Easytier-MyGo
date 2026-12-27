@@ -68,5 +68,5 @@ func (m *Mux) Attach(id string, fd int) {
 
 // SetVPN wraps an Android VpnService TUN descriptor as the host ingress link.
 func (m *Mux) SetVPN(fd int) {
-	m.SetIngress(NewFDLink(fd, "vpn-"+strconv.Itoa(fd), false))
+	m.SetIngress(vpnLink(NewFDLink(fd, "vpn-"+strconv.Itoa(fd), false), m.Addresses()))
 }

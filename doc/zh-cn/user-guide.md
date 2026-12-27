@@ -40,6 +40,8 @@ xattr -dr com.apple.quarantine "/Applications/EasyTier MyGo.app"
 - **独立模式**（桌面端默认）：每个开启虚拟网卡的 EasyTier 网络及一个整机 Tailscale 网络各自创建独立的虚拟网卡，适合各网络网段互不重叠的常规场景。
 - **融合模式（Beta）**：将所有运行中的 EasyTier 与 Tailscale 网络汇聚到**同一张**虚拟网卡（`EasyTier MyGo` / `utun` / `etmygo0` / Android `tun0`）或**同一个**本地 SOCKS5 + HTTP CONNECT 代理端口（免授权方式下默认为 `127.0.0.1:10808`）。融合模式支持同时接入网段重叠的多个网络（例如两个同为 `10.126.126.0/24` 的 EasyTier 网络或多个 Tailscale tailnet）、按自定义网络优先级消解地址冲突、在 macOS 上安全使用 Tailscale 出口节点，以及启用**同一台电脑**多路径连接分摊。
 
+在**设置 › 运行方式 › 融合网卡**中选择**自动**，即可保持地址稳定，冲突时自动换址。选择**手动**时，请填写私有 IPv4 和以 `fd` 开头的 IPv6 地址，不带前缀长度。系统和混合协议栈分别需要 `/30` 和 `/126` 中的第一个主机地址，例如 `172.29.253.1` 和 `fd42:9ada:7b6c::1`。请在可以短暂中断连接时点击**保存并应用**。`fusion status` 可查看当前前缀和支持的协议栈。详见[融合网卡设置](run-modes.md#融合网卡设置)。
+
 ## 3. 添加与管理网络
 
 点击侧边栏或顶部选项卡中的 **+**（Android 上点击**添加网络**）：
@@ -140,6 +142,7 @@ laptop.et.net, grafana.laptop.et.net {
 | 管理 Tailscale 网络与登录 | `easytier-mygo-ctl tailscale create|login|logout|accounts|hostname ...` |
 | 开关后台服务开机自启 | `easytier-mygo-ctl background on|off` |
 | 切换独立模式 / 融合模式 | `easytier-mygo-ctl fusion status` / `fusion mode independent|fusion` |
+| 在设置 › 运行方式中配置融合网卡（桌面特权助手） | `fusion adapter native gvisor auto` 或 `fusion adapter sing-tun gvisor 172.29.253.1 fd42:9ada:7b6c::1` |
 | 查看与切换全局出口节点 | `easytier-mygo-ctl exit list` / `exit use NETWORK NODE` / `exit off` |
 | 查看或测试 MyGo DNS 解析 | `easytier-mygo-ctl dns status` / `dns query NAME` |
 | 管理内核版本与自动更新 | `easytier-mygo-ctl cores` / `ts-cores` / `updates` / `auto-update ...` |

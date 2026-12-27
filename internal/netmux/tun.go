@@ -15,7 +15,7 @@ var ErrTUNUnsupported = errors.New("Fusion TUN is not available on this system")
 type tunSystem interface {
 	adapterName() string
 	cleanup()
-	up(name string) error
+	up(name string, addresses Addresses) error
 	addRoute(name string, pfx netip.Prefix) error
 	delRoute(name string, pfx netip.Prefix) error
 }

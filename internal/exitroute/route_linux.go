@@ -27,6 +27,9 @@ func (linuxBackend) ListIPv4Routes() ([]OSRoute, error) {
 	return netlinkDumpRoutes(unix.AF_INET)
 }
 
+// ListIPv6Routes reads main-table destinations for Fusion address conflict checks.
+func (linuxBackend) ListIPv6Routes() ([]OSRoute, error) { return netlinkDumpRoutes(unix.AF_INET6) }
+
 func (linuxBackend) HasNonTUNIPv6Default(tunIfIndex int) bool {
 	routes, err := netlinkDumpRoutes(unix.AF_INET6)
 	if err != nil {

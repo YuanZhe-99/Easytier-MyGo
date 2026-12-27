@@ -30,6 +30,8 @@ codesign -dvv "build/darwin-arm64/EasyTier MyGo.app"   # TeamIdentifier=982C6JDN
 
 ## 开源许可证合规
 
+- **sing-tun** 使用 GPL-3.0-or-later 许可证。Windows 包含其内嵌的 Wintun DLL，并为默认网卡保留单独校验的 DLL。`scripts/build.sh` 为 Linux 和 macOS 服务程序启用 `with_gvisor` 构建标签，提供可选的混合协议栈。
+
 - **Protocol Buffers for Go**（`google.golang.org/protobuf` v1.36.12）提供协议解码功能，遵循 BSD-3-Clause 许可证，详见 `resources/NOTICE`。
 
 - **EasyTier MyGo 本体**：采用 **GPL-3.0** 许可证（`LICENSE`）。

@@ -24,6 +24,14 @@ Orthogonal to privilege level, the daemon runs active networks in one of two **n
 - **EasyTier mini in Fusion**: EasyTier mini does not implement `socks5_proxy`, so in Fusion mode mini copies remain receive-only while full EasyTier and Tailscale networks carry outbound traffic.
 - **CLI control**: `easytier-mygo-ctl fusion status`, `fusion mode independent|fusion`, `fusion proxy <host:port>`, and `fusion priority <id1> <id2> ...`.
 
+### Fusion adapter settings
+
+The desktop helper owns one adapter. The default uses wireguard-go. The optional sing-tun device uses the same OS driver (including Wintun on Windows) with external configuration. MyGo retains control of routes, DNS, network priority and failover. Independent networks and the unprivileged proxy ignore the adapter selection.
+
+Automatic addressing reuses a successful address while it remains available. A conflict with a local interface, peer or accepted subnet can cause the adapter to reconnect and interrupt existing connections. Manual addresses stay pinned and conflicts are reported. The adapter's addresses are local to this computer. They do not change any network's assigned node addresses.
+
+The default gVisor bridge uses individual host addresses. On Linux and macOS, sing-tun System and Mixed reserve a small IPv4 `/30` and IPv6 `/126` with room for the next address. Mixed requires the `with_gvisor` service build tag. Windows offers the gVisor bridge only because upstream System and Mixed add a program-wide inbound firewall exception.
+
 ## Authorization
 
 - **One-time helper installation**: Installing or uninstalling the privileged helper requests elevation once via UAC on Windows, the administrator password dialog on macOS, or `pkexec` on Linux. The account performing installation is recorded as the **operator**.

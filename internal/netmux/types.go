@@ -18,16 +18,13 @@ import (
 )
 
 var (
-	// FusionIPv4 is the single fixed IPv4 host address assigned to EasyTier-MyGo's
-	// Fusion TUN / Android VPN interface (/32). It lies inside Tailscale's
-	// reserved 100.100.100.0/24 service block and never collides with any peer.
+	// FusionIPv4 is the preferred IPv4 host and stable internal userspace address.
 	FusionIPv4 = netip.MustParseAddr("100.100.100.2")
 
-	// FusionIPv6 is the single fixed IPv6 ULA host address assigned to
-	// EasyTier-MyGo's Fusion TUN / Android VPN interface (/128).
+	// FusionIPv6 is the preferred IPv6 host and stable internal userspace address.
 	FusionIPv6 = netip.MustParseAddr("fd4d:7947:6f00::1")
 
-	// DNSAddr is MyGo DNS's virtual address inside the Fusion VPN/TUN.
+	// DNSAddr is MyGo DNS's preferred virtual address inside the Fusion VPN/TUN.
 	DNSAddr = netip.MustParseAddr("100.100.100.53")
 
 	// tsRangeV4, tsRangeV6, and fusionULAPrefix are virtual mesh / Fusion
@@ -66,7 +63,9 @@ type ResolverFunc func(ctx context.Context, host string) (addrs []netip.Addr, ne
 // Config is the L3 virtual interface configuration required by the current
 // Fusion backends (used by Android VpnService and Desktop Privileged TUN).
 type Config struct {
-	// Addresses are the interface host addresses (/32 IPv4, /128 IPv6).
+	// AddressConflict also triggers reconciliation when a colliding peer has no installable route.
+	AddressConflict bool
+	// Addresses are host prefixes, with a second usable host for System and Mixed.
 	Addresses []netip.Prefix
 	// Routes are the deduplicated IP ranges routed into the interface.
 	Routes []netip.Prefix
@@ -78,7 +77,7 @@ type Config struct {
 
 // Equal reports whether two interface configurations are identical.
 func (c Config) Equal(o Config) bool {
-	return slices.Equal(c.Addresses, o.Addresses) &&
+	return c.AddressConflict == o.AddressConflict && slices.Equal(c.Addresses, o.Addresses) &&
 		slices.Equal(c.Routes, o.Routes) &&
 		c.DNS == o.DNS &&
 		slices.Equal(c.Search, o.Search)

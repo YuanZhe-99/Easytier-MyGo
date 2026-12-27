@@ -337,7 +337,11 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		stopping := d.opts.Host == localapi.HostHelper && old.Background && !req.Settings.Background && len(d.sessions) == 0
 		d.mu.Unlock()
 		modeChange := d.opts.Host != localapi.HostAndroid && (old.NetworkMode == localapi.ModeFusion) != (req.Settings.NetworkMode == localapi.ModeFusion)
-		if modeChange || req.Settings.Core != old.Core {
+		adapterChange := req.Settings.FusionAdapter != old.FusionAdapter
+		if adapterChange && !d.opts.Privileged {
+			return localapi.Fail(localapi.CodeNeedsHelper, "Fusion adapter changes need the privileged helper")
+		}
+		if modeChange || adapterChange || req.Settings.Core != old.Core {
 			if !d.upd.run.TryLock() {
 				return localapi.Fail(localapi.CodeBusy, "a core update is running")
 			}
@@ -371,10 +375,21 @@ func (d *Daemon) Handle(ctx context.Context, req localapi.Request, access locala
 		d.mu.Lock()
 		d.settings = s
 		d.mu.Unlock()
+		if err := d.applyAdapter(old, s); err != nil {
+			err = errors.Join(err, fsutil.WriteJSON(d.settingsPath(), old))
+			d.mu.Lock()
+			d.settings = old
+			d.mu.Unlock()
+			if d.opts.OnBackground != nil && s.Background != old.Background {
+				err = errors.Join(err, d.opts.OnBackground(old.Background))
+			}
+			return failOf(err)
+		}
 		if s.Core != old.Core && !modeChange {
 			if err := d.switchCore(ctx); err != nil {
 				restoreWorkersErr := d.restoreWorkers(ctx, oldCore, oldCLI)
 				restoreSettingsErr := fsutil.WriteJSON(d.settingsPath(), old)
+				restoreSettingsErr = errors.Join(restoreSettingsErr, d.applyAdapter(s, old))
 				d.mu.Lock()
 				d.settings = old
 				d.mu.Unlock()

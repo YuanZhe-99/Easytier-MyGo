@@ -61,15 +61,15 @@ func winIfIndex(name string) (int, error) {
 	return ifc.Index, nil
 }
 
-// up assigns FusionIPv4/32 and FusionIPv6/128 with MTU 1280 and metric 1 to
+// up assigns the selected host addresses with MTU 1280 and metric 1 to
 // the Windows Fusion Wintun interface.
-func (windowsTUNSystem) up(name string) error {
+func (windowsTUNSystem) up(name string, a Addresses) error {
 	idx, err := winIfIndex(name)
 	if err != nil {
 		return err
 	}
 	idxStr := strconv.Itoa(idx)
-	if err := netshCmd("interface", "ipv4", "set", "address", "name="+idxStr, "source=static", "address="+FusionIPv4.String(), "mask=255.255.255.255"); err != nil {
+	if err := netshCmd("interface", "ipv4", "set", "address", "name="+idxStr, "source=static", "address="+a.IPv4.Addr().String(), "mask=255.255.255.255"); err != nil {
 		return err
 	}
 	if err := netshCmd("interface", "ipv4", "set", "subinterface", idxStr, "mtu=1280", "store=active"); err != nil {
@@ -79,7 +79,7 @@ func (windowsTUNSystem) up(name string) error {
 		return err
 	}
 	// IPv6 configuration is best-effort on systems with IPv6 disabled.
-	if netshCmd("interface", "ipv6", "set", "address", "interface="+idxStr, "address="+FusionIPv6.String()+"/128", "store=active") == nil {
+	if netshCmd("interface", "ipv6", "set", "address", "interface="+idxStr, "address="+a.IPv6.String(), "store=active") == nil {
 		_ = netshCmd("interface", "ipv6", "set", "subinterface", idxStr, "mtu=1280", "store=active")
 		_ = netshCmd("interface", "ipv6", "set", "interface", "interface="+idxStr, "metric=1")
 	}

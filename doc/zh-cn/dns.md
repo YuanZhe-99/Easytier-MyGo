@@ -80,7 +80,7 @@
 | **Windows** | 注册表 `HKLM\...\Dnscache\Parameters\DnsPolicyConfig` 下的 NRPT 规则（键名前缀 `{00000000-5b7f-4e2a-9c1d-e7a5…}`），仅在变更时调用常规 `RefreshPolicyEx` | `127.0.0.153:53` | 仅删除带本应用专属前缀的注册表项；严格区分 NRPT 分支不存在与注册表读取错误，清理失败时保留错误状态持续重试 |
 | **macOS** | `/etc/resolver/<zone>` 域名文件（通过 `os.OpenRoot` 与 `ValidZone` 原子写入并附带专属标识头），接管全部 DNS 时附加 `scutil` 动态存储补充项 | `127.0.0.1:53` | 仅删除带本应用标识头的文件（即使后缀同名也绝不触碰第三方程序的 resolver 文件），拒绝被重定向的 `/etc/resolver` 目录并同步撤回动态存储项 |
 | **Linux** | 在专属虚拟网卡 `etmdns` 上配置 `systemd-resolved` 链路路由域（`~zone`，接管全部 DNS 时为 `~.`） | `etmdns` 上的 `169.254.53.53:53` | 修改或删除 `etmdns` 前核验 dummy 网卡类型与归属别名，绝不误删非本应用创建的同名网卡 |
-| **Android** | Android `VpnService` DNS 地址（`100.100.100.53`）及网络搜索域，由 `netmux` 转发至内置解析器 | 应用进程内回环端口 | VPN 接口关闭时由系统自动释放 |
+| **Android** | `VpnService` DNS 地址（优先使用 `100.100.100.53`，遇到冲突时换址）及网络搜索域，由 `netmux` 转发至内置解析器 | 应用进程内回环端口 | VPN 接口关闭时由系统自动释放 |
 
 系统适配器先规范化域名集合。Windows 比较自有 NRPT 项的域名、服务器和选项，先写后删，失败时尝试回滚。macOS 跳过内容相同的自有文件，首次核对专属动态存储项后按服务器变化更新。Linux 按网卡索引记录已应用步骤，跳过相同命令。常规协调不清空全局 DNS 缓存。
 

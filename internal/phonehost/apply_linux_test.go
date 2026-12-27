@@ -3,12 +3,14 @@
 package phonehost
 
 import (
+	"net/netip"
 	"os"
 	"syscall"
 	"testing"
 
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/androidvpn"
 	"github.com/YuanZhe-99/Easytier-MyGo/internal/localapi"
+	"github.com/YuanZhe-99/Easytier-MyGo/internal/netmux"
 )
 
 // fakeVPN records calls from one pass through the real VPN apply loop.
@@ -30,6 +32,49 @@ func (v *fakeVPN) UpdateStatus(s string) { v.status = s }
 
 // Stop records a foreground service shutdown.
 func (v *fakeVPN) Stop() { v.stops++ }
+
+// TestVPNAddressChange verifies that failed establishment preserves the old address and DNS selection.
+func TestVPNAddressChange(t *testing.T) {
+	h, f := newPhoneFixture(t)
+	h.ready.Store(true)
+	h.mux.UpsertBackend(netmux.BackendSpec{ID: "one", SelfV4: netip.MustParseAddr("10.0.0.4")})
+	h.mux.SetDNS("127.0.0.1:53", nil)
+	defer h.mux.CloseVPN()
+	var attempts, retries int
+	var applied androidvpn.Config
+	h.vpn = &fakeVPN{phoneFixture: f, establish: func(c androidvpn.Config) (int, error) {
+		attempts++
+		if attempts == 2 {
+			return -1, syscall.EBUSY
+		}
+		pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_SEQPACKET|syscall.SOCK_NONBLOCK, 0)
+		if err != nil {
+			return -1, err
+		}
+		t.Cleanup(func() { _ = syscall.Close(pair[1]) })
+		applied = c
+		return pair[0], nil
+	}}
+	var plan vpnPlan
+	apply := func() { h.applyVPN(&plan, func() { retries++ }) }
+	apply()
+	old := h.mux.Addresses()
+	f.link.Prefixes = []string{"100.100.100.15/24"}
+	apply()
+	if retries != 1 || !h.mux.HasVPN() || h.mux.Addresses() != old || netmux.SavedAddresses(h.state) != old {
+		t.Fatal("failed replacement changed live VPN")
+	}
+	apply()
+	a := h.mux.Addresses()
+	if a.IPv4 == old.IPv4 || a.DNS == old.DNS || a.IPv6 != old.IPv6 || len(applied.Addresses) != 1 || applied.Addresses[0] != a.IPv4.String() || len(applied.DNS) != 1 || applied.DNS[0] != a.DNS.String() || netmux.SavedAddresses(h.state) != a {
+		t.Fatalf("replacement mismatch %v %+v", a, applied)
+	}
+	f.link.Prefixes = nil
+	apply()
+	if attempts != 3 || h.mux.Addresses() != a {
+		t.Fatal("reconnected a safe VPN unnecessarily")
+	}
+}
 
 // TestVPNApplyHandshake checks that loss of daemon evidence cannot release a live service.
 func TestVPNApplyHandshake(t *testing.T) {

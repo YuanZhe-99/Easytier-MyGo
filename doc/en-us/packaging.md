@@ -30,6 +30,8 @@ Files staged under `resources/<goos>-<goarch>/` are packaged inside the applicat
 
 ## Licenses
 
+- **sing-tun** is GPL-3.0-or-later. Windows includes its embedded Wintun DLL and keeps the separately verified DLL for the default adapter. `scripts/build.sh` builds the Linux and macOS service with `with_gvisor` for the optional Mixed stack.
+
 - **Protocol Buffers for Go** (`google.golang.org/protobuf` v1.36.12) supplies the wire decoder under BSD-3-Clause. See `resources/NOTICE`.
 
 - **EasyTier MyGo**: Licensed under **GPL-3.0** (`LICENSE`).

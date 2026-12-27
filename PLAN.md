@@ -4,6 +4,8 @@ Active multi-step and hardware-gated verification items that remain open after c
 
 ## Live hardware and external-environment checks
 
+- [ ] **Fusion adapter changes**: Exercise Wintun and macOS utun backend changes on isolated hosts, including conflicting local routes and active exit nodes. Verify VPN renumbering on a physical Android phone. Publish the matching MyGo-Network adapter filtering change before updating the pinned module for distribution.
+
 - [ ] **Tailscale device-approval tailnet**: Exercise interactive sign-in waiting on admin-console **Device approval** against a dedicated test tailnet with device approval enabled.
 - [ ] **Tailnet global DNS resolvers (`tailnet_upstream`)**: Exercise global resolver forwarding on a live tailnet pushing global DNS servers.
 - [ ] **Cross-machine EasyTier exit node & Tailscale TUN subnet overlap**: Run a live two-machine EasyTier exit-node failover check, cross-engine exit switching on **Settings › Exit node**, and a Tailscale TUN network with `accept_routes` against a live tailnet subnet router in the CIDR overlap check.

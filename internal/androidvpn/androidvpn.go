@@ -55,6 +55,8 @@ type Underlying struct {
 	SSID string
 	// DNS are the connection's DNS servers.
 	DNS []string
+	// Prefixes are local addresses and routes on the underlying non-VPN connection.
+	Prefixes []string
 }
 
 // AlwaysOn is Android's Always-on VPN setting for this app.

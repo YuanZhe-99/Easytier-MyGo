@@ -10,7 +10,7 @@ import (
 )
 
 // runFusion handles `easytier-mygo-ctl fusion ...`: status, mode switching,
-// Fusion proxy address configuration, and network priority ordering.
+// helper adapter settings, proxy address configuration, and network priority ordering.
 func runFusion(ctx context.Context, c *localapi.Client, args []string) error {
 	if len(args) == 0 || args[0] == "status" {
 		r, err := c.Do(ctx, localapi.Request{Type: localapi.RequestInfo})
@@ -34,6 +34,26 @@ func runFusion(ctx context.Context, c *localapi.Client, args []string) error {
 		return r.Settings, nil
 	}
 	switch args[0] {
+	case "adapter":
+		if !(len(args) == 4 && args[3] == "auto" || len(args) == 5) {
+			return fmt.Errorf("usage: fusion adapter native|sing-tun gvisor|system|mixed auto|IPv4 IPv6")
+		}
+		s, err := getSettings()
+		if err != nil {
+			return err
+		}
+		s.FusionAdapter = localapi.FusionAdapter{Backend: args[1], Stack: args[2]}
+		if len(args) == 5 {
+			s.IPv4, s.IPv6 = args[3], args[4]
+		}
+		r, err := c.Do(ctx, localapi.Request{Type: localapi.RequestSettingsSet, Settings: s})
+		if err != nil {
+			return err
+		}
+		if r.Settings == nil || r.Settings.FusionAdapter != s.FusionAdapter {
+			return fmt.Errorf("the helper did not accept the requested adapter settings")
+		}
+		return printJSON(r.Settings.FusionAdapter)
 	case "mode":
 		if len(args) < 2 {
 			fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl fusion mode independent|fusion")
@@ -94,7 +114,7 @@ func runFusion(ctx context.Context, c *localapi.Client, args []string) error {
 		}
 		return printJSON(r.Settings)
 	default:
-		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl fusion [status | mode independent|fusion | proxy ADDR|default | priority [clear | ID...]]")
+		fmt.Fprintln(os.Stderr, "usage: easytier-mygo-ctl fusion [status | mode independent|fusion | adapter native|sing-tun gvisor|system|mixed auto|IPv4 IPv6 | proxy ADDR|default | priority [clear | ID...]]")
 		os.Exit(2)
 	}
 	return nil

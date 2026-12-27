@@ -33,7 +33,9 @@ for t in "${targets[@]}"; do
 	for cmd in easytier-mygo-svc easytier-mygo-ctl; do
 		ldflags="-s -w"
 		[ "$cmd" = easytier-mygo-svc ] && ldflags="$svcLdflags"
-		CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags="$ldflags" \
+		tags=()
+		if [ "$cmd" = easytier-mygo-svc ] && [ "$goos" != windows ]; then tags=(-tags with_gvisor); fi
+		CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build "${tags[@]}" -trimpath -ldflags="$ldflags" \
 			-o "resources/$key/bin/$cmd$ext" "./cmd/$cmd"
 	done
 	# Release builds sign the bundle, so the privileged helper can update

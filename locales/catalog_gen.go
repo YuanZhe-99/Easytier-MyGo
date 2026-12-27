@@ -13177,6 +13177,210 @@ func (msgs Messages) FusionProxyLabel() string {
 	return Catalog.Format(msgs.locale, "FusionProxyLabel", nil)
 }
 
+// FusionAdapterTitle says "Fusion adapter"
+// in the language the app shows.
+func FusionAdapterTitle() string {
+	return Catalog.Say("FusionAdapterTitle", nil)
+}
+
+// FusionAdapterTitle says "Fusion adapter"
+// in the language of msgs.
+func (msgs Messages) FusionAdapterTitle() string {
+	return Catalog.Format(msgs.locale, "FusionAdapterTitle", nil)
+}
+
+// FusionDevice says "Adapter backend"
+// in the language the app shows.
+func FusionDevice() string {
+	return Catalog.Say("FusionDevice", nil)
+}
+
+// FusionDevice says "Adapter backend"
+// in the language of msgs.
+func (msgs Messages) FusionDevice() string {
+	return Catalog.Format(msgs.locale, "FusionDevice", nil)
+}
+
+// FusionNative says "Default"
+// in the language the app shows.
+func FusionNative() string {
+	return Catalog.Say("FusionNative", nil)
+}
+
+// FusionNative says "Default"
+// in the language of msgs.
+func (msgs Messages) FusionNative() string {
+	return Catalog.Format(msgs.locale, "FusionNative", nil)
+}
+
+// FusionSing says "sing-tun (experimental)"
+// in the language the app shows.
+func FusionSing() string {
+	return Catalog.Say("FusionSing", nil)
+}
+
+// FusionSing says "sing-tun (experimental)"
+// in the language of msgs.
+func (msgs Messages) FusionSing() string {
+	return Catalog.Format(msgs.locale, "FusionSing", nil)
+}
+
+// FusionStack says "Protocol stack"
+// in the language the app shows.
+func FusionStack() string {
+	return Catalog.Say("FusionStack", nil)
+}
+
+// FusionStack says "Protocol stack"
+// in the language of msgs.
+func (msgs Messages) FusionStack() string {
+	return Catalog.Format(msgs.locale, "FusionStack", nil)
+}
+
+// FusionGVisor says "gVisor"
+// in the language the app shows.
+func FusionGVisor() string {
+	return Catalog.Say("FusionGVisor", nil)
+}
+
+// FusionGVisor says "gVisor"
+// in the language of msgs.
+func (msgs Messages) FusionGVisor() string {
+	return Catalog.Format(msgs.locale, "FusionGVisor", nil)
+}
+
+// FusionSystem says "System"
+// in the language the app shows.
+func FusionSystem() string {
+	return Catalog.Say("FusionSystem", nil)
+}
+
+// FusionSystem says "System"
+// in the language of msgs.
+func (msgs Messages) FusionSystem() string {
+	return Catalog.Format(msgs.locale, "FusionSystem", nil)
+}
+
+// FusionMixed says "Mixed"
+// in the language the app shows.
+func FusionMixed() string {
+	return Catalog.Say("FusionMixed", nil)
+}
+
+// FusionMixed says "Mixed"
+// in the language of msgs.
+func (msgs Messages) FusionMixed() string {
+	return Catalog.Format(msgs.locale, "FusionMixed", nil)
+}
+
+// FusionAddress says "Local addresses"
+// in the language the app shows.
+func FusionAddress() string {
+	return Catalog.Say("FusionAddress", nil)
+}
+
+// FusionAddress says "Local addresses"
+// in the language of msgs.
+func (msgs Messages) FusionAddress() string {
+	return Catalog.Format(msgs.locale, "FusionAddress", nil)
+}
+
+// FusionAuto says "Automatic"
+// in the language the app shows.
+func FusionAuto() string {
+	return Catalog.Say("FusionAuto", nil)
+}
+
+// FusionAuto says "Automatic"
+// in the language of msgs.
+func (msgs Messages) FusionAuto() string {
+	return Catalog.Format(msgs.locale, "FusionAuto", nil)
+}
+
+// FusionManual says "Manual"
+// in the language the app shows.
+func FusionManual() string {
+	return Catalog.Say("FusionManual", nil)
+}
+
+// FusionManual says "Manual"
+// in the language of msgs.
+func (msgs Messages) FusionManual() string {
+	return Catalog.Format(msgs.locale, "FusionManual", nil)
+}
+
+// FusionAddressHint says "Automatic keeps the same addresses until another network needs them."
+// in the language the app shows.
+func FusionAddressHint() string {
+	return Catalog.Say("FusionAddressHint", nil)
+}
+
+// FusionAddressHint says "Automatic keeps the same addresses until another network needs them."
+// in the language of msgs.
+func (msgs Messages) FusionAddressHint() string {
+	return Catalog.Format(msgs.locale, "FusionAddressHint", nil)
+}
+
+// FusionIPv6 says "Virtual IPv6 address"
+// in the language the app shows.
+func FusionIPv6() string {
+	return Catalog.Say("FusionIPv6", nil)
+}
+
+// FusionIPv6 says "Virtual IPv6 address"
+// in the language of msgs.
+func (msgs Messages) FusionIPv6() string {
+	return Catalog.Format(msgs.locale, "FusionIPv6", nil)
+}
+
+// FusionAddressHelp says "Enter a private IPv4 address and an IPv6 address starting with fd. Omit the prefix length."
+// in the language the app shows.
+func FusionAddressHelp() string {
+	return Catalog.Say("FusionAddressHelp", nil)
+}
+
+// FusionAddressHelp says "Enter a private IPv4 address and an IPv6 address starting with fd. Omit the prefix length."
+// in the language of msgs.
+func (msgs Messages) FusionAddressHelp() string {
+	return Catalog.Format(msgs.locale, "FusionAddressHelp", nil)
+}
+
+// FusionPairHelp says "System and Mixed need two free hosts. Use the first host in a /30 and a /126."
+// in the language the app shows.
+func FusionPairHelp() string {
+	return Catalog.Say("FusionPairHelp", nil)
+}
+
+// FusionPairHelp says "System and Mixed need two free hosts. Use the first host in a /30 and a /126."
+// in the language of msgs.
+func (msgs Messages) FusionPairHelp() string {
+	return Catalog.Format(msgs.locale, "FusionPairHelp", nil)
+}
+
+// FusionRestart says "Changing these settings reconnects the adapter and may interrupt active connections."
+// in the language the app shows.
+func FusionRestart() string {
+	return Catalog.Say("FusionRestart", nil)
+}
+
+// FusionRestart says "Changing these settings reconnects the adapter and may interrupt active connections."
+// in the language of msgs.
+func (msgs Messages) FusionRestart() string {
+	return Catalog.Format(msgs.locale, "FusionRestart", nil)
+}
+
+// FusionAdapterWarning says "Check the adapter addresses. A network change could not be applied."
+// in the language the app shows.
+func FusionAdapterWarning() string {
+	return Catalog.Say("FusionAdapterWarning", nil)
+}
+
+// FusionAdapterWarning says "Check the adapter addresses. A network change could not be applied."
+// in the language of msgs.
+func (msgs Messages) FusionAdapterWarning() string {
+	return Catalog.Format(msgs.locale, "FusionAdapterWarning", nil)
+}
+
 // FusionProxyAbout says "Loopback address for SOCKS5 (TCP and UDP) and HTTP CONNECT when running without privileges"
 // in the language the app shows.
 func FusionProxyAbout() string {

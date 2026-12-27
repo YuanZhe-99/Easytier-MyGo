@@ -325,7 +325,11 @@ func Run(ctx context.Context, opts Options) error {
 	d.loadExit()
 	d.openDNS()
 	d.initFusion()
-	defer d.stopFusion()
+	defer func() {
+		d.lifecycle.Lock()
+		defer d.lifecycle.Unlock()
+		d.stopFusion()
+	}()
 	d.initAppBridge(ctx)
 	defer d.stopAppBridge()
 	if opts.OnAssistantSettings != nil {

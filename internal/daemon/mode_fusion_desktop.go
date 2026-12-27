@@ -4,6 +4,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"path/filepath"
 	"slices"
@@ -20,14 +21,25 @@ import (
 
 // fusionHooks holds optional Desktop Fusion test overrides (nil uses defaults).
 type fusionHooks struct {
+	openBridge     func(*netmux.Mux, localapi.FusionAdapter) (fusionBridge, error)
 	startTUN       func(*netmux.Mux, func(string, ...any)) (*netmux.TUNBridge, error)
 	diagnoseWintun func(privileged, failed bool, logf func(string, ...any))
+}
+
+// fusionBridge owns an installed adapter and its scoped routes.
+type fusionBridge interface {
+	Name() string
+	SyncRoutes([]netip.Prefix) error
+	Close() error
 }
 
 // fusionTUN holds Desktop Privileged Fusion Mode's single TUN bridge,
 // split-default exit route manager, and coalesced background exit-sync loop.
 type fusionTUN struct {
-	bridge     *netmux.TUNBridge
+	bridge     fusionBridge
+	adapter    localapi.FusionAdapter
+	addresses  netmux.Addresses
+	watch      *addressWatch
 	exitMgr    *exitroute.Manager
 	exitWake   chan struct{}
 	exitCancel context.CancelFunc
@@ -39,28 +51,72 @@ type fusionTUN struct {
 // reconciliation to d.fusion.mux (caller holds d.fusion.mu). Wintun setup
 // failures trigger diagnostics and one retry without removing drivers or adapters.
 func (d *Daemon) startFusionTUNLocked() {
+	d.mu.Lock()
+	adapter := d.settings.FusionAdapter
+	d.mu.Unlock()
+	a, err := d.chooseFusionAddresses(adapter, netmux.SavedAddresses(d.opts.StateDir), d.fusion.mux, "")
+	if err == nil {
+		err = d.openFusionLocked(adapter, a)
+	}
+	if err != nil {
+		d.fusion.err = err.Error()
+		d.opts.Logf("fusion TUN: %v", err)
+	}
+}
+
+// openFusionLocked commits a bridge only after initial routes are installed.
+func (d *Daemon) openFusionLocked(adapter localapi.FusionAdapter, a netmux.Addresses) error {
+	mux := d.fusion.mux
+	if mux != nil {
+		mux.SetAddresses(a)
+	}
 	startTUN := d.fusion.hooks.startTUN
 	if startTUN == nil {
-		startTUN = netmux.StartTUNBridge
+		startTUN = func(m *netmux.Mux, logf func(string, ...any)) (*netmux.TUNBridge, error) {
+			return netmux.StartAdapter(m, adapter.Backend, adapter.Stack, logf)
+		}
 	}
 	diagnoseWintun := d.fusion.hooks.diagnoseWintun
 	if diagnoseWintun == nil {
 		diagnoseWintun = supervisor.HealBrokenWintun
 	}
 	diagnoseWintun(d.opts.Privileged, false, d.opts.Logf)
-	br, err := startTUN(d.fusion.mux, d.opts.Logf)
+	open := func() (fusionBridge, error) {
+		if d.fusion.hooks.openBridge != nil {
+			return d.fusion.hooks.openBridge(mux, adapter)
+		}
+		return startTUN(mux, d.opts.Logf)
+	}
+	br, err := open()
 	if err != nil && supervisor.IsWintunSetupError(err.Error()) {
 		d.opts.Logf("fusion TUN: Wintun setup failed (%v). Retrying once after diagnostics.", err)
 		diagnoseWintun(d.opts.Privileged, true, d.opts.Logf)
-		br, err = startTUN(d.fusion.mux, d.opts.Logf)
+		br, err = open()
 	}
 	if err != nil {
 		d.fusion.device = ""
-		d.fusion.err = err.Error()
-		d.opts.Logf("fusion TUN: %v", err)
-		return
+		return err
 	}
-	ft := &fusionTUN{bridge: br}
+	ft := &fusionTUN{bridge: br, adapter: adapter, addresses: a}
+	ft.watch = d.watchAddresses(ft)
+	// Serialize snapshot reads with OS updates so a delayed callback cannot reinstall obsolete routes.
+	var syncMu sync.Mutex
+	syncRoutes := func() error {
+		syncMu.Lock()
+		defer syncMu.Unlock()
+		return br.SyncRoutes(mux.Config().Routes)
+	}
+	mux.OnChange(func(netmux.Config) {
+		if err := syncRoutes(); err != nil {
+			d.opts.Logf("fusion TUN routes: %v", err)
+		}
+		ft.watch.schedule()
+	})
+	if err := syncRoutes(); err != nil {
+		mux.OnChange(nil)
+		ft.watch.stop()
+		return errors.Join(err, br.Close())
+	}
 	if d.exitBackend != nil {
 		ft.exitMgr = exitroute.NewManager(exitroute.ManagerConfig{
 			NetworkID: "_fusion",
@@ -77,17 +133,18 @@ func (d *Daemon) startFusionTUNLocked() {
 		}()
 	}
 	d.fusion.tun = ft
+	if mux.Config().AddressConflict {
+		ft.watch.schedule()
+	}
 	d.fusion.device = br.Name()
 	d.fusion.err = ""
-	d.fusion.mux.OnChange(func(cfg netmux.Config) {
-		if err := br.SyncRoutes(cfg.Routes); err != nil {
-			d.opts.Logf("fusion TUN routes: %v", err)
+	if adapter.IPv4 == "" {
+		if err := a.Save(d.opts.StateDir); err != nil {
+			d.opts.Logf("fusion address cache: %v", err)
 		}
-	})
-	if err := br.SyncRoutes(d.fusion.mux.Config().Routes); err != nil {
-		d.opts.Logf("fusion TUN initial routes: %v", err)
 	}
-	d.opts.Logf("fusion TUN active on %s (%s)", br.Name(), netmux.FusionIPv4)
+	d.opts.Logf("fusion TUN active on %s (%s)", br.Name(), a.IPv4)
+	return nil
 }
 
 // detachFusionTUNLocked clears the daemon's active Fusion TUN references and
@@ -95,6 +152,9 @@ func (d *Daemon) startFusionTUNLocked() {
 // OS resources outside d.fusion.mu.
 func (d *Daemon) detachFusionTUNLocked() *fusionTUN {
 	ft := d.fusion.tun
+	if ft != nil && d.fusion.mux != nil {
+		d.fusion.mux.OnChange(nil)
+	}
 	d.fusion.tun = nil
 	d.fusion.device = ""
 	d.fusion.exitNet = ""
@@ -107,20 +167,23 @@ func (d *Daemon) detachFusionTUNLocked() *fusionTUN {
 
 // closeFusionTUN stops the background exit-sync loop, withdraws Fusion split
 // defaults and underlay bypasses, and closes the Fusion TUN device.
-func closeFusionTUN(ft *fusionTUN) {
+func closeFusionTUN(ft *fusionTUN) error {
 	if ft == nil {
-		return
+		return nil
 	}
+	ft.watch.stop()
 	if ft.exitCancel != nil {
 		ft.exitCancel()
 	}
 	ft.exitWG.Wait()
+	var err error
 	if ft.exitMgr != nil {
-		_ = ft.exitMgr.Clear()
+		err = ft.exitMgr.Clear()
 	}
 	if ft.bridge != nil {
-		_ = ft.bridge.Close()
+		err = errors.Join(err, ft.bridge.Close())
 	}
+	return err
 }
 
 // wakeFusionExit triggers a coalesced asynchronous exit-route reconciliation
@@ -194,11 +257,15 @@ func (d *Daemon) reconcileFusionExit(ft *fusionTUN, in fusionExitInput) {
 	if in.node == "" {
 		configured = []string{in.network}
 	}
+	prefix := ft.addresses.IPv4
+	if !prefix.IsValid() {
+		prefix = netmux.DefaultAddresses().IPv4
+	}
 	out := ft.exitMgr.Sync(exitroute.SyncInput{
 		Active:          true,
 		Privileged:      true,
 		AutoRoute:       true,
-		TUNPrefix:       netip.PrefixFrom(netmux.FusionIPv4, 32),
+		TUNPrefix:       prefix,
 		ConfiguredExits: configured,
 		ExitPeerOnline:  in.online,
 		PeerURIs:        in.uris,

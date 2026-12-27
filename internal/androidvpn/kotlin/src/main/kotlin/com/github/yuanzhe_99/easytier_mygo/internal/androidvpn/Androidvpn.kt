@@ -365,8 +365,7 @@ private object AndroidVPN : VPN {
         val emitIfChanged = { reason: String ->
             val u = underlying()
             val net = cm.activeNetwork
-            val addresses = net?.let { cm.getLinkProperties(it) }?.linkAddresses?.map { it.toString() }?.sorted()
-            val sig = "${net?.networkHandle}|$addresses|${u.connected}|${u.wiFi}|${u.metered}|${u.ssid}|${u.dns.sorted()}"
+            val sig = "${net?.networkHandle}|${u.prefixes.sorted()}|${u.connected}|${u.wiFi}|${u.metered}|${u.ssid}|${u.dns.sorted()}"
             if (sig != lastNetSig) {
                 lastNetSig = sig
                 VpnHub.emit(Event("network", reason))
@@ -480,7 +479,11 @@ private object AndroidVPN : VPN {
         val caps = cm.getNetworkCapabilities(net)
         val wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         val metered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
-        val dns = cm.getLinkProperties(net)?.dnsServers?.mapNotNull { it.hostAddress } ?: emptyList()
+        val properties = cm.getLinkProperties(net)
+        val dns = properties?.dnsServers?.mapNotNull { it.hostAddress } ?: emptyList()
+        val prefixes = if (properties != null && caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) {
+            properties.linkAddresses.map { it.toString() } + properties.routes.map { it.destination.toString() }
+        } else emptyList()
         var ssid = ""
         if (wifi && ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -492,7 +495,7 @@ private object AndroidVPN : VPN {
                 ssid = cleanSSID(ctx.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo?.ssid)
             }
         }
-        return Underlying(true, wifi, metered, ssid, dns)
+        return Underlying(true, wifi, metered, ssid, dns, prefixes)
     }
 
     override fun alwaysOn(): AlwaysOn {

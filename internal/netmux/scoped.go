@@ -59,7 +59,7 @@ func (p *Proxy) scopeUDP() bool {
 // prefix, a DNS answer or a default exit alone cannot establish ownership.
 func (b *BackendRef) ownsTarget(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	if !ip.IsGlobalUnicast() || ip.Zone() != "" || ip == FusionIPv4 || ip == FusionIPv6 || ip == DNSAddr || ip == b.SelfV4 || ip == b.SelfV6 || netaddr.IsInvalidProxyOrReservedIP(ip.AsSlice()) {
+	if !ip.IsGlobalUnicast() || ip.Zone() != "" || (b.mux != nil && b.mux.Addresses().Contains(ip)) || ip == b.SelfV4 || ip == b.SelfV6 || netaddr.IsInvalidProxyOrReservedIP(ip.AsSlice()) {
 		return false
 	}
 	if b.Link != nil && (ip.Is4() && !b.SelfV4.Is4() || ip.Is6() && !b.SelfV6.Is6()) {

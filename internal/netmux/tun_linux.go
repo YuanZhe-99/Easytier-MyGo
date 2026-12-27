@@ -39,12 +39,14 @@ func (linuxTUNSystem) cleanup() {
 	_ = ipCmd("-4", "route", "flush", "table", "5280")
 }
 
-// up assigns FusionIPv4/32 and FusionIPv6/128 to the single Fusion TUN device.
-func (linuxTUNSystem) up(name string) error {
-	if err := ipCmd("-4", "addr", "replace", FusionIPv4.String()+"/32", "dev", name); err != nil {
+// up assigns the selected prefixes to the single Fusion TUN device.
+func (linuxTUNSystem) up(name string, a Addresses) error {
+	if err := ipCmd("-4", "addr", "replace", a.IPv4.String(), "dev", name); err != nil {
 		return err
 	}
-	_ = ipCmd("-6", "addr", "replace", FusionIPv6.String()+"/128", "dev", name)
+	if err := ipCmd("-6", "addr", "replace", a.IPv6.String(), "dev", name); err != nil && a.IPv6.Bits() != 128 {
+		return err
+	}
 	return ipCmd("link", "set", "dev", name, "mtu", "1280", "up")
 }
 

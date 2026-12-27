@@ -167,6 +167,9 @@ func (p *daemonBridgeProvider) RuntimeState() appbridge.RuntimeState {
 		}
 		if d.dnsActive() {
 			rt.DNSAddr = netmux.DNSAddr.String()
+			if m, ok := d.opts.Tun.(*netmux.Mux); ok && m != nil {
+				rt.DNSAddr = m.Addresses().DNS.String()
+			}
 		}
 		// Never publish a localhost TCP SOCKS5 port on Android; sibling APKs
 		// dial bridge.proxy.socks5 over authenticated Binder Os.socketpair FDs.

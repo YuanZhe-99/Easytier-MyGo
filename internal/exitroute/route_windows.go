@@ -84,6 +84,24 @@ func (windowsBackend) ListIPv4Routes() ([]OSRoute, error) {
 	return out, nil
 }
 
+// ListIPv6Routes reads active destinations for Fusion address conflict checks.
+func (windowsBackend) ListIPv6Routes() ([]OSRoute, error) {
+	var table *windows.MibIpForwardTable2
+	if err := windows.GetIpForwardTable2(windows.AF_INET6, &table); err != nil {
+		return nil, err
+	}
+	defer windows.FreeMibTable(unsafe.Pointer(table))
+	var routes []OSRoute
+	for _, r := range table.Rows() {
+		if r.Loopback != 0 || r.DestinationPrefix.Prefix.Family != windows.AF_INET6 {
+			continue
+		}
+		addr := (*windows.RawSockaddrInet6)(unsafe.Pointer(&r.DestinationPrefix.Prefix))
+		routes = append(routes, OSRoute{Prefix: netip.PrefixFrom(netip.AddrFrom16(addr.Addr), int(r.DestinationPrefix.PrefixLength)), IfIndex: int(r.InterfaceIndex)})
+	}
+	return routes, nil
+}
+
 func (windowsBackend) HasNonTUNIPv6Default(tunIfIndex int) bool {
 	var table *windows.MibIpForwardTable2
 	if err := windows.GetIpForwardTable2(windows.AF_INET6, &table); err != nil {

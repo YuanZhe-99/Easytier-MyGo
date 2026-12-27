@@ -32,6 +32,7 @@ type fusionState struct {
 	device           string
 	proxyAddr        string
 	err              string
+	warning          string
 	exitNet          string
 	exitNode         string
 	exitRouted       bool
@@ -318,6 +319,7 @@ func (d *Daemon) stopFusion() {
 	d.fusion.proxy = nil
 	d.fusion.externalMux = false
 	d.fusion.ingress = ""
+	d.fusion.warning = ""
 	d.fusion.device = ""
 	d.fusion.proxyAddr = ""
 	d.fusion.err = ""
@@ -666,6 +668,16 @@ func parsePeerAddr(raw string) (netip.Addr, bool) {
 	return netip.Addr{}, false
 }
 
+// fusionAddresses returns only the current installed helper adapter's addresses.
+func (d *Daemon) fusionAddresses() (netmux.Addresses, bool) {
+	d.fusion.mu.Lock()
+	defer d.fusion.mu.Unlock()
+	if d.fusion.mux == nil || d.fusion.tun == nil {
+		return netmux.Addresses{}, false
+	}
+	return d.fusion.mux.Addresses(), true
+}
+
 // fusionStatus constructs the current localapi.FusionStatus snapshot, enriching
 // any active route conflicts with human-readable network names.
 func (d *Daemon) fusionStatus() *localapi.FusionStatus {
@@ -683,6 +695,8 @@ func (d *Daemon) fusionStatus() *localapi.FusionStatus {
 	st.Device = d.fusion.device
 	st.ProxyAddr = d.fusion.proxyAddr
 	st.Error = d.fusion.err
+	st.Warning = d.fusion.warning
+	d.adapterStatusLocked(st)
 	d.fusion.mu.Unlock()
 
 	var raw []netmux.Conflict

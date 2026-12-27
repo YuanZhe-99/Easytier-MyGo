@@ -38,6 +38,15 @@ func (darwinBackend) ListIPv4Routes() ([]OSRoute, error) {
 	return parseDarwinNetstatIPv4(string(out), ifIndexes), nil
 }
 
+// ListIPv6Routes reads IPv6 subnet and host destinations for Fusion address selection.
+func (darwinBackend) ListIPv6Routes() ([]OSRoute, error) {
+	out, err := exec.Command("/usr/sbin/netstat", "-rn", "-f", "inet6").Output()
+	if err != nil {
+		return nil, err
+	}
+	return parseDarwinIPv6Routes(string(out)), nil
+}
+
 func (darwinBackend) HasNonTUNIPv6Default(tunIfIndex int) bool {
 	tunIfName := ""
 	if tunIfIndex > 0 {

@@ -26,14 +26,21 @@ func (*darwinTUNSystem) adapterName() string { return "utun" }
 // automatically, and Fusion never touches en0's global default route.
 func (*darwinTUNSystem) cleanup() {}
 
-// up assigns FusionIPv4 and FusionIPv6 to the utun device with MTU 1280.
-func (d *darwinTUNSystem) up(name string) error {
-	out, err := d.run("/sbin/ifconfig", name, "inet", FusionIPv4.String(), FusionIPv4.String(), "mtu", "1280", "up")
+// up sets a point-to-point peer only when the protocol stack needs a second host.
+func (d *darwinTUNSystem) up(name string, a Addresses) error {
+	peer := a.IPv4.Addr()
+	if a.IPv4.Bits() != 32 {
+		peer = peer.Next()
+	}
+	out, err := d.run("/sbin/ifconfig", name, "inet", a.IPv4.Addr().String(), peer.String(), "mtu", "1280", "up")
 	if err != nil {
 		return fmt.Errorf("ifconfig %s inet: %w: %s", name, err, strings.TrimSpace(string(out)))
 	}
 	// IPv6 is best-effort on systems with IPv6 disabled.
-	_, _ = d.run("/sbin/ifconfig", name, "inet6", FusionIPv6.String(), "prefixlen", "128", "up")
+	_, err = d.run("/sbin/ifconfig", name, "inet6", a.IPv6.Addr().String(), "prefixlen", fmt.Sprint(a.IPv6.Bits()), "up")
+	if err != nil && a.IPv6.Bits() != 128 {
+		return err
+	}
 	return nil
 }
 

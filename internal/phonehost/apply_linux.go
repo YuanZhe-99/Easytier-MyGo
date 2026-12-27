@@ -49,6 +49,7 @@ func (h *host) applyLoop() {
 type vpnPlan struct {
 	key, status string
 	failures    int
+	addresses   netmux.Addresses
 }
 
 // applyVPN applies one debounced snapshot and schedules a recheck on transient errors.
@@ -72,7 +73,6 @@ func (h *host) applyVPN(plan *vpnPlan, recheck func()) {
 		*plan = vpnPlan{}
 		return
 	}
-	c := h.mux.Config()
 	activeCount, desired, known, status := h.networkSummary()
 	if !known {
 		recheck()
@@ -96,6 +96,23 @@ func (h *host) applyVPN(plan *vpnPlan, recheck func()) {
 	h.vpn.SetAutoStart(desired || len(p.Paused)+len(p.Slept)+len(p.AwaitConsent) > 0)
 	h.pmu.Unlock()
 	u := h.vpn.Underlying()
+	last := plan.addresses
+	if !last.IPv4.IsValid() {
+		last = netmux.SavedAddresses(h.state)
+	}
+	claims := h.mux.AddressClaims()
+	for _, raw := range u.Prefixes {
+		if prefix, err := netip.ParsePrefix(raw); err == nil {
+			claims = append(claims, prefix)
+		}
+	}
+	a, err := netmux.SelectAddresses(last, "", "", false, claims)
+	if err != nil {
+		h.logf("VPN addresses: %v", err)
+		recheck()
+		return
+	}
+	c := h.mux.PreviewAddresses(a)
 	trusted := p.Trusted(Link{Connected: u.Connected, WiFi: u.WiFi, SSID: u.SSID})
 	dormant := alwaysOn && trusted && activeCount == 0
 	cfg := androidvpn.Config{Session: Session, MTU: netmux.MTU, Search: c.Search, Status: status}
@@ -127,7 +144,7 @@ func (h *host) applyVPN(plan *vpnPlan, recheck func()) {
 			plan.key, plan.status = "", ""
 			return
 		}
-		cfg.Addresses = []string{netip.PrefixFrom(netmux.DNSAddr, 32).String()}
+		cfg.Addresses = []string{netip.PrefixFrom(a.DNS, 32).String()}
 		cfg.Routes = nil
 		cfg.DNS = nil
 		cfg.Search = nil
@@ -164,14 +181,28 @@ func (h *host) applyVPN(plan *vpnPlan, recheck func()) {
 	}
 	plan.failures = 0
 	h.eventMu.Lock()
-	defer h.eventMu.Unlock()
 	if !h.ready.Load() || h.accessEpoch != epoch {
+		h.eventMu.Unlock()
 		// Never install even briefly. A new permission may have replaced this one.
 		_ = syscall.Close(fd)
 		return
 	}
 	plan.key, plan.status = key, cfg.Status
+	changed := plan.addresses != a
+	if changed {
+		plan.addresses = a
+		// Establish has succeeded. Retire the previous reader before publishing the new addresses.
+		h.mux.CloseVPN()
+		h.mux.SetAddresses(a)
+	}
 	h.mux.SetVPN(fd)
+	h.eventMu.Unlock()
+	if changed {
+		if err := a.Save(h.state); err != nil {
+			h.logf("VPN address cache: %v", err)
+		}
+		h.notifyBridge()
+	}
 }
 
 // configKey identifies interface changes independently of notification text.

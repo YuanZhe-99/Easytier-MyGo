@@ -121,7 +121,7 @@ func shouldWakePacket(p []byte, selfAddrs, routes []netip.Prefix) bool {
 // classifyOutbound classifies an outbound packet with zero heap allocations.
 // Returns: flow key, active=true for genuine app traffic (TCP SYN/data,
 // non-chatter UDP with payload, ICMP Echo Request), and teardown=true for TCP FIN/RST.
-func classifyOutbound(p []byte, selfAddrs, routes []netip.Prefix) (key flowKey, active bool, teardown bool) {
+func classifyOutbound(p []byte, selfAddrs, routes []netip.Prefix, local ...Addresses) (key flowKey, active bool, teardown bool) {
 	if len(p) < 1 {
 		return flowKey{}, false, false
 	}
@@ -161,7 +161,11 @@ func classifyOutbound(p []byte, selfAddrs, routes []netip.Prefix) (key flowKey, 
 	default:
 		return flowKey{}, false, false
 	}
-	if !isWakeableDest(dst, selfAddrs, routes) {
+	a := DefaultAddresses()
+	if len(local) != 0 {
+		a = local[0]
+	}
+	if !isWakeableDest(dst, selfAddrs, routes, a) {
 		return flowKey{}, false, false
 	}
 	switch proto {
@@ -328,11 +332,11 @@ func classifyInbound(p []byte) (key flowKey, data bool) {
 	}
 }
 
-func isWakeableDest(dst netip.Addr, selfAddrs, routes []netip.Prefix) bool {
+func isWakeableDest(dst netip.Addr, selfAddrs, routes []netip.Prefix, a Addresses) bool {
 	if !dst.IsValid() || dst.IsMulticast() || dst.IsLoopback() || dst.IsUnspecified() || dst.IsLinkLocalMulticast() || dst.IsLinkLocalUnicast() {
 		return false
 	}
-	if dst == DNSAddr || dst == FusionIPv4 || dst == FusionIPv6 {
+	if a.Contains(dst) {
 		return false
 	}
 	if dst.Is4() && dst.As4() == [4]byte{255, 255, 255, 255} {

@@ -1017,6 +1017,51 @@ func assertCleanUI(t *testing.T, tt *ui.Tester) {
 	uitest.AssertReactive(t, tt)
 }
 
+// TestFusionAdapterControls switches transport and address modes before applying the draft.
+func TestFusionAdapterControls(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
+	defer i18n.SetLocaleFunc(nil)
+	a := demoApp(t)
+	st := &localapi.FusionStatus{Active: true, Mode: localapi.ModeFusion, Ingress: "tun", Device: "EasyTier MyGo", SingStacks: []string{"gvisor", "system", "mixed"}, FusionAdapter: localapi.FusionAdapter{Backend: "native", Stack: "gvisor", IPv4: "100.100.100.2/32", IPv6: "fd4d:7947:6f00::1/128"}}
+	var draft *adapterDraft
+	tt := ui.NewTester(func() {
+		draft = newAdapterDraft(localapi.FusionAdapter{})
+		ui.Column().Children(func() { a.fusionAdapterRows(&rows{}, draft, st, false) })
+	}, 700, 760)
+	tt.Frame()
+	for _, label := range []string{L.FusionSing(), L.FusionMixed(), L.FusionManual()} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	if got := draft.selection(st.SingStacks); got.Backend != "sing-tun" || got.Stack != "mixed" {
+		t.Fatalf("selection: %+v", got)
+	}
+	assertCleanUI(t, tt)
+	if dir := os.Getenv("SCREENSHOT_DIR"); dir != "" {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Create(filepath.Join(dir, "fusion-adapter.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tt.Click(L.FusionNative()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := draft.selection(st.SingStacks); got.Stack != "gvisor" || got.Backend != "native" {
+		t.Fatalf("native selection: %+v", got)
+	}
+	assertCleanUI(t, tt)
+}
+
 // TestDesktopFusionModeView verifies Settings › Run mode in Fusion Mode
 // (ingress status, proxy input, priority ordering, conflict display) plus
 // macOS exit-guard copy and Same-computer Fusion-required copy.

@@ -339,7 +339,7 @@ func settingsHits() []settingsHit {
 		{setRunMode, L.ModeUserTitle(), L.ModeUserBody()},
 		{setRunMode, L.ModeFollowTitle(), L.ModeFollowBody()},
 		{setRunMode, L.ModeBackgroundTitle(), L.ModeBackgroundBody()},
-		{setRunMode, L.NetworkModeLabel(), join(L.SectionNetworkMode(), L.NetworkModeAbout(), L.NetworkModeIndependent(), L.NetworkModeFusion(), L.FusionPrioritySection(), L.FusionProxyLabel())},
+		{setRunMode, L.NetworkModeLabel(), join(L.SectionNetworkMode(), L.NetworkModeAbout(), L.NetworkModeIndependent(), L.NetworkModeFusion(), L.FusionPrioritySection(), L.FusionProxyLabel(), L.FusionAdapterTitle(), L.FusionSing(), L.FusionStack(), L.FusionAddress())},
 		{setRunMode, L.TourRewatchTitle(), join(L.TourRewatchAbout(), L.TourRewatch())},
 		{setRunMode, L.SectionHelper(), join(L.ActionUpdateHelper(), L.ActionUninstallHelper())},
 		{setCore, L.SectionInstalled(), join(L.SettingsCores(), L.CoreBundled(), L.ActionUseCore())},
@@ -731,6 +731,7 @@ func (a *App) runModePage() {
 	r := a.settingsRows()
 	pageColumn("set-mode", pageColumnW, func() {
 		pageIntro(L.SettingsRunMode(), L.SettingsRunModeHint())
+		var draft *adapterDraft
 		ui.Dynamic(func() {
 			p := sig.prefs.Get()
 			stSet := sig.settings.Get()
@@ -789,7 +790,10 @@ func (a *App) runModePage() {
 					})
 				})
 			})
-			a.fusionSettingsSection(&subR, stSet, cn, sig.networks.Get(), sig.busy.Get()["fusion"] || busy)
+			if draft == nil || draft.saved != stSet.FusionAdapter {
+				draft = newAdapterDraft(stSet.FusionAdapter)
+			}
+			a.fusionSettingsSection(&subR, stSet, cn, sig.networks.Get(), sig.busy.Get()["fusion"] || busy, draft)
 		})
 	})
 }
@@ -797,7 +801,7 @@ func (a *App) runModePage() {
 // fusionSettingsSection renders Desktop's Independent vs Fusion mode selector,
 // live Fusion ingress status, No-Privileges proxy address, priority order, and
 // any active address conflicts inside Settings › Run mode.
-func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSnap, nets []localapi.NetworkStatus, busy bool) {
+func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSnap, nets []localapi.NetworkStatus, busy bool, draft *adapterDraft) {
 	k := tok()
 	fusionOn := stSet.NetworkMode == localapi.ModeFusion
 	fusionSt := cn.info.Fusion
@@ -821,7 +825,7 @@ func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSna
 			case fusionSt.Error != "":
 				r.Row("fusion-err", iconAlert, L.NetworkModeFusion(), fusionSt.Error, nil)
 			case fusionSt.Ingress == "tun" && fusionSt.Device != "":
-				r.Row("fusion-ing", iconNetwork, L.FusionIngressTun(fusionSt.Device), "", nil)
+				r.Row("fusion-ing", iconNetwork, L.FusionIngressTun(fusionSt.Device), strings.Trim(strings.Join([]string{fusionSt.IPv4, fusionSt.IPv6}, " · "), " ·"), nil)
 			case fusionSt.Ingress == "proxy" && fusionSt.ProxyAddr != "":
 				r.Row("fusion-ing", iconGlobe, L.FusionIngressProxy(fusionSt.ProxyAddr), "", nil)
 			}
@@ -845,6 +849,9 @@ func (a *App) fusionSettingsSection(r *rows, stSet localapi.Settings, cn connSna
 	})
 	if !fusionOn {
 		return
+	}
+	if cn.info.Privileged && fusionSt != nil && len(fusionSt.SingStacks) > 0 {
+		a.fusionAdapterRows(r, draft, fusionSt, busy || !cn.connected)
 	}
 	if fusionSt != nil && len(fusionSt.Conflicts) > 0 {
 		r.Section("fusion-conflicts", L.FusionConflictsSection(), nil, func(r *rows) {

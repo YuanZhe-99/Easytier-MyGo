@@ -54,15 +54,17 @@ type CIDRTarget struct {
 // updates (network join/leave, peer list change, priority reorder, exit switch,
 // or Same Computer path update).
 type RouteTable struct {
-	hosts        map[netip.Addr]HostTarget
-	prefixes     []CIDRTarget
-	exit         *BackendRef
-	byID         map[string]*BackendRef
-	sameHost     map[netip.Addr]*ComputerPaths
-	conflicts    []Conflict
-	osRoutes     []netip.Prefix
-	hasDefaultV4 bool
-	hasDefaultV6 bool
+	addresses       Addresses
+	addressConflict bool
+	hosts           map[netip.Addr]HostTarget
+	prefixes        []CIDRTarget
+	exit            *BackendRef
+	byID            map[string]*BackendRef
+	sameHost        map[netip.Addr]*ComputerPaths
+	conflicts       []Conflict
+	osRoutes        []netip.Prefix
+	hasDefaultV4    bool
+	hasDefaultV6    bool
 }
 
 // LookupPacket finds the destination backend for an L3 packet without locking
@@ -74,7 +76,7 @@ func (t *RouteTable) LookupPacket(dst netip.Addr) *BackendRef {
 		return nil
 	}
 	dst = dst.Unmap()
-	if dst == FusionIPv4 || dst == FusionIPv6 || dst == DNSAddr {
+	if t.addresses.Contains(dst) {
 		return nil
 	}
 	if ht, ok := t.hosts[dst]; ok {
@@ -162,7 +164,7 @@ func (t *RouteTable) ResolveCandidates(dst netip.Addr, hintNetID string, udp boo
 		return nil
 	}
 	dst = dst.Unmap()
-	if dst == FusionIPv4 || dst == FusionIPv6 || dst == DNSAddr {
+	if t.addresses.Contains(dst) {
 		return nil
 	}
 	if hintNetID != "" {
@@ -316,6 +318,7 @@ func buildRouteTable(
 	exitID string,
 	computers []ComputerTarget,
 	cursors map[string]*atomic.Uint64,
+	addresses Addresses,
 ) *RouteTable {
 	rankOf := func(id string) int {
 		for i, p := range priority {
@@ -336,8 +339,9 @@ func buildRouteTable(
 	})
 
 	t := &RouteTable{
-		hosts: map[netip.Addr]HostTarget{},
-		byID:  make(map[string]*BackendRef, len(ordered)),
+		addresses: addresses,
+		hosts:     map[netip.Addr]HostTarget{},
+		byID:      make(map[string]*BackendRef, len(ordered)),
 	}
 
 	// Track claims for conflict detection.
@@ -347,6 +351,9 @@ func buildRouteTable(
 
 	for _, b := range ordered {
 		t.byID[b.ID] = b
+		if addresses.Contains(b.SelfV4) || addresses.Contains(b.SelfV6) {
+			t.addressConflict = true
+		}
 		if b.ID == exitID && !b.Spec.ReceiveOnly {
 			t.exit = b
 		}
@@ -388,6 +395,9 @@ func buildRouteTable(
 				continue
 			}
 			own := isOwnMeshPrefix(pm, b.Addrs)
+			if !own && pm.Bits() > 1 && (pm.Overlaps(addresses.IPv4) || pm.Overlaps(addresses.IPv6) || pm.Contains(addresses.DNS)) {
+				t.addressConflict = true
+			}
 			t.prefixes = append(t.prefixes, CIDRTarget{
 				Prefix:  pm,
 				Backend: b,
@@ -467,7 +477,7 @@ func buildRouteTable(
 			var cumul []float64
 			var total float64
 			for _, sp := range ct.Paths {
-				if sp.Weight <= 0 || !sp.Dst.IsValid() {
+				if sp.Weight <= 0 || !sp.Dst.IsValid() || addresses.Contains(sp.Dst.Unmap()) {
 					continue
 				}
 				b := t.byID[sp.Network]
@@ -509,7 +519,11 @@ func buildRouteTable(
 	osNonDefault = normalizePrefixes(osNonDefault)
 	var extraPeers []netip.Prefix
 	addHostRoute := func(ip netip.Addr) {
-		if !ip.IsValid() || ip == FusionIPv4 || ip == FusionIPv6 || ip == DNSAddr {
+		if addresses.Contains(ip) {
+			t.addressConflict = true
+			return
+		}
+		if !ip.IsValid() {
 			return
 		}
 		for _, r := range osNonDefault {

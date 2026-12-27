@@ -40,6 +40,8 @@ Under **Settings › Run mode › Network mode** on desktop (and enabled by defa
 - **Independent mode** (desktop default): Each connected EasyTier network and one whole-computer Tailscale network creates its own virtual adapter. Simple and direct when your networks use non-overlapping IP subnets.
 - **Fusion mode (Beta)**: Merges all running EasyTier and Tailscale networks behind **one** virtual adapter (`EasyTier MyGo` / `utun` / `etmygo0` / Android `tun0`) or **one** local SOCKS5 + HTTP CONNECT proxy (`127.0.0.1:10808` in No privileges mode). Fusion mode lets you connect multiple networks that use overlapping subnets (such as two `10.126.126.0/24` EasyTier networks or multiple Tailscale tailnets), reorder network priority when addresses collide, use Tailscale exit nodes safely on macOS, and enable **Same computer** multi-path spreading.
 
+In **Settings › Run mode › Fusion adapter**, keep **Automatic** for stable addresses that move on conflict. With **Manual**, enter a private IPv4 and an IPv6 address beginning with `fd`, without prefix lengths. System and Mixed require the first host in a `/30` and `/126`, for example `172.29.253.1` and `fd42:9ada:7b6c::1`. Choose **Save and apply** when a short interruption is acceptable. `fusion status` shows the active prefixes and supported stacks. See [Fusion adapter settings](run-modes.md#fusion-adapter-settings).
+
 ## 3. Adding and Managing Networks
 
 Click **+** in the sidebar or top tab bar (or **Add network** on Android):
@@ -140,6 +142,7 @@ When running in the privileged helper (Follow GUI or Background service), custom
 | Manage Tailscale networks | `easytier-mygo-ctl tailscale create|login|logout|accounts|hostname ...` |
 | Toggle Background service mode | `easytier-mygo-ctl background on|off` |
 | Switch Independent / Fusion mode | `easytier-mygo-ctl fusion status` / `fusion mode independent|fusion` |
+| Configure the Fusion adapter in Settings › Run mode (desktop helper) | `fusion adapter native gvisor auto` or `fusion adapter sing-tun gvisor 172.29.253.1 fd42:9ada:7b6c::1` |
 | Manage exit nodes | `easytier-mygo-ctl exit list` / `exit use NETWORK NODE` / `exit off` |
 | Inspect or query MyGo DNS | `easytier-mygo-ctl dns status` / `dns query NAME` |
 | Manage engine versions & updates | `easytier-mygo-ctl cores` / `ts-cores` / `updates` / `auto-update ...` |
