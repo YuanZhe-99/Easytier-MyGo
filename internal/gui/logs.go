@@ -46,8 +46,9 @@ func (a *App) logsView() {
 
 // activityW is the Activity page's column, at most; eventTimeW its times'.
 const (
-	activityW  float32 = 820
-	eventTimeW float32 = 64
+	activityW    float32 = 820
+	eventTimeW   float32 = 64
+	eventOriginW float32 = 132
 )
 
 // eventTimeline lists the newest 100 events, newest first, by day: a
@@ -74,17 +75,27 @@ func eventTimeline(evs []health.Event, withNetwork bool) {
 				first = false
 				text, col := eventSentence(e, k)
 				ui.Row().Key(i).Style(s.Width(s.Fill), s.Gap(14), s.Padding(11, 16), s.Align(s.Start)).Children(func() {
-					ui.Text(e.Time.Local().Format("15:04:05")).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.Width(eventTimeW), s.NoShrink(true))
+					ui.Text(e.Time.Local().Format("15:04:05")).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.Width(eventTimeW), s.FontFeatures("tnum"), s.NoShrink(true))
 					ui.Column().Style(s.Width(10), s.NoShrink(true), s.Align(s.Center), s.Padding(4, 0, 4, 0)).Children(func() { dot(col, 8) })
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 						ui.Text(text).Selectable()
 						if e.Detail != "" {
-							ui.Text(e.Detail).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.MaxLines(3), s.Ellipsis("…")).Selectable()
+							long := len([]rune(e.Detail)) > 96
+							expanded := ui.NewSignal(false)
+							ui.Text(e.Detail).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.When(func() bool { return long && !expanded.Get() }, s.MaxLines(3), s.Ellipsis("…"))).Selectable()
+							if long {
+								ui.Button(func() string {
+									if expanded.Get() {
+										return L.HideEventDetails()
+									}
+									return L.ShowEventDetails()
+								}).Expanded(expanded).OnClick(func() { expanded.Set(!expanded.Peek()) })
+							}
 						}
 					})
 					if withNetwork {
-						ui.Box().Style(s.Padding(2, 8), s.Radius(6), s.Background(s.Palette.SurfaceHover), s.NoShrink(true)).Children(func() {
-							ui.Text(e.Component.ID).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.NoWrap(true))
+						ui.Box().Style(s.Width(eventOriginW), s.Padding(2, 8), s.Radius(6), s.Background(s.Palette.SurfaceHover), s.NoShrink(true)).Children(func() {
+							ui.Text(e.Component.ID).Tooltip(e.Component.ID).Style(s.Width(s.Fill), s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"))
 						})
 					}
 				})

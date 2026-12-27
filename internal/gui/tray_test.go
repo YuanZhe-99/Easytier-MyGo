@@ -321,7 +321,7 @@ func TestTrayPanelRender(t *testing.T) {
 	tt := ui.NewTester(a.trayPanelView, trayPanelW, 440)
 	tt.Frame()
 	tt.Frame()
-	for _, want := range []string{appTitle, "Home", "Office lab", "Work tailnet", "127.0.0.1:10808", L.TrayOpenWindow(), L.TrayDisconnectAll(), L.CloseQuit()} {
+	for _, want := range []string{appTitle, "Home", "Office lab", "Work tailnet", "127.0.0.1:10808", L.TrayOpenWindow(), L.TrayDisconnectAll(), L.TrayQuit()} {
 		if !tt.HasText(want) {
 			t.Errorf("tray panel missing %q", want)
 		}

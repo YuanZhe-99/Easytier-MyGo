@@ -23,6 +23,8 @@ xattr -dr com.apple.quarantine "/Applications/EasyTier MyGo.app"
 
 ## 2. First Run and Choosing a Run Mode (Desktop)
 
+Open **General** in Settings to choose your language and appearance. Follow the system or select English, 简体中文, 繁體中文 or 日本語. Preview latency placement under **Network list**. Review permissions and run modes in **About & updates › Help**. On a network page, choose **Show traffic chart** to see recent rates.
+
 Creating a system-wide virtual network adapter (TUN) requires administrator privileges on Windows, macOS, and Linux. Unlike tools that run the entire graphical app as root or Administrator, EasyTier MyGo keeps the GUI unprivileged and offers three run modes in **Settings › Run mode** (also presented in the first-run onboarding tour):
 
 | Run Mode | Admin Prompt | Virtual Adapter (TUN) | When Networks Stay Connected | Best For |

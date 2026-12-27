@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -738,7 +737,7 @@ func (a *App) phoneNetworkCard(mc m3Colors, id string, wide bool) {
 	staleFn := func() bool { return sig.conn.Get().stale }
 	runningFn := func() bool {
 		n, ok := netFn()
-		return ok && n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby
+		return ok && !staleFn() && n.Run && n.State != localapi.StateStopped && n.State != localapi.StateStandby
 	}
 	selectedFn := func() bool { return wide && sig.selected.Get() == id }
 	engineFn := func() string {
@@ -779,10 +778,10 @@ func (a *App) phoneNetworkCard(mc m3Colors, id string, wide bool) {
 				ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Wrap(true)).Children(func() {
 					m3Chip(mc, func() string {
 						n, _ := netFn()
-						return stateLabel(n)
+						return stateLabel(shownStatus(n, staleFn()))
 					}, func() style.Color {
 						n, _ := netFn()
-						return phoneStateColor(mc, n.State)
+						return phoneStateColor(mc, shownStatus(n, staleFn()).State)
 					})
 					ui.Text(func() string {
 						if engineFn() == engineTailscale {
@@ -794,7 +793,7 @@ func (a *App) phoneNetworkCard(mc m3Colors, id string, wide bool) {
 			})
 			ui.Show(func() bool {
 				n, _ := netFn()
-				return n.State == localapi.StateStandby
+				return !staleFn() && n.State == localapi.StateStandby
 			}, func() {
 				m3Button(mc, "net-wake-"+id, L.PhoneActionWake(), m3Tonal, func() bool {
 					return busyFn() || staleFn()
@@ -809,18 +808,18 @@ func (a *App) phoneNetworkCard(mc m3Colors, id string, wide bool) {
 				if n, ok := netFn(); ok {
 					a.phoneConnect(n, on)
 				}
-			}).Key("net-sw-" + id).Disabled(func() bool { return busyFn() || staleFn() })
+			}).Key("net-sw-" + id).Label(func() string { n, _ := netFn(); return n.Name }).Disabled(func() bool { return busyFn() || staleFn() })
 		})
 
 		ui.Show(func() bool {
 			n, ok := netFn()
-			return ok && n.State == localapi.StateStandby
+			return ok && !staleFn() && n.State == localapi.StateStandby
 		}, func() {
 			ui.Text(L.PhoneStandbySub()).Style(style.FontSize(13), style.TextColor(mc.OnSurfaceVariant))
 		})
 		ui.Show(func() bool {
 			n, ok := netFn()
-			return ok && !runningFn() && n.State != localapi.StateStandby && networkSub(n) != ""
+			return ok && !staleFn() && !runningFn() && n.State != localapi.StateStandby && networkSub(n) != ""
 		}, func() {
 			ui.Text(func() string {
 				n, _ := netFn()
@@ -901,7 +900,11 @@ func vpnVisualOf(mc m3Colors, running int, worst localapi.State, userspace bool)
 // attention.
 func (a *App) vpnCard(mc m3Colors) {
 	sig := a.sig
+	stale := func() bool { return sig.conn.Get().stale }
 	visFn := func() vpnVisual {
+		if stale() {
+			return vpnVisual{L.StateUnknown(), L.NoDataBody(), iconUnplug, mc.SurfaceContainer, mc.OnSurface, mc.OnSurfaceVariant, mc.SurfaceHighest, mc.OnSurfaceVariant}
+		}
 		running, worst := a.vpnStateSig()
 		userspace := evalAssistant(sig.conn.Get(), sig.settings.Get()).userspace
 		return vpnVisualOf(mc, running, worst, userspace)
@@ -931,7 +934,7 @@ func (a *App) vpnCard(mc m3Colors) {
 			syncMobileSwitch(func() bool {
 				running, _ := a.vpnStateSig()
 				return running > 0
-			}, L.PhoneAllNetworks(), a.phoneConnectAll).Key("vpn-all")
+			}, L.PhoneAllNetworks(), a.phoneConnectAll).Key("vpn-all").Disabled(stale)
 		})
 	})
 }
@@ -1409,6 +1412,34 @@ func (a *App) phoneSettings(mc m3Colors) {
 	}
 	m3TopBar(mc, L.PageSettings(), nil, nil)
 	a.phoneScroll("phone-settings", func() {
+		m3Section(mc, "set-appearance", L.SectionLook(), nil)
+		ui.DynamicOn(func() bool { return sig.prefs.Get().PhoneNav != navBottom }, func(hasRail bool) {
+			appRows := []func(){
+				func() {
+					m3ListRow(mc, "set-lang", prefLanguage, L.SettingsLanguage(), func() string { return languageName(sig.prefs.Get().Language) }, false, func() {
+						openSheet(func(s *phoneSheets) { s.lang = true })
+					})
+				},
+				func() {
+					m3ListRow(mc, "set-theme", prefSystem, L.SettingsTheme(), func() string { return themeName(sig.prefs.Get().Theme) }, false, func() {
+						openSheet(func(s *phoneSheets) { s.theme = true })
+					})
+				},
+				func() {
+					m3ListRow(mc, "set-nav", prefLayout, L.PhoneNavPlacement(), func() string { return navName(sig.prefs.Get().PhoneNav) }, false, func() {
+						openSheet(func(s *phoneSheets) { s.nav = true })
+					})
+				},
+			}
+			if hasRail {
+				appRows = append(appRows, func() {
+					m3ListRow(mc, "set-rail", iconSplit, L.PhoneRailSide(), func() string { return railName(sig.prefs.Get().PhoneRailRight) }, false, func() {
+						openSheet(func(s *phoneSheets) { s.rail = true })
+					})
+				})
+			}
+			m3ListCard(mc, "set-appearance-card", appRows...)
+		})
 		m3Section(mc, "set-vpn", L.PhoneSectionVPN(), nil)
 		m3ListCard(mc, "set-vpn-card", a.phoneVPNRows(mc)...)
 		m3Section(mc, "set-nets", L.PhoneSectionNetworks(), nil)
@@ -1440,7 +1471,34 @@ func (a *App) phoneSettings(mc m3Colors) {
 				})
 			},
 		)
-		m3Section(mc, "set-app", L.PhoneSectionApp(), nil)
+		m3Section(mc, "set-display", L.SettingsNetworkList(), nil)
+		m3ListCard(mc, "set-display-card",
+			func() {
+				row := ui.Row().Key("set-badge").Style(style.Width(style.Fill), style.MinHeight(72), style.Padding(12, m3Pad), style.Gap(m3Pad), style.Align(style.Center), style.Overflow(style.Clip)).
+					Label(L.SettingsPathBadge()).
+					OnClick(func() { openSheet(func(s *phoneSheets) { s.badge = true }) })
+				mobile.Ink(row)
+				row.Children(func() {
+					m3Avatar(iconPulse, m3Badge, mc.OnSecondaryContainer, mc.SecondaryContainer)
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+						ui.Text(L.SettingsPathBadge()).Style(style.FontSize(16), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…"))
+						ui.Text(func() string { return pathBadgeName(sig.prefs.Get().PathBadge) }).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
+						ui.Box().Style(style.Margin(2, 0, 0, 0)).Children(func() {
+							pathBadgePreviewChips("phone-badge-sample", func() bool { return a.pathBadgeLayout() == badgeStacked })
+						})
+					})
+
+				})
+			},
+			func() {
+				m3SwitchRow(mc, "set-peer-version", iconTag, L.SettingsPeerVersion(), "", func() bool {
+					return sig.prefs.Get().ShowPeerVersion
+				}, false, func(show bool) {
+					a.setShowPeerVersion(show)
+				})
+			},
+		)
+		m3Section(mc, "set-notifications", L.PhoneAlerts(), nil)
 		vpnFn := func() phoneVPN {
 			_ = sig.phoneVPNVer.Get()
 			a.mu.Lock()
@@ -1448,81 +1506,31 @@ func (a *App) phoneSettings(mc m3Colors) {
 			a.mu.Unlock()
 			return v
 		}
-		ui.DynamicOn(func() bool { return sig.prefs.Get().PhoneNav != navBottom }, func(hasRail bool) {
-			appRows := []func(){
-				func() {
-					m3SwitchRow(mc, "set-vpn-notify", iconShield, L.PhoneVpnNotification(), L.PhoneVpnNotificationAbout(), func() bool {
-						return !vpnFn().pol.HideStatusNotification
-					}, false, func(show bool) {
-						a.setPolicy(func(p *phonehost.Policy) { p.HideStatusNotification = !show })
-					})
-				},
-				func() {
-					m3SwitchRow(mc, "set-notify", iconBell, L.NotifyConnections(), L.NotifyConnectionsAbout(), func() bool {
-						return sig.prefs.Get().Notify
-					}, false, func(notify bool) {
-						a.update(func() {
-							a.prefs.Notify = notify
-							_ = savePrefs(a.prefs)
-						})
-					})
-				},
-				func() {
-					m3ListRow(mc, "set-theme", iconSunMoon, L.SettingsTheme(), func() string { return themeName(sig.prefs.Get().Theme) }, true, func() {
-						openSheet(func(s *phoneSheets) { s.theme = true })
-					})
-				},
-				func() {
-					m3ListRow(mc, "set-nav", iconSidebar, L.PhoneNavPlacement(), func() string { return navName(sig.prefs.Get().PhoneNav) }, true, func() {
-						openSheet(func(s *phoneSheets) { s.nav = true })
-					})
-				},
-			}
-			if hasRail {
-				appRows = append(appRows, func() {
-					m3ListRow(mc, "set-rail", iconSplit, L.PhoneRailSide(), func() string { return railName(sig.prefs.Get().PhoneRailRight) }, true, func() {
-						openSheet(func(s *phoneSheets) { s.rail = true })
+		m3ListCard(mc, "set-notifications-card", func() {
+			m3SwitchRow(mc, "set-vpn-notify", iconShield, L.PhoneVpnNotification(), L.PhoneVpnNotificationAbout(), func() bool {
+				return !vpnFn().pol.HideStatusNotification
+			}, false, func(show bool) {
+				a.setPolicy(func(p *phonehost.Policy) { p.HideStatusNotification = !show })
+			})
+		},
+			func() {
+				m3SwitchRow(mc, "set-notify", iconBell, L.NotifyConnections(), L.NotifyConnectionsAbout(), func() bool {
+					return sig.prefs.Get().Notify
+				}, false, func(notify bool) {
+					a.update(func() {
+						a.prefs.Notify = notify
+						_ = savePrefs(a.prefs)
 					})
 				})
-			}
-			appRows = append(appRows,
-				func() {
-					row := ui.Row().Key("set-badge").Style(style.Width(style.Fill), style.MinHeight(72), style.Padding(12, m3Pad), style.Gap(m3Pad), style.Align(style.Center), style.Overflow(style.Clip)).
-						Label(L.SettingsPathBadge()).
-						OnClick(func() { openSheet(func(s *phoneSheets) { s.badge = true }) })
-					mobile.Ink(row)
-					row.Children(func() {
-						m3Avatar(iconPulse, m3Badge, mc.OnSecondaryContainer, mc.SecondaryContainer)
-						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-							ui.Text(L.SettingsPathBadge()).Style(style.FontSize(16), style.TextColor(mc.OnSurface), style.SingleLine(true), style.Ellipsis("…"))
-							ui.Text(func() string { return pathBadgeName(sig.prefs.Get().PathBadge) }).Style(style.FontSize(14), style.TextColor(mc.OnSurfaceVariant))
-							ui.Box().Style(style.Margin(2, 0, 0, 0)).Children(func() {
-								pathBadgePreviewChips("phone-badge-sample", func() bool { return a.pathBadgeLayout() == badgeStacked })
-							})
-						})
-						ui.Icon(iconChevronRight).Style(style.Width(20), style.Height(20), style.TextColor(mc.OnSurfaceVariant))
-					})
-				},
-				func() {
-					m3SwitchRow(mc, "set-peer-version", iconTag, L.SettingsPeerVersion(), L.SettingsPeerVersionAbout(), func() bool {
-						return sig.prefs.Get().ShowPeerVersion
-					}, false, func(show bool) {
-						a.setShowPeerVersion(show)
-					})
-				},
-				func() {
-					m3ListRow(mc, "set-lang", iconLanguage, L.SettingsLanguage(), func() string { return languageName(sig.prefs.Get().Language) }, true, func() {
-						openSheet(func(s *phoneSheets) { s.lang = true })
-					})
-				},
-				func() {
-					m3ListRow(mc, "set-about", iconInfo, L.PhoneAbout(), appTitle+" "+version.Version, true, func() {
-						open(phonePageAbout)
-					})
-				},
-			)
-			m3ListCard(mc, "set-app-card", appRows...)
-		})
+			},
+		)
+		m3Section(mc, "set-app", L.PhoneSectionApp(), nil)
+		m3ListCard(mc, "set-app-card", func() {
+			m3ListRow(mc, "set-about", iconInfo, L.PhoneAbout(), appTitle+" "+version.Version, true, func() {
+				open(phonePageAbout)
+			})
+		},
+		)
 		ui.Text(L.PhoneNotOnPhone()).Style(style.FontSize(12), style.TextColor(mc.OnSurfaceVariant), style.Margin(4, 4, 0, 4))
 	})
 }
@@ -1736,7 +1744,7 @@ func (a *App) phoneSheetsView(mc m3Colors) {
 		badgeActs = append(badgeActs, mobile.Action{Label: pathBadgeName(v), OnTap: func() { a.setPathBadgeLayout(v) }})
 	}
 	langActs = append(langActs, mobile.Action{Label: L.LanguageSystem(), OnTap: func() { a.setLanguage("") }})
-	for _, l := range mygo.App.Languages() {
+	for _, l := range preferenceLanguages() {
 		langActs = append(langActs, mobile.Action{Label: i18n.Autonym(l), OnTap: func() { a.setLanguage(l) }})
 	}
 	phoneActionSheetOverlay(sig.phoneSheets.nav, func() { a.update(func() { a.phone.sheets.nav = false }) },

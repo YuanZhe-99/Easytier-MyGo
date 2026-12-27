@@ -110,8 +110,8 @@ func windowGlyph(inner string) *ui.SVG {
 
 // The window buttons the view draws on Windows (windowButtons).
 var (
-	winMinimize = windowGlyph(`<path d="M0 5h10"/>`)
-	winMaximize = windowGlyph(`<rect x=".5" y=".5" width="9" height="9"/>`)
-	winRestore  = windowGlyph(`<path d="M2.5 2.5V.5h7v7h-2"/><rect x=".5" y="2.5" width="7" height="7"/>`)
-	winClose    = windowGlyph(`<path d="M0 0l10 10M10 0 0 10"/>`)
+	winMinimize = windowGlyph(`<path d="M0 5.5h10"/>`)
+	winMaximize = windowGlyph(`<rect x=".5" y=".5" width="9" height="9" rx="1"/>`)
+	winRestore  = windowGlyph(`<rect x=".5" y="2.5" width="7" height="7" rx="1"/><path d="M2.5.5h6a1 1 0 0 1 1 1v6"/>`)
+	winClose    = windowGlyph(`<path d="M.5.5l9 9M9.5.5l-9 9"/>`)
 )

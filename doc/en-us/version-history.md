@@ -3,6 +3,12 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.10.0 (2026-12-26)
+
+- Open Settings from the keyboard, move the window from above the panel and search the directory in narrow windows. Language, appearance and navigation share one layout. Review setup under About & updates.
+- See network rates and devices first. Expand the traffic chart for history. An expired connection hides old readings. Creation and configuration keep their separate actions, and the certificate export that includes a private key has its own warning.
+- The tray explains whether quitting disconnects networks. Android separates appearance, VPN, networks and notifications. Updated MyGo-UI to `v0.3.0`. Checked MyGo-Network `v0.3.2`, MyGo-Helper `v0.1.2`, Go `1.27.5`, MyGo `v1.0.0-beta.17`, EasyTier `v2.7.2` and Tailscale `1.106.6`.
+
 ## 0.9.1 (2026-12-26)
 
 - Fixed the Windows duplicate-name error when switching Fusion between the default backend and sing-tun. Both backends now use the same verified Wintun DLL. Update the app and privileged helper together. You can keep your computer name, workgroup and existing network settings.

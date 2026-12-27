@@ -12,8 +12,8 @@ github.com/YuanZhe-99/MyGo-Helper v0.1.2 h1:lpj0n4QKEFulKQ35NQy7sqxRp3TidwGv31+z
 github.com/YuanZhe-99/MyGo-Helper v0.1.2/go.mod h1:pkI4HpBnygInqDNnPOxg+xsY6NepqQn562r8PWtxaqM=
 github.com/YuanZhe-99/MyGo-Network v0.3.2 h1:enwjlfNrYF09ojFI34feK8yYZ/yq43BfdsN/GaeAgBE=
 github.com/YuanZhe-99/MyGo-Network v0.3.2/go.mod h1:hdFSTUHTTnlc0ZKuK39sQr+4rzfadqN0+JihP7BqaY4=
-github.com/YuanZhe-99/MyGo-UI v0.2.0 h1:Fuj6I6/gbxZR4GVqEstwBtpeVuSnVGx1CfSwI4+ExPU=
-github.com/YuanZhe-99/MyGo-UI v0.2.0/go.mod h1:vhZlZBuZxLCCP+pR2eh9R+lvrZ5rVSyKkEc2dmUrZTk=
+github.com/YuanZhe-99/MyGo-UI v0.3.0 h1:7Y7YsTHdCPlmnJSnghhWcRVBT6ckUv6vLSmtfm7jABw=
+github.com/YuanZhe-99/MyGo-UI v0.3.0/go.mod h1:gCD0w4vOjRHx/v/KD/vmJfvugj912H1fnYqbPRtQNkY=
 github.com/akutz/memconn v0.1.0 h1:NawI0TORU4hcOMsMr11g7vwlCdkYeLKXBcxWu2W/P8A=
 github.com/akutz/memconn v0.1.0/go.mod h1:Jo8rI7m0NieZyLI5e2CDlRdRqRRB4S7Xp77ukDjH+Fw=
 github.com/alexbrainman/sspi v0.0.0-20250919150558-7d374ff0d59e h1:4dAU9FXIyQktpoUAgOJK3OTFc/xug0PCXYCqU0FgDKI=

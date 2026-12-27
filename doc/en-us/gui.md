@@ -40,6 +40,7 @@ The graphical client (`internal/gui`) is designed as an everyday VPN application
 ## Editing
 
 - Form dialogs (**Add network**, certificates, CA, DNS rules, Tailscale sign-in) close only via `×`, **Cancel**, or `Escape` — never on stray backdrop clicks — so typed input is never lost accidentally (`formDialogBase`).
+- Expand device and relay options when adding a network. Certificates and files containing the private key have separate export rows. Including the private key still requires explicit confirmation.
 - **Edit configuration** opens inside the network pane with **Form | TOML** mode tabs (preserving unsaved edits across switches), **Cancel**, **Save**, and **Save and apply**.
 - **EasyTier form** (`formView`): Organized into **Network** (display name, network name, masked secret with Show, device name, instance ID with Generate new), **Address** (DHCP toggle, virtual IPv4), **Connections** (peer URLs, listener URLs, virtual device toggle), **Routing** (shared subnets, exit-node IPs with inline validation, automatic internet routing), collapsible **Advanced** flags/MTU, **Core** (**Make a mini copy**), and **Delete network**. Version-incompatibility warnings and ignored EasyTier mini fields appear as callouts above the form (`coreNotes`).
 - **Add network** (`createDialogView`): Modal dialog switching between **EasyTier** (display name, network name, secret, initial peer, virtual device toggle, **Import file…**) and **Tailscale** (display name, device name, **Whole computer** toggle; automatically downloads and verifies the latest stable Tailscale release on first creation if none is installed, then opens **Sign in**).
@@ -53,10 +54,10 @@ The graphical client (`internal/gui`) is designed as an everyday VPN application
 
 ## Settings
 
-Settings opens as a modal sheet over the dimmed window (`settingsSheet`) with live multi-keyword instant search (`searchSettings`) on the left that scrolls to and highlights matching rows across all pages:
+Use the gear or Ctrl+, (⌘, on macOS) to open Settings. Drag the empty strip above the panel to move the window. Clicking outside preserves the current page and edits. Press Escape or use the close button to dismiss it. In compact windows, open the directory from the header. Selecting a search result returns to the page, scrolls to the row and highlights it. The directory groups preferences, network settings, this computer and app information.
 
-- **General**: Interface language, theme, navigation layout (**Sidebar | Top tabs**), latency badge layout (**Horizontal | Stacked**, with a live preview), **Node EasyTier version** (`Prefs.ShowPeerVersion`), tray / menu-bar icon style (**Color**, **Monochrome** template, **White**, or **Custom** 64×64 image with optional template tinting), startup & close behavior (open at login, start hidden in tray, close-to-tray, hide macOS Dock icon when closed), and connection notifications.
-- **Run mode**: Switch between **No privileges**, **Follow GUI**, and **Background service**, replay the onboarding tour (**Watch tour**), install/update/remove the privileged helper, and configure **Network mode** (**Independent | Fusion (Beta)**, live TUN or proxy ingress status, custom No-privileges proxy address, active **Address conflicts**, and **Network priority** ordering).
+- **General**: Interface language, theme, navigation layout (**Sidebar | Top tabs**), latency badge layout (**Inline | Stacked**, with a live preview), **Node EasyTier version** (`Prefs.ShowPeerVersion`), tray / menu-bar icon style (**Color**, **Monochrome** template, **White**, or **Custom** 64×64 image with optional template tinting), startup & close behavior (open at login, start hidden in tray, close-to-tray, hide macOS Dock icon when closed), and connection notifications.
+- **Run mode**: Switch between **No privileges**, **Follow GUI**, and **Background service**, install/update/remove the privileged helper, and configure **Network mode** (**Independent | Fusion (Beta)**, live TUN or proxy ingress status, custom No-privileges proxy address, active **Address conflicts**, and **Network priority** ordering).
   - **Fusion adapter** appears for desktop helpers advertising adapter support. It shows live host prefixes, lets you choose the device and a supported stack, and applies automatic or manual addresses together. A reconnect may interrupt open connections.
 - **EasyTier**: Installed EasyTier cores (`tested` status, active selection, removal), daily update checks, channel (**Stable | Pre-releases**), unattended automatic install schedule (**Any time** or local hour `0–23`) with last update status, downloadable official releases, and optional **EasyTier mini** releases.
 - **Tailscale**: Per-tailnet account summary (Sign in / Sign out / Connect, control server, key expiry), read-only detection of any standalone system Tailscale app (`internal/systs`), unattended update settings, LocalAPI v0 contract & reference version badge, downloadable `pkgs.tailscale.com` releases (with downgrade safety notes), and macOS core sources (**MyGo build**, **Build here** with optional **Keep the build tools** and **Build new versions on this Mac**, and **Homebrew**).
@@ -69,7 +70,7 @@ Settings opens as a modal sheet over the dimmed window (`settingsSheet`) with li
 
 ## First run
 
-First desktop launch presents a six-step illustrated tour (`welcomeShell`, `tourView`): **Welcome**, **Virtual device** (interactive comparison with/without TUN), **Run modes**, **Startup and sign-in**, **Staying online** (with OS power-settings shortcuts on Windows and macOS), and **Ready** (installing the helper with a single elevation prompt if Follow GUI or Background service was chosen, or starting immediately in No privileges when skipped). Vector illustrations (`tourart.go`) adapt to the host platform (Windows PC, Mac mini, or Linux mini PC) and honor OS Reduce Motion settings. **Watch tour** in **Settings › Run mode** replays the tour anytime as a modal sheet.
+First desktop launch presents a six-step illustrated tour (`welcomeShell`, `tourView`): **Welcome**, **Virtual device** (interactive comparison with/without TUN), **Run modes**, **Startup and sign-in**, **Staying online** (with OS power-settings shortcuts on Windows and macOS), and **Ready** (installing the helper with a single elevation prompt if Follow GUI or Background service was chosen, or starting immediately in No privileges when skipped). Vector illustrations (`tourart.go`) adapt to the host platform (Windows PC, Mac mini, or Linux mini PC) and honor OS Reduce Motion settings. Open **Settings › About & updates › Help** to review the guide. Closing it returns to Help and leaves the current run mode unchanged.
 
 ## Peer rows
 
@@ -91,6 +92,7 @@ First desktop launch presents a six-step illustrated tour (`welcomeShell`, `tour
 
 ## Traffic chart
 
+- The desktop overview shows current rates and a summary above the node list. Choose **Show traffic chart** to inspect history. Collapsing the chart leaves collection running. Stale data hides the rates and chart until new measurements arrive.
 - Built on MyGo `ui/chart` with 1-, 5-, and 15-minute windows, monotone area series, hover readouts, and adaptive vertical scaling.
 - Missing telemetry intervals render as explicit gaps in the curve rather than false drops to zero.
 

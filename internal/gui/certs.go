@@ -296,6 +296,8 @@ func (a *App) caSection(r *rows, st *certmanager.Status, busy bool) {
 			ui.Button(L.ActionExportCA()).Key("ca-export-cert").Disabled(busy || !ca.Usable).OnClick(func() {
 				a.exportCA(false)
 			})
+		})
+		r.RowIn("ca-export-private", iconKey, L.CertExportPrivate(), L.CertExportCaution(), k.warn, func() {
 			ui.Button(L.ActionExportCAKey()).Key("ca-export-key").Disabled(busy || !ca.Usable).OnClick(func() {
 				a.exportCA(true)
 			})
@@ -1283,7 +1285,7 @@ func (a *App) exportCA(withKey bool) {
 		if withKey {
 			res, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: w, Type: mygo.MessageWarning,
 				Message: L.CertExportKeyTitle(), Detail: L.CertExportKeyBody(),
-				Buttons: []string{L.CertExportTitle(), L.ActionCancel()}, DefaultButton: 1, CancelButton: 1})
+				Buttons: []string{L.CertExportPrivateAction(), L.ActionCancel()}, DefaultButton: 1, CancelButton: 1})
 			if err != nil || res.Button != 0 {
 				return
 			}
@@ -1293,11 +1295,13 @@ func (a *App) exportCA(withKey bool) {
 			a.showToast(describeError(err), true)
 			return
 		}
+		title := L.CertExportTitle()
 		name, data, mode := "easytier-mygo-ca.crt", resp.CertExport.CertPEM, os.FileMode(0o644)
 		if withKey {
+			title = L.CertExportPrivate()
 			name, data, mode = "easytier-mygo-ca-with-key.pem", resp.CertExport.CertPEM+resp.CertExport.KeyPEM, 0o600
 		}
-		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: w, Title: L.CertExportTitle(), DefaultPath: name})
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: w, Title: title, DefaultPath: name})
 		if err != nil || path == "" {
 			return
 		}

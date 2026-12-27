@@ -92,7 +92,14 @@ func (a *App) networkView() {
 		}
 		a.pane(a.networkHead(cur, cn.stale), func() {
 			if cn.stale {
-				centered("nodata", iconUnplug, L.NoDataTitle(), L.NoDataBody(), nil)
+				a.mu.Lock()
+				last := a.lastPush
+				a.mu.Unlock()
+				body := L.NoDataBody()
+				if !last.IsZero() {
+					body += "\n" + L.LastStatusAt(last.Local().Format("2006-01-02 15:04:05"))
+				}
+				centered("nodata", iconUnplug, L.NoDataTitle(), body, nil)
 				return
 			}
 			running := cur.Run && cur.State != localapi.StateStopped
@@ -762,9 +769,11 @@ func (a *App) tsSummary(r *rows, s tsdoc.Settings) {
 	}
 }
 
-// trafficCard: current rates and the live chart.
+// trafficCard displays current rates above the node list. History is collected
+// independently, so a collapsed chart does not miss samples or resolve an old cursor.
 func (a *App) trafficCard(id string) {
 	sig, k := a.sig, tok()
+	expanded := ui.NewSignal(false)
 	rxRate := func() float64 {
 		n, _ := a.netStatusSig(id)
 		return n.RxRate
@@ -775,12 +784,23 @@ func (a *App) trafficCard(id string) {
 	}
 	stale := func() bool { return sig.conn.Get().stale }
 	card().Children(func() {
-		ui.Row().Style(style.Gap(32), style.Align(style.End)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.Center), style.Wrap(true)).Children(func() {
 			trafficItem(L.TrafficDownload(), rxRate, k.download, stale)
 			trafficItem(L.TrafficUpload(), txRate, k.upload, stale)
 			ui.Spacer()
+			ui.Button(func() string {
+				if expanded.Get() {
+					return L.HideTrafficChart()
+				}
+				return L.ShowTrafficChart()
+			}).Key("chart-toggle").Expanded(expanded).OnClick(func() {
+				sig.chartSel.Set(-1)
+				expanded.Set(!expanded.Peek())
+			})
+		})
+		ui.Show(expanded, func() {
 			ui.Segmented(sig.window5m, L.ChartWindow1m(), L.ChartWindow5m(), L.ChartWindow15m()).
-				Key("chart-window").Label(L.ChartWindowLabel()).
+				Key("chart-window").Label(L.ChartWindowLabel()).Style(style.AlignSelf(style.Start)).
 				OnChange(func() {
 					a.mu.Lock()
 					a.window5m = sig.window5m.Peek()
@@ -788,8 +808,8 @@ func (a *App) trafficCard(id string) {
 					a.mu.Unlock()
 					sig.chartSel.Set(-1)
 				})
+			a.trafficChart(id)
 		})
-		a.trafficChart(id)
 	})
 }
 
@@ -829,10 +849,11 @@ func (a *App) infoTiles(n localapi.NetworkStatus) {
 	})
 }
 
+// tile keeps summary values aligned and offers the complete value on hover.
 func tile(label, value string) {
-	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Background(style.Palette.Surface), style.Radius(cardRadius), style.Padding(cardPad), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Gap(4)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Background(style.Palette.Surface), style.Radius(cardRadius), style.Padding(gap), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Gap(4)).Children(func() {
 		ui.Text(label).Style(style.FontSize(sizeSmall), style.TextColor(style.Palette.TextMuted))
-		ui.Text(value).Style(style.FontSize(sizeHeading), style.FontWeight(style.Bold), style.SingleLine(true)).Selectable()
+		ui.Text(value).Style(style.FontSize(sizeHeading), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…")).Tooltip(value).Selectable()
 	})
 }
 

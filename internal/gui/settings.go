@@ -2,6 +2,8 @@ package gui
 
 import (
 	_ "embed"
+	"github.com/YuanZhe-99/MyGo-UI/chrome"
+	"github.com/YuanZhe-99/MyGo-UI/reactive"
 	"runtime"
 	"slices"
 	"strconv"
@@ -9,7 +11,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/i18n"
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -71,12 +72,11 @@ type settingsGroup struct {
 }
 
 // settingsGroups are the sheet's sections (doc/en-us/gui.md, "Settings"):
-// the app's preferences, this computer, and the app itself.
+// preferences, network management, this computer, and app information.
 func settingsGroups() []settingsGroup {
 	return []settingsGroup{
-		{L.SettingsGroupPreferences(), []settingsItem{{setGeneral, iconSliders, L.SettingsGeneral()}}},
-		{L.SettingsGroupComputer(), []settingsItem{
-			{setRunMode, iconShield, L.SettingsRunMode()},
+		{L.SettingsGroupPreferences(), []settingsItem{{setGeneral, prefGeneral, L.SettingsGeneral()}}},
+		{L.SettingsNetworksHeading(), []settingsItem{
 			{setCore, iconCPU, L.SettingsCores()},
 			{setTailscale, iconTailnet, L.SettingsTailscale()},
 			{setExit, iconExit, L.SettingsExit()},
@@ -85,6 +85,7 @@ func settingsGroups() []settingsGroup {
 			{setCerts, iconLock, L.SettingsCerts()},
 			{setDNS, iconGlobe, L.SettingsDNS()},
 		}},
+		{L.SettingsGroupComputer(), []settingsItem{{setRunMode, iconShield, L.SettingsRunMode()}}},
 		{appName, []settingsItem{{setAbout, iconInfo, L.SettingsAboutTitle()}}},
 	}
 }
@@ -105,14 +106,11 @@ func pageName(p settingsPage) string {
 func (a *App) openSettings(p settingsPage) {
 	a.update(func() {
 		a.settingsOpen, a.settingsAt, a.settingsFocus = true, p, settingsFocus{}
+		a.settingsQuery = ""
 	})
 }
 
-// settingsSheet is Settings (doc/en-us/gui.md, "Settings"): the top layer,
-// a sheet over the whole window, sidebar included, over the window dimmed;
-// its sections on the left under a search field, the page chosen beside
-// them. Escape, a click outside or × closes it. The window's buttons stay
-// where the pane's header holds them, over the dimming.
+// settingsSheet owns the protected desktop preferences and the current search highlight.
 func (a *App) settingsSheet() {
 	c := ui.Current()
 	sig := a.sig
@@ -159,30 +157,25 @@ func (a *App) settingsSheet() {
 		})
 	})
 
-	dialogOverlay(sig.settingsOpen, closeSettings, func(back, panel ui.Element) {
-		back.Style(mygostyle.Background(sheetScrim), mygostyle.Padding(sheetTop, sheetX, sheetBottom, sheetX))
-		panel.Style(mygostyle.Radius(paneRadius), mygostyle.Background(mygostyle.Palette.Background), mygostyle.Shadow(mygostyle.BoxShadow{Y: 10, Blur: 30, Color: sheetShadow}), mygostyle.Overflow(mygostyle.Clip))
-		ui.Column().Key("sheet").Style(
-			mygostyle.Width(func() float32 { return max(c.Size().Get().Width-2*sheetX, 560) }),
-			mygostyle.Height(func() float32 { return max(c.Size().Get().Height-sheetTop-sheetBottom, 400) }),
-		).Children(func() {
-			ui.Row().Key("sheet-head").Style(mygostyle.Height(sheetHeaderH), mygostyle.NoShrink(true), mygostyle.Padding(0, 12, 0, 20), mygostyle.Align(mygostyle.Center)).Children(func() {
-				ui.Text(L.PageSettings()).Style(mygostyle.FontSize(sizeHeading), mygostyle.FontWeight(mygostyle.Bold), mygostyle.Grow(1))
-				iconButton("sheet-close", iconClose, L.ActionClose(), nil, closeSettings)
-			})
-			ui.Divider()
-			ui.Row().Key("sheet-body").Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Align(mygostyle.Stretch)).Children(func() {
-				ui.ScrollView().Key("sheet-nav").Style(mygostyle.Width(settingsNavW), mygostyle.NoShrink(true), mygostyle.Padding(14, 12), mygostyle.Gap(2)).Children(func() {
-					a.settingsNav()
+	ui.Show(sig.settingsOpen, func() {
+		forms.Preferences(forms.Panel{
+			Title: L.PageSettings(), CloseLabel: L.CloseSettings(), CloseIcon: prefClose, MenuIcon: prefLayout, Dismiss: closeSettings,
+			Caption: func() {
+				if ownWindowButtons {
+					chrome.PanelButtons("sheet-win", a.winButtonsAt, a.windowButtons)
+				}
+			},
+			Search: func() {
+				ui.SearchField(sig.settingsQuery).Placeholder(L.SettingsSearch()).Label(L.SettingsSearch()).Key("sheet-search-in").Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(34), mygostyle.NoShrink(true)).OnChange(func() {
+					a.mu.Lock()
+					a.settingsQuery = sig.settingsQuery.Peek()
+					a.mu.Unlock()
 				})
-				ui.Box().Style(mygostyle.Width(1), mygostyle.NoShrink(true), mygostyle.Background(mygostyle.Palette.Border))
-				ui.Column().Key("sheet-page").Style(mygostyle.Grow(1), mygostyle.MinWidth(0)).Children(func() {
-					ui.DynamicOn(sig.settingsAt.Get, a.settingsPageView)
-				})
-			})
+			},
+			Navigation: a.settingsNav,
+			Page:       func() { ui.DynamicOn(sig.settingsAt.Get, a.settingsPageView) },
 		})
 	})
-	a.scrimWindowButtons("sheet-win", sig.settingsOpen)
 }
 
 // settingsPageView draws one page of the sheet.
@@ -211,19 +204,9 @@ func (a *App) settingsPageView(pg settingsPage) {
 	}
 }
 
-// settingsNav is the sheet's navigation: the search field, then the
-// sections, or while it holds words the settings they find, each with its
-// page.
-func (a *App) settingsNav() {
+// settingsNav lists destinations or matching rows beneath the fixed search field.
+func (a *App) settingsNav(done func()) {
 	sig := a.sig
-	ui.Row().Key("sheet-search").Style(mygostyle.Height(searchH), mygostyle.NoShrink(true), mygostyle.Gap(8), mygostyle.Padding(0, 10), mygostyle.Radius(9), mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.Palette.Border), mygostyle.Align(mygostyle.Center), mygostyle.Margin(0, 0, 6, 0)).Children(func() {
-		ui.Icon(iconSearch).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(mygostyle.Palette.TextMuted))
-		ui.TextInputBase(sig.settingsQuery).Placeholder(L.SettingsSearch()).OnChange(func() {
-			a.mu.Lock()
-			a.settingsQuery = sig.settingsQuery.Peek()
-			a.mu.Unlock()
-		}).Key("sheet-search-in").Style(mygostyle.Grow(1)).Label(L.SettingsSearch())
-	})
 	ui.Dynamic(func() {
 		q := sig.settingsQuery.Get()
 		if strings.TrimSpace(q) != "" {
@@ -243,6 +226,7 @@ func (a *App) settingsNav() {
 					a.mu.Unlock()
 					sig.settingsAt.Set(h.page)
 					sig.settingsFocus.Set(foc)
+					done()
 				})
 				row.Children(func() {
 					ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(2)).Children(func() {
@@ -254,40 +238,15 @@ func (a *App) settingsNav() {
 			return
 		}
 		for gi, g := range settingsGroups() {
-			ui.Text(g.title).Style(mygostyle.FontSize(sizeSmall), mygostyle.FontWeight(mygostyle.Bold), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Padding(12, 10, 4, 10))
+			forms.NavGroup(g.title)
 			for _, it := range g.items {
-				it := it
-				activeFn := func() bool { return sig.settingsAt.Get() == it.page }
-				row := ui.ButtonBase().Key("sheet-nav-"+strconv.Itoa(gi)+"-"+strconv.Itoa(int(it.page))).Group().Style(
-					mygostyle.Height(navRowH), mygostyle.Width(mygostyle.Fill), mygostyle.Radius(8), mygostyle.Padding(0, 10),
-					mygostyle.Hover(mygostyle.Background(mygostyle.Palette.SurfaceHover.Alpha(0.6))),
-					mygostyle.When(activeFn, mygostyle.Background(mygostyle.Palette.SurfaceHover)),
-				).Label(it.label).OnClick(func() {
+				forms.NavItem("sheet-nav-"+strconv.Itoa(gi)+"-"+strconv.Itoa(int(it.page)), it.label, it.icon, func() bool { return sig.settingsAt.Get() == it.page }, func() {
 					a.mu.Lock()
 					a.settingsAt, a.settingsFocus = it.page, settingsFocus{}
 					a.mu.Unlock()
 					sig.settingsAt.Set(it.page)
 					sig.settingsFocus.Set(settingsFocus{})
-				})
-				row.Children(func() {
-					ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(10), mygostyle.Align(mygostyle.Center)).Children(func() {
-						ui.Icon(it.icon).Style(
-							mygostyle.Width(navIconSize), mygostyle.Height(navIconSize),
-							mygostyle.TextColor(mygostyle.Palette.TextMuted),
-							mygostyle.When(activeFn, mygostyle.TextColor(mygostyle.Palette.Text)),
-						)
-						ui.Text(it.label).Style(
-							mygostyle.TextColor(mygostyle.Palette.TextMuted),
-							mygostyle.SingleLine(true),
-							mygostyle.When(activeFn, mygostyle.TextColor(mygostyle.Palette.Text)),
-							mygostyle.FontWeight(func() mygostyle.Weight {
-								if activeFn() {
-									return mygostyle.Bold
-								}
-								return mygostyle.Regular
-							}),
-						)
-					})
+					done()
 				})
 			}
 		}
@@ -329,7 +288,7 @@ func settingsHits() []settingsHit {
 		{setGeneral, L.SettingsLanguage(), L.SettingsLanguageAbout()},
 		{setGeneral, L.SettingsTheme(), join(L.SettingsThemeAbout(), L.ThemeSystem(), L.ThemeLight(), L.ThemeDark())},
 		{setGeneral, L.SettingsNavLayout(), join(L.SettingsNavLayoutAbout(), L.NavSidebar(), L.NavTopTabs())},
-		{setGeneral, L.SettingsPathBadge(), join(L.SettingsPathBadgeAbout(), L.PathBadgeInline(), L.PathBadgeStacked(), L.PathBadgePreview(), "latency badge path chip")},
+		{setGeneral, L.SettingsPathBadge(), join(L.SettingsNetworkList(), L.SettingsPathBadgeAbout(), L.PathBadgeInline(), L.PathBadgeStacked(), L.PathBadgePreview(), "latency badge path chip")},
 		{setGeneral, L.SettingsPeerVersion(), join(L.SettingsPeerVersionAbout(), L.PeerShowVersion(), "EasyTier version peer node")},
 		{setGeneral, trayIconTitle(), join(L.SettingsTrayIconAbout(), L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom(), L.SettingsTrayIconFile(), L.SettingsTrayIconTemplate(), "status bar menu bar tray icon")},
 		{setGeneral, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint()},
@@ -340,7 +299,7 @@ func settingsHits() []settingsHit {
 		{setRunMode, L.ModeFollowTitle(), L.ModeFollowBody()},
 		{setRunMode, L.ModeBackgroundTitle(), L.ModeBackgroundBody()},
 		{setRunMode, L.NetworkModeLabel(), join(L.SectionNetworkMode(), L.NetworkModeAbout(), L.NetworkModeIndependent(), L.NetworkModeFusion(), L.FusionPrioritySection(), L.FusionProxyLabel(), L.FusionAdapterTitle(), L.FusionSing(), L.FusionStack(), L.FusionAddress())},
-		{setRunMode, L.TourRewatchTitle(), join(L.TourRewatchAbout(), L.TourRewatch())},
+		{setAbout, L.TourRewatchTitle(), join(L.TourRewatchAbout(), L.TourRewatch())},
 		{setRunMode, L.SectionHelper(), join(L.ActionUpdateHelper(), L.ActionUninstallHelper())},
 		{setCore, L.SectionInstalled(), join(L.SettingsCores(), L.CoreBundled(), L.ActionUseCore())},
 		{setCore, L.SettingsCheckUpdates(), L.SettingsCheckUpdatesHint()},
@@ -357,6 +316,7 @@ func settingsHits() []settingsHit {
 		{setAssistant, L.SectionConnectedApps(), join(L.AssistantNoAppsTitle(), L.AssistantNoAppsAbout(), "connected apps lease")},
 		{setComputers, L.SectionBalancing(), join(L.SettingsComputersAbout(), L.BalanceSwitch(), L.ComputerBalance(), "load balancing multipath")},
 		{setCerts, L.SectionCertAuthority(), join(L.SettingsCertsAbout(), L.CertExportTitle(), L.ActionImportCA(), L.CertNotTrusted())},
+		{setCerts, L.CertExportPrivate(), join(L.CertExportPrivateAction(), L.ActionExportCAKey(), L.CertExportCaution())},
 		{setCerts, L.SectionCerts(), join(L.ActionAddCert(), L.ActionRenewCert(), L.FieldCertHook(), "HTTPS MagicDNS")},
 		{setDNS, L.DNSNamesTitle(), join(L.SettingsDNSAbout(), L.DNSNamesAbout(), "MagicDNS mygo.internal")},
 		{setDNS, L.DNSAllTitle(), L.DNSAllAbout()},
@@ -387,25 +347,12 @@ func searchSettings(all []settingsHit, q string) []settingsHit {
 // catalogs'. Settings › General and the tour show it.
 // Side effects: switches the locale and remembers the choice.
 func (a *App) languageSelect(key string, width float32) {
-	sig := a.sig
-	langs := mygo.App.Languages()
-	options := []string{L.LanguageSystem()}
-	for _, l := range langs {
-		options = append(options, i18n.Autonym(l))
-	}
-	syncSelect(func() string {
-		if i := slices.Index(langs, sig.prefs.Get().Language); i >= 0 {
-			return options[i+1]
-		}
-		return options[0]
-	}, options, func(cur string) {
-		i := slices.Index(options, cur)
-		lang := ""
-		if i > 0 {
-			lang = langs[i-1]
-		}
-		a.setLanguage(lang)
-	}).Key(key).Style(mygostyle.Width(width)).Label(L.SettingsLanguage())
+	ui.Column().Style(mygostyle.Width(width), mygostyle.MaxWidth(mygostyle.Fill)).Children(func() { a.languageField(key) })
+}
+
+// languageField binds the stored tag, including the empty system choice.
+func (a *App) languageField(key string) {
+	forms.LanguageSelect(key, L.SettingsLanguage(), L.PrefSystemLanguage(), preferenceLanguages(), func() string { return a.sig.prefs.Get().Language }, a.setLanguage)
 }
 
 // setLanguage switches the interface language ("" the system's) and
@@ -446,58 +393,84 @@ func (a *App) generalPage() {
 	pageColumn("set-general", pageColumnW, func() {
 		pageIntro(L.SettingsGeneral(), L.SettingsGeneralAbout())
 		r.Section("look", L.SectionLook(), nil, func(r *rows) {
-			r.Row("lang", iconLanguage, L.SettingsLanguage(), L.SettingsLanguageAbout(), func() {
-				a.languageSelect("lang-select", traySelectW)
+			r.Field("lang", prefLanguage, L.SettingsLanguage(), L.SettingsLanguageAbout(), func() { a.languageField("lang-select") })
+			themes := []string{"system", "light", "dark"}
+			r.Field("theme", prefSystem, L.SettingsTheme(), "", func() {
+				forms.Choices("theme-seg", L.SettingsTheme(), reactive.SyncedSignal(func() int { return max(slices.Index(themes, sig.prefs.Get().Theme), 0) }), []string{L.ThemeSystem(), L.ThemeLight(), L.ThemeDark()}, func(i int) { a.setTheme(themes[i]) })
 			})
-			r.Row("theme", iconSunMoon, L.SettingsTheme(), L.SettingsThemeAbout(), func() {
-				syncSegmented(func() int {
-					return max(slices.Index([]string{"system", "light", "dark"}, sig.prefs.Get().Theme), 0)
-				}, func(idx int) {
-					a.setTheme([]string{"system", "light", "dark"}[idx])
-				}, L.ThemeSystem(), L.ThemeLight(), L.ThemeDark()).Key("theme-seg")
+			layouts := []string{navSidebar, navTop}
+			r.Field("nav-layout", prefLayout, L.SettingsNavLayout(), "", func() {
+				forms.Choices("nav-layout-seg", L.SettingsNavLayout(), reactive.SyncedSignal(func() int { return max(slices.Index(layouts, a.navLayout()), 0) }), []string{L.NavSidebar(), L.NavTopTabs()}, func(i int) { a.setNavLayout(layouts[i]) })
 			})
-			navLayouts := []string{navSidebar, navTop}
-			r.Row("nav-layout", iconSidebar, L.SettingsNavLayout(), L.SettingsNavLayoutAbout(), func() {
-				syncSegmented(func() int {
-					return max(slices.Index(navLayouts, a.navLayout()), 0)
-				}, func(idx int) {
-					a.setNavLayout(navLayouts[idx])
-				}, L.NavSidebar(), L.NavTopTabs()).Key("nav-layout-seg")
+		})
+		r.Section("start", L.SectionStart(), nil, func(r *rows) {
+			r.Row("login", iconPower, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint(), func() {
+				syncSwitch(sig.openAtLogin.Get, "", func(on bool) {
+					a.setOpenAtLogin(on)
+				}).Key("login-sw").Label(L.SettingsLaunchAtLogin())
 			})
+			r.Row("hidden", iconTray, L.SettingsStartHidden(), L.SettingsStartHiddenAbout(), func() {
+				syncSwitch(func() bool { return sig.prefs.Get().StartHidden }, "", func(on bool) {
+					p := sig.prefs.Peek()
+					p.StartHidden = on
+					a.setPrefs(p)
+				}).Key("hidden-sw").Label(L.SettingsStartHidden())
+			})
+			r.Field("close", iconXSquare, L.SettingsCloseButton(), L.SettingsCloseAbout(), func() {
+				idx := reactive.SyncedSignal(func() int {
+					if sig.prefs.Get().CloseQuits {
+						return 1
+					}
+					return 0
+				})
+				forms.Choices("close-seg", L.SettingsCloseButton(), idx, []string{L.CloseHide(), L.CloseQuit()}, func(i int) { p := sig.prefs.Peek(); p.CloseQuits = i == 1; a.setPrefs(p) })
+			})
+			if runtime.GOOS == "darwin" {
+				ui.Show(func() bool { return !sig.prefs.Get().CloseQuits }, func() {
+					dr := rows{Count: 1, Focus: r.Focus}
+					dr.Row("dock", iconDock, L.SettingsHideDock(), L.SettingsHideDockHint(), func() {
+						syncSwitch(func() bool { return sig.prefs.Get().HideDock }, "", func(on bool) {
+							p := sig.prefs.Peek()
+							p.HideDock = on
+							a.setPrefs(p)
+						}).Key("dock-sw").Label(L.SettingsHideDock())
+					})
+				})
+			}
+		})
+
+		r.Section("display", L.SettingsNetworkList(), nil, func(r *rows) {
 			badgeLayouts := []string{badgeInline, badgeStacked}
-			r.Row("path-badge", iconPulse, L.SettingsPathBadge(), L.SettingsPathBadgeAbout(), func() {
-				syncSegmented(func() int {
-					return max(slices.Index(badgeLayouts, a.pathBadgeLayout()), 0)
-				}, func(idx int) {
-					a.setPathBadgeLayout(badgeLayouts[idx])
-				}, L.PathBadgeInline(), L.PathBadgeStacked()).Key("path-badge-seg")
+			r.Field("path-badge", iconPulse, L.SettingsPathBadge(), L.SettingsPathBadgeAbout(), func() {
+				forms.Choices("path-badge-seg", L.SettingsPathBadge(), reactive.SyncedSignal(func() int { return max(slices.Index(badgeLayouts, a.pathBadgeLayout()), 0) }), []string{L.PathBadgeInline(), L.PathBadgeStacked()}, func(i int) { a.setPathBadgeLayout(badgeLayouts[i]) })
 			})
 			r.Block("path-badge-preview", func() {
 				ui.Row().Key("path-badge-preview-box").Style(
-					mygostyle.Width(mygostyle.Fill), mygostyle.Padding(8, 12), mygostyle.Radius(9),
-					mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.Palette.Border),
-					mygostyle.Background(mygostyle.Palette.Surface),
+					mygostyle.Width(mygostyle.Fill), mygostyle.Padding(2, 0),
 					mygostyle.Align(mygostyle.Center), mygostyle.Gap(8), mygostyle.Wrap(true),
 				).Children(func() {
 					ui.Text(L.PathBadgePreview()).Style(mygostyle.FontSize(sizeSmall), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.Grow(1))
 					pathBadgePreviewChips("set-badge-sample", func() bool { return a.pathBadgeLayout() == badgeStacked })
 				})
 			})
-			r.Row("peer-version", iconTag, L.SettingsPeerVersion(), L.SettingsPeerVersionAbout(), func() {
+			r.Row("peer-version", iconTag, L.SettingsPeerVersion(), "", func() {
 				syncSwitch(func() bool { return sig.prefs.Get().ShowPeerVersion }, "", func(on bool) {
 					a.setShowPeerVersion(on)
 				}).Key("peer-version-sw").Label(L.SettingsPeerVersion())
 			})
+
+		})
+		r.Section("tray", trayIconTitle(), nil, func(r *rows) {
 			trayValues := []string{TrayIconColor, TrayIconMonochrome, TrayIconWhite, TrayIconCustom}
 			trayLabels := []string{L.TrayIconColor(), L.TrayIconMonochrome(), L.TrayIconWhite(), L.TrayIconCustom()}
-			r.Row("tray-icon", iconTray, trayIconTitle(), L.SettingsTrayIconAbout(), func() {
+			r.Field("tray-icon", iconTray, trayIconTitle(), L.SettingsTrayIconAbout(), func() {
 				syncSelect(func() string {
 					return trayLabels[max(slices.Index(trayValues, sig.prefs.Get().TrayIcon), 0)]
 				}, trayLabels, func(curTray string) {
 					if i := slices.Index(trayLabels, curTray); i >= 0 {
 						a.setTrayIconStyle(trayValues[i])
 					}
-				}).Key("tray-icon-select").Style(mygostyle.Width(traySelectW)).Label(trayIconTitle())
+				}).Key("tray-icon-select").Style(mygostyle.Width(mygostyle.Fill)).Label(trayIconTitle())
 			})
 			ui.Show(func() bool { return sig.prefs.Get().TrayIcon == TrayIconCustom }, func() {
 				ui.Dynamic(func() {
@@ -537,44 +510,6 @@ func (a *App) generalPage() {
 					})
 				})
 			})
-		})
-		r.Section("start", L.SectionStart(), nil, func(r *rows) {
-			r.Row("login", iconPower, L.SettingsLaunchAtLogin(), L.SettingsLaunchAtLoginHint(), func() {
-				syncSwitch(sig.openAtLogin.Get, "", func(on bool) {
-					a.setOpenAtLogin(on)
-				}).Key("login-sw").Label(L.SettingsLaunchAtLogin())
-			})
-			r.Row("hidden", iconTray, L.SettingsStartHidden(), L.SettingsStartHiddenAbout(), func() {
-				syncSwitch(func() bool { return sig.prefs.Get().StartHidden }, "", func(on bool) {
-					p := sig.prefs.Peek()
-					p.StartHidden = on
-					a.setPrefs(p)
-				}).Key("hidden-sw").Label(L.SettingsStartHidden())
-			})
-			r.Row("close", iconXSquare, L.SettingsCloseButton(), L.SettingsCloseAbout(), func() {
-				syncSegmented(func() int {
-					if sig.prefs.Get().CloseQuits {
-						return 1
-					}
-					return 0
-				}, func(idx int) {
-					p := sig.prefs.Peek()
-					p.CloseQuits = idx == 1
-					a.setPrefs(p)
-				}, L.CloseHide(), L.CloseQuit()).Key("close-seg")
-			})
-			if runtime.GOOS == "darwin" {
-				ui.Show(func() bool { return !sig.prefs.Get().CloseQuits }, func() {
-					dr := rows{Count: 1, Focus: r.Focus}
-					dr.Row("dock", iconDock, L.SettingsHideDock(), L.SettingsHideDockHint(), func() {
-						syncSwitch(func() bool { return sig.prefs.Get().HideDock }, "", func(on bool) {
-							p := sig.prefs.Peek()
-							p.HideDock = on
-							a.setPrefs(p)
-						}).Key("dock-sw").Label(L.SettingsHideDock())
-					})
-				})
-			}
 		})
 		r.Section("notify", L.SettingsNotifications(), nil, func(r *rows) {
 			r.Row("notify", iconBell, L.NotifyConnections(), L.NotifyConnectionsAbout(), func() {
@@ -755,13 +690,7 @@ func (a *App) runModePage() {
 				pill(L.ModeCurrent(), desktopAccentInk)
 			}, func(choice runChoice) {
 				ui.Button(L.ActionSwitch()).Key("mode-switch-" + strconv.Itoa(int(choice))).Disabled(busy).OnClick(func() { a.chooseMode(choice) })
-			}, func(r *rows) {
-				r.Row("mode-tour", iconPlay, L.TourRewatchTitle(), L.TourRewatchAbout(), func() {
-					ui.Button(L.TourRewatch()).Key("mode-tour-go").Disabled(busy).OnClick(func() {
-						a.openTour()
-					})
-				})
-			}, nil)
+			}, nil, nil)
 			ui.Row().Key("mode-note").Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center), mygostyle.Margin(10, 4, 0, 4)).Children(func() {
 				if busy {
 					ui.Spinner()
@@ -1233,6 +1162,11 @@ func (a *App) aboutPage() {
 			r.Row("design", iconHeart, L.AboutDesignTitle(), L.AboutDesign(), link("ios", "EasyTier-iOS", "https://github.com/EasyTier/EasyTier-iOS"))
 		})
 		r.Section("updates", L.SectionUpdates(), nil, func(r *rows) { a.appUpdateRows(r) })
+		r.Section("help", L.PrefHelp(), nil, func(r *rows) {
+			r.Row("mode-tour", iconPlay, L.TourRewatchTitle(), L.TourRewatchAbout(), func() {
+				ui.Button(L.TourRewatch()).Key("mode-tour-go").Disabled(func() bool { return a.sig.busy.Get()["mode"] }).OnClick(a.openTour)
+			})
+		})
 		r.Section("diag", L.SectionDiagnostics(), nil, func(r *rows) {
 			r.Row("diag-file", iconPulse, L.DiagFile(), L.SettingsAdvancedHint(), func() {
 				ui.Button(L.ActionExportDiagnostics()).Key("diag-export").OnClick(func() {

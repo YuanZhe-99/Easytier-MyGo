@@ -32,6 +32,11 @@ func (a *App) view() {
 		return
 	}
 	c.SetThemes(desktopLightTheme, desktopDarkTheme)
+	ui.Shortcut(ui.Cmd, ui.KeyComma, func() {
+		if sig.page.Peek() != pageWelcome && !sig.settingsOpen.Peek() {
+			a.openSettings(setGeneral)
+		}
+	})
 	ui.Show(func() bool { return sig.page.Get() == pageWelcome },
 		a.welcomeShell,
 		func() {
@@ -156,26 +161,10 @@ func (a *App) paneHeader(h paneHead) {
 // sidebar, named for assistive technology by its tooltip; active marks the
 // page it leads to while that page shows.
 func iconButton(key string, icon *ui.SVG, label string, active func() bool, onClick func()) {
-	b := ui.ButtonBase().Key(key).Group().
-		Style(s.Width(paneButton), s.Height(paneButton), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
-			s.Hover(s.Background(s.Palette.SurfaceHover))).
-		Label(label).Tooltip(label).OnClick(onClick)
-	if active != nil {
-		b.Style(s.When(active, s.Background(s.Palette.SurfaceHover)))
-	}
-	b.Children(func() {
-		ic := ui.Icon(icon).Style(
-			s.Width(navIconSize), s.Height(navIconSize),
-			s.TextColor(s.Palette.TextMuted),
-			s.GroupHover(s.TextColor(s.Palette.Text)),
-		)
-		if active != nil {
-			ic.Style(s.When(active, s.TextColor(s.Palette.Text)))
-		}
-	})
+	forms.IconButton(key, label, icon, active, onClick)
 }
 
-// sidebar switches between the full sidebar and the compact icon rail.
+// sidebar uses the user's saved width preference.
 func (a *App) sidebar() {
 	ui.Show(func() bool { return a.sig.prefs.Get().SidebarRail }, a.railView, a.sidebarFull)
 }
@@ -409,17 +398,7 @@ func (a *App) setRail(on bool) {
 // themeButton is the sidebar's appearance: follow the system, light and
 // dark in turn, its icon saying which is chosen.
 func (a *App) themeButton(key string) {
-	sig := a.sig
-	ui.DynamicOn(func() string { return sig.prefs.Get().Theme }, func(theme string) {
-		icon, label, next := iconSunMoon, L.AppearanceSystem(), "light"
-		switch theme {
-		case "light":
-			icon, label, next = iconSun, L.AppearanceLight(), "dark"
-		case "dark":
-			icon, label, next = iconMoon, L.AppearanceDark(), "system"
-		}
-		iconButton(key, icon, label, nil, func() { a.setTheme(next) })
-	})
+	preferenceAppearance(key, func() string { return a.sig.prefs.Get().Theme }, a.setTheme)
 }
 
 // runState derives reactive getters for the sidebar foot's run-mode label and

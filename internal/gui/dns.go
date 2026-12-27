@@ -357,13 +357,16 @@ func (a *App) dnsPage() {
 				r.Row("dns-on", iconGlobe, L.DNSNamesTitle(), L.DNSNamesAbout(), func() {
 					syncSwitch(func() bool {
 						ds, ok := dnsSnapshot()
-						return !ok || !ds.status.Settings.Off
+						return ok && !ds.status.Settings.Off
 					}, "", func(on bool) {
 						if s, ok := currentSettings(); ok {
 							s.Off = !on
 							a.setDNS(s)
 						}
-					}).Key("dns-on-sw").Label(L.DNSNamesTitle()).Disabled(busyFn)
+					}).Key("dns-on-sw").Label(L.DNSNamesTitle()).Disabled(func() bool {
+						_, ok := dnsSnapshot()
+						return !ok || busyFn()
+					})
 				})
 				ui.Dynamic(func() {
 					ds, ok := dnsSnapshot()

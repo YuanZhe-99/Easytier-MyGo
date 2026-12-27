@@ -125,10 +125,10 @@ func (a *App) trayPanelView() {
 		return st
 	}
 
-	ui.Column().Key("tray-panel").Style(s.Dynamic(func() s.Attr {
+	ui.Column().Key("tray-panel").Style(s.MaxHeight(trayPanelMaxH), s.Dynamic(func() s.Attr {
 		return trayPanelSurface(vibrant.Get(), runtime.GOOS)
 	})).Children(func() {
-		// Header: app name + run mode dot/label + Open & Settings icon buttons.
+		// Header: app name + run mode dot/label and settings.
 		ui.Row().Key("tray-head").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
@@ -145,7 +145,7 @@ func (a *App) trayPanelView() {
 					ui.Text(wordFn).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"))
 				})
 			})
-			trayIconBtn("tray-open-btn", iconExternal, L.TrayShow(), closeAndFocus)
+
 			trayIconBtn("tray-settings-btn", iconSettings, L.PageSettings(), func() {
 				a.openSettings(setGeneral)
 				a.Focus()
@@ -303,7 +303,7 @@ func (a *App) trayPanelView() {
 				})
 				return
 			}
-			ui.ScrollView().Key("tray-nets-scroll").Style(s.Width(s.Fill), s.MaxHeight(trayPanelListH)).Children(func() {
+			ui.ScrollView().Key("tray-nets-scroll").Style(s.Width(s.Fill), s.MaxHeight(trayPanelListH), s.MinHeight(0), s.Shrink(1)).Children(func() {
 				ui.Column().Key("tray-nets").Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 					ui.For(func() []string {
 						ordered := orderNetworks(ts.networks.Get(), ts.prefs.Get().NetworkOrder)
@@ -319,41 +319,21 @@ func (a *App) trayPanelView() {
 			})
 		})
 
-		// Footer: Open main window, optional Disconnect all, Quit.
-		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
-		ui.Row().Key("tray-foot").Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.ButtonBase().Key("tray-foot-open").Style(
-				s.Padding(5, 8), s.Radius(6), s.NoShrink(true),
-				s.Hover(s.Background(s.Palette.SurfaceHover)),
-			).Tooltip(L.TrayShow()).OnClick(closeAndFocus).Children(func() {
-				ui.Text(L.TrayOpenWindow()).Style(s.FontSize(sizeSmall), s.FontWeight(500), s.TextColor(s.Palette.Accent), s.SingleLine(true))
-			})
-			ui.Spacer()
-			ui.Show(func() bool {
-				st := aggFn()
-				return !st.stale && st.running > 0
-			}, func() {
-				ui.ButtonBase().Key("tray-foot-stop-all").Style(
-					s.Padding(5, 8), s.Radius(6), s.NoShrink(true),
-					s.Hover(s.Background(s.Palette.SurfaceHover)),
-				).OnClick(func() {
-					a.disconnectAllNetworks()
-				}).Children(func() {
-					ui.Text(L.TrayDisconnectAll()).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		// Keep the main window action separate from actions that affect the session.
+		ui.Divider()
+		ui.Column().Key("tray-foot").Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
+			ui.Button(L.TrayOpenWindow()).Key("tray-foot-open").Label(L.TrayShow()).Style(s.Width(s.Fill)).OnClick(closeAndFocus)
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+				ui.Show(func() bool { st := aggFn(); return !st.stale && st.running > 0 }, func() {
+					ui.Button(L.TrayDisconnectAll()).Key("tray-foot-stop-all").Style(s.Grow(1), s.FontSize(sizeSmall)).OnClick(a.disconnectAllNetworks)
 				})
-			})
-			ui.ButtonBase().Key("tray-foot-quit").Style(
-				s.Padding(5, 8), s.Radius(6), s.NoShrink(true),
-				s.Hover(s.Background(s.Palette.SurfaceHover)),
-			).Tooltip(func() string {
-				if currentChoiceOf(ts.prefs, ts.settings) == choiceBackground {
-					return L.TrayQuitKeep()
+				quit := func() string {
+					if currentChoiceOf(ts.prefs, ts.settings) == choiceBackground {
+						return L.TrayQuitKeep()
+					}
+					return L.TrayQuit()
 				}
-				return L.TrayQuit()
-			}).OnClick(func() {
-				a.Quit(false)
-			}).Children(func() {
-				ui.Text(L.CloseQuit()).Style(s.FontSize(sizeSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				ui.Button(quit).Key("tray-foot-quit").Style(s.Grow(1), s.FontSize(sizeSmall)).OnClick(func() { a.Quit(false) })
 			})
 		})
 	})

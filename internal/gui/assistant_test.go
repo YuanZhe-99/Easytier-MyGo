@@ -238,8 +238,8 @@ func TestDesktopNodeIDAndAppAssistant(t *testing.T) {
 				t.Fatalf("click Copy Node ID: %v", err)
 			}
 			tt.Frame()
-			if !tt.HasText(L.Copied("e4a9 1c08 7b3d 2f10")) {
-				t.Errorf("expected copied toast %q, texts=%v", L.Copied("e4a9 1c08 7b3d 2f10"), tt.Texts())
+			if !tt.HasText(L.NodeIDCopied()) || tt.Clipboard() != "e4a9 1c08 7b3d 2f10" {
+				t.Error("copy did not place the formatted node ID on the clipboard and confirm the action")
 			}
 
 			// 4. Settings › Same computer shows this device's Node ID, multi-net peer Node ID + badges, and single-net peer.
@@ -391,8 +391,8 @@ func TestPhoneNodeIDAndAppAssistant(t *testing.T) {
 				t.Fatalf("tap copy Node ID on phone home: %v", err)
 			}
 			tt.Frame()
-			if !tt.HasText(L.Copied("e4a9 1c08 7b3d 2f10")) {
-				t.Errorf("phone copy toast missing: texts=%v", tt.Texts())
+			if !tt.HasText(L.NodeIDCopied()) || tt.Clipboard() != "e4a9 1c08 7b3d 2f10" {
+				t.Error("phone copy did not place the formatted node ID on the clipboard and confirm the action")
 			}
 			a.update(func() { a.toast = "" })
 			tt.Frame()

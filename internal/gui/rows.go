@@ -24,14 +24,9 @@ func pageColumn(key string, maxW float32, body func()) {
 }
 
 // pageIntro is a page's title and its one sentence on what it is for.
-func pageIntro(title, about string) {
-	ui.Text(title).Style(s.FontSize(sizePageTitle), s.FontWeight(s.Bold), s.Margin(14, 0, 0, 0))
-	if about != "" {
-		ui.Text(about).Style(s.TextColor(s.Palette.TextMuted), s.Margin(4, 0, 0, 0))
-	}
-}
+func pageIntro(title, about string) { forms.PageHeading(title, about) }
 
-// rows keeps the shared row builder and search binding together on each page.
+// rows uses the same layout for settings and configuration pages.
 type rows = forms.Rows
 
 // callout is a tinted strip with an icon, words and actions: in the accent

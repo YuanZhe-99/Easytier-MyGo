@@ -35,7 +35,7 @@ EasyTier MyGo 是面向 **Windows、macOS、Linux 与 Android（Beta）** 的跨
 |---|---|---|
 | Go | 1.27.5 | `go.mod` |
 | MyGo | v1.0.0-beta.17 | `go.mod` |
-| MyGo-UI / MyGo-Helper / MyGo-Network | v0.2.0 / v0.1.2 / v0.3.2 | `go.mod` |
+| MyGo-UI / MyGo-Helper / MyGo-Network | v0.3.0 / v0.1.2 / v0.3.2 | `go.mod` |
 | [sing-tun](https://github.com/SagerNet/sing-tun) | v0.9.7-0.20261226025453-ff57fbc3f01b | `go.mod` |
 | EasyTier（内置） | v2.7.2 | `third_party/easytier.json` |
 | Tailscale（桌面默认固定版本 / Android `tsnet`） | 1.106.6 / v1.106.6 | `third_party/tailscale.json` / `go.mod` |

@@ -126,6 +126,13 @@ func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 		c.WriteClipboard(s)
 		a.update(func() { a.setToast(L.Copied(s), false) })
 	}
+	// A native menu can invoke its action outside the current view callback.
+	copyID := func(id string) {
+		if id != "" {
+			c.WriteClipboard(id)
+			a.update(func() { a.setToast(L.NodeIDCopied(), false) })
+		}
+	}
 	if !r.first {
 		ui.Divider()
 	}
@@ -162,7 +169,7 @@ func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 		})
 		if nid := peerNodeID(p, info); nid != "" {
 			m.Item(L.PeerCopyNodeID()).OnClick(func() {
-				copyText(nid)
+				copyID(nid)
 			})
 		}
 		// A Tailscale peer is chosen by its node ID, and only when it
@@ -262,7 +269,7 @@ func (a *App) peerRowView(view *ui.Memo[peerView], r peerRow) {
 									style.BorderWidth(1), style.BorderColor(style.Palette.Border),
 									style.Hover(style.Background(style.Palette.SurfaceHover)),
 								).OnClick(func() {
-									copyText(nid)
+									copyID(nid)
 								})
 								idBtn.Children(func() {
 									ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {

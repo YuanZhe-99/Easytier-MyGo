@@ -210,7 +210,7 @@ func (a *App) copyNodeID(raw string) {
 		return
 	}
 	c.WriteClipboard(formatted)
-	a.update(func() { a.setToast(L.Copied(formatted), false) })
+	a.update(func() { a.setToast(L.NodeIDCopied(), false) })
 }
 
 // setAppAssistant saves an updated App Network Assistant setting to the daemon
@@ -329,7 +329,15 @@ func (a *App) assistantPage() {
 			}
 
 			r.Section("assist-apps", L.SectionConnectedApps(), nil, func(r *rows) {
-				if !as.enabled || len(as.apps) == 0 {
+				if !cn.connected || cn.stale {
+					r.Row("assist-apps-unknown", iconUnplug, L.NoDataTitle(), L.NoDataBody(), nil)
+					return
+				}
+				if !as.enabled {
+					r.Row("assist-apps-disabled", iconBlocks, L.AssistantStatusOff(), L.AssistantOffHelp(), nil)
+					return
+				}
+				if len(as.apps) == 0 {
 					r.Row("assist-apps-empty", iconBlocks, L.AssistantNoAppsTitle(), L.AssistantNoAppsAbout(), nil)
 					return
 				}

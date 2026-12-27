@@ -493,13 +493,13 @@ func (msgs Messages) NotifyAppUpdateTitle() string {
 	return Catalog.Format(msgs.locale, "NotifyAppUpdateTitle", nil)
 }
 
-// SettingsCheckAppUpdates says "Check for app updates daily"
+// SettingsCheckAppUpdates says "Check for updates daily"
 // in the language the app shows.
 func SettingsCheckAppUpdates() string {
 	return Catalog.Say("SettingsCheckAppUpdates", nil)
 }
 
-// SettingsCheckAppUpdates says "Check for app updates daily"
+// SettingsCheckAppUpdates says "Check for updates daily"
 // in the language of msgs.
 func (msgs Messages) SettingsCheckAppUpdates() string {
 	return Catalog.Format(msgs.locale, "SettingsCheckAppUpdates", nil)
@@ -541,13 +541,13 @@ func (msgs Messages) SettingsAutoInstallAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsAutoInstallAbout", nil)
 }
 
-// AutoInstallOff says "Off"
+// AutoInstallOff says "Never"
 // in the language the app shows.
 func AutoInstallOff() string {
 	return Catalog.Say("AutoInstallOff", nil)
 }
 
-// AutoInstallOff says "Off"
+// AutoInstallOff says "Never"
 // in the language of msgs.
 func (msgs Messages) AutoInstallOff() string {
 	return Catalog.Format(msgs.locale, "AutoInstallOff", nil)
@@ -661,13 +661,13 @@ func (msgs Messages) BannerHelperStopped() string {
 	return Catalog.Format(msgs.locale, "BannerHelperStopped", nil)
 }
 
-// BannerStale says "No updates for a few seconds; the values below may be out of date."
+// BannerStale says "Updates paused. The status shown may be out of date."
 // in the language the app shows.
 func BannerStale() string {
 	return Catalog.Say("BannerStale", nil)
 }
 
-// BannerStale says "No updates for a few seconds; the values below may be out of date."
+// BannerStale says "Updates paused. The status shown may be out of date."
 // in the language of msgs.
 func (msgs Messages) BannerStale() string {
 	return Catalog.Format(msgs.locale, "BannerStale", nil)
@@ -769,13 +769,13 @@ func (msgs Messages) ChartWindowLabel() string {
 	return Catalog.Format(msgs.locale, "ChartWindowLabel", nil)
 }
 
-// CloseHide says "Hide to tray"
+// CloseHide says "Keep running in the tray"
 // in the language the app shows.
 func CloseHide() string {
 	return Catalog.Say("CloseHide", nil)
 }
 
-// CloseHide says "Hide to tray"
+// CloseHide says "Keep running in the tray"
 // in the language of msgs.
 func (msgs Messages) CloseHide() string {
 	return Catalog.Format(msgs.locale, "CloseHide", nil)
@@ -2173,13 +2173,13 @@ func (msgs Messages) ImportTitle() string {
 	return Catalog.Format(msgs.locale, "ImportTitle", nil)
 }
 
-// LanguageSystem says "System language"
+// LanguageSystem says "Use system language"
 // in the language the app shows.
 func LanguageSystem() string {
 	return Catalog.Say("LanguageSystem", nil)
 }
 
-// LanguageSystem says "System language"
+// LanguageSystem says "Use system language"
 // in the language of msgs.
 func (msgs Messages) LanguageSystem() string {
 	return Catalog.Format(msgs.locale, "LanguageSystem", nil)
@@ -2857,13 +2857,13 @@ func (msgs Messages) SettingsCheckUpdatesHint() string {
 	return Catalog.Format(msgs.locale, "SettingsCheckUpdatesHint", nil)
 }
 
-// SettingsCloseButton says "Close button"
+// SettingsCloseButton says "When closing the main window"
 // in the language the app shows.
 func SettingsCloseButton() string {
 	return Catalog.Say("SettingsCloseButton", nil)
 }
 
-// SettingsCloseButton says "Close button"
+// SettingsCloseButton says "When closing the main window"
 // in the language of msgs.
 func (msgs Messages) SettingsCloseButton() string {
 	return Catalog.Format(msgs.locale, "SettingsCloseButton", nil)
@@ -2953,13 +2953,13 @@ func (msgs Messages) SettingsLaunchAtLogin() string {
 	return Catalog.Format(msgs.locale, "SettingsLaunchAtLogin", nil)
 }
 
-// SettingsLaunchAtLoginHint says "Starts EasyTier MyGo when you log in, so Follow GUI networks connect."
+// SettingsLaunchAtLoginHint says "Networks in Follow GUI mode can connect as soon as you sign in."
 // in the language the app shows.
 func SettingsLaunchAtLoginHint() string {
 	return Catalog.Say("SettingsLaunchAtLoginHint", nil)
 }
 
-// SettingsLaunchAtLoginHint says "Starts EasyTier MyGo when you log in, so Follow GUI networks connect."
+// SettingsLaunchAtLoginHint says "Networks in Follow GUI mode can connect as soon as you sign in."
 // in the language of msgs.
 func (msgs Messages) SettingsLaunchAtLoginHint() string {
 	return Catalog.Format(msgs.locale, "SettingsLaunchAtLoginHint", nil)
@@ -3001,13 +3001,13 @@ func (msgs Messages) SettingsRunModeHint() string {
 	return Catalog.Format(msgs.locale, "SettingsRunModeHint", nil)
 }
 
-// SettingsStartHidden says "Start in the tray when opened at login"
+// SettingsStartHidden says "Start in the tray"
 // in the language the app shows.
 func SettingsStartHidden() string {
 	return Catalog.Say("SettingsStartHidden", nil)
 }
 
-// SettingsStartHidden says "Start in the tray when opened at login"
+// SettingsStartHidden says "Start in the tray"
 // in the language of msgs.
 func (msgs Messages) SettingsStartHidden() string {
 	return Catalog.Format(msgs.locale, "SettingsStartHidden", nil)
@@ -3481,25 +3481,25 @@ func (msgs Messages) TrayQuitDisconnect() string {
 	return Catalog.Format(msgs.locale, "TrayQuitDisconnect", nil)
 }
 
-// TrayQuitKeep says "Quit (networks keep running)"
+// TrayQuitKeep says "Quit and stay connected"
 // in the language the app shows.
 func TrayQuitKeep() string {
 	return Catalog.Say("TrayQuitKeep", nil)
 }
 
-// TrayQuitKeep says "Quit (networks keep running)"
+// TrayQuitKeep says "Quit and stay connected"
 // in the language of msgs.
 func (msgs Messages) TrayQuitKeep() string {
 	return Catalog.Format(msgs.locale, "TrayQuitKeep", nil)
 }
 
-// TrayShow says "Show EasyTier MyGo"
+// TrayShow says "Show main window"
 // in the language the app shows.
 func TrayShow() string {
 	return Catalog.Say("TrayShow", nil)
 }
 
-// TrayShow says "Show EasyTier MyGo"
+// TrayShow says "Show main window"
 // in the language of msgs.
 func (msgs Messages) TrayShow() string {
 	return Catalog.Format(msgs.locale, "TrayShow", nil)
@@ -3541,25 +3541,25 @@ func (msgs Messages) SidebarShow() string {
 	return Catalog.Format(msgs.locale, "SidebarShow", nil)
 }
 
-// SettingsNavLayout says "Navigation"
+// SettingsNavLayout says "Navigation layout"
 // in the language the app shows.
 func SettingsNavLayout() string {
 	return Catalog.Say("SettingsNavLayout", nil)
 }
 
-// SettingsNavLayout says "Navigation"
+// SettingsNavLayout says "Navigation layout"
 // in the language of msgs.
 func (msgs Messages) SettingsNavLayout() string {
 	return Catalog.Format(msgs.locale, "SettingsNavLayout", nil)
 }
 
-// SettingsNavLayoutAbout says "List the networks in a sidebar, or as tabs along the top of the window."
+// SettingsNavLayoutAbout says "Show the sidebar or use tabs at the top."
 // in the language the app shows.
 func SettingsNavLayoutAbout() string {
 	return Catalog.Say("SettingsNavLayoutAbout", nil)
 }
 
-// SettingsNavLayoutAbout says "List the networks in a sidebar, or as tabs along the top of the window."
+// SettingsNavLayoutAbout says "Show the sidebar or use tabs at the top."
 // in the language of msgs.
 func (msgs Messages) SettingsNavLayoutAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsNavLayoutAbout", nil)
@@ -3589,49 +3589,49 @@ func (msgs Messages) NavTopTabs() string {
 	return Catalog.Format(msgs.locale, "NavTopTabs", nil)
 }
 
-// SettingsPathBadge says "Latency badge"
+// SettingsPathBadge says "Latency display"
 // in the language the app shows.
 func SettingsPathBadge() string {
 	return Catalog.Say("SettingsPathBadge", nil)
 }
 
-// SettingsPathBadge says "Latency badge"
+// SettingsPathBadge says "Latency display"
 // in the language of msgs.
 func (msgs Messages) SettingsPathBadge() string {
 	return Catalog.Format(msgs.locale, "SettingsPathBadge", nil)
 }
 
-// SettingsPathBadgeAbout says "Arrange the connection path and latency side by side or stacked on two lines."
+// SettingsPathBadgeAbout says "Show latency beside or below the connection type."
 // in the language the app shows.
 func SettingsPathBadgeAbout() string {
 	return Catalog.Say("SettingsPathBadgeAbout", nil)
 }
 
-// SettingsPathBadgeAbout says "Arrange the connection path and latency side by side or stacked on two lines."
+// SettingsPathBadgeAbout says "Show latency beside or below the connection type."
 // in the language of msgs.
 func (msgs Messages) SettingsPathBadgeAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsPathBadgeAbout", nil)
 }
 
-// PathBadgeInline says "Horizontal"
+// PathBadgeInline says "Side by side"
 // in the language the app shows.
 func PathBadgeInline() string {
 	return Catalog.Say("PathBadgeInline", nil)
 }
 
-// PathBadgeInline says "Horizontal"
+// PathBadgeInline says "Side by side"
 // in the language of msgs.
 func (msgs Messages) PathBadgeInline() string {
 	return Catalog.Format(msgs.locale, "PathBadgeInline", nil)
 }
 
-// PathBadgeStacked says "Stacked"
+// PathBadgeStacked says "On two lines"
 // in the language the app shows.
 func PathBadgeStacked() string {
 	return Catalog.Say("PathBadgeStacked", nil)
 }
 
-// PathBadgeStacked says "Stacked"
+// PathBadgeStacked says "On two lines"
 // in the language of msgs.
 func (msgs Messages) PathBadgeStacked() string {
 	return Catalog.Format(msgs.locale, "PathBadgeStacked", nil)
@@ -3649,25 +3649,25 @@ func (msgs Messages) PathBadgePreview() string {
 	return Catalog.Format(msgs.locale, "PathBadgePreview", nil)
 }
 
-// SettingsPeerVersion says "Node EasyTier version"
+// SettingsPeerVersion says "Show each device’s EasyTier version"
 // in the language the app shows.
 func SettingsPeerVersion() string {
 	return Catalog.Say("SettingsPeerVersion", nil)
 }
 
-// SettingsPeerVersion says "Node EasyTier version"
+// SettingsPeerVersion says "Show each device’s EasyTier version"
 // in the language of msgs.
 func (msgs Messages) SettingsPeerVersion() string {
 	return Catalog.Format(msgs.locale, "SettingsPeerVersion", nil)
 }
 
-// SettingsPeerVersionAbout says "Show each EasyTier peer's version on its row."
+// SettingsPeerVersionAbout says "Check the version used by each peer."
 // in the language the app shows.
 func SettingsPeerVersionAbout() string {
 	return Catalog.Say("SettingsPeerVersionAbout", nil)
 }
 
-// SettingsPeerVersionAbout says "Show each EasyTier peer's version on its row."
+// SettingsPeerVersionAbout says "Check the version used by each peer."
 // in the language of msgs.
 func (msgs Messages) SettingsPeerVersionAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsPeerVersionAbout", nil)
@@ -3745,13 +3745,13 @@ func (msgs Messages) WindowRestore() string {
 	return Catalog.Format(msgs.locale, "WindowRestore", nil)
 }
 
-// WindowClose says "Close"
+// WindowClose says "Close window"
 // in the language the app shows.
 func WindowClose() string {
 	return Catalog.Say("WindowClose", nil)
 }
 
-// WindowClose says "Close"
+// WindowClose says "Close window"
 // in the language of msgs.
 func (msgs Messages) WindowClose() string {
 	return Catalog.Format(msgs.locale, "WindowClose", nil)
@@ -3817,13 +3817,13 @@ func (msgs Messages) NoDataTitle() string {
 	return Catalog.Format(msgs.locale, "NoDataTitle", nil)
 }
 
-// NoDataBody says "Traffic, nodes and activity show again as soon as the background service answers. Until then nothing here would be up…"
+// NoDataBody says "Waiting for the background service. Rates and devices will reappear when it responds."
 // in the language the app shows.
 func NoDataBody() string {
 	return Catalog.Say("NoDataBody", nil)
 }
 
-// NoDataBody says "Traffic, nodes and activity show again as soon as the background service answers. Until then nothing here would be up…"
+// NoDataBody says "Waiting for the background service. Rates and devices will reappear when it responds."
 // in the language of msgs.
 func (msgs Messages) NoDataBody() string {
 	return Catalog.Format(msgs.locale, "NoDataBody", nil)
@@ -4201,73 +4201,73 @@ func (msgs Messages) SettingsAboutTitle() string {
 	return Catalog.Format(msgs.locale, "SettingsAboutTitle", nil)
 }
 
-// SettingsSearch says "Search"
+// SettingsSearch says "Search settings"
 // in the language the app shows.
 func SettingsSearch() string {
 	return Catalog.Say("SettingsSearch", nil)
 }
 
-// SettingsSearch says "Search"
+// SettingsSearch says "Search settings"
 // in the language of msgs.
 func (msgs Messages) SettingsSearch() string {
 	return Catalog.Format(msgs.locale, "SettingsSearch", nil)
 }
 
-// SettingsSearchNone says "No setting matches."
+// SettingsSearchNone says "No matching settings. Try another word."
 // in the language the app shows.
 func SettingsSearchNone() string {
 	return Catalog.Say("SettingsSearchNone", nil)
 }
 
-// SettingsSearchNone says "No setting matches."
+// SettingsSearchNone says "No matching settings. Try another word."
 // in the language of msgs.
 func (msgs Messages) SettingsSearchNone() string {
 	return Catalog.Format(msgs.locale, "SettingsSearchNone", nil)
 }
 
-// SettingsLanguageAbout says "Follows the system unless you choose one."
+// SettingsLanguageAbout says "This only changes the language of this app."
 // in the language the app shows.
 func SettingsLanguageAbout() string {
 	return Catalog.Say("SettingsLanguageAbout", nil)
 }
 
-// SettingsLanguageAbout says "Follows the system unless you choose one."
+// SettingsLanguageAbout says "This only changes the language of this app."
 // in the language of msgs.
 func (msgs Messages) SettingsLanguageAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsLanguageAbout", nil)
 }
 
-// SettingsThemeAbout says "The button beside Settings switches it too."
+// SettingsThemeAbout says "Choose light, dark, or the system appearance."
 // in the language the app shows.
 func SettingsThemeAbout() string {
 	return Catalog.Say("SettingsThemeAbout", nil)
 }
 
-// SettingsThemeAbout says "The button beside Settings switches it too."
+// SettingsThemeAbout says "Choose light, dark, or the system appearance."
 // in the language of msgs.
 func (msgs Messages) SettingsThemeAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsThemeAbout", nil)
 }
 
-// SettingsStartHiddenAbout says "Only the tray icon shows; the window opens from it."
+// SettingsStartHiddenAbout says "When the app opens at login, use the tray icon to show the window."
 // in the language the app shows.
 func SettingsStartHiddenAbout() string {
 	return Catalog.Say("SettingsStartHiddenAbout", nil)
 }
 
-// SettingsStartHiddenAbout says "Only the tray icon shows; the window opens from it."
+// SettingsStartHiddenAbout says "When the app opens at login, use the tray icon to show the window."
 // in the language of msgs.
 func (msgs Messages) SettingsStartHiddenAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsStartHiddenAbout", nil)
 }
 
-// SettingsCloseAbout says "What closing the window does. Networks then run as the run mode says."
+// SettingsCloseAbout says "Quitting disconnects networks unless they run as a background service."
 // in the language the app shows.
 func SettingsCloseAbout() string {
 	return Catalog.Say("SettingsCloseAbout", nil)
 }
 
-// SettingsCloseAbout says "What closing the window does. Networks then run as the run mode says."
+// SettingsCloseAbout says "Quitting disconnects networks unless they run as a background service."
 // in the language of msgs.
 func (msgs Messages) SettingsCloseAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsCloseAbout", nil)
@@ -4297,37 +4297,37 @@ func (msgs Messages) NotifyConnectionsAbout() string {
 	return Catalog.Format(msgs.locale, "NotifyConnectionsAbout", nil)
 }
 
-// SettingsGeneralAbout says "How EasyTier MyGo looks, starts and tells you about changes."
+// SettingsGeneralAbout says "Choose a language, change the appearance, and set how the app starts and closes."
 // in the language the app shows.
 func SettingsGeneralAbout() string {
 	return Catalog.Say("SettingsGeneralAbout", nil)
 }
 
-// SettingsGeneralAbout says "How EasyTier MyGo looks, starts and tells you about changes."
+// SettingsGeneralAbout says "Choose a language, change the appearance, and set how the app starts and closes."
 // in the language of msgs.
 func (msgs Messages) SettingsGeneralAbout() string {
 	return Catalog.Format(msgs.locale, "SettingsGeneralAbout", nil)
 }
 
-// SectionLook says "Language and look"
+// SectionLook says "Language and appearance"
 // in the language the app shows.
 func SectionLook() string {
 	return Catalog.Say("SectionLook", nil)
 }
 
-// SectionLook says "Language and look"
+// SectionLook says "Language and appearance"
 // in the language of msgs.
 func (msgs Messages) SectionLook() string {
 	return Catalog.Format(msgs.locale, "SectionLook", nil)
 }
 
-// SectionStart says "Start and close"
+// SectionStart says "Startup and closing"
 // in the language the app shows.
 func SectionStart() string {
 	return Catalog.Say("SectionStart", nil)
 }
 
-// SectionStart says "Start and close"
+// SectionStart says "Startup and closing"
 // in the language of msgs.
 func (msgs Messages) SectionStart() string {
 	return Catalog.Format(msgs.locale, "SectionStart", nil)
@@ -6013,25 +6013,25 @@ func (msgs Messages) TourArtFromStartup() string {
 	return Catalog.Format(msgs.locale, "TourArtFromStartup", nil)
 }
 
-// TourRewatchTitle says "What is the difference between the modes?"
+// TourRewatchTitle says "Review the setup guide"
 // in the language the app shows.
 func TourRewatchTitle() string {
 	return Catalog.Say("TourRewatchTitle", nil)
 }
 
-// TourRewatchTitle says "What is the difference between the modes?"
+// TourRewatchTitle says "Review the setup guide"
 // in the language of msgs.
 func (msgs Messages) TourRewatchTitle() string {
 	return Catalog.Format(msgs.locale, "TourRewatchTitle", nil)
 }
 
-// TourRewatchAbout says "Watch the first-run tour again: the virtual device, startup and sign-in, staying online."
+// TourRewatchAbout says "Compare the available run modes and permissions."
 // in the language the app shows.
 func TourRewatchAbout() string {
 	return Catalog.Say("TourRewatchAbout", nil)
 }
 
-// TourRewatchAbout says "Watch the first-run tour again: the virtual device, startup and sign-in, staying online."
+// TourRewatchAbout says "Compare the available run modes and permissions."
 // in the language of msgs.
 func (msgs Messages) TourRewatchAbout() string {
 	return Catalog.Format(msgs.locale, "TourRewatchAbout", nil)
@@ -6565,13 +6565,13 @@ func (msgs Messages) ActionReplaceCA() string {
 	return Catalog.Format(msgs.locale, "ActionReplaceCA", nil)
 }
 
-// CertExportTitle says "Export"
+// CertExportTitle says "Public certificate"
 // in the language the app shows.
 func CertExportTitle() string {
 	return Catalog.Say("CertExportTitle", nil)
 }
 
-// CertExportTitle says "Export"
+// CertExportTitle says "Public certificate"
 // in the language of msgs.
 func (msgs Messages) CertExportTitle() string {
 	return Catalog.Format(msgs.locale, "CertExportTitle", nil)
@@ -8041,13 +8041,13 @@ func (msgs Messages) SectionDNSNames() string {
 	return Catalog.Format(msgs.locale, "SectionDNSNames", nil)
 }
 
-// DNSNamesTitle says "Network names"
+// DNSNamesTitle says "Use MyGo DNS for network names"
 // in the language the app shows.
 func DNSNamesTitle() string {
 	return Catalog.Say("DNSNamesTitle", nil)
 }
 
-// DNSNamesTitle says "Network names"
+// DNSNamesTitle says "Use MyGo DNS for network names"
 // in the language of msgs.
 func (msgs Messages) DNSNamesTitle() string {
 	return Catalog.Format(msgs.locale, "DNSNamesTitle", nil)
@@ -14579,4 +14579,256 @@ func PhoneInboundPowerSleepAbout() string {
 // in the language of msgs.
 func (msgs Messages) PhoneInboundPowerSleepAbout() string {
 	return Catalog.Format(msgs.locale, "PhoneInboundPowerSleepAbout", nil)
+}
+
+// CloseSettings says "Close settings"
+// in the language the app shows.
+func CloseSettings() string {
+	return Catalog.Say("CloseSettings", nil)
+}
+
+// CloseSettings says "Close settings"
+// in the language of msgs.
+func (msgs Messages) CloseSettings() string {
+	return Catalog.Format(msgs.locale, "CloseSettings", nil)
+}
+
+// AppearanceSystemHint says "Using system appearance. Switch to light."
+// in the language the app shows.
+func AppearanceSystemHint() string {
+	return Catalog.Say("AppearanceSystemHint", nil)
+}
+
+// AppearanceSystemHint says "Using system appearance. Switch to light."
+// in the language of msgs.
+func (msgs Messages) AppearanceSystemHint() string {
+	return Catalog.Format(msgs.locale, "AppearanceSystemHint", nil)
+}
+
+// AppearanceLightHint says "Using light mode. Switch to dark."
+// in the language the app shows.
+func AppearanceLightHint() string {
+	return Catalog.Say("AppearanceLightHint", nil)
+}
+
+// AppearanceLightHint says "Using light mode. Switch to dark."
+// in the language of msgs.
+func (msgs Messages) AppearanceLightHint() string {
+	return Catalog.Format(msgs.locale, "AppearanceLightHint", nil)
+}
+
+// AppearanceDarkHint says "Using dark mode. Use system appearance."
+// in the language the app shows.
+func AppearanceDarkHint() string {
+	return Catalog.Say("AppearanceDarkHint", nil)
+}
+
+// AppearanceDarkHint says "Using dark mode. Use system appearance."
+// in the language of msgs.
+func (msgs Messages) AppearanceDarkHint() string {
+	return Catalog.Format(msgs.locale, "AppearanceDarkHint", nil)
+}
+
+// PrefSystemLanguage says "Use system language"
+// in the language the app shows.
+func PrefSystemLanguage() string {
+	return Catalog.Say("PrefSystemLanguage", nil)
+}
+
+// PrefSystemLanguage says "Use system language"
+// in the language of msgs.
+func (msgs Messages) PrefSystemLanguage() string {
+	return Catalog.Format(msgs.locale, "PrefSystemLanguage", nil)
+}
+
+// SettingsNetworkList says "Network list"
+// in the language the app shows.
+func SettingsNetworkList() string {
+	return Catalog.Say("SettingsNetworkList", nil)
+}
+
+// SettingsNetworkList says "Network list"
+// in the language of msgs.
+func (msgs Messages) SettingsNetworkList() string {
+	return Catalog.Format(msgs.locale, "SettingsNetworkList", nil)
+}
+
+// SettingsNetworksHeading says "Network settings"
+// in the language the app shows.
+func SettingsNetworksHeading() string {
+	return Catalog.Say("SettingsNetworksHeading", nil)
+}
+
+// SettingsNetworksHeading says "Network settings"
+// in the language of msgs.
+func (msgs Messages) SettingsNetworksHeading() string {
+	return Catalog.Format(msgs.locale, "SettingsNetworksHeading", nil)
+}
+
+// PrefHelp says "Help"
+// in the language the app shows.
+func PrefHelp() string {
+	return Catalog.Say("PrefHelp", nil)
+}
+
+// PrefHelp says "Help"
+// in the language of msgs.
+func (msgs Messages) PrefHelp() string {
+	return Catalog.Format(msgs.locale, "PrefHelp", nil)
+}
+
+// ShowTrafficChart says "Show traffic chart"
+// in the language the app shows.
+func ShowTrafficChart() string {
+	return Catalog.Say("ShowTrafficChart", nil)
+}
+
+// ShowTrafficChart says "Show traffic chart"
+// in the language of msgs.
+func (msgs Messages) ShowTrafficChart() string {
+	return Catalog.Format(msgs.locale, "ShowTrafficChart", nil)
+}
+
+// HideTrafficChart says "Hide traffic chart"
+// in the language the app shows.
+func HideTrafficChart() string {
+	return Catalog.Say("HideTrafficChart", nil)
+}
+
+// HideTrafficChart says "Hide traffic chart"
+// in the language of msgs.
+func (msgs Messages) HideTrafficChart() string {
+	return Catalog.Format(msgs.locale, "HideTrafficChart", nil)
+}
+
+// LastStatusAt says "Last update at {time}"
+// in the language the app shows.
+func LastStatusAt(time_ string) string {
+	return Catalog.Say("LastStatusAt", map[string]any{"time": time_})
+}
+
+// LastStatusAt says "Last update at {time}"
+// in the language of msgs.
+func (msgs Messages) LastStatusAt(time_ string) string {
+	return Catalog.Format(msgs.locale, "LastStatusAt", map[string]any{"time": time_})
+}
+
+// CertExportPrivate says "Certificate and private key"
+// in the language the app shows.
+func CertExportPrivate() string {
+	return Catalog.Say("CertExportPrivate", nil)
+}
+
+// CertExportPrivate says "Certificate and private key"
+// in the language of msgs.
+func (msgs Messages) CertExportPrivate() string {
+	return Catalog.Format(msgs.locale, "CertExportPrivate", nil)
+}
+
+// CertExportCaution says "Anyone with this file can issue trusted certificates. Keep it on devices you control."
+// in the language the app shows.
+func CertExportCaution() string {
+	return Catalog.Say("CertExportCaution", nil)
+}
+
+// CertExportCaution says "Anyone with this file can issue trusted certificates. Keep it on devices you control."
+// in the language of msgs.
+func (msgs Messages) CertExportCaution() string {
+	return Catalog.Format(msgs.locale, "CertExportCaution", nil)
+}
+
+// ShowDeviceOptions says "Device and relay options"
+// in the language the app shows.
+func ShowDeviceOptions() string {
+	return Catalog.Say("ShowDeviceOptions", nil)
+}
+
+// ShowDeviceOptions says "Device and relay options"
+// in the language of msgs.
+func (msgs Messages) ShowDeviceOptions() string {
+	return Catalog.Format(msgs.locale, "ShowDeviceOptions", nil)
+}
+
+// HideDeviceOptions says "Hide device and relay options"
+// in the language the app shows.
+func HideDeviceOptions() string {
+	return Catalog.Say("HideDeviceOptions", nil)
+}
+
+// HideDeviceOptions says "Hide device and relay options"
+// in the language of msgs.
+func (msgs Messages) HideDeviceOptions() string {
+	return Catalog.Format(msgs.locale, "HideDeviceOptions", nil)
+}
+
+// AssistantOffHelp says "Turn on App Network Assistant to let supported apps connect."
+// in the language the app shows.
+func AssistantOffHelp() string {
+	return Catalog.Say("AssistantOffHelp", nil)
+}
+
+// AssistantOffHelp says "Turn on App Network Assistant to let supported apps connect."
+// in the language of msgs.
+func (msgs Messages) AssistantOffHelp() string {
+	return Catalog.Format(msgs.locale, "AssistantOffHelp", nil)
+}
+
+// ShowEventDetails says "Show details"
+// in the language the app shows.
+func ShowEventDetails() string {
+	return Catalog.Say("ShowEventDetails", nil)
+}
+
+// ShowEventDetails says "Show details"
+// in the language of msgs.
+func (msgs Messages) ShowEventDetails() string {
+	return Catalog.Format(msgs.locale, "ShowEventDetails", nil)
+}
+
+// HideEventDetails says "Hide details"
+// in the language the app shows.
+func HideEventDetails() string {
+	return Catalog.Say("HideEventDetails", nil)
+}
+
+// HideEventDetails says "Hide details"
+// in the language of msgs.
+func (msgs Messages) HideEventDetails() string {
+	return Catalog.Format(msgs.locale, "HideEventDetails", nil)
+}
+
+// PhoneAlerts says "Notifications"
+// in the language the app shows.
+func PhoneAlerts() string {
+	return Catalog.Say("PhoneAlerts", nil)
+}
+
+// PhoneAlerts says "Notifications"
+// in the language of msgs.
+func (msgs Messages) PhoneAlerts() string {
+	return Catalog.Format(msgs.locale, "PhoneAlerts", nil)
+}
+
+// NodeIDCopied says "Node ID copied"
+// in the language the app shows.
+func NodeIDCopied() string {
+	return Catalog.Say("NodeIDCopied", nil)
+}
+
+// NodeIDCopied says "Node ID copied"
+// in the language of msgs.
+func (msgs Messages) NodeIDCopied() string {
+	return Catalog.Format(msgs.locale, "NodeIDCopied", nil)
+}
+
+// CertExportPrivateAction says "Export with private key"
+// in the language the app shows.
+func CertExportPrivateAction() string {
+	return Catalog.Say("CertExportPrivateAction", nil)
+}
+
+// CertExportPrivateAction says "Export with private key"
+// in the language of msgs.
+func (msgs Messages) CertExportPrivateAction() string {
+	return Catalog.Format(msgs.locale, "CertExportPrivateAction", nil)
 }

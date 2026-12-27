@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/egoist/mygo/style"
 	"runtime"
 
 	"github.com/egoist/mygo"
@@ -115,9 +116,26 @@ func (a *App) windowButtons(key string, onScrim bool) {
 	a.mu.Lock()
 	win := a.window
 	a.mu.Unlock()
-	chrome.WindowButtons(key, win, onScrim,
-		chrome.Caption[string]{Minimize: L.WindowMinimize(), Maximize: L.WindowMaximize(), Restore: L.WindowRestore(), Close: L.WindowClose()},
-		chrome.Caption[*ui.SVG]{Minimize: winMinimize, Maximize: winMaximize, Restore: winRestore, Close: winClose})
+	draw := func() {
+		chrome.WindowButtons(key, win, onScrim,
+			chrome.Caption[string]{Minimize: L.WindowMinimize(), Maximize: L.WindowMaximize(), Restore: L.WindowRestore(), Close: L.WindowClose()},
+			chrome.Caption[*ui.SVG]{Minimize: winMinimize, Maximize: winMaximize, Restore: winRestore, Close: winClose})
+	}
+	if onScrim {
+		draw()
+		return
+	}
+	covered := func() bool {
+		sig := a.sig
+		return sig != nil && (sig.settingsOpen.Get() || sig.createOpen.Get() || sig.tourSheetOpen.Get() ||
+			sig.certDlgOpen.Get() || sig.caDlgOpen.Get() || sig.dnsDlgOpen.Get() || sig.signDlgOpen.Get())
+	}
+	ui.Row().AccessHidden(covered).IgnoreInput(covered).Style(style.Gap(4), style.Align(style.Center), style.NoShrink(true), style.Opacity(func() float32 {
+		if covered() {
+			return 0
+		}
+		return 1
+	})).Children(draw)
 }
 
 // scrimWindowButtons keeps the window's buttons (windowButtons) where they

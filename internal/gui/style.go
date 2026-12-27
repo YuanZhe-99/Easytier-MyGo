@@ -53,9 +53,8 @@ const (
 	noticeIconSz float32 = 36 // the round icon it starts with
 	runDot       float32 = 8  // the run mode's dot at the sidebar's foot
 
-	trayPreviewTile float32 = 28  // custom tray icon preview chip in Settings
-	trayPreviewIcon float32 = 20  // image inside the custom tray icon preview chip
-	traySelectW     float32 = 200 // language / tray icon style dropdown width
+	trayPreviewTile float32 = 28 // custom tray icon preview chip in Settings
+	trayPreviewIcon float32 = 20 // image inside the custom tray icon preview chip
 
 	// Tray quick panel (tray_panel.go).
 	trayPanelW      float32 = 348
@@ -115,15 +114,13 @@ var toastShadow = style.RGBA(0, 0, 0, 0.22)
 
 // The Settings sheet's layout.
 const (
-	sheetX       float32 = 64  // from the window's sides
-	sheetTop     float32 = 48  // from its top
-	sheetBottom  float32 = 32  // from its bottom
-	sheetHeaderH float32 = 52  // its header
-	settingsNavW float32 = 240 // its sections
-	searchH      float32 = 34  // the search field over them
-	navRowH      float32 = 32  // a section
-	dialogW      float32 = 560 // the Add network dialog
-	dialogTop    float32 = 104 // from the window's top
+	sheetX       float32 = 64 // from the window's sides
+	sheetTop     float32 = 48 // from its top
+	sheetBottom  float32 = 32 // from its bottom
+	sheetHeaderH float32 = 52 // its header
+
+	dialogW   float32 = 560 // the Add network dialog
+	dialogTop float32 = 104 // from the window's top
 )
 
 // paneCorner is the radius of every corner of the pane beside the sidebar

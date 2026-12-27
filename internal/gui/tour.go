@@ -72,7 +72,7 @@ func (a *App) tourEdit(fn func(tr *tour)) {
 	})
 }
 
-// openTour shows the tour again over the window, from Settings › Run mode,
+// openTour shows the tour again over the window, from Settings › About & updates,
 // the run mode in use looked at first.
 func (a *App) openTour() {
 	a.update(func() {
@@ -85,7 +85,7 @@ func (a *App) openTour() {
 func (a *App) closeTour() {
 	a.update(func() {
 		a.tour = nil
-		a.settingsOpen, a.settingsAt = true, setRunMode
+		a.settingsOpen = true
 	})
 }
 
