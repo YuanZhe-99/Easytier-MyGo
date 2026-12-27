@@ -3,6 +3,13 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.9.0 (2026-12-26)
+
+- Fusion on desktop and Android reuses local addresses and selects new ones when they conflict with other networks. A reconnect can interrupt active connections. EasyTier and Tailscale keep their own node addresses.
+- In **Settings › Run mode › Fusion adapter**, desktop helper users can choose automatic or manual addresses and try sing-tun. The native adapter and gVisor remain the defaults. Windows uses Wintun with either backend. Linux and macOS also offer System and Mixed. Independent mode and the unprivileged proxy are unchanged.
+- `easytier-mygo-ctl fusion status` reports the active prefixes and supported stacks. `fusion adapter native gvisor auto` restores the defaults.
+- Added sing-tun `v0.9.6` and updated MyGo-Network to `v0.3.2` to keep local Fusion addresses out of endpoint discovery. Checked Go `1.27.5`, MyGo `v1.0.0-beta.17`, MyGo-UI `v0.2.0`, MyGo-Helper `v0.1.2`, EasyTier `v2.7.2` and stable Tailscale `1.106.6`, unchanged.
+
 ## 0.8.6 (2026-12-26)
 
 - The supervisor batches filtered log lines. After a partial write, the next write or close resumes at the first unwritten byte, including during rotation. Upstream log and audit settings are unchanged.
