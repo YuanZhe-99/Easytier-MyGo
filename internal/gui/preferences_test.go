@@ -117,6 +117,11 @@ func TestPreferenceWindow(t *testing.T) {
 			if a.sig.settingsOpen.Peek() {
 				t.Fatal("escape left modal open")
 			}
+			if ownWindowButtons {
+				if rect, ok := tt.Find(L.WindowMaximize()); !ok || rect != tt.MaximizeButton() {
+					t.Fatal("Escape did not restore the native maximize region")
+				}
+			}
 			if _, ok := tt.Find(L.PageSettings()); !ok {
 				t.Fatal("lost main window")
 			}

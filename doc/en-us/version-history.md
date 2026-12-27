@@ -3,6 +3,11 @@
 The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (versions up to
 0.10.80) is preserved under the git tag `archive/v0.10.80` and is not continued.
 
+## 0.10.1 (2026-12-27)
+
+- Fixed an issue where hovering over Maximize after closing Settings could stop showing Windows Snap Layouts.
+- Updated MyGo-UI to `v0.3.1`. Checked Go `1.27.5`, MyGo `v1.0.0-beta.17`, MyGo-Helper `v0.1.2`, MyGo-Network `v0.3.2`, EasyTier `v2.7.2` and Tailscale `1.106.6`.
+
 ## 0.10.0 (2026-12-26)
 
 - Open Settings from the keyboard, move the window from above the panel and search the directory in narrow windows. Language, appearance and navigation share one layout. Review setup under About & updates.
