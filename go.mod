@@ -8,7 +8,7 @@ require (
 	github.com/YuanZhe-99/MyGo-Helper v0.1.2
 	github.com/YuanZhe-99/MyGo-Network v0.4.0
 	github.com/YuanZhe-99/MyGo-UI v0.3.1
-	github.com/egoist/mygo v1.0.0-beta.17
+	github.com/egoist/mygo v1.0.0-beta.18
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/sagernet/sing v0.9.7-0.20261221041315-4600cb2a55be
 	github.com/sagernet/sing-tun v0.9.7-0.20261226025453-ff57fbc3f01b
@@ -19,7 +19,7 @@ require (
 	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 	google.golang.org/protobuf v1.36.12
 	gvisor.dev/gvisor v0.0.0-20261117040555-0303b2605d5e
-	tailscale.com v1.106.6
+	tailscale.com v1.106.8
 )
 
 require (
