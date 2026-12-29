@@ -1,19 +1,18 @@
 # EasyTier 上游契约
 
-本文档记录 EasyTier MyGo 所依赖的上游 [EasyTier](https://github.com/EasyTier/EasyTier) 发布包规范、CLI JSON 协议、跨版本配置差异及 Android FFI 原生接口契约。每次升级内置 EasyTier 版本时均需对照复核。
+本文档记录 EasyTier MyGo 所依赖的上游 [EasyTier](https://github.com/EasyTier/EasyTier) 发布包规范、回环 RPC 与 CLI JSON 协议、跨版本配置规则及 Android FFI 原生接口契约。每次升级内置 EasyTier 版本时均需对照复核。
 
 ## 发布包与校验
 
 - **版本清单锁定**：记录在 `third_party/easytier.json`（桌面端与 Android 统一使用 `bundled`，仅在 Android 版本独立时可选配置 `android_bundled` 覆盖、跨平台 `tested`、分系统 `tested_by_os`，以及各平台压缩包下载链接与 SHA-256 摘要）。`go run ./tools/deps check` 自动对比 `bundled` 与上游最新稳定版 GitHub Release。
 - **压缩包命名与目录结构**：格式为 `easytier-<os>-<arch>-<tag>.zip`（平台为 `linux|macos|windows`，架构为 `x86_64`，ARM64 在 Linux/macOS 下名为 `aarch64`，在 Windows 下名为 `arm64`）。压缩包内含单层顶层目录，存放 `easytier-core`、`easytier-cli` 及本应用不使用的 Web 控制台程序；Windows 压缩包额外附带 `wintun.dll`、`Packet.dll` 与 `WinDivert64.sys`。
-- **哈希校验**：`v2.6.4` 通过 GitHub API 的 `assets[].digest` 字段公布各资产的 SHA-256；自 `v2.7.0` 起同时附带独立的 `SHA256SUMS` 文件。
+- **哈希校验**：`v2.6.4` 通过 GitHub API 的 `assets[].digest` 字段公布各资产的 SHA-256；`v2.7.x` 发布包同时附带独立的 `SHA256SUMS` 校验文件。
 - **UPX 预解压优化**：上游发布的 Linux 与 Windows 可执行文件默认经过 UPX 压缩，每次调用 `easytier-cli` 现解压会额外消耗约 250 ms CPU 时间，而预先解压后同一次查询仅需约 3–4 ms。因此 `tools/deps fetch`（构建期）与 `internal/cores`（运行期下载）均使用内置 `upx -d` 自动完成预解压（macOS 发布包未经 UPX 压缩）。
-- **版本配套与许可证**：`easytier-core` 与 `easytier-cli` 必须严格成对取自同一发布版本（`v2.7.0` 起内部管理 RPC 协议发生了变更）。上游二进制采用 **LGPL-3.0** 许可证。
+- **版本配套与许可证**：`easytier-core` 与 `easytier-cli` 必须严格成对取自同一发布版本（`v2.6.x` 与 `v2.7.x` 内部管理 RPC 线格式不同）。上游二进制采用 **LGPL-3.0** 许可证。
 
-## CLI 输出契约（v2.6.4 – v2.7.2）
+## 管理 RPC 与 CLI 输出契约
 
-对已识别的官方 v2.7.2 核心，每个运行进程配备一个观测器，复用现有回环管理端口调用 `ShowNodeInfo`、`ListPeer` 和 `ListRoute`。观测器跳过节点原始配置，拒绝格式错误或事务不匹配的帧。旧连接失效时只在新一轮观测开始时重连。运行版本不符时，该进程改用 CLI 采集。格式错误归为采集器故障。进程停止或替换二进制文件时关闭连接。
-
+- **只读回环 RPC 观测器（`internal/coreadapter`）**：对已识别的官方 `v2.7.2` 核心（完整版与 mini），每个运行进程配备一个持久观测器，直接在既有回环管理端口上调用 `ShowNodeInfo`、`ListPeer` 与 `ListRoute`，无需每轮轮询派生 CLI 子进程。观测器主动跳过节点原始配置文本，拒绝格式异常或事务号不匹配的响应帧（将格式错误归类为采集器故障），连接失效时仅在下一轮观测开始时重连，运行期版本不匹配时自动切回 `easytier-cli` 采集，并在工作线程停止或替换二进制时关闭连接。
 - `easytier-cli -o json node`：返回本机节点信息，其中 `config` 字段包含含 `network_secret` 在内的完整 TOML 文本（守护进程在进入任何缓存或日志前会立即将其抹除）。
 - `easytier-cli -o json peer` 与 `-v -o json peer`：普通 `peer` 将字节数和延迟格式化为展示字符串；`-v -o json peer` 返回包含原始数值计数器的路由/连接明细，用于计算实时流量速率。
 - **单实例与多实例 JSON 结构**：单实例运行时直接返回目标 JSON 对象；同一 RPC 端口存在多个实例时返回数组 `[{instance_id, instance_name, result}]`（适配器检测到后明确报 `ErrMultiInstance`）。
@@ -24,13 +23,13 @@
 
 ## v2.6 与 v2.7 跨版本兼容性
 
-桌面端与 Android 现统一内置稳定版 `v2.7.2`（`third_party/easytier.json`；早期预发布版 `v2.7.1` 仍通过 `tested_by_os` 仅在 macOS、Linux 与 Android 上标为已测试）：
+桌面端与 Android 统一内置稳定版 `v2.7.2`（`third_party/easytier.json`；`v2.7.1` 通过 `tested_by_os` 在 macOS、Linux 与 Android 上标为已测试）：
 
-- **`v2.7.x` JSON 编码变化**：64 位计数器（`rx_bytes`、`latency_us` 等）改用带引号十进制字符串序列化，NAT 类型（`"Symmetric"`）与安全认证等级（`"NetworkSecretConfirmed"`）改用枚举名称字符串而非整数，等于默认值的字段可能直接省略，且 `v2.7.2` 在 `feature_flag` 中为无地址 DERP 叠加路由节点新增了非布尔字段 `overlay_owner_peer_id`（`uint32`）。`internal/coreadapter` 同时兼容两代编码格式（`coreadapter.Uint64`、`NatType.UnmarshalJSON`、`SecureAuthLevel.UnmarshalJSON`、`FeatureFlags`），并在 `internal/coreadapter/testdata` 中保留 `v2.6.4`、`v2.7.0`、`v2.7.1` 与内置 `v2.7.2` 的实测夹具。`internal/supervisor` 会将无地址叠加节点（`FeatureFlags.IsOverlay`）排除出设备计数与节点列表，同时保留其环形隧道计数供流量图统计。
-- **TOML 配置字段差异**：
-  - `[vpn_portal_config]` 拒绝未知键名：`v2.6.4` 要求 `client_cidr`，而 `v2.7.0+` 移除了 `client_cidr`，改为 `wireguard_listen`、可选 `wireguard_private_key`、`enabled` 以及具名客户端数组 `[[vpn_portal_config.clients]]`（`name`、`virtual_ip`、`groups`）。
-  - `v2.7.0+` 新增顶层 `tcp_stun_servers`、`[flags] socket_mark`、`[flags] prefer_peer_relay` 与 `[[managed_credentials]]`；`v2.7.2` 新增 `derp://` 节点 URI（要求开启安全模式且组网密码不少于 16 字节并包含至少两类字符）以及 `[[port_forward]]` 可选备注字段 `comment`（`configdoc.PortForward.Comment`）。
-  - `configdoc.VersionConflicts` 会在配置编辑器顶部提前标出当前所选内核版本拒绝或忽略的字段；点击应用时调用该网络实际所用内核的 `--check-config` 复核。
+- **`v2.6.x` 与 `v2.7.x` JSON 编码兼容**：`v2.7.x` 中 64 位计数器（`rx_bytes`、`latency_us` 等）改用带引号十进制字符串序列化，NAT 类型（`"Symmetric"`）与安全认证等级（`"NetworkSecretConfirmed"`）改用枚举名称字符串而非整数，等于默认值的字段可能直接省略，且 `feature_flag` 为无地址 DERP 叠加路由节点包含非布尔字段 `overlay_owner_peer_id`（`uint32`）。`internal/coreadapter` 同时透明兼容两代编码格式（`coreadapter.Uint64`、`NatType.UnmarshalJSON`、`SecureAuthLevel.UnmarshalJSON`、`FeatureFlags`），并在 `internal/coreadapter/testdata` 中保留 `v2.6.4`、`v2.7.0`、`v2.7.1` 与 `v2.7.2` 的实测夹具。`internal/supervisor` 会将无地址叠加节点（`FeatureFlags.IsOverlay`）排除出设备计数与节点列表，同时保留其环形隧道计数供流量图统计。
+- **TOML 配置结构差异**：
+  - `[vpn_portal_config]` 拒绝未知键名：`v2.6.x` 使用 `client_cidr`，而 `v2.7.x` 使用 `wireguard_listen`、可选 `wireguard_private_key`、`enabled` 以及具名客户端数组 `[[vpn_portal_config.clients]]`（`name`、`virtual_ip`、`groups`）。
+  - `v2.7.x` 支持顶层 `tcp_stun_servers`、`[flags] socket_mark`、`[flags] prefer_peer_relay`、`[[managed_credentials]]`、`derp://` 节点 URI（要求开启安全模式且组网密码不少于 16 字节并包含至少两类字符）以及 `[[port_forward]]` 可选备注字段 `comment`（`configdoc.PortForward.Comment`）。
+  - `configdoc.VersionConflicts` 会对照网络所选内核版本提前在配置编辑器顶部提示被拒绝或忽略的字段；点击应用时调用该网络实际所用内核的 `--check-config` 复核。
 
 ## EasyTier mini
 
@@ -48,7 +47,7 @@
 - **出口节点路由与仅限 IPv4 的内置 NAT**：配置 `exit_nodes` 仅让已进入 EasyTier TUN 或 SOCKS5 的非本地流量转发至出口节点，EasyTier 自身不会配置操作系统默认路由（且手写 `routes = ["0.0.0.0/0"]` 在 Windows/Linux 上跃点数极低、在 macOS 上与默认路由冲突，还会导致对端 `proxy_cidrs` 失效）。因此特权模式下由 `internal/exitroute` 统一管理双半段默认路由（`0.0.0.0/1` 与 `128.0.0.0/1`）及 `/32` 物理网关绕行路由。此外，由于上游 EasyTier 内置 NAT 代理（`gateway/{tcp,udp,icmp}_proxy.rs` 与 `gateway/socks5.rs`，上游 issue #2464）会丢弃所有非 IPv4 数据包，EasyTier 全局出口仅下发 IPv4 默认路由，并在本机存在 IPv6 默认路由时提示 `IPv6Bypassed`。
 - **融合模式用户态投影与 SOCKS5 半关闭回收**：
   - 在运行时临时配置中投影 `flags.no_tun = true`、`flags.use_smoltcp = true`、`flags.accept_dns = false` 与 `socks5_proxy = "socks5://127.0.0.1:<端口>"`，即可在不改动用户原始 TOML 文档的前提下供 `internal/netmux` 拨号任意虚拟节点与出口目标；同时在 `--no-tun` + `--use-smoltcp` 下，发往本机虚拟 IP 的入站 TCP 连接会原生转发至 `127.0.0.1:<端口>`，使 `samehost.Server`（`127.0.0.1:25880`）保持可达。
-  - 上游 EasyTier 的内置 SOCKS5 仅实现了 TCP `CONNECT`（未实现 `UDP ASSOCIATE`，`netmux.TUNBridge` 会将经由 TCP 出口的 UDP 53 端口 DNS 查询透明桥接为 RFC 1035 TCP 53 端口查询）。尽管 `v2.7.2` 已在上游补充了停滞半关闭 SOCKS5 连接的超时回收，`supervisor.RaiseFileLimit` 仍会在启动时调高文件描述符上限，`netmux`（`relayTCP`）也继续将收到 `FIN` 后的空闲排空时间限制在 5 秒内，以兼顾早期版本内核并提供纵深防护。
+  - 上游 EasyTier 的内置 SOCKS5 仅实现了 TCP `CONNECT`（未实现 `UDP ASSOCIATE`，`netmux.TUNBridge` 会将经由 TCP 出口的 UDP 53 端口 DNS 查询透明桥接为 RFC 1035 TCP 53 端口查询）。配合上游停滞半关闭 SOCKS5 连接超时机制，`fsutil.RaiseFileLimit`（`MyGo-Helper/fsutil`）会在守护进程启动时调高文件描述符上限，`netmux`（`relayTCP`）也将收到 `FIN` 后的空闲排空窗口限制在 5 秒内，跨已安装各版本内核提供纵深防护。
 
 ## Android 原生动态库（`libeasytier_ffi.so`）
 

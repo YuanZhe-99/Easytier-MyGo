@@ -5,13 +5,16 @@
 1. 运行 `go run ./tools/deps fetch -platform <goos>-<goarch>` 下载、校验 SHA-256 并解压锁定的 EasyTier 内核与 CLI（Windows 和 Linux 下连同 `upx`）至 `resources/<goos>-<goarch>/bin/`。
 2. 以 `CGO_ENABLED=0 -trimpath`（Linux 与 macOS 上的 `easytier-mygo-svc` 额外启用 `-tags with_gvisor`）交叉编译 `easytier-mygo-svc` 与 `easytier-mygo-ctl` 到 `resources/<goos>-<goarch>/bin/`。
 3. 当设置了 `EASYTIER_MYGO_SIGNING_KEY` 时，向 `easytier-mygo-svc` 注入 `bundlesig.RequireSigned()` 并生成签名的 `bundle.json` + `bundle.sig`（`tools/sign`），供已安装的特权助手无弹窗校验安装与自更新。
-4. 调用 `go tool mygo build` 在 `build/<goos>-<goarch>/` 下生成各平台原生分发包：
-   - **Windows**（`amd64`、`arm64`）：独立 `.exe` 程序、NSIS 安装向导（`easytier-mygo-setup-<version>-<arch>.exe`）与便携版 `.zip`。
-   - **macOS**（`arm64`、`amd64`，需在 macOS 主机上打包）：签名的 `EasyTier MyGo.app` 应用包与 `.dmg` 磁盘镜像。
-   - **Linux**（`amd64`、`arm64`）：`.deb` 安装包与免 root 的 `.tar.gz` 压缩包（含 `install.sh`；`mygo.json` 设置了 `linux.webview: false`，因此安装包仅依赖 GTK 3 与系统托盘库 `libayatana-appindicator3-1`，不依赖 WebKitGTK）。
-   - **Android（Beta）**（`arm64`，通过 `go tool mygo build -platform android/arm64 .` 构建）：`easytier-mygo-<version>-android-arm64.apk`（[android.md](android.md#构建说明)）。
+4. 调用 `go tool mygo build` 在 `build/<goos>-<goarch>/` 下生成各平台原生构建产物（GitHub Release 发布阶段由 `.github/scripts/packages.py` 按 `.github/distribution.json` 整理为统一的公开下载文件名；见 [ci-cd.md](ci-cd.md)）：
 
-当设置了 `MYGO_UPDATER_PRIVATE_KEY` 时，`mygo build` 还会自动从 `doc/en-us/version-history.md` 提取对应版本的更新说明，生成签名的在线更新包、增量差分包与 `update-<target>.json` 清单（[ci-cd.md](ci-cd.md)）。
+| 目标平台（`goos/goarch`） | 本地 `build/` 原始产物 | 公开 Release 下载资产名（`.github/distribution.json`） |
+|---|---|---|
+| **Windows**（`windows/amd64`、`windows/arm64`） | 独立 `.exe` 程序、NSIS 安装器（`easytier-mygo-setup-<version>-<arch>.exe`）、便携版 `.zip` | `easytier-mygo-<version>-windows-<arch>-setup.exe`、`easytier-mygo-<version>-windows-<arch>-portable.zip` |
+| **macOS**（`darwin/arm64`、`darwin/amd64`，需在 macOS 主机打包） | 签名的 `EasyTier MyGo.app` 应用包与 `.dmg` 磁盘镜像 | `easytier-mygo-<version>-darwin-<arch>-installer.dmg` |
+| **Linux**（`linux/amd64`、`linux/arm64`） | `.deb` 安装包与免 root 的 `.tar.gz` 压缩包 + `install.sh`（`mygo.json` 设置 `linux.webview: false`，仅依赖 GTK 3 与系统托盘库 `libayatana-appindicator3-1`，不依赖 WebKitGTK） | `easytier-mygo_<version>_<arch>.deb`、`easytier-mygo-<version>-linux-<arch>.tar.gz`、`install.sh` |
+| **Android（Beta）**（`android/arm64`，通过 `go tool mygo build -platform android/arm64 .` 构建） | `build/android/` 下的签名 `.apk` 与 `.aab`（[android.md](android.md#构建说明)） | `easytier-mygo-<version>-android-arm64.apk` |
+
+当设置了 `MYGO_UPDATER_PRIVATE_KEY` 时，`mygo build` 还会自动从 `doc/en-us/version-history.md` 提取对应版本的更新说明，生成签名的应用内自动更新归档（`easytier-mygo-<version>-<os>-<arch>.tar.gz`）、增量差分包（`easytier-mygo-<old>-to-<version>-<os>-<arch>.delta`）以及文件名跨版本保持稳定的 `update-<os>-<arch>.json` 清单（[ci-cd.md](ci-cd.md)）。
 
 ## macOS 代码签名
 
@@ -26,7 +29,7 @@ codesign -dvv "build/darwin-arm64/EasyTier MyGo.app"   # TeamIdentifier=982C6JDN
 
 ## 内置二进制资源
 
-暂存在 `resources/<goos>-<goarch>/` 下的二进制文件会随应用一起打包，并在运行期通过 `mygo.App.Path(mygo.PathResources)` 定位。该目录属于构建期生成的临时输入，严禁提交到 Git 仓库。
+暂存在 `resources/<goos>-<goarch>/` 下的二进制文件会随应用一起打包，并在运行期通过 `mygo.App.Path(mygo.PathResources)` 定位。该目录（以及 Android 的 `libeasytier_ffi.so`）均属于构建期生成的临时输入，严禁提交到 Git 仓库。
 
 ## 开源许可证合规
 

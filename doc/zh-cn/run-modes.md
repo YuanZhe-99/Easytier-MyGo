@@ -21,18 +21,17 @@
 
 - **重叠网段融合与网络优先级**：在融合模式下，任意数量的 EasyTier 与 Tailscale 网络（即使多个网络都使用 `10.126.126.0/24` 或接入多个 `100.64.0.0/10` tailnet）均可通过一级远端节点 `/32`、`/128` 精确主机路由与二级最长前缀 CIDR 路由无缝共存，不会产生误报冲突。当两个网络分配了完全相同的节点 IP 或共享局域网网段时，按 `Settings.NetworkPriority` 顺序立即选出优胜网络，并在 `FusionStatus.Conflicts` 中列出被遮蔽的网络；在代理模式下访问 `<主机>.<网络>.mygo.internal` 域名时，还会自动附带所属网络提示以直达被遮蔽节点。
 - **桌面融合路由范围与自环保护**：桌面特权融合 TUN 仅安装在线远端节点的精确 `/32` 与 `/128` 主机路由、同一台电脑已断开路径的故障转移主机路由，以及显式接受的共享子网（`peer.Subnets`，Tailscale 严格遵循 `accept_routes`，不下发笼统的 `100.64.0.0/10`、`fd7a:115c:a1e0::/48` 或本机 `/24` 虚拟网段）。同时，`netmux` 禁止未匹配的 CGNAT/ULA 网段及融合虚拟 TUN/DNS 自身地址落入三级出口兜底，对仅支持 TCP 的后端同步丢弃非 53 端口 UDP，并在 `TUNBridge` 中施加全局与按目标限流（UDP 并发流上限与 TCP 并发拨号上限），彻底防止用户态引擎回退到系统路由将流量打回融合 TUN 形成自环放大。
+- **独立模式网卡命名**：独立模式下，除非网络显式配置了 `flags.dev_name`，否则新建 TUN 网卡均交由 EasyTier 自动命名；EasyTier MyGo 完整保留既有网卡名与显式配置，不会擅自重命名已有网卡。
 - **融合模式下的 EasyTier mini**：EasyTier mini 不支持 `socks5_proxy`，因此在融合模式下 mini 副本保持仅接收状态，外发流量由完整版 EasyTier 与 Tailscale 网络承载。
 - **命令行控制**：支持 `easytier-mygo-ctl fusion status`、`fusion mode independent|fusion`、`fusion adapter native|sing-tun gvisor|system|mixed auto|<ipv4> <ipv6>`、`fusion proxy <host:port>` 与 `fusion priority <id1> <id2> ...`。
 
-独立模式下，新建网络的 TUN 网卡默认由 EasyTier 自动命名。若网络已指定 `flags.dev_name`，则沿用该名称。MyGo 不会重命名已有网卡。
-
 ### 融合网卡设置
 
-桌面特权助手管理一张虚拟网卡。默认使用 `wireguard-go`，可选的 [sing-tun](https://github.com/SagerNet/sing-tun) 使用相同的系统驱动，由 MyGo 统一配置。Windows 上两个后端共用助手目录中的 Wintun，切换时保留 `EasyTier MyGo` 网卡名称。路由、DNS、网络优先级及故障转移仍由 MyGo 管理。独立模式和免授权代理不使用这一选项。
+桌面特权助手在融合模式下管理单张虚拟网卡。默认 `native` 后端使用 `wireguard-go`，可选的 [sing-tun](https://github.com/SagerNet/sing-tun) 后端使用相同的系统底层驱动并由 EasyTier MyGo 统一注入配置。Windows 上两个后端共用特权助手同目录下经校验的 `wintun.dll`，切换后端时保持 `EasyTier MyGo` 网卡名称不变。路由、DNS、网络优先级及故障转移仍统一由 EasyTier MyGo 管理；独立模式与免授权融合代理不使用该设置。
 
-自动选址会尽量沿用上次成功使用的地址。若与本机接口、对端地址或已接受的共享子网冲突，网卡可能重连，现有连接可能中断。手动地址保持固定，遇到冲突时会提示。融合网卡地址只在本机生效，不改变各网络分配的节点地址。
+自动选址会优先沿用上次成功生效的地址对；一旦检测到与本机物理接口、对端节点地址或已接受共享子网冲突，网卡会自动换址重连（现有连接可能短暂中断）。手动指定地址则保持固定并在遇到冲突时明确提示。融合网卡地址仅作用于本机内部桥接，绝不改变各虚拟网络分配给节点的真实地址。
 
-默认 gVisor 桥接使用单个主机地址。Linux 和 macOS 上，sing-tun 的 System 与 Mixed 会预留 IPv4 `/30` 和 IPv6 `/126` 小网段，确保下一个地址可用。Mixed 需要服务程序使用 `with_gvisor` 构建标签。由于上游 System 和 Mixed 会为整个程序添加入站防火墙例外，Windows 仅提供 gVisor 桥接。
+默认 `gVisor` 协议栈使用单个 `/32` 与 `/128` 主机地址。在 Linux 与 macOS 上，`sing-tun` 的 `System` 与 `Mixed` 协议栈会预留 IPv4 `/30` 与 IPv6 `/126` 小子网（需确保相邻主机位可用，且 `Mixed` 依赖服务程序的 `with_gvisor` 构建标签）。由于上游 `System` 与 `Mixed` 在 Windows 上会添加针对整个程序可执行文件的入站防火墙放行规则，Windows 仅提供 `gVisor` 桥接协议栈。
 
 ## 授权机制
 
@@ -69,7 +68,7 @@
 - **TUN 模式**：仅在特权助手的独立模式下可用（每台电脑最多同时运行一个 Tailscale TUN 网络）。若检测到系统本身安装的官方 Tailscale 客户端正在占用虚拟网卡（`tailscale0` / `Tailscale`），会主动拒绝启动以免重置其路由表。在 macOS 上，由于独立 `tailscaled` 的 BSD 路由器在切换出口节点时可能误删物理网卡默认路由，独立模式禁止在 macOS 上选择 Tailscale TUN 出口节点（`macos-fusion-required`）；切换到**融合模式**即可由 `internal/exitroute` 安全接管出口路由（[tailscale-upstream.md](tailscale-upstream.md)）。`internal/systs` 以只读方式检测系统官方 Tailscale 状态并在**设置 › Tailscale**中展示。
 - **隔离的套接字与命名管道**：Unix 下使用 `0700` 目录内的 `<state>/run/<id>/tailscaled.sock`，Windows 下使用专属命名管道 `\\.\pipe\easytier-mygo-ts-<id>`（助手模式下位于 `ProtectedPrefix\Administrators\`），拒绝任何非本服务账户持有的管道；若旧 `tailscaled` 仍在响应套接字则拒绝重复启动，杜绝同一节点身份双开。
 - **跨运行方式无缝迁移身份**：在免授权与特权助手之间切换时，源守护进程会先停止 `tailscaled`，经授权本地 API 将 `tailscaled.state` 移交目标守护进程落盘备份，随后删除源端副本。在 Windows 上，`tsstate.Identity.Adopt` 会在每次启动前先保存 `before-adopt` 备份，再将内部配置归属 SID 更新为当前守护进程运行账户（用户账户或 `LocalSystem`），确保切换运行方式后无需重新登录。
-- **卸载保护与残留清理**：通过图形界面移除特权助手时会先将所有网络与身份迁回用户态守护进程。在终端执行 `easytier-mygo-svc helper uninstall --purge` 彻底清除状态前，会列出仍持有已登录设备的 Tailscale 网络并要求输入 `yes`（或传 `--yes`）确认。守护进程每次启动及卸载助手时，都会自动清理归属当前状态目录的残留 `easytier-core` / `tailscaled` 进程（`supervisor.CleanupOrphans`）、残留出口路由与 DNS 规则，并在 Unix 上显式提升文件描述符上限（`supervisor.RaiseFileLimit`）。
+- **卸载保护与残留清理**：通过图形界面移除特权助手时会先将所有网络与身份迁回用户态守护进程。在终端执行 `easytier-mygo-svc helper uninstall --purge` 彻底清除状态前，会列出仍持有已登录设备的 Tailscale 网络并要求输入 `yes`（或传 `--yes`）确认。守护进程每次启动及卸载助手时，都会自动清理归属当前状态目录的残留 `easytier-core` / `tailscaled` 进程（`supervisor.CleanupOrphans`）、残留出口路由与 DNS 规则，并在 Unix 上显式提升文件描述符上限（`fsutil.RaiseFileLimit`）。
 
 ## 与系统其他安装的隔离
 

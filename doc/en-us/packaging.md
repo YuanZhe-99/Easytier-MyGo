@@ -5,13 +5,16 @@
 1. Runs `go run ./tools/deps fetch -platform <goos>-<goarch>` to download, SHA-256-verify, and unpack the pinned EasyTier binaries (plus `upx` on Windows and Linux) into `resources/<goos>-<goarch>/bin/`.
 2. Cross-compiles `easytier-mygo-svc` and `easytier-mygo-ctl` (`CGO_ENABLED=0 -trimpath`, adding `-tags with_gvisor` for `easytier-mygo-svc` on Linux and macOS) into `resources/<goos>-<goarch>/bin/`.
 3. When `EASYTIER_MYGO_SIGNING_KEY` is set, embeds `bundlesig.RequireSigned()` into `easytier-mygo-svc` and writes `bundle.json` + `bundle.sig` (`tools/sign`) so installed privileged helpers can verify installations and self-updates without elevation prompts.
-4. Invokes `go tool mygo build` to produce native distribution packages under `build/<goos>-<goarch>/`:
-   - **Windows** (`amd64`, `arm64`): Standalone `.exe` application, NSIS setup installer (`easytier-mygo-setup-<version>-<arch>.exe`), and portable `.zip`.
-   - **macOS** (`arm64`, `amd64`, built on macOS): Signed `EasyTier MyGo.app` bundle and `.dmg` disk image.
-   - **Linux** (`amd64`, `arm64`): `.deb` package and rootless `.tar.gz` archive with `install.sh` (`mygo.json` sets `linux.webview: false`, so Linux packages depend only on GTK 3 and `libayatana-appindicator3-1`, never WebKitGTK).
-   - **Android (Beta)** (`arm64`, built via `go tool mygo build -platform android/arm64 .`): `easytier-mygo-<version>-android-arm64.apk` ([android.md](android.md#build)).
+4. Invokes `go tool mygo build` to produce native packages under `build/<goos>-<goarch>/` (which `.github/scripts/packages.py` stages to consistent public download names per `.github/distribution.json` during GitHub Releases; [ci-cd.md](ci-cd.md)):
 
-When `MYGO_UPDATER_PRIVATE_KEY` is provided, `mygo build` also emits signed in-app self-update archives, binary deltas, and `update-<target>.json` manifests using the matching release section from `doc/en-us/version-history.md` ([ci-cd.md](ci-cd.md)).
+| Platform (`goos/goarch`) | Local `build/` Output | Public Release Asset Name (`.github/distribution.json`) |
+|---|---|---|
+| **Windows** (`windows/amd64`, `windows/arm64`) | Standalone `.exe`, NSIS setup (`easytier-mygo-setup-<version>-<arch>.exe`), portable `.zip` | `easytier-mygo-<version>-windows-<arch>-setup.exe`, `easytier-mygo-<version>-windows-<arch>-portable.zip` |
+| **macOS** (`darwin/arm64`, `darwin/amd64`, built on macOS) | Signed `EasyTier MyGo.app` bundle and `.dmg` disk image | `easytier-mygo-<version>-darwin-<arch>-installer.dmg` |
+| **Linux** (`linux/amd64`, `linux/arm64`) | `.deb` package and rootless `.tar.gz` archive + `install.sh` (`mygo.json` sets `linux.webview: false`, requiring only GTK 3 and `libayatana-appindicator3-1`, never WebKitGTK) | `easytier-mygo_<version>_<arch>.deb`, `easytier-mygo-<version>-linux-<arch>.tar.gz`, `install.sh` |
+| **Android (Beta)** (`android/arm64`, via `go tool mygo build -platform android/arm64 .`) | Signed `.apk` and `.aab` under `build/android/` ([android.md](android.md#build)) | `easytier-mygo-<version>-android-arm64.apk` |
+
+When `MYGO_UPDATER_PRIVATE_KEY` is provided, `mygo build` also extracts the matching release section from `doc/en-us/version-history.md` and emits signed in-app auto-update archives (`easytier-mygo-<version>-<os>-<arch>.tar.gz`), binary deltas (`easytier-mygo-<old>-to-<version>-<os>-<arch>.delta`), and `update-<os>-<arch>.json` manifests whose filenames remain stable across releases ([ci-cd.md](ci-cd.md)).
 
 ## macOS code signature
 
@@ -26,7 +29,7 @@ Signing with a stable Team ID gives every release an identical designated requir
 
 ## Bundled binaries
 
-Files staged under `resources/<goos>-<goarch>/` are packaged inside the application bundle and located at runtime via `mygo.App.Path(mygo.PathResources)`. `resources/<goos>-<goarch>/` is a generated build input and must never be committed to git.
+Files staged under `resources/<goos>-<goarch>/` are packaged inside the application bundle and located at runtime via `mygo.App.Path(mygo.PathResources)`. `resources/<goos>-<goarch>/` (along with Android's `libeasytier_ffi.so`) is a generated build input and must never be committed to git.
 
 ## Licenses
 

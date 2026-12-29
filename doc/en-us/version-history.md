@@ -502,7 +502,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   Administrators group for an elevated process, as on CI runners); the daemon tests keep their
   state in a short directory so macOS's socket limit holds; the smoke test reads the state
   column after the ENGINE column added in 0.4.0. The user-mode smoke test passed on WSL.
-- Tailscale on macOS (PLAN.md D1): Tailscale publishes no standalone tailscaled for macOS, so a
+- Tailscale on macOS: Tailscale publishes no standalone tailscaled for macOS, so a
   core now comes from one of three places ([tailscale-upstream.md](tailscale-upstream.md)):
   MyGo's build (the workflow `tailscale-macos.yml` builds the pinned and newest stable version
   daily from Tailscale's tagged source, codesigns it and signs the package with the release key;
@@ -519,7 +519,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   1.106.3 with Tailscale's commit, no scratch directory left, nothing written outside the
   daemon's state); the macOS page renders with each source. Not run on a Mac yet, and the
   workflow has not run on GitHub yet.
-- Add network with Tailscale when no Tailscale core is installed (M2.8): run in WSL against a
+- Add network with Tailscale when no Tailscale core is installed: run in WSL against a
   scratch daemon with no core; Create downloaded 1.106.3, verified it and started the network at
   "Sign-in needed". Fixed: an empty name on the Tailscale tab asked for "a network name", which
   that tab does not have; it now asks for a name.
@@ -565,7 +565,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   secrets are refused. Each network's account (state, login, tailnet, node name, key expiry,
   control server) is in its status. A custom control server such as Headscale (`control_url`,
   HTTPS only) takes effect at the next sign-in. `easytier-mygo-ctl tailscale login | logout |
-  accounts | hostname`. Verified on WSL Debian 13 signed in to the maintainer's tailnet;
+  accounts | hostname`. Verified on WSL Debian 13 signed in to a live tailnet;
   sanitized signed-in fixtures.
 - Tailnets in MyGo DNS: a signed-in Tailscale network's nodes get `mygo.internal` names, its
   MagicDNS names and extra records are answered by MyGo DNS, its split DNS is forwarded (a
@@ -591,7 +591,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   Settings › Tailscale (accounts with Sign in and Sign out, versions) and Settings › Exit node
   (the computer's one exit node across networks). Rendered in all four languages and both themes
   by the view tests; not yet driven against a live daemon.
-- Core updates per engine (PLAN.md D6): a channel (stable or pre-releases) and an unattended
+- Core updates per engine: a channel (stable or pre-releases) and an unattended
   install, off by default, for EasyTier and for Tailscale. On, the daemon installs the channel's
   newest release once a day, confirms every network it restarts and rolls back when one fails
   (Tailscale: every moved network, identity included, and the new version removed); a rolled-back
@@ -599,12 +599,12 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   tells about a newer Tailscale too. Settings › EasyTier core and Settings › Tailscale show the
   policy and the last automatic update; `cores.updates`, `easytier-mygo-ctl updates | auto-update`.
   Verified with a scratch daemon on WSL (Tailscale 1.104.7 → 1.106.3, EasyTier v2.7.1 from the
-  pre-release channel); a real rollback too (M2.10, below).
+  pre-release channel); a real rollback too (see below).
 - Tailscale follows its stable releases like MyGo and EasyTier: `tools/deps check` fails
   `-strict` on a newer one and `tools/deps update` pins it. Moved to 1.106.3 (tested: LocalAPI
   fixtures re-captured, adapter and install live tests on Linux and Windows, the signed-in test
   network moved to it).
-- Phase 2 acceptance (M2.10) on WSL Debian 13 and Windows 11 arm64: two Tailscale networks
+- Multi-engine integration verification on WSL Debian 13 and Windows 11 arm64: two Tailscale networks
   signed in to two different tailnets beside two EasyTier networks, all connected; separate state,
   sockets or pipes and ports; DNS names per tailnet not mixed; killed tailscaled processes and a
   daemon restart keep the accounts; routes unchanged. A real failed update rolls back both
@@ -616,7 +616,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   left nothing behind. TUN on Windows is still to run ([platform-notes.md](platform-notes.md)).
   `run-modes.md` no longer claims an `etm` prefix for EasyTier devices: the core names them
   unless the document sets `dev_name`.
-- Let's Encrypt certificates through Tailscale (M3.1): a certificate job with `issuer`
+- Let's Encrypt certificates through Tailscale: a certificate job with `issuer`
   `tailscale` takes the node's own `<host>.<tailnet>.ts.net` certificate from the network's
   tailscaled (`tailscaleadapter.Client.CertPair`) and writes it with Let's Encrypt's chain; only
   Tailscale networks on Tailscale's control server, only the name their status offers
@@ -629,13 +629,13 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   tests: after a daemon restart a network still starting counted as a failure and waited an hour,
   and a requested check waited out that wait too. Now only automatic checks back off, and a
   stopped or starting network is not a failure.
-- Certificates for Tailscale networks in the GUI (M3.2): the certificate dialog offers Issued by,
+- Certificates for Tailscale networks in the GUI: the certificate dialog offers Issued by,
   Let's Encrypt (Tailscale) by default or this computer's authority; with Let's Encrypt it shows
   the name Tailscale gives and the public-log notice instead of names, addresses and lifetime.
   Add certificate works without an authority while a Tailscale network exists; each certificate
   shows its issuer and, after a failure, when it tries again. `tailscale accounts` shows whether
   HTTPS certificates are on ([gui.md](gui.md)).
-- Headscale (M2.5, 2026-12-03): two test nodes signed in to Headscale 0.29.8 in a WSL container,
+- Headscale (2026-12-03): two test nodes signed in to Headscale 0.29.8 in a WSL container,
   one with an auth key, one through the sign-in URL; a Let's Encrypt certificate is refused there.
   Fixed: an auth key alone never signed a new node in; the sign-in now asks tailscaled to log in
   after handing it the key, as `tailscale up` does ([tailscale-upstream.md](tailscale-upstream.md)).
@@ -660,11 +660,11 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   exported. The helper now renews only while its daemon is in use, not while it merely keeps
   running ([certificates.md](certificates.md)). Rendered by the view tests; renewal gating
   unit-tested.
-- Underlay bypass across networks (M3.3): while an EasyTier exit node routes the computer, the
+- Underlay bypass across networks: while an EasyTier exit node routes the computer, the
   other running networks' peers and direct connections keep the physical path, like the exit
   network's own ([configuration.md](configuration.md)). Unit-tested; not run (needs an EasyTier
   exit node).
-- Route overlaps (M3.3): a running TUN network's ranges (its own, Tailscale's, subnets other nodes
+- Route overlaps: a running TUN network's ranges (its own, Tailscale's, subnets other nodes
   share) that overlap a local network or another running network are reported in its status
   (`NetworkStatus.Overlaps`), on the network page and by `easytier-mygo-ctl list`; nothing is
   refused or changed ([configuration.md](configuration.md)). Run on WSL with a scratch root
@@ -674,8 +674,8 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   removing the helper with `--purge` would then have deleted those devices. They now always move
   ([run-modes.md](run-modes.md)). Regression test; not run with an installed helper.
 - `helper uninstall --purge` names the networks whose Tailscale identity it would delete and asks
-  for `yes` (or `--yes`; without a terminal it refuses otherwise) (M2.4,
-  [run-modes.md](run-modes.md)). Unit-tested; not run against an installed helper.
+  for `yes` (or `--yes`; without a terminal it refuses otherwise)
+  ([run-modes.md](run-modes.md)). Unit-tested; not run against an installed helper.
 - MyGo v0.11.1 / EasyTier v2.6.4 / Tailscale 1.106.3 (checked 2026-12-02; MyGo updated, its UI
   migration had no changes; checked again 2026-12-03, unchanged).
 
@@ -725,8 +725,8 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
   decodes `interface_ipv6s`.
 - GUI: Settings › DNS (state, switches, networks and their names with Rename, conflicts,
   servers and rules, Look up); peer rows copy the MyGo name (`en`, `zh-Hans`, `zh-Hant`, `ja`).
-- Phase 0 of the multi-engine plan: upstream research (EasyTier `accept_dns`, Tailscale
-  multi-instance, LocalAPI, releases, OS split DNS) recorded in `PLAN.md`.
+- Multi-engine upstream research: verified EasyTier `accept_dns`, Tailscale
+  multi-instance, LocalAPI, release archives, and OS split-DNS contracts.
 - Verified: on an Intel NUC with Debian 13 and systemd-resolved, with a real TUN network; on
   Windows 11 ARM64 with the NRPT adapter ([platform-notes.md](platform-notes.md)).
 - MyGo v0.10.0 / EasyTier v2.6.4 (checked 2026-11-30, unchanged); UPX v5.3.1.
@@ -910,7 +910,7 @@ The project restarted from 0.1.0 on 2026-10-16. The earlier, inherited history (
 
 ## 0.1.5 (2026-10-17)
 
-- macOS: the app is signed with the maintainer's Apple Development certificate (Team ID
+- macOS: the app is signed with an Apple Development certificate (Team ID
   `982C6JDNCS`) instead of ad hoc, so macOS keeps its privacy grants across updates. The first
   update from an earlier version asks for them once more. The app is still not notarized: remove
   the quarantine of a downloaded copy once ([platform-notes.md](platform-notes.md)).

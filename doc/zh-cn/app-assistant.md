@@ -8,7 +8,7 @@
 
 - **自动去重免重复建网**：对等（P2P）MyGo 应用通过 `MyGo-Network/arbitrator` 将自身配置的 EasyTier 网络与 `bridge.NetworkStatus.PublicNetID` 比对，命中后自动挂起应用内置的 `no_tun` EasyTier 引擎以节省内存、电量与 NAT 端口，同时立即获得所有已连接 Tailscale tailnet 与 `<主机>.<网络>.mygo.internal` 域名的访问能力。每个已连接的 `bridge.NetworkStatus` 均同步通告本机真实虚拟 IP（`SelfIPv4`/`SelfIPv6`）与完整可连主机 FQDN（`MagicDNSDomain` 如 `<主机>.<tailnet>.ts.net` 或 `<主机>.et.net` 以兼容独立 Tailscale/EasyTier 对端，`ScopedDomain` 为 `<主机>.<网络>.mygo.internal` 供 MyGo DNS 对端解析，绝不输出裸域后缀）。
 - **纯客户端应用零引擎直通**：纯客户端型 MyGo 应用平时通过 IP / HTTPS URL 直连，检测到 EasyTier MyGo 在线后即可直接经虚拟网卡或用户态通道访问内网 EasyTier 与 Tailscale 服务，自身无需内置任何 P2P 组网引擎。
-- **服务发现**通过 `service.register` 登记动态端口。同一应用和服务以最新登记为准。`samehost` 在 TCP 25880 上向通过同网校验的节点通告服务。主机名和平台只供显示，不能据此设置 `SameHostVerified`。
+- **鉴权跨网服务发现**：接入应用通过 `service.register` 登记动态监听端口（同一应用与服务以最新登记为准），由 `samehost` 在 TCP `25880` 端口上仅向通过同网成员校验的节点通告；单纯的主机名或平台展示信息绝不会标记为 `SameHostVerified`。
 
 ## 统一 4x4 节点 ID
 
@@ -26,17 +26,11 @@ EasyTier MyGo 与所有集成 `github.com/YuanZhe-99/MyGo-Network` 的应用统�
   - **桌面端**：监听独立的 `bridge.sock`（特权助手模式下为 `bridge.SystemSocketPath()`，免授权模式下为 `bridge.UserSocketPath()`），通过 `MyGo-Helper/localipc` 校验调用方凭据。在特权助手模式下，`bridge.sock` 允许本机非沙盒桌面用户进程（Windows 中等及以上完整性级别、macOS/Linux 本地有效 UID）安全借用共享网络，而管理端口 `ctl.sock` 依然严格限制为安装操作者与管理员独占。
   - **Android 端**：导出 `com.yuanzhe.easytiermygo.BridgeService`，通过 `Binder.getCallingUid()` + `PackageManager.GET_SIGNING_CERTIFICATES` 对照官方 MyGo 多证书 SHA-256 白名单鉴权（Debug 构建额外支持同签名校验），并完全通过 Binder 传递的 `Os.socketpair(AF_UNIX, SOCK_STREAM)` 文件描述符传输控制与数据流——在 Android 上**绝不开启任何 `127.0.0.1` 本地 TCP 监听端口**。
 - **零密钥暴露原则**：`network_secret`、原文 TOML 配置（`NodeInfo.Config`）、`tailscaled.state`、`computer.json` 私钥、Auth Key、登录链接以及原始 `NetKey` HMAC 密钥材料绝不跨越 `mygo-netbridge/v1`；每个网络仅对外公布不可逆的 32 位十六进制公开标识 `netkey.NetKey.PublicID()`（`"mygo-netkey-pub\x00"` 域 SHA-256 摘要）。
-- **最小权限操作集**：接入应用仅可执行只读查询（`status`、`peers`、`resolve`、`watch`）、登记与当前连接生命周期绑定的本机服务（`service.register` / `service.unregister`）、申请待机唤醒租约（`lease.acquire` / `lease.release`）以及建立业务数据转发流（`proxy.socks5`、`listen.accept`、`forward`）。任何桥接请求均无法新建、修改或删除网络，也无法改动路由、DNS、出口节点或证书任务。
-
-`watch` 首帧和后续拓扑更新均为 `Full=true` 的完整替换，空节点集合清除旧列表。每次通知共享公共投影，按调用方补充路由信息，复制路径与服务元数据后交付。按 500 毫秒合并变化，忽略单纯 RTT 抖动和本地应用诊断变化。发送失败即结束订阅。若通告了 `watch.capabilities`，只需路由状态的客户端可订阅该操作，不读取节点、不清空节点缓存，也不增加主动轮询需求。已连接应用及租约统计由本地管理接口提供。
-
-`peers` 可按已验证电脑归组。`PeerRecord.Paths` 保留每条路径的网络、地址、域名和该路径验证过的服务。`resolve` 逐路径匹配，不能把一条路径的服务与另一条的地址拼接。节点 ID 或服务未命中时可共享隐式扫描。显式 `Refresh` 按规范化目标合并，完成后冷却 10 秒，最多保留 128 个键。守护进程为一轮分配 1.2 秒，遵守[同机识别](same-computer.md)的重试限制。
+- **最小权限操作集**：接入应用仅可执行只读查询（`status`、`peers`、`resolve`、`watch`）、登记与当前连接生命周期绑定的本机服务（`service.register` / `service.unregister`）、申请待机唤醒租约（`lease.acquire` / `lease.release`）以及建立业务数据转发流（`proxy.socks5`、`listen.accept`、`forward`）。任何桥接请求均无法新建、修改或删除网络，也无法改动路由、DNS、出口节点或证书任务；已连接应用明细与租约诊断统计仅在管理接口 `ctl.sock` 上提供。
+- **拓扑与能力订阅流（`watch` 与 `watch.capabilities`）**：`watch` 首帧与后续更新均为完整替换快照（`Full=true`，空节点集将清除旧列表）。每次推送共享公共快照投影，按调用方补充路由标记并深拷贝路径与服务元数据，按 500 ms 合并变动并忽略单纯 RTT 抖动与本地应用诊断变化；写入失败即刻终止订阅。仅需感知路由通道状态的客户端可订阅 `watch.capabilities`（当服务端通告该能力时），不拉取节点列表、不清空客户端节点缓存，也不增加后台主动轮询负担。
+- **按路径节点解析与刷新预算（`peers` 与 `resolve`）**：`peers` 按已验签电脑归并记录，并在 `PeerRecord.Paths` 中保留各条路径所属网络、虚拟地址、域名及在该路径上验签的服务；`resolve` 严格逐路径匹配，绝不将一条路径的服务与另一条路径的地址交叉拼接。查询 `NodeID` 或服务未命中时可共享一次隐式扫描；显式 `Refresh` 请求按规范化目标合并并发工作（完成后冷却 10 秒，最多跟踪 128 个键，单轮守护进程预算 1.2 秒并遵守[同机识别](same-computer.md)重试上限）。
 
 ## 共享数据面与 Android 无系统 VPN 协同
-
-可选字段 `loopback_tcp_ports` 用逗号列出该网络允许通过原生 IPv4 回环转交的已注册 TCP 端口。只有当前注册的监听器确实能在同一端口接受 IPv4 回环连接时，宿主才能使用这项证据。仅绑定局域网地址的套接字无法接收此类流量。监听器更换或网络策略变化后要重新判断。该字段不授予系统路由或虚拟 `listen.accept` 能力。
-
-注册服务不会向显式配置的 `tcp_whitelist` 添加端口。对于受限网络，请检查现有规则是否允许目标服务端口及同机识别所需的 TCP 25880。桌面标准版 EasyTier 在 `no_tun` 模式下可将虚拟 IPv4 入站流量转交给本机同端口的回环服务，实际交付受核心保护机制及访问规则约束。仅凭注册成功和出站代理可用，无法确认对端能访问该服务。即使连接来自回环地址，也须保留业务认证。
 
 `AppAssistantStatus.Dataplane`（`bridge.Status.Dataplane`）向接入应用指明当前运行方式下访问虚拟网络的数据通道：
 
@@ -49,18 +43,16 @@ EasyTier MyGo 与所有集成 `github.com/YuanZhe-99/MyGo-Network` 的应用统�
 | `standby` | Android 按需待机 | 匹配的流量或活动租约可按策略请求唤醒 | 休眠期间无法保证入站，详见 [Android](android.md) |
 | `off` | App 组网助手已关闭或当前无已连接网络 | 兄弟应用自动使用自身内置 `no_tun` 组网或局域网/公网直连地址 | 由兄弟应用自身直接处理 |
 
-`Dataplane` 和能力列表描述整个中枢。独立模式下有虚拟网卡时，其他网络仍可能需要代理。仅当配置了 `UserspaceStack` 才通告 `listen.accept` 和 `forward`。登记成功不能证明入站可达。每个端口由一个工作线程按代串行绑定和解绑，等待者只接收一次连接或错误。取消、断连和绑定失败会清理相应等待者。 `listen.accept` 仅支持 TCP，保留端口 25880 不接受应用绑定。
-
-融合代理的 UDP 域名缓存仅在单个关联内有效，路由表替换时清空，容量为 64 项，成功缓存 5 秒，失败缓存 1 秒。解析保留网络提示，指定网络没有候选时丢弃报文。TCP 依次尝试候选，非末项最多等待 1.5 秒。普通公网目标可以直连，未解析的 `.mygo.internal` 和 `.local` 子域不走系统兜底。
-
-在 Android 端，**模式 B（`android_userspace`）**彻底解决了 Android 系统仅允许单一 `VpnService` 的限制：手机开启 Clash、Sing-box 或企业 VPN 占用系统 VPN 槽位的同时，其他支持该功能的 MyGo 应用依然能在纯用户态下完整复用 EasyTier MyGo 中的所有 EasyTier 与 Tailscale 网络。
+- **全局数据面摘要与虚拟入站流（`listen.accept`）**：`Dataplane` 与顶层能力列表描述整个中枢（桌面独立模式下，某张用户态网络仍可能需要与另一张 TUN 网络并行使用代理）。仅挂载了 `UserspaceStack` 的宿主会通告 `listen.accept` 与 `forward`（`listen.accept` 仅支持 TCP，保留 `25880` 端口供同机识别使用，每个端口由独立工作协程按代次串行绑定与解绑，并在取消、断连或绑定失败时干净回收等待者）。
+- **原生回环转交（`loopback_tcp_ports`）与 `tcp_whitelist` 规则**：桌面标准版 EasyTier 在 `no_tun` 模式下可将发往虚拟 IPv4 的入站 TCP 流量转交给本机同端口回环监听器（可选字段 `loopback_tcp_ports` 用逗号列出该网络满足条件的已注册 TCP 端口，仅当业务监听器确实接受 IPv4 回环连接而非仅绑定局域网地址时有效；更换监听器或网络策略后需重新判定，且该字段不代表拥有系统路由或虚拟 `listen.accept` 能力）。服务注册绝不会自动改写显式配置的 `tcp_whitelist`，受限网络需自行放行服务端口及 TCP `25880`。注册成功与出站代理可用本身不代表对端入站一定可达；即使连接来自本机回环地址，业务层也必须保持完整的端到端认证。
+- **融合代理域名缓存与拨号时限**：融合代理在单个 UDP 关联内最多缓存 64 条域名解析结果（成功缓存 5 秒、失败缓存 1 秒，路由表替换时立即清空），完整保留网络提示并在指定网络无候选路径时直接丢弃报文。出站 TCP 依次尝试候选路径（非末项超时上限 1.5 秒）；普通公网目标允许直连，而未解析成功的 `.mygo.internal` 与 `.local` 子域绝不回退走系统公共解析。
+- **Android 与第三方系统 VPN 无缝并存**：**模式 B（`android_userspace`）**彻底解除了 Android 同一用户仅允许单一 `VpnService` 的限制——手机开启 Clash、Sing-box 或企业 VPN 占用系统 VPN 槽位的同时，所有支持该功能的 MyGo 应用依然能在纯用户态下完整复用 EasyTier MyGo 中的 EasyTier 与 Tailscale 网络。
 
 ## 按需待机唤醒租约与跨网服务发现
 
-Android 上的 `android.trusted_wifi` 表示用户选择了在当前 Wi-Fi 暂停组网。客户端可在 EasyTier `PublicNetID` 匹配时暂停自带的组网核心，沿用系统路由。该信号不授予访问权限，也不保证远端可达。未收到该能力或网络不匹配时按原有规则处理。支持 `wake.scoped` 的助手接受 `service.register.scoped` 和 `lease.acquire.scoped`，请求的 `wake_network_id` 取自当前状态。范围只限制唤醒需求。指定网络的请求失败时不得自动重试为全局请求。
-
-- **无界面启动与电池优化**。通过 `BIND_AUTO_CREATE` 绑定 `BridgeService` 时无需打开界面。启动时使用 `MyGoIdentityConsensus.resolve` 对齐节点 ID，冷却时间为十分钟。绑定有助于保持进程可用。建议保留系统电池优化，遇到后台唤醒问题再考虑申请豁免。具体设置见 [Android](android.md#生命周期)。
-- `watch` 不持有唤醒租约，但完整监视会影响后台健康轮询。仅需被动监听时使用 `watch.capabilities` 和服务登记，传输期间再申请 `lease.acquire`，结束后及时释放。断开会话会清理登记与租约。详见 [Android 电源策略](android.md)。
+- **无界面按需拉起与电池优化建议**：通过 `BIND_AUTO_CREATE` 绑定 `BridgeService` 可在不打开界面的情况下拉起组网助手，启动时按 10 分钟冷却间隔调用 `MyGoIdentityConsensus.resolve` 对齐节点 ID 并保持服务进程对客户端可用。建议默认保留系统电池优化以节省电量，仅在后台唤醒或入站投递受阻时再按需申请豁免（[android.md](android.md#生命周期)）。
+- **被动监听与按网络唤醒租约（`wake.scoped`）**：`watch` 本身不持有唤醒租约（但完整 `watch` 会维持后台健康轮询）；仅需被动等待连接的应用应组合使用 `watch.capabilities` 与服务注册，在实际业务传输期间再申请 `lease.acquire` 并在结束后立即释放（连接断开会自动清理全部登记与租约）。通告了 `wake.scoped` 的助手支持携带当前状态中 `wake_network_id` 的 `service.register.scoped` 与 `lease.acquire.scoped`，将唤醒范围严格限定在指定网络；指定网络的请求被拒时，客户端绝不得自动升级重试为全局无范围请求。
+- **受信任 Wi-Fi 暂停信号（`android.trusted_wifi`）**：Android 上的 `android.trusted_wifi` 能力表示用户选择在当前受信任 Wi-Fi 下暂停手机本地隧道。EasyTier `PublicNetID` 匹配的客户端可同步挂起自带组网引擎并沿用系统路由，但该信号仅传达本机策略状态，不授予访问权限也不承诺远端可达（未收到该能力或网络不匹配时仍按常规仲裁逻辑处理）。
 - **鉴权跨网服务通告**：通过 `service.register` 登记的本机服务仅在 TCP `25880`（`samehost`）询问方提交了合法的同网 `NetKey` HMAC 证明时才予签名返回，并在对端节点行徽标及 `bridge.Resolve` 查询结果中展示。
 
 ## 界面与命令行控制
@@ -131,4 +123,4 @@ func DialPeerService(ctx context.Context, targetNodeID string, service string) (
 }
 ```
 
-有关分层拨号与 Android 身份提供程序配置，请参阅 `MyGo-Network` 的 `doc/zh-cn/app-assistant.md`。
+有关分层拨号与 Android 身份提供程序配置，请参阅 `MyGo-Network` 的 `doc/zh-cn/app-integration.md`。

@@ -6,7 +6,7 @@
 
 ## 2. Structural parity
 
-Every language directory under `doc/` must contain the exact same Markdown files, with the exact same heading count, table row count, and byte-identical fenced code blocks. `go run ./tools/checkdocs` enforces this automatically in CI and local verification.
+Every language directory under `doc/` must contain the exact same Markdown files, with the exact same heading count, heading level sequence, table row count, and byte-identical fenced code blocks. `go run ./tools/checkdocs` enforces this automatically in CI and local verification.
 
 ## 3. Never translated
 
@@ -63,12 +63,14 @@ Write clear, natural sentences aimed at users and developers rather than word-fo
 | certificate authority (CA) | 证书颁发机构（CA） |
 | certificate job | 证书任务 |
 | trust store | 信任库 |
+| trust anchor | 信任锚点 |
 | full chain | 完整证书链 |
 | renewal window | 续期窗口 |
 | issuer (of a certificate) | 签发者 |
 | Certificate Transparency (CT) logs | 证书透明度（CT）日志 |
 | hook | Hook |
 | administrator approval | 管理员授权（批准） |
+| peer credentials | 对端凭据 |
 | exit node | 出口节点 |
 | allow LAN access | 允许访问局域网 |
 | proxy-only | 仅代理 |
@@ -167,6 +169,7 @@ Write clear, natural sentences aimed at users and developers rather than word-fo
 | forwarding loop (DNS) | 转发环路（DNS） |
 | VPN status notification (Android) | VPN 状态通知 |
 | Quick panel (desktop tray flyout) | 快捷面板（桌面托盘浮层） |
+| flyout | 浮窗 |
 | inline script (certificate renewal hook) | 内联脚本（证书续期 Hook） |
 | script snapshot (admin-locked hook copy) | 脚本快照（管理员独占 Hook 副本） |
 | Node ID | 节点 ID（本机节点 ID） |
@@ -177,9 +180,11 @@ Write clear, natural sentences aimed at users and developers rather than word-fo
 | keep awake (wake lease) | 保持唤醒（唤醒保活租约） |
 | Recognized MyGo devices | 已识别的 MyGo 设备 |
 | MyGo services | MyGo 服务 |
+| annotated tag | 附注标签 |
+| Function Explanation Layer | 函数说明层 |
 
 ## 6. Review checklist
 
-- `go run ./tools/checkdocs` passes (identical file list, heading counts, table row counts, and fenced code blocks).
+- `go run ./tools/checkdocs` passes (identical file list, heading counts, heading levels, table row counts, and fenced code blocks).
 - Glossary terms are applied consistently and read naturally in Chinese.
 - Internal document and section links point to the corresponding files and headings inside `doc/zh-cn/`.

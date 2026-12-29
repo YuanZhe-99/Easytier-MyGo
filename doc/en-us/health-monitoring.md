@@ -14,20 +14,18 @@ A virtual network process can remain alive in the OS process table while its RPC
 
 ## What a check observes
 
-Confirmation thresholds count actual observations. Pausing charts or coalescing refresh requests does not turn an earlier sample into new health evidence. Process exits, apply confirmation deadlines and recovery deadlines are independent of chart refreshes. See [sampling and sessions](architecture.md).
+Each **EasyTier** health probe evaluates three layers in order:
 
-Each **EasyTier** check evaluates three layers.
-
-1. **Engine process**: An unexpected process exit classifies immediately as `failed` / `local-fault`.
-2. **Management RPC response** uses a bounded loopback RPC, the paired CLI or Android FFI `collect_network_infos`.
+1. **Engine process**: An unexpected child-process exit classifies immediately as `failed` / `local-fault`.
+2. **Management RPC response**: Collected via a bounded loopback RPC observer, the paired `easytier-cli`, or Android FFI `collect_network_infos`:
    - Node query timeout → `failed` / `unresponsive`.
    - Connection refused or `"no running instances found"` → `failed` / `local-fault`.
-   - Missing CLI binary or unparsable output → `unknown` / `collector` (blames the observer rather than restarting a working tunnel).
+   - Missing CLI binary, unparsable payload, or partial peer/route failure after the node itself answered → `unknown` / `collector` (blames the observer rather than restarting a working tunnel; if the instance vanishes mid-collection, the entire observation round is discarded).
 3. **Network instance**: Running with an assigned virtual IPv4 (or static/no-IP setup with peers) → `healthy`. Still waiting for DHCP address assignment or zero online peers → `degraded` / `awaiting` (a quiet single-node network never triggers restarts).
 
-If the node responds but peer or route collection fails, the observation is `unknown` / `collector`. Fusion keeps existing exit routes for the same selection without installing new ones or extending a confirmed offline deadline. A stop or a change of exit still withdraws the previous routes. An instance that disappears during collection invalidates the entire observation.
-
-Consecutive failure counters increment solely on attributably local faults (`local-fault` and `unresponsive`).
+Observation accounting and routing side effects follow strict boundaries:
+- **True observation counting**: Confirmation thresholds count real probe rounds only — pausing chart subscriptions or coalescing concurrent refresh requests never re-counts an older sample as fresh health evidence, while process exits, 30-second apply confirmation deadlines, and recovery timers run independently of UI chart demand ([architecture.md](architecture.md)).
+- **Fault-scoped counters & route stability**: Consecutive failure counters increment solely on attributably local faults (`local-fault` and `unresponsive`). During a transient `collector` error, Fusion mode retains already-installed exit routes for the active selection without adding new routes or extending an already-confirmed offline deadline, while stopping a network or changing the exit choice still withdraws prior routes immediately.
 
 ## Tailscale networks
 
@@ -51,13 +49,12 @@ For **Tailscale** networks, checks query the instance's LocalAPI (`status`, 5-se
 
 ## Recovery rules
 
-Before starting a replacement instance, swapping engine binaries, or restoring a Tailscale identity backup, the supervisor requires confirmed shutdown of the previous engine instance. Rejected sleep requests leave the network awake, and a failed disconnect keeps user `stop` intent active so the next reconciliation retries stopping cleanly.
-
-1. **Single scheduled action with self-cancellation**: A `failed` component schedules at most one recovery timer. If subsequent probes observe `healthy` before the backoff timer fires, the scheduled restart is cancelled (`BeginRecovery` refuses components that are no longer `failed` and `scheduled`).
-2. **Evidence-based confirmation**: Launching a restart consumes one attempt from the sliding budget immediately; recovery counts as successful only when subsequent probes reach `healthy`, never merely because a process spawned.
-3. **Startup grace**: Every restarted instance receives `GracePeriod` so normal initialization transients do not consume additional budget.
-4. **Persisted sliding window**: Restart timestamps are persisted on disk so crash loops or daemon restarts cannot restart indefinitely. A manual **Connect** or **Try again** resets and re-authorizes the recovery budget; a manual **Disconnect** is never overridden.
-5. **Graceful exhaustion**: Once `MaxAttempts` within `Window` is exhausted, automatic restarts stop (`exhausted`), a clear event is logged, and passive health monitoring continues so the network recovers automatically if it self-heals or when the user clicks **Try again**.
+1. **Confirmed teardown before replacement**: Before launching a replacement instance, swapping engine binaries, or restoring a Tailscale identity backup, the supervisor requires confirmed shutdown of the previous engine instance. A rejected standby request leaves the network awake, and a failed disconnect preserves user `stop` intent so the next reconciliation retries stopping cleanly.
+2. **Single scheduled action with self-cancellation**: A `failed` component schedules at most one recovery timer. If subsequent probes observe `healthy` before the backoff timer fires, the scheduled restart is cancelled (`BeginRecovery` refuses components that are no longer `failed` and `scheduled`).
+3. **Evidence-based confirmation**: Launching a restart consumes one attempt from the sliding budget immediately; recovery counts as successful only when subsequent probes reach `healthy`, never merely because a process spawned.
+4. **Startup grace**: Every restarted instance receives `GracePeriod` so normal initialization transients do not consume additional budget.
+5. **Persisted sliding window**: Restart timestamps are persisted on disk so crash loops or daemon restarts cannot restart indefinitely. A manual **Connect** or **Try again** resets and re-authorizes the recovery budget; a manual **Disconnect** is never overridden.
+6. **Graceful exhaustion**: Once `MaxAttempts` within `Window` is exhausted, automatic restarts stop (`exhausted`), a clear event is logged, and passive health monitoring continues so the network recovers automatically if it self-heals or when the user clicks **Try again**.
 
 ## Events
 

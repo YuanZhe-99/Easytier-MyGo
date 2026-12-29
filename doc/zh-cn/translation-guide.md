@@ -6,7 +6,7 @@
 
 ## 2. 结构对等要求
 
-`doc/` 下的每个语言目录必须包含完全相同的 Markdown 文件集合，且每个文件的标题数量、表格行数完全一致，所有围栏代码块（` ``` `）逐字节完全一致。`go run ./tools/checkdocs` 会在本地验证与 CI 中自动强制检查。
+`doc/` 下的每个语言目录必须包含完全相同的 Markdown 文件集合，且每个文件的标题数量、标题层级序列、表格行数完全一致，所有围栏代码块（` ``` `）逐字节完全一致。`go run ./tools/checkdocs` 会在本地验证与 CI 中自动强制检查。
 
 ## 3. 保持原文不翻译的内容
 
@@ -63,12 +63,14 @@
 | certificate authority (CA) | 证书颁发机构（CA） |
 | certificate job | 证书任务 |
 | trust store | 信任库 |
+| trust anchor | 信任锚点 |
 | full chain | 完整证书链 |
 | renewal window | 续期窗口 |
 | issuer (of a certificate) | 签发者 |
 | Certificate Transparency (CT) logs | 证书透明度（CT）日志 |
 | hook | Hook |
 | administrator approval | 管理员授权（批准） |
+| peer credentials | 对端凭据 |
 | exit node | 出口节点 |
 | allow LAN access | 允许访问局域网 |
 | proxy-only | 仅代理 |
@@ -167,6 +169,7 @@
 | forwarding loop (DNS) | 转发环路（DNS） |
 | VPN status notification (Android) | VPN 状态通知 |
 | Quick panel (desktop tray flyout) | 快捷面板（桌面托盘浮层） |
+| flyout | 浮窗 |
 | inline script (certificate renewal hook) | 内联脚本（证书续期 Hook） |
 | script snapshot (admin-locked hook copy) | 脚本快照（管理员独占 Hook 副本） |
 | Node ID | 节点 ID（本机节点 ID） |
@@ -177,9 +180,11 @@
 | keep awake (wake lease) | 保持唤醒（唤醒保活租约） |
 | Recognized MyGo devices | 已识别的 MyGo 设备 |
 | MyGo services | MyGo 服务 |
+| annotated tag | 附注标签 |
+| Function Explanation Layer | 函数说明层 |
 
 ## 6. 审校清单
 
-- `go run ./tools/checkdocs` 通过（两边文件列表、标题数、表格行数与代码块完全一致）。
+- `go run ./tools/checkdocs` 通过（两边文件列表、标题数、标题层级、表格行数与代码块完全一致）。
 - 术语对照表在全文中统一使用，且中文表达通顺自然。
 - 内部文档与章节锚点链接均指向当前语言树下的对应文件与标题。
