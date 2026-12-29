@@ -8,8 +8,8 @@
 
 | 平台 | 安装包格式 | 安装方式 |
 |---|---|---|
-| **Windows**（x64、ARM64） | `easytier-mygo-setup-<version>-<arch>.exe` 或 `.zip` | 运行 `.exe` 安装向导完成标准安装，或将便携版 `.zip` 解压到任意可写目录。 |
-| **macOS**（Apple silicon、Intel） | `easytier-mygo-<version>-darwin-<arch>.dmg` | 打开 `.dmg` 镜像，将 **EasyTier MyGo** 拖入 `/Applications`（应用程序）。 |
+| **Windows**（x64、ARM64） | `easytier-mygo-<version>-windows-<arch>-setup.exe` 或 `.zip` | 运行 `.exe` 安装向导完成标准安装，或将便携版 `.zip` 解压到任意可写目录。 |
+| **macOS**（Apple silicon、Intel） | `easytier-mygo-<version>-darwin-<arch>-installer.dmg` | 打开 `.dmg` 镜像，将 **EasyTier MyGo** 拖入 `/Applications`（应用程序）。 |
 | **Linux**（x64、ARM64） | `.deb` 或 `.tar.gz` | 执行 `sudo apt install ./easytier-mygo_<version>_<arch>.deb`，或解压 `.tar.gz` 后运行 `./install.sh`（无需 root，安装至 `~/.local`）。若桌面环境使用系统托盘，建议安装 `libayatana-appindicator3-1`。 |
 | **Android（Beta）**（ARM64，Android 10+） | `easytier-mygo-<version>-android-arm64.apk` | 在手机或平板上打开 APK 并允许安装。 |
 

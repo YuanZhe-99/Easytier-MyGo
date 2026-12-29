@@ -1,0 +1,79 @@
+{
+  "slug": "easytier-mygo",
+  "artifacts": [
+    "Windows",
+    "Linux",
+    "macOS",
+    "Android"
+  ],
+  "targets": [
+    "windows-amd64",
+    "windows-arm64",
+    "darwin-arm64",
+    "darwin-amd64",
+    "linux-amd64",
+    "linux-arm64"
+  ],
+  "downloads": [
+    [
+      "easytier-mygo-setup-{v}-amd64.exe",
+      "easytier-mygo-{v}-windows-amd64-setup.exe",
+      "Windows x64 · 安装包 / Setup"
+    ],
+    [
+      "EasyTier-MyGo-{v}-windows-amd64.zip",
+      "easytier-mygo-{v}-windows-amd64-portable.zip",
+      "Windows x64 · 便携版 / Portable"
+    ],
+    [
+      "easytier-mygo-setup-{v}-arm64.exe",
+      "easytier-mygo-{v}-windows-arm64-setup.exe",
+      "Windows ARM64 · 安装包 / Setup"
+    ],
+    [
+      "EasyTier-MyGo-{v}-windows-arm64.zip",
+      "easytier-mygo-{v}-windows-arm64-portable.zip",
+      "Windows ARM64 · 便携版 / Portable"
+    ],
+    [
+      "easytier-mygo-{v}-arm64.dmg",
+      "easytier-mygo-{v}-darwin-arm64-installer.dmg",
+      "macOS · Apple Silicon"
+    ],
+    [
+      "easytier-mygo-{v}-amd64.dmg",
+      "easytier-mygo-{v}-darwin-amd64-installer.dmg",
+      "macOS · Intel"
+    ],
+    [
+      "easytier-mygo_{v}_amd64.deb",
+      "easytier-mygo_{v}_amd64.deb",
+      "Linux x64 · Debian"
+    ],
+    [
+      "easytier-mygo-{v}-linux-amd64.tar.gz",
+      "easytier-mygo-{v}-linux-amd64.tar.gz",
+      "Linux x64 · 归档 / Archive"
+    ],
+    [
+      "easytier-mygo_{v}_arm64.deb",
+      "easytier-mygo_{v}_arm64.deb",
+      "Linux ARM64 · Debian"
+    ],
+    [
+      "easytier-mygo-{v}-linux-arm64.tar.gz",
+      "easytier-mygo-{v}-linux-arm64.tar.gz",
+      "Linux ARM64 · 归档 / Archive"
+    ],
+    [
+      "install.sh",
+      "install.sh",
+      "Linux · 安装脚本 / Installer"
+    ],
+    [
+      "easytier-mygo-{v}-android-arm64.apk",
+      "easytier-mygo-{v}-android-arm64.apk",
+      "Android ARM64 · Beta"
+    ]
+  ]
+}

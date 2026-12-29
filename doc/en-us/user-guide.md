@@ -8,8 +8,8 @@ Download the release package for your platform from [GitHub Releases](https://gi
 
 | Platform | Package | Installation |
 |---|---|---|
-| **Windows** (x64, ARM64) | `easytier-mygo-setup-<version>-<arch>.exe` or `.zip` | Run the installer for a standard installation, or extract the portable `.zip` into a folder you control. |
-| **macOS** (Apple silicon, Intel) | `easytier-mygo-<version>-darwin-<arch>.dmg` | Open the `.dmg` and drag **EasyTier MyGo** into `/Applications`. |
+| **Windows** (x64, ARM64) | `easytier-mygo-<version>-windows-<arch>-setup.exe` or `.zip` | Run the installer for a standard installation, or extract the portable `.zip` into a folder you control. |
+| **macOS** (Apple silicon, Intel) | `easytier-mygo-<version>-darwin-<arch>-installer.dmg` | Open the `.dmg` and drag **EasyTier MyGo** into `/Applications`. |
 | **Linux** (x64, ARM64) | `.deb` or `.tar.gz` | Run `sudo apt install ./easytier-mygo_<version>_<arch>.deb`, or unpack the `.tar.gz` and run `./install.sh` (installs under `~/.local` without root). Install `libayatana-appindicator3-1` if your desktop uses StatusNotifier tray icons. |
 | **Android (Beta)** (ARM64, Android 10+) | `easytier-mygo-<version>-android-arm64.apk` | Open the APK on your device and allow installation. |
 

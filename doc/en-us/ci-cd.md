@@ -14,7 +14,7 @@ GitHub Actions workflows live in `.github/workflows/` and run on the `github` re
 
 ## Release pipeline and signing secrets
 
-The macOS CI job runs `/bin/bash scripts/test-build.sh` to exercise release arguments on the system shell without downloading or signing files. Only Linux and macOS services receive `-tags with_gvisor`. The Windows x64 and ARM64 helper smoke tests exercise native → sing-tun → native in one service process and check the adapter address at each step. A manual run of `release.yml` on `main` produces signed artifacts for inspection. Automatic publishing runs only on a tag.
+The macOS CI job runs `/bin/bash scripts/test-build.sh` to exercise release arguments on the system shell without downloading or signing files. Only Linux and macOS services receive `-tags with_gvisor`. The Windows x64 and ARM64 helper smoke tests exercise native → sing-tun → native in one service process and check the adapter address at each step. A manual run of `release.yml` on `main` produces a preview without production signing keys. Automatic publishing runs only on a tag.
 
 `release.yml` verifies that the pushed `vX.Y.Z` git tag matches `internal/version.Version` (`mygo.json` is enforced by unit tests), guarantees both Windows architectures produce distinct setup installers and portable ZIPs (excluding installers from portable archives), builds and caches Android `libeasytier_ffi.so` from `third_party/easytier.json` (`android_bundled` if set, otherwise `bundled`), and signs artifacts using GitHub Secrets (private keys never enter the repository):
 
@@ -32,3 +32,21 @@ Start every change set with `go run ./tools/deps check`. Whenever MyGo, EasyTier
 3. **EasyTier verification**: Run `go run ./tools/deps fetch`, recapture `internal/coreadapter/testdata` fixtures when EasyTier moved, run `TestLiveCore` (`EASYTIER_CLI`, `EASYTIER_RPC`) and the full verification gate, and add the new EasyTier tag to `tested` in `third_party/easytier.json` only after live checks pass.
 4. **Tailscale verification**: Update `tailscale.com` in `go.mod` for Android (`GOWORK=off go get tailscale.com@vX.Y.Z && go mod tidy`), review the [LocalAPI v0 contract](tailscale-upstream.md#localapi-contract) (endpoints, preferences, IPN bus, daemon flags, and signing roots), recapture signed-out fixtures in `internal/tailscaleadapter/testdata`, run `TestLiveLocalAPI`, `TestLiveTailscaleEngine`, and `TestLiveTailscaleInstall`, and advance `tailscaleadapter.ReferenceVersion` once verified (`LocalAPIVersion` changes only if the `/localapi/v0/` path itself changes).
 5. **Documentation sync**: Update the pinned versions table in [README.md](README.md) (and `doc/zh-cn/README.md`), run `go run ./tools/checkdocs`, and record the checked versions and date in [version-history.md](version-history.md) on the next release.
+
+## CI and release verification
+
+`CI` runs on pull requests, pushes to `main` and manual dispatch. The `Result` job checks the expected jobs against the change classification. Ordinary documentation edits can omit platform jobs. An unknown base, a change to the version history or a manual check runs the full matrix. `GOWORK=off` isolates the module. CI runs `python3 -B -m unittest discover -s .github/scripts` and validates the workflow syntax with a checksum-pinned actionlint binary.
+
+Run `Release` manually for a preview without production signing keys or publication. Pull requests that change delivery scripts also get a preview. Only a pushed annotated `vX.Y.Z` tag can publish. Push the commit first, let the full `main` CI pass, then push the tag. Preflight checks the exact commit, the version and both histories. Publication verifies the remote draft and the published files. A conflicting draft or a public release is never overwritten. The `release-preview` artifact contains the bilingual page.
+
+`.github/distribution.json` lists the platform targets and the mapping from build outputs to manual downloads. Only the public names of standalone installers, disk images and portable ZIPs change during staging. Older releases keep their original names. The application continues to read the existing `update-<os>-<arch>.json` feed. Every signed update must have a matching target, URL, byte count and signature. The release publishes the platform download table, signing status, checksums and links to the tagged sources.
+
+Linux checks and smoke tests run in parallel. Each smoke job prepares its verified command binaries once. The daily Tailscale workflow selects missing versions on Linux before starting a Mac, and keeps its own tags out of Latest.
+
+### Runner selection
+
+Hosted runners are the default. `MYGO_MACOS_ARM64_RUNNER`, `MYGO_MACOS_X64_RUNNER` and `MYGO_LINUX_ARM64_RUNNER` select `github` or `self-hosted` for existing targets. `MYGO_MACOS_RELEASE_RUNNER` selects a separate signing Mac where applicable. Provide a read-only `MYGO_RUNNER_READ_TOKEN` for the repository runner inventory. Before dispatch, `MYGO_RUNNER_FALLBACK=github` chooses the matching hosted platform if no eligible runner is available. Set `stop` to fail instead. After dispatch, GitHub queues the selected job. Cancel and rerun it if the machine goes offline.
+
+Use isolated ephemeral workers restricted to trusted workflows. Standard self-hosted labels must include OS, architecture and `mygo-native` for tests, `mygo-release` for signing or `mygo-apple-lab` for the isolated Linux ARM64 job. Labels alone cannot restrict access. Keep untrusted pull requests on hosted runners. Configure access controls before registering a worker.
+
+`MYGO_MACOS_UNDER_LINUX` defaults to `off`. `manual` accepts a manual experiment on `main`, and `shadow` also runs alongside pushes to `main`. The experiment cross-compiles for Darwin without an Apple SDK. Only an authorized, separately provisioned Linux worker with `MYGO_APPLE_LAB_APPROVED=true` can run the optional `/opt/mygo-lab/bin/macos-under-linux` adapter. It receives `--source`, `--output` and `--commit`. No release consumes these outputs. Native checks remain required.

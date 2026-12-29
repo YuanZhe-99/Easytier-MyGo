@@ -12,7 +12,7 @@ on:
     - cron: "41 4 * * *" # daily: a new Tailscale release gets its build within a day
   push:
     branches: [main]
-    paths: ["third_party/tailscale.json", "internal/tsbuild/**", "tools/tsbuild/**", ".github/workflows/tailscale-macos.yml"]
+    paths: ["third_party/tailscale.json", "internal/tsbuild/**", "tools/tsbuild/**"]
   workflow_dispatch:
     inputs:
       version:
@@ -20,19 +20,26 @@ on:
         required: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: tailscale-macos
   cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: macos-latest
+  versions:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      todo: ${{ steps.versions.outputs.todo }}
+      runners: ${{ steps.route.outputs.runners }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -45,6 +52,7 @@ jobs:
           if [ -n "$WANT" ]; then list="$WANT"; else list=$(go run ./tools/tsbuild versions); fi
           todo=""
           for v in $list; do
+            [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
             if [ -z "$WANT" ] && gh release view "tailscale-v$v" > /dev/null 2>&1; then
               echo "Tailscale $v: already published"
               continue
@@ -54,10 +62,40 @@ jobs:
           echo "Building:${todo:- nothing}"
           echo "todo=${todo# }" >> "$GITHUB_OUTPUT"
 
+      - name: Select runners
+        if: steps.versions.outputs.todo != ''
+        id: route
+        env:
+          MYGO_MACOS_RELEASE_RUNNER: ${{ vars.MYGO_MACOS_RELEASE_RUNNER }}
+          MYGO_RUNNER_FALLBACK: ${{ vars.MYGO_RUNNER_FALLBACK }}
+          MAINTENANCE: 'true'
+          GH_TOKEN: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.MYGO_RUNNER_READ_TOKEN || '' }}
+        run: python3 -B .github/scripts/ci.py release
+
+  build:
+    needs: versions
+    if: needs.versions.outputs.todo != ''
+    runs-on: ${{ fromJSON(needs.versions.outputs.runners)['macos-latest'] }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
       # The same certificate as the app (release.yml); unset, the programs
       # keep the linker's ad hoc signature.
+      - name: Save macOS keychain settings
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          security default-keychain -d user | sed -E 's/^ *"(.*)"$/\1/' > "$RUNNER_TEMP/original-default"
+          security list-keychains -d user | sed -E 's/^ *"(.*)"$/\1/' > "$RUNNER_TEMP/original-list"
       - name: Import the signing certificate
-        if: steps.versions.outputs.todo != ''
         env:
           CERT_P12: ${{ secrets.EASYTIER_MYGO_MACOS_CERT_P12 }}
           CERT_PASSWORD: ${{ secrets.EASYTIER_MYGO_MACOS_CERT_PASSWORD }}
@@ -76,6 +114,7 @@ jobs:
             || openssl pkcs12 -in "$RUNNER_TEMP/cert.p12" -passin env:CERT_PASSWORD -nokeys -clcerts -out "$RUNNER_TEMP/cert.pem"
           if [ "$(openssl x509 -in "$RUNNER_TEMP/cert.pem" -noout -subject -nameopt RFC2253 | sed 's/^subject=//')" = \
                "$(openssl x509 -in "$RUNNER_TEMP/cert.pem" -noout -issuer -nameopt RFC2253 | sed 's/^issuer=//')" ]; then
+            [ "$RUNNER_ENVIRONMENT" = github-hosted ] || exit 1
             sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/cert.pem"
           fi
           rm -f "$RUNNER_TEMP/cert.p12"
@@ -83,11 +122,10 @@ jobs:
           echo "MYGO_SIGN=$id" >> "$GITHUB_ENV"
 
       - name: Build, check and publish
-        if: steps.versions.outputs.todo != ''
         env:
           GH_TOKEN: ${{ github.token }}
           EASYTIER_MYGO_SIGNING_KEY: ${{ secrets.EASYTIER_MYGO_SIGNING_KEY }}
-          TODO: ${{ steps.versions.outputs.todo }}
+          TODO: ${{ needs.versions.outputs.todo }}
         run: |
           for v in $TODO; do
             rm -rf dist check && mkdir dist check
@@ -107,3 +145,18 @@ jobs:
                 --latest=false --target "$GITHUB_SHA"
             fi
           done
+      - name: Restore macOS keychains
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/cert.pem"
+          if [ -f "$RUNNER_TEMP/easytier-mygo.keychain-db" ]; then security delete-keychain "$RUNNER_TEMP/easytier-mygo.keychain-db"; fi
+          if [ -s "$RUNNER_TEMP/original-list" ]; then
+            list=()
+            while IFS= read -r keychain; do list+=("$keychain"); done < "$RUNNER_TEMP/original-list"
+            security list-keychains -d user -s "${list[@]}"
+          fi
+          if [ -s "$RUNNER_TEMP/original-default" ]; then
+            security default-keychain -d user -s "$(cat "$RUNNER_TEMP/original-default")"
+          fi

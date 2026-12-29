@@ -52,7 +52,7 @@ Features currently marked **Beta**: Android client, Fusion mode, Exit nodes, and
 
 Download the latest package for your platform from [GitHub Releases](https://github.com/YuanZhe-99/Easytier-MyGo/releases):
 
-- **Windows**: Run `easytier-mygo-setup-<version>-<arch>.exe`, or extract the portable `.zip` archive.
+- **Windows**: Run `easytier-mygo-<version>-windows-<arch>-setup.exe`, or extract the portable `.zip` archive.
 - **macOS**: Open the `.dmg` and drag **EasyTier MyGo** to `Applications`. Because builds are signed with an Apple Development certificate rather than notarized, clear the quarantine attribute on first download if Gatekeeper blocks launch:
   ```bash
   xattr -dr com.apple.quarantine "/Applications/EasyTier MyGo.app"

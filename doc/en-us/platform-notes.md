@@ -38,7 +38,7 @@ EasyTier MyGo supports **Windows**, **macOS**, **Linux**, and **Android (Beta)**
 
 ## Verification coverage
 
-Continuous integration (`ci.yml`) runs formatting, `go vet`, unit and race-detector suites, `CGO_ENABLED=0` builds, `mygo vet`, ARB catalog checks, `checkdocs`, and live `scripts/smoke.sh user` + `helper` smoke tests across Linux, macOS, and Windows (x64 and ARM64, including `native → sing-tun → native` Fusion adapter switching inside a single Windows helper process) runners on every push. Additional gated integration suites ([development.md](development.md)) cover:
+Continuous integration (`ci.yml`) runs formatting, `go vet`, unit and race-detector suites, `CGO_ENABLED=0` builds, `mygo vet`, ARB catalog checks, `checkdocs`, and live `scripts/smoke.sh user` + `helper` smoke tests across Linux, macOS, and Windows (x64 and ARM64, including `native → sing-tun → native` Fusion adapter switching inside a single Windows helper process) runners for code pushes to `main` and pull requests. Additional gated integration suites ([development.md](development.md)) cover:
 - Live EasyTier (`v2.6.4` – `v2.7.2` and EasyTier mini) and Tailscale (`1.106.6` LocalAPI v0) adapter and supervisor tests.
 - Multi-network overlapping-subnet Fusion routing, `native` and `sing-tun` dual-stack adapter switching (`TestPrivateFusionAdapters`), priority switching, DNS-hint proxy disambiguation, Same computer multi-path balancing, and crash-journaled exit-route / DNS ownership recovery in isolated namespaces and on Windows 11 ARM64, macOS Apple silicon, Debian x64/ARM64, Android 16 ARM64 emulators, and physical ARM64 Android phones.
 

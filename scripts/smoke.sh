@@ -16,10 +16,14 @@ ext=""
 [ "$goos" = windows ] && ext=".exe"
 bin="$PWD/resources/$key/bin"
 
-go run ./tools/deps fetch -platform "$key"
-for cmd in easytier-mygo-svc easytier-mygo-ctl; do
-	go build -o "$bin/$cmd$ext" "./cmd/$cmd"
-done
+# Separate invocations in the same CI job can reuse these binaries. Each
+# run still owns its data directory, service and cleanup trap.
+if [ "${SMOKE_PREPARED:-}" != 1 ]; then
+	go run ./tools/deps fetch -platform "$key"
+	for cmd in easytier-mygo-svc easytier-mygo-ctl; do
+		go build -o "$bin/$cmd$ext" "./cmd/$cmd"
+	done
+fi
 svc="$bin/easytier-mygo-svc$ext"
 ctl="$bin/easytier-mygo-ctl$ext"
 

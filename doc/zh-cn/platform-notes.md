@@ -38,7 +38,7 @@ EasyTier MyGo 原生支持 **Windows**、**macOS**、**Linux** 与 **Android（B
 
 ## 自动化测试与实测覆盖
 
-持续集成工作流（`ci.yml`）在每次推送与合并请求时，都会在 Linux、macOS 与 Windows（x64 及 ARM64，含单特权助手进程内 `native → sing-tun → native` 融合网卡切换验证）运行器上执行代码格式检查、`go vet`、单元与竞态检测测试、`CGO_ENABLED=0` 纯静态测试、`mygo vet`、多语言词条完整性检查、`checkdocs` 文档镜像检查，以及完整的用户态守护进程与系统特权助手安装/运行/卸载冒烟测试（`scripts/smoke.sh user` 与 `helper`）。此外，按需开启的实测集成测试套件（[development.md](development.md)）已覆盖：
+持续集成工作流（`ci.yml`）在`main` 代码推送与合并请求时，都会在 Linux、macOS 与 Windows（x64 及 ARM64，含单特权助手进程内 `native → sing-tun → native` 融合网卡切换验证）运行器上执行代码格式检查、`go vet`、单元与竞态检测测试、`CGO_ENABLED=0` 纯静态测试、`mygo vet`、多语言词条完整性检查、`checkdocs` 文档镜像检查，以及完整的用户态守护进程与系统特权助手安装/运行/卸载冒烟测试（`scripts/smoke.sh user` 与 `helper`）。此外，按需开启的实测集成测试套件（[development.md](development.md)）已覆盖：
 - 真实 EasyTier（`v2.6.4` – `v2.7.2` 及 EasyTier mini）与 Tailscale（`1.106.6` LocalAPI v0）适配器及引擎生命周期测试；
 - 跨 Windows 11 ARM64、macOS Apple silicon、Debian x64/ARM64、Android 16 ARM64 模拟器及 ARM64 Android 真机的重叠网段融合路由、`native` 与 `sing-tun` 双栈网卡切换（`TestPrivateFusionAdapters`）、网络优先级实时切换、融合代理域名消歧、同一台电脑多路径连接分摊、安全加密上游 DNS（DoT/DoH）独立出口分流以及崩溃安全的路由与 DNS 归属清理恢复测试。
 
